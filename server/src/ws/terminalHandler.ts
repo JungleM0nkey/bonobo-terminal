@@ -43,12 +43,26 @@ export function handleTerminalOpen(ws: ServerWebSocket<TerminalWSData>): void {
   const localDistro = getLocalDistro();
   sendControl(ws, { type: "distro", id: localDistro });
 
+  // Welcome banner for new sessions (only if scrollback is empty)
+  if (session.scrollback.length === 0) {
+    const DIM = "\x1b[2m";
+    const RESET = "\x1b[0m";
+    const CYAN = "\x1b[36m";
+    const banner = [
+      `${DIM}Bonobo Terminal${RESET}`,
+      ``,
+      `${DIM}The AI assistant can run commands here.${RESET}`,
+      `${DIM}Try: ${CYAN}"check disk space"${DIM} or ${CYAN}"show running processes"${RESET}`,
+      ``,
+    ].join("\r\n");
+    ptyManager.writeOutput(convId, banner);
+  }
+
   // Distro detection state
   let recentOutput = "";
   let currentDistro = localDistro;
   let inSSH = false;
-  let detectTimer: ReturnType<typeof setTimeout> | null = null;
-  let probeTimer: ReturnType<typeof setTimeout> | null = null;
+  const timers = { detect: null as ReturnType<typeof setTimeout> | null, probe: null as ReturnType<typeof setTimeout> | null };
 
   // Forward PTY output to WebSocket with backpressure handling
   let buffered = 0;
@@ -83,16 +97,16 @@ export function handleTerminalOpen(ws: ServerWebSocket<TerminalWSData>): void {
     }
 
     // Debounced distro detection (every 1.5s)
-    if (detectTimer) clearTimeout(detectTimer);
-    detectTimer = setTimeout(() => {
+    if (timers.detect) clearTimeout(timers.detect);
+    timers.detect = setTimeout(() => {
       // Strip ANSI codes for cleaner regex matching
       const tail = recentOutput.slice(-2000).replace(ANSI_RE, "");
 
       // 1. Check for SSH exit — revert to local distro
       if (inSSH && SSH_EXIT.test(tail.slice(-500))) {
         inSSH = false;
-        if (probeTimer) clearTimeout(probeTimer);
-        probeTimer = null;
+        if (timers.probe) clearTimeout(timers.probe);
+        timers.probe = null;
         if (currentDistro !== localDistro) {
           currentDistro = localDistro;
           sendControl(ws, { type: "distro", id: currentDistro });
@@ -113,8 +127,8 @@ export function handleTerminalOpen(ws: ServerWebSocket<TerminalWSData>): void {
 
         // (Re)probe remote OS — cancel any pending probe first.
         // Each new SSH command might be to a different host.
-        if (probeTimer) clearTimeout(probeTimer);
-        probeTimer = setTimeout(() => {
+        if (timers.probe) clearTimeout(timers.probe);
+        timers.probe = setTimeout(() => {
           ptyManager.write(convId, "cat /etc/os-release 2>/dev/null\r");
         }, 3000);
       }
@@ -131,8 +145,7 @@ export function handleTerminalOpen(ws: ServerWebSocket<TerminalWSData>): void {
 
   // Store refs for cleanup
   (ws as any).__unsubscribe = unsubscribe;
-  (ws as any).__detectTimer = detectTimer;
-  (ws as any).__probeTimer = probeTimer;
+  (ws as any).__timers = timers;
 }
 
 export function handleTerminalMessage(
@@ -167,9 +180,8 @@ export function handleTerminalClose(
 ): void {
   const unsubscribe = (ws as any).__unsubscribe;
   if (unsubscribe) unsubscribe();
-  const timer = (ws as any).__detectTimer;
-  if (timer) clearTimeout(timer);
-  const probe = (ws as any).__probeTimer;
-  if (probe) clearTimeout(probe);
+  const t = (ws as any).__timers;
+  if (t?.detect) clearTimeout(t.detect);
+  if (t?.probe) clearTimeout(t.probe);
   // Don't destroy the PTY session — it persists for the conversation
 }

@@ -1,4 +1,5 @@
-import { Badge, Box, Group, Stack, Text } from "@mantine/core";
+import { useState } from "react";
+import { Badge, Box, Group, UnstyledButton } from "@mantine/core";
 import { CopyIconButton } from "../shared/CopyIconButton";
 import classes from "./CommandResult.module.css";
 
@@ -16,6 +17,7 @@ interface ParsedCommand {
 
 const EXIT_CODE_RE = /^\[exit code: (\d+)\]$/;
 const STDERR_PREFIX = "[stderr] ";
+const COLLAPSE_THRESHOLD = 15;
 
 function parseCommandOutput(text: string): ParsedCommand | null {
   try {
@@ -47,8 +49,14 @@ function parseCommandOutput(text: string): ParsedCommand | null {
   }
 }
 
+function countLines(text: string): number {
+  if (!text) return 0;
+  return text.split("\n").length;
+}
+
 export function CommandResult({ text, isError, args }: CommandResultProps) {
   const parsed = parseCommandOutput(text);
+  const command = typeof args.command === "string" ? args.command : "";
 
   if (!parsed) {
     return (
@@ -60,50 +68,67 @@ export function CommandResult({ text, isError, args }: CommandResultProps) {
 
   const { stdout, stderr, exitCode } = parsed;
   const isSuccess = exitCode === 0;
-  const outputClass = `${classes.output} ${isError ? classes.errorOutput : ""}`;
+  const totalLines = countLines(stdout) + countLines(stderr);
+  const canCollapse = totalLines > COLLAPSE_THRESHOLD;
+  const [expanded, setExpanded] = useState(!canCollapse);
+
+  const bodyClass = `${classes.body} ${isError ? classes.errorBody : ""}`;
 
   return (
-    <Stack gap={6}>
+    <Box className={classes.root}>
       <Box className={classes.header}>
-        <Group gap={6}>
+        <Group gap={6} style={{ flex: 1, minWidth: 0 }}>
           {exitCode !== null && (
-            <Badge
-              size="xs"
-              color={isSuccess ? "teal" : "red"}
-              variant="light"
-            >
+            <Badge size="xs" color={isSuccess ? "teal" : "red"} variant="light">
               exit {exitCode}
             </Badge>
           )}
-          {typeof args.command === "string" && args.command && (
-            <Text size="xs" c="dimmed" truncate style={{ maxWidth: 200 }}>
-              {args.command}
-            </Text>
+          {command && (
+            <span className={classes.command}>
+              <span className={classes.commandPrefix}>$</span>
+              {command}
+            </span>
           )}
         </Group>
-        <CopyIconButton value={text} size={14} label="Copy output" />
+        <CopyIconButton value={stdout || stderr || text} size={14} label="Copy output" />
       </Box>
 
-      {stdout && (
-        <Box className={outputClass}>
-          {stdout}
-        </Box>
-      )}
+      <Box className={bodyClass}>
+        {stdout && (
+          <Box
+            className={classes.output}
+            data-collapsed={!expanded && canCollapse ? true : undefined}
+          >
+            {stdout}
+          </Box>
+        )}
 
-      {stderr && (
-        <Box>
-          <Text className={classes.stderrLabel} mb={2}>stderr</Text>
-          <Box className={`${outputClass} ${classes.stderr}`}>
+        {stderr && (
+          <Box
+            className={`${classes.output} ${classes.stderr}`}
+            data-collapsed={!expanded && canCollapse && !stdout ? true : undefined}
+          >
             {stderr}
           </Box>
-        </Box>
-      )}
+        )}
 
-      {!stdout && !stderr && exitCode !== null && (
-        <Text size="xs" c="dimmed" fs="italic">
-          Command completed with no output.
-        </Text>
+        {!stdout && !stderr && exitCode !== null && (
+          <div className={classes.emptyMsg}>
+            Command completed with no output.
+          </div>
+        )}
+      </Box>
+
+      {canCollapse && (
+        <div className={classes.expandRow}>
+          <UnstyledButton
+            className={classes.expandBtn}
+            onClick={() => setExpanded((e) => !e)}
+          >
+            {expanded ? "Collapse" : `Show all ${totalLines} lines`}
+          </UnstyledButton>
+        </div>
       )}
-    </Stack>
+    </Box>
   );
 }

@@ -19,6 +19,13 @@
   padding-right: 8px;
 }
 
+.actionsDivider {
+  width: 1px;
+  height: 14px;
+  background: var(--mantine-color-default-border);
+  margin: 0 2px;
+}
+
 .tabPanel {
   flex: 1;
   min-height: 0;
@@ -30,4 +37,42 @@
   align-items: center;
   justify-content: center;
   height: 100%;
+}
+
+/* ── Terminal activity dot ──────────────────────────────────── */
+
+.activityDot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--mantine-color-cyan-5);
+  margin-left: 6px;
+  animation: dotPulse 1.5s ease-in-out infinite;
+}
+
+@keyframes dotPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.4; transform: scale(0.8); }
+}
+
+/* ── Knowledge + Memory combined panel ──────────────────────── */
+
+.knowledgePanel {
+  position: relative;
+  height: 100%;
+}
+
+.knowledgeToggle {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 10;
+}
+
+.knowledgeSegment {
+  background: rgba(30, 30, 46, 0.85);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.06);
 }

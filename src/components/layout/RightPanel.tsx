@@ -1,6 +1,6 @@
-import { lazy, Suspense, useEffect, useState } from "react";
-import { Tabs, Loader, Text, ActionIcon, Tooltip, Group } from "@mantine/core";
-import { IconTerminal, IconTopologyStar3, IconPlus, IconMessages, IconSettings, IconDownload } from "@tabler/icons-react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Tabs, Loader, Text, ActionIcon, Tooltip, Group, SegmentedControl } from "@mantine/core";
+import { IconTerminal, IconTopologyStar3, IconPlus, IconMessages, IconSettings, IconDownload, IconCamera, IconRefresh, IconFileDownload } from "@tabler/icons-react";
 import { useAppStore } from "../../stores/appStore";
 import { apiFetch } from "../../services/api";
 import { storageService } from "../../services/storageService";
@@ -21,6 +21,16 @@ const DownloadsView = lazy(() =>
     default: m.DownloadsView,
   })),
 );
+const MemoryGraphView = lazy(() =>
+  import("../memory-graph/MemoryGraphView").then((m) => ({
+    default: m.MemoryGraphView,
+  })),
+);
+const ScreenshotsView = lazy(() =>
+  import("../screenshots/ScreenshotsView").then((m) => ({
+    default: m.ScreenshotsView,
+  })),
+);
 
 export function RightPanel() {
   const activeConversationId = useAppStore((s) => s.activeConversationId);
@@ -29,6 +39,12 @@ export function RightPanel() {
   const addConversation = useAppStore((s) => s.addConversation);
   const setActiveConversation = useAppStore((s) => s.setActiveConversation);
   const [localDistro, setLocalDistro] = useState<DistroId>("unknown");
+  const activeTab = useAppStore((s) => s.activeRightTab);
+  const setActiveRightTab = useAppStore((s) => s.setActiveRightTab);
+  const terminalHasNewOutput = useAppStore((s) => s.terminalHasNewOutput);
+  const [knowledgeView, setKnowledgeView] = useState("map");
+  const screenshotsRefreshRef = useRef<(() => void) | null>(null);
+  const [addDownloadOpen, setAddDownloadOpen] = useState(false);
 
   useEffect(() => {
     apiFetch("/api/system/distro")
@@ -69,10 +85,13 @@ export function RightPanel() {
   );
 
   return (
-    <Tabs defaultValue="terminal" classNames={{ root: classes.root, panel: classes.tabPanel }}>
+    <Tabs value={activeTab} onChange={(v) => v && setActiveRightTab(v)} classNames={{ root: classes.root, panel: classes.tabPanel }}>
       <Tabs.List className={classes.tabList}>
         <Tabs.Tab value="terminal" leftSection={<IconTerminal size={14} />} className={classes.tab}>
           Terminal
+          {terminalHasNewOutput && activeTab !== "terminal" && (
+            <span className={classes.activityDot} />
+          )}
         </Tabs.Tab>
         <Tabs.Tab value="knowledge" leftSection={<IconTopologyStar3 size={14} />} className={classes.tab}>
           Knowledge
@@ -80,7 +99,25 @@ export function RightPanel() {
         <Tabs.Tab value="downloads" leftSection={<IconDownload size={14} />} className={classes.tab}>
           Downloads
         </Tabs.Tab>
+        <Tabs.Tab value="screenshots" leftSection={<IconCamera size={14} />} className={classes.tab}>
+          Screenshots
+        </Tabs.Tab>
         <Group gap={4} ml="auto" className={classes.actions}>
+          {activeTab === "screenshots" && (
+            <Tooltip label="Refresh screenshots">
+              <ActionIcon variant="subtle" size="sm" color="teal" aria-label="Refresh screenshots" onClick={() => screenshotsRefreshRef.current?.()}>
+                <IconRefresh size={15} stroke={1.5} />
+              </ActionIcon>
+            </Tooltip>
+          )}
+          {activeTab === "downloads" && (
+            <Tooltip label="Add download">
+              <ActionIcon variant="subtle" size="sm" color="cyan" aria-label="Add download" onClick={() => setAddDownloadOpen(true)}>
+                <IconFileDownload size={15} stroke={1.5} />
+              </ActionIcon>
+            </Tooltip>
+          )}
+          <div className={classes.actionsDivider} />
           <Tooltip label="New chat">
             <ActionIcon variant="subtle" size="sm" aria-label="New chat" onClick={handleNewChat}>
               <IconPlus size={15} stroke={1.5} />
@@ -115,14 +152,34 @@ export function RightPanel() {
       </Tabs.Panel>
 
       <Tabs.Panel value="knowledge">
-        <Suspense fallback={loader}>
-          <KnowledgeMapView />
-        </Suspense>
+        <div className={classes.knowledgePanel}>
+          <div className={classes.knowledgeToggle}>
+            <SegmentedControl
+              size="xs"
+              value={knowledgeView}
+              onChange={setKnowledgeView}
+              data={[
+                { label: "Map", value: "map" },
+                { label: "Memory", value: "memory" },
+              ]}
+              className={classes.knowledgeSegment}
+            />
+          </div>
+          <Suspense fallback={loader}>
+            {knowledgeView === "map" ? <KnowledgeMapView /> : <MemoryGraphView />}
+          </Suspense>
+        </div>
       </Tabs.Panel>
 
       <Tabs.Panel value="downloads">
         <Suspense fallback={loader}>
-          <DownloadsView />
+          <DownloadsView addModalOpen={addDownloadOpen} onAddModalClose={() => setAddDownloadOpen(false)} />
+        </Suspense>
+      </Tabs.Panel>
+
+      <Tabs.Panel value="screenshots">
+        <Suspense fallback={loader}>
+          <ScreenshotsView onRefreshRef={screenshotsRefreshRef} />
         </Suspense>
       </Tabs.Panel>
     </Tabs>

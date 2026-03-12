@@ -1,8 +1,10 @@
 import type { ToolCall, ToolResult } from "../types/index.js";
 import { needsApproval, getRiskTier } from "./toolRouter.js";
 import { requestApproval, sendToolResult } from "../ws/approvalHandler.js";
+import { ptyManager } from "./ptyManager.js";
 import { getSessionState } from "./sessionState.js";
 import { mcpClient } from "./mcpClient.js";
+import { getErrorMessage } from "../utils/errorMessage.js";
 
 // Tool implementation registry
 type ToolHandler = (
@@ -60,9 +62,33 @@ export async function executeTool(
   // Check if approval is needed (pass args for safe-command / destructive detection)
   if (needsApproval(toolCall.name, toolCall.arguments)) {
     const riskTier = getRiskTier(toolCall.name, toolCall.arguments);
+    const isShellTool = ["exec_command", "bash", "execute_command", "run_command"].includes(toolCall.name);
+    const shellCmd = isShellTool ? String(toolCall.arguments.command ?? toolCall.arguments.cmd ?? "") : "";
+
+    // Show command preview in terminal while awaiting approval
+    if (isShellTool && shellCmd) {
+      const DIM = "\x1b[2m";
+      const CYAN = "\x1b[36m";
+      const YELLOW = "\x1b[33m";
+      const RESET = "\x1b[0m";
+      const preview = [
+        `\r\n${DIM}──── AI: exec_command (pending) ────${RESET}`,
+        `${CYAN}$ ${shellCmd}${RESET}`,
+        `${YELLOW}[awaiting approval...]${RESET}`,
+      ].join("\r\n");
+      ptyManager.writeOutput(convId, preview);
+    }
+
     const approved = await requestApproval(convId, toolCall, riskTier);
 
     if (!approved) {
+      // Update terminal preview to show denial
+      if (isShellTool && shellCmd) {
+        const RED = "\x1b[31m";
+        const DIM = "\x1b[2m";
+        const RESET = "\x1b[0m";
+        ptyManager.writeOutput(convId, `\r\n${RED}[denied]${RESET}\r\n${DIM}──────────────────────────────────${RESET}\r\n`);
+      }
       const result: ToolResult = {
         toolCallId: toolCall.id,
         content: `Tool call denied by user: ${toolCall.name}`,
@@ -70,6 +96,13 @@ export async function executeTool(
       };
       sendToolResult(convId, result);
       return result;
+    }
+
+    // Update terminal preview to show executing
+    if (isShellTool && shellCmd) {
+      const CYAN = "\x1b[36m";
+      const RESET = "\x1b[0m";
+      ptyManager.writeOutput(convId, `\r\n${CYAN}[executing...]${RESET}`);
     }
   }
 
@@ -95,7 +128,7 @@ export async function executeTool(
     sendToolResult(convId, result);
     return result;
   } catch (err) {
-    const errorMsg = err instanceof Error ? err.message : String(err);
+    const errorMsg = getErrorMessage(err);
 
     const result: ToolResult = {
       toolCallId: toolCall.id,
@@ -189,7 +222,7 @@ async function tryMcpTool(
     sendToolResult(convId, result);
     return result;
   } catch (err) {
-    const errorMsg = `MCP error: ${err instanceof Error ? err.message : String(err)}`;
+    const errorMsg = `MCP error: ${getErrorMessage(err)}`;
 
     const result: ToolResult = {
       toolCallId: toolCall.id,

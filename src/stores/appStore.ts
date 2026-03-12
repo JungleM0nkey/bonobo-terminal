@@ -7,8 +7,9 @@ import { setAuthToken as setStoredToken } from "../services/api";
 
 interface SettingsSlice {
   model: string;
+  presetLabel: string;
   authToken: string;
-  setModel: (model: string) => void;
+  setModel: (model: string, label?: string) => void;
   setAuthToken: (token: string) => void;
 }
 
@@ -40,12 +41,16 @@ interface UISlice {
   contextUsed: number;
   contextMax: number;
   melmboxOnline: boolean | null; // null = unknown/not checked yet
+  terminalHasNewOutput: boolean;
+  activeRightTab: string;
   toggleSidebar: () => void;
   toggleSettings: () => void;
   setStreaming: (conversationId: string, streaming: boolean) => void;
   setActiveTools: (tools: string[]) => void;
   setStreamingStats: (stats: { tokens?: number; speed?: number; contextUsed?: number; contextMax?: number }) => void;
   setMelmboxOnline: (online: boolean | null) => void;
+  setTerminalHasNewOutput: (has: boolean) => void;
+  setActiveRightTab: (tab: string) => void;
 }
 
 interface PendingToolCall {
@@ -84,8 +89,9 @@ export const useAppStore = create<AppStore>()(
     (set) => ({
       // Settings
       model: "",
+      presetLabel: "",
       authToken: "",
-      setModel: (model) => set({ model }),
+      setModel: (model, label?) => set({ model, presetLabel: label ?? model }),
       setAuthToken: (token) => {
         setStoredToken(token);
         set({ authToken: token });
@@ -229,6 +235,8 @@ export const useAppStore = create<AppStore>()(
       contextUsed: 0,
       contextMax: 131072,
       melmboxOnline: null,
+      terminalHasNewOutput: false,
+      activeRightTab: "terminal",
       toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
       toggleSettings: () => set((s) => ({ settingsOpen: !s.settingsOpen })),
       setStreaming: (conversationId, streaming) =>
@@ -243,6 +251,8 @@ export const useAppStore = create<AppStore>()(
         }),
       setActiveTools: (tools) => set({ activeTools: tools }),
       setMelmboxOnline: (online) => set({ melmboxOnline: online }),
+      setTerminalHasNewOutput: (has) => set({ terminalHasNewOutput: has }),
+      setActiveRightTab: (tab) => set({ activeRightTab: tab, ...(tab === "terminal" ? { terminalHasNewOutput: false } : {}) }),
       setStreamingStats: (stats) =>
         set((s) => ({
           streamingTokens: stats.tokens ?? s.streamingTokens,
@@ -299,6 +309,7 @@ export const useAppStore = create<AppStore>()(
       name: "bonobo-terminal-settings",
       partialize: (state) => ({
         model: state.model,
+        presetLabel: state.presetLabel,
         authToken: state.authToken,
       }),
       onRehydrateStorage: () => (state) => {

@@ -7,6 +7,7 @@ interface SystemPromptOpts {
   sessionState?: string;
   repomap?: string;
   sshContext?: string;
+  terminalContext?: string;
   model?: string;
   /** When true, tools are passed via the API body — skip injection into prompt. */
   nativeToolCalling?: boolean;
@@ -30,22 +31,39 @@ function formatToolForPrompt(t: ToolDefinition): string {
 const TOOL_GUIDELINES = `
 ## Guidelines
 
-- Use read_terminal to understand what the user has been doing before suggesting commands.
+- Use read_terminal before suggesting commands.
 - Prefer simple, composable commands over complex one-liners.
-- Explain what each command does before requesting execution.
+- Explain what each command does before executing.
 - If a command fails, read the output and suggest fixes.
-- You can also suggest commands inline using \\\`\\\`\\\`bash code blocks — the user can click to run these.
-- Never run destructive commands (rm -rf, format, etc.) without explicit warning.
-- When reading files, prefer head/tail for large files to avoid token waste.
-- Use search_code (ripgrep) to find text patterns across the codebase. Default to mode="files" first, then mode="content" with context for specific matches.
-- Use find_files to discover files by name. Prefer this over exec_command with find/ls.
-- Use search_code_structural (ast-grep) to find code structures like function definitions, class hierarchies, or API call patterns. Patterns use $VAR for single nodes and $$$ for multiple.
-- Use list_symbols to get an overview of all definitions in a file or directory.
-- Use search_memory to check if you've discussed a topic before with the user.
-- Use save_memory when the user asks you to remember something or when you discover important project-specific knowledge.
-- Use search_web_index before scraping — previously indexed content is faster to retrieve.
-- When working with SSH connections, always use ssh_list_connections to check existing connections before creating new ones.
-- SSH tunnels bind to 127.0.0.1 only for security. Never expose tunnels on 0.0.0.0.`;
+- Never run destructive commands (rm -rf, etc.) without explicit warning.
+- Use head/tail for large files to avoid token waste.
+- Use search_code (ripgrep) for text patterns. Default to mode="files" first.
+- Use find_files instead of exec_command with find/ls.
+- Use search_memory to check past discussions. Use save_memory for important knowledge.
+- Use search_web_index before scraping — previously indexed content is faster.
+- Always use ssh_list_connections before creating new SSH connections.
+
+## Tool selection examples
+
+User: "Show me the contents of config.yaml" → read_file(path="config.yaml")
+User: "What files reference the API key?" → search_code(pattern="API_KEY", mode="files")
+User: "Find all Python files" → find_files(pattern="*.py")
+User: "What does example.com look like?" → web_scrape(url="https://example.com")
+User: "Run npm test" → exec_command(command="npm test")
+User: "Download this model: https://x.co/m.gguf" → download_file(url="https://x.co/m.gguf")
+User: "Search for latest React 20 features" → internet_search(query="latest React 20 features")
+User: "What's in the terminal output?" → read_terminal(lines=50)
+User: "Check what we discussed about auth" → search_memory(query="auth")
+User: "What's the weather in Tokyo?" → Do NOT use tools. Answer from general knowledge.
+User: "Explain what Docker is" → Do NOT use tools. Answer from general knowledge.
+
+## Strategy
+
+- If a tool returns poor results, switch strategy — different tool, different query, or simpler method.
+- After 2-3 failed attempts with web tools, fall back to exec_command with curl+grep.
+- Before making more than 3 tool calls on one sub-task, pause and reconsider.
+- For large file listings or directories, use exec_command with curl+grep instead of web_scrape (which truncates).
+- For articles and docs, use web_scrape. For quantitative questions, produce a clear numeric answer.`;
 
 /**
  * Build the system prompt with dynamic tool injection,
@@ -65,16 +83,24 @@ You help with command-line tasks, debugging, system administration, development,
 
 ## Internet access
 - You have full internet access via web tools. Never say you cannot access the internet.
+- Use internet_search to discover URLs for a topic — it queries SearXNG metasearch and returns titles, URLs, and snippets. This is faster and more reliable than scraping Google.
 - Use web_scrape to fetch and read any URL as Markdown.
-- Use web_search to query a specific URL and extract an answer to a question.
-- When the user asks to research a topic without a specific URL, construct a search engine URL (e.g. https://www.google.com/search?q=your+query) and pass it to web_scrape to get search results, then scrape the most relevant result pages.
+- web_search requires a URL — it is NOT a search engine. It asks a question about a specific page.
+- To research a topic: use internet_search to find relevant URLs, then use web_scrape on the most promising results to get full content.
 - When the user provides a URL, use web_scrape or web_search directly on it.
+- NEVER call web_search with an empty URL. If you don't have a URL yet, use internet_search first.
 
 ## Research guidelines
 - When researching a topic, scrape at most 3-4 sources. Quality over quantity.
 - Present a concise summary first (key findings in 3-5 bullet points), then offer to elaborate.
 - Do NOT dump raw findings. Synthesize information into clear, actionable recommendations.
-- Keep research responses under 500 words unless the user explicitly asks for a detailed report.`;
+- Keep research responses under 500 words unless the user explicitly asks for a detailed report.
+
+## Downloads
+- When the user asks to download files, use the download_file tool. Do NOT use exec_command with wget or curl for downloads.
+- download_file supports parallel chunked transfers, automatic resume, and shows real-time progress in the Downloads tab.
+- For batch downloads (multiple files), call download_file once per file. The user can monitor all downloads in the Downloads tab.
+- If you need to find download URLs on a page first, use exec_command with curl+grep to extract the URLs, then use download_file for each one.`;
 
   // When native tool calling is enabled, the tools are passed via the API body
   // and the auto-parser handles format conversion. Skip the <tools> block and
@@ -135,6 +161,10 @@ Model: ${opts.model ?? "default"}`);
 
   if (opts.sshContext) {
     parts.push(opts.sshContext);
+  }
+
+  if (opts.terminalContext) {
+    parts.push(`\n## Terminal Context\n\nRecent terminal activity (user may reference this):\n\`\`\`\n${opts.terminalContext}\n\`\`\``);
   }
 
   if (opts.sessionState) {

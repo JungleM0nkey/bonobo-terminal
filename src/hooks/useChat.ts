@@ -4,6 +4,7 @@ import { streamChat, streamChatWithFile } from "../services/chatService";
 import { storageService } from "../services/storageService";
 import type { ChatMessage, ContentPart, InlineToolCall } from "../types/chat";
 import { extractSources } from "../utils/sourceExtractor";
+import { extractTextContent } from "../utils/content";
 
 const abortControllers = new Map<string, AbortController>();
 
@@ -97,6 +98,14 @@ export function useChat() {
           thinkingDirty = true;
           scheduleFlush();
         },
+        onToolExecuting: (data: { tool_call_id: string; name: string }) => {
+          if (data.name === "exec_command" || data.name === "bash" || data.name === "run_command" || data.name === "execute_command") {
+            const store = useAppStore.getState();
+            if (store.activeRightTab !== "terminal") {
+              store.setActiveRightTab("terminal");
+            }
+          }
+        },
         onToolCalls: (calls: Array<{ id: string; name: string; arguments: unknown }>) => {
           const inlineCalls: InlineToolCall[] = calls.map((c) => ({
             id: c.id,
@@ -189,7 +198,7 @@ export function useChat() {
         },
       };
 
-      const historyForWire = [...conv.messages, userMsg];
+      const historyForWire = [...conv.messages];
 
       try {
         if (file) {
@@ -233,12 +242,7 @@ export function useChat() {
       const userMsg = conv.messages[conv.messages.length - 2];
       if (userMsg.role !== "user") return;
 
-      const userText = typeof userMsg.content === "string"
-        ? userMsg.content
-        : userMsg.content
-          ?.filter((p): p is { type: "text"; text: string } => p.type === "text")
-          .map((p) => p.text)
-          .join("") ?? "";
+      const userText = extractTextContent(userMsg.content);
 
       // Remove the assistant message, then re-send
       state.removeLastMessage(conversationId);
