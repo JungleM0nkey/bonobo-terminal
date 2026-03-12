@@ -1,0 +1,16 @@
+.root {
+  height: 100%;
+  background: var(--mantine-color-dark-8, #1a1b1e);
+  overflow: hidden;
+
+  [data-mantine-color-scheme="light"] & {
+    background: var(--mantine-color-gray-9);
+  }
+}
+
+.placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+}

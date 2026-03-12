@@ -1,0 +1,168 @@
+/* ── Pulse animation for online status dot ── */
+@keyframes pulse-ring {
+  0% {
+    box-shadow: 0 0 0 0 rgba(20, 184, 166, 0.5);
+  }
+  70% {
+    box-shadow: 0 0 0 6px rgba(20, 184, 166, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(20, 184, 166, 0);
+  }
+}
+
+/* ── Base node ── */
+.node {
+  padding: 10px 14px 8px;
+  border-radius: 0;
+  background: rgba(30, 30, 46, 0.88);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--node-accent-glow);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  min-width: 100px;
+  max-width: 140px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  text-align: center;
+  position: relative;
+  z-index: 1;
+  cursor: pointer;
+  transition:
+    opacity 200ms ease,
+    border-color 200ms ease,
+    box-shadow 200ms ease,
+    transform 200ms ease;
+}
+
+.node:hover {
+  border-color: var(--node-accent-hover);
+  box-shadow:
+    0 2px 8px rgba(0, 0, 0, 0.25),
+    0 0 14px 3px var(--node-accent-glow);
+  transform: translateY(-1px);
+}
+
+/* ── Category background gradients ── */
+.catLlm {
+  background: radial-gradient(ellipse at center, rgba(245, 158, 11, 0.10) 0%, rgba(30, 30, 46, 0.88) 70%);
+}
+.catSystem {
+  background: radial-gradient(ellipse at center, rgba(168, 85, 247, 0.10) 0%, rgba(30, 30, 46, 0.88) 70%);
+}
+.catContext {
+  background: radial-gradient(ellipse at center, rgba(59, 130, 246, 0.10) 0%, rgba(30, 30, 46, 0.88) 70%);
+}
+.catTools {
+  background: radial-gradient(ellipse at center, rgba(16, 185, 129, 0.10) 0%, rgba(30, 30, 46, 0.88) 70%);
+}
+.catMcp {
+  background: radial-gradient(ellipse at center, rgba(6, 182, 212, 0.10) 0%, rgba(30, 30, 46, 0.88) 70%);
+}
+
+/* ── Online glow + entry flash ── */
+.nodeOnline {
+  box-shadow:
+    0 2px 8px rgba(0, 0, 0, 0.25),
+    0 0 10px 2px rgba(20, 184, 166, 0.2),
+    0 0 20px 5px rgba(20, 184, 166, 0.08);
+  animation: statusFlash 600ms ease-out;
+}
+
+@keyframes statusFlash {
+  0% {
+    box-shadow:
+      0 2px 8px rgba(0, 0, 0, 0.25),
+      0 0 20px 6px rgba(20, 184, 166, 0.5),
+      0 0 40px 12px rgba(20, 184, 166, 0.2);
+  }
+  100% {
+    box-shadow:
+      0 2px 8px rgba(0, 0, 0, 0.25),
+      0 0 10px 2px rgba(20, 184, 166, 0.2),
+      0 0 20px 5px rgba(20, 184, 166, 0.08);
+  }
+}
+
+/* ── Selected state ── */
+.nodeSelected {
+  border-color: var(--cat-color) !important;
+  box-shadow:
+    0 2px 8px rgba(0, 0, 0, 0.25),
+    0 0 16px 4px color-mix(in srgb, var(--cat-color) 30%, transparent) !important;
+}
+
+/* ── Dimmed (neighbor highlighting) ── */
+.dimmed {
+  opacity: 0.15;
+  pointer-events: none;
+}
+
+/* ── Badge (e.g. REMOTE) ── */
+.badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  padding: 1px 5px;
+  font-size: 7px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: rgba(0, 0, 0, 0.85);
+  border-radius: 0;
+  line-height: 1.4;
+  z-index: 2;
+}
+
+/* ── Icon wrapper ── */
+.iconWrap {
+  color: var(--cat-color);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.85;
+}
+
+/* ── Label ── */
+.label {
+  color: #e2e8f0;
+  max-width: 120px;
+  line-height: 1.3;
+}
+
+/* ── Status row: dot + detail text ── */
+.statusRow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 1px;
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--dot-color);
+  flex-shrink: 0;
+}
+
+.dotOnline {
+  box-shadow: 0 0 6px var(--dot-color);
+  animation: pulse-ring 2s ease-out infinite;
+}
+
+.detailText {
+  color: rgba(148, 163, 184, 0.7);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 90px;
+}
+
+/* ── Hidden handles ── */
+.handle {
+  opacity: 0;
+}

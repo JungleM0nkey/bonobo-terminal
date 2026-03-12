@@ -1,0 +1,92 @@
+.root {
+  display: flex;
+  position: relative;
+  height: 100%;
+  background:
+    radial-gradient(circle, var(--mantine-color-default-border) 0.5px, transparent 0.5px)
+    0 0 / 20px 20px,
+    var(--mantine-color-body);
+}
+
+.backdrop {
+  position: absolute;
+  top: 16px;
+  left: 20px;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.12;
+}
+
+.backdropLogo {
+  height: 64px;
+  width: auto;
+  flex-shrink: 0;
+}
+
+.backdropTitle {
+  display: flex;
+  flex-direction: column;
+  font-family: 'JetBrains Mono', monospace;
+  font-weight: 700;
+  font-size: 22px;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: var(--mantine-color-text);
+  white-space: nowrap;
+}
+
+.chatArea {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  border: 2px solid transparent;
+  transition: border-color 200ms ease;
+  position: relative;
+  z-index: 1;
+
+  &[data-dragging] {
+    border-color: var(--mantine-primary-color-filled);
+  }
+}
+
+.messages {
+  flex: 1;
+  min-height: 0;
+}
+
+.input {
+  flex-shrink: 0;
+}
+
+.toast {
+  position: absolute;
+  top: 12px;
+  right: 16px;
+  z-index: 100;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  padding: 6px 14px;
+  border-radius: 4px;
+  background: light-dark(
+    var(--mantine-color-dark-7),
+    var(--mantine-color-dark-5)
+  );
+  color: light-dark(
+    var(--mantine-color-white),
+    var(--mantine-color-gray-3)
+  );
+  border: 1px solid var(--mantine-color-default-border);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-4px);
+  transition: opacity 350ms ease, transform 350ms ease;
+
+  &[data-visible] {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

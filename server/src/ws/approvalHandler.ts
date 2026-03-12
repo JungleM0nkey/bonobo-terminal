@@ -1,0 +1,242 @@
+import type { ServerWebSocket } from "bun";
+import type { ToolCall, ToolResult } from "../types/index.js";
+
+export interface ApprovalWSData {
+  convId: string;
+}
+
+// Pending approval requests — resolved when user approves/denies
+const pendingApprovals = new Map<
+  string,
+  {
+    resolve: (approved: boolean) => void;
+    toolCall: ToolCall;
+    convId: string;
+    timer: ReturnType<typeof setTimeout>;
+  }
+>();
+
+// Pending sudo password requests — resolved when user submits password
+const pendingSudoRequests = new Map<
+  string, // requestId
+  {
+    resolve: (password: string | null) => void;
+    convId: string;
+    timer: ReturnType<typeof setTimeout>;
+  }
+>();
+
+// Sensitive fields to redact before sending to frontend
+const REDACTED_FIELDS = new Set(["password", "key_path", "private_key", "passphrase"]);
+
+// Active WebSocket connections per conversation
+const approvalConnections = new Map<
+  string,
+  Set<ServerWebSocket<ApprovalWSData>>
+>();
+
+export function handleApprovalOpen(
+  ws: ServerWebSocket<ApprovalWSData>
+): void {
+  const { convId } = ws.data;
+  if (!approvalConnections.has(convId)) {
+    approvalConnections.set(convId, new Set());
+  }
+  approvalConnections.get(convId)!.add(ws);
+}
+
+export function handleApprovalMessage(
+  _ws: ServerWebSocket<ApprovalWSData>,
+  message: string | ArrayBuffer
+): void {
+  if (typeof message !== "string") return;
+
+  try {
+    const data = JSON.parse(message);
+
+    if (data.type === "tool:approve" && data.toolCallId) {
+      const pending = pendingApprovals.get(data.toolCallId);
+      if (pending) {
+        pending.resolve(true);
+        pendingApprovals.delete(data.toolCallId);
+      }
+    } else if (data.type === "tool:deny" && data.toolCallId) {
+      const pending = pendingApprovals.get(data.toolCallId);
+      if (pending) {
+        pending.resolve(false);
+        pendingApprovals.delete(data.toolCallId);
+      }
+    } else if (data.type === "sudo:response" && data.requestId) {
+      const pending = pendingSudoRequests.get(data.requestId);
+      if (pending) {
+        clearTimeout(pending.timer);
+        // password is null when user cancels
+        pending.resolve(typeof data.password === "string" ? data.password : null);
+        pendingSudoRequests.delete(data.requestId);
+      }
+    }
+  } catch {
+    // Invalid JSON
+  }
+}
+
+export function handleApprovalClose(
+  ws: ServerWebSocket<ApprovalWSData>
+): void {
+  const { convId } = ws.data;
+  const connections = approvalConnections.get(convId);
+  if (connections) {
+    connections.delete(ws);
+    if (connections.size === 0) {
+      approvalConnections.delete(convId);
+      // Auto-deny all pending approvals for this conversation
+      for (const [id, pending] of pendingApprovals) {
+        if (pending.convId === convId) {
+          clearTimeout(pending.timer);
+          pending.resolve(false);
+          pendingApprovals.delete(id);
+        }
+      }
+      // Auto-cancel all pending sudo requests for this conversation
+      for (const [id, pending] of pendingSudoRequests) {
+        if (pending.convId === convId) {
+          clearTimeout(pending.timer);
+          pending.resolve(null);
+          pendingSudoRequests.delete(id);
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Request approval from the user for a tool call.
+ * Sends the request via WebSocket and waits for the response.
+ */
+export async function requestApproval(
+  convId: string,
+  toolCall: ToolCall,
+  riskTier: string
+): Promise<boolean> {
+  const connections = approvalConnections.get(convId);
+  if (!connections || connections.size === 0) {
+    console.warn(`No approval WS connections for conversation ${convId}`);
+    return false;
+  }
+
+  // Redact sensitive fields before sending to frontend
+  const sanitizedArgs: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(toolCall.arguments)) {
+    sanitizedArgs[k] = REDACTED_FIELDS.has(k) ? "***" : v;
+  }
+
+  const payload = JSON.stringify({
+    type: "tool:request",
+    toolCall: {
+      id: toolCall.id,
+      name: toolCall.name,
+      arguments: sanitizedArgs,
+      riskTier,
+    },
+  });
+
+  for (const ws of connections) {
+    try {
+      ws.send(payload);
+    } catch {
+      // Dead connection
+    }
+  }
+
+  // Wait for approval/denial
+  return new Promise<boolean>((resolvePromise) => {
+    const timer = setTimeout(() => {
+      if (pendingApprovals.has(toolCall.id)) {
+        pendingApprovals.delete(toolCall.id);
+        resolvePromise(false);
+      }
+    }, 300_000);
+
+    pendingApprovals.set(toolCall.id, {
+      resolve: (approved: boolean) => {
+        clearTimeout(timer);
+        resolvePromise(approved);
+      },
+      toolCall,
+      convId,
+      timer,
+    });
+  });
+}
+
+/**
+ * Request the sudo password from the user via WebSocket.
+ * Returns the password string, or null if the user cancels or times out.
+ */
+export async function requestSudoPassword(
+  convId: string,
+  command: string,
+): Promise<string | null> {
+  const connections = approvalConnections.get(convId);
+  if (!connections || connections.size === 0) {
+    return null;
+  }
+
+  const requestId = crypto.randomUUID();
+
+  const payload = JSON.stringify({
+    type: "sudo:request",
+    requestId,
+    command,
+  });
+
+  for (const ws of connections) {
+    try {
+      ws.send(payload);
+    } catch {
+      // Dead connection
+    }
+  }
+
+  return new Promise<string | null>((resolvePromise) => {
+    const timer = setTimeout(() => {
+      if (pendingSudoRequests.has(requestId)) {
+        pendingSudoRequests.delete(requestId);
+        resolvePromise(null);
+      }
+    }, 120_000); // 2 minute timeout
+
+    pendingSudoRequests.set(requestId, {
+      resolve: (password: string | null) => {
+        clearTimeout(timer);
+        resolvePromise(password);
+      },
+      convId,
+      timer,
+    });
+  });
+}
+
+/**
+ * Send a tool result notification to the frontend.
+ */
+export function sendToolResult(
+  convId: string,
+  result: ToolResult
+): void {
+  const connections = approvalConnections.get(convId);
+  if (!connections) return;
+
+  const payload = JSON.stringify({
+    type: "tool:result",
+    ...result,
+  });
+
+  for (const ws of connections) {
+    try {
+      ws.send(payload);
+    } catch {
+      // Dead connection
+    }
+  }
+}

@@ -1,0 +1,7 @@
+.root {
+  border: 1px solid var(--mantine-color-yellow-7);
+  background: light-dark(
+    var(--mantine-color-yellow-0),
+    color-mix(in srgb, var(--mantine-color-dark-6) 92%, var(--mantine-color-yellow-9))
+  );
+}

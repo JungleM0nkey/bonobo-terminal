@@ -1,0 +1,113 @@
+import { useCallback, useEffect, useRef } from "react";
+import { useAppStore } from "../stores/appStore";
+import * as dlService from "../services/downloadService";
+
+export function useDownloads() {
+  const downloads = useAppStore((s) => s.downloads);
+  const addDownload = useAppStore((s) => s.addDownload);
+  const updateDownload = useAppStore((s) => s.updateDownload);
+  const removeDownload = useAppStore((s) => s.removeDownload);
+
+  // Track active SSE controllers so we can clean up
+  const sseControllers = useRef(new Map<string, AbortController>());
+
+  // Fetch current downloads on mount
+  useEffect(() => {
+    dlService.fetchDownloads().then((items) => {
+      for (const item of items) {
+        addDownload(item);
+        if (item.status === "downloading" || item.status === "queued") {
+          connectSSE(item.id);
+        }
+      }
+    });
+
+    return () => {
+      // Abort all SSE connections on unmount
+      for (const ctrl of sseControllers.current.values()) {
+        ctrl.abort();
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const connectSSE = useCallback(
+    (id: string) => {
+      // Don't double-connect
+      if (sseControllers.current.has(id)) return;
+
+      const ctrl = dlService.streamProgress(id, {
+        onProgress: (update) => updateDownload(id, update),
+        onComplete: (path) => {
+          updateDownload(id, { status: "complete", percent: 100, speed: 0, path });
+          sseControllers.current.delete(id);
+        },
+        onError: (error) => {
+          updateDownload(id, { status: "error", error, speed: 0 });
+          sseControllers.current.delete(id);
+        },
+      });
+      sseControllers.current.set(id, ctrl);
+    },
+    [updateDownload]
+  );
+
+  const start = useCallback(
+    async (url: string, filename?: string) => {
+      const item = await dlService.startDownload(url, filename);
+      addDownload(item);
+      connectSSE(item.id);
+      return item;
+    },
+    [addDownload, connectSSE]
+  );
+
+  const pause = useCallback(
+    async (id: string) => {
+      try {
+        await dlService.pauseDownload(id);
+        updateDownload(id, { status: "paused", speed: 0 });
+        const ctrl = sseControllers.current.get(id);
+        if (ctrl) {
+          ctrl.abort();
+          sseControllers.current.delete(id);
+        }
+      } catch { /* server may have already removed this download */ }
+    },
+    [updateDownload]
+  );
+
+  const resume = useCallback(
+    async (id: string) => {
+      try {
+        await dlService.resumeDownload(id);
+        updateDownload(id, { status: "queued" });
+        connectSSE(id);
+      } catch { /* server may have already removed this download */ }
+    },
+    [updateDownload, connectSSE]
+  );
+
+  const cancel = useCallback(
+    async (id: string) => {
+      try {
+        await dlService.cancelDownload(id);
+        removeDownload(id);
+        const ctrl = sseControllers.current.get(id);
+        if (ctrl) {
+          ctrl.abort();
+          sseControllers.current.delete(id);
+        }
+      } catch { /* server may have already removed this download */ }
+    },
+    [removeDownload]
+  );
+
+  return {
+    downloads: Array.from(downloads.values()),
+    start,
+    pause,
+    resume,
+    cancel,
+  };
+}

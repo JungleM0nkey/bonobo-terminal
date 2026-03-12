@@ -1,0 +1,112 @@
+import Dexie, { type EntityTable } from "dexie";
+import { serializeContent, deserializeContent } from "../types/chat";
+import type { ChatMessage } from "../types/chat";
+import { extractSources } from "../utils/sourceExtractor";
+
+interface StoredConversation {
+  id: string;
+  title: string;
+  model: string;
+  cwd: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+interface StoredMessage {
+  id: string;
+  conversationId: string;
+  role: "system" | "user" | "assistant" | "tool";
+  content: string | null;
+  toolCalls?: string; // JSON serialized
+  toolCallId?: string;
+  inlineToolCalls?: string; // JSON serialized InlineToolCall[]
+  timestamp: number;
+}
+
+class BonoboTerminalDB extends Dexie {
+  conversations!: EntityTable<StoredConversation, "id">;
+  messages!: EntityTable<StoredMessage, "id">;
+
+  constructor() {
+    super("terminal-assistant");
+
+    this.version(1).stores({
+      conversations: "id, updatedAt",
+      messages: "id, conversationId, timestamp",
+    });
+  }
+}
+
+const db = new BonoboTerminalDB();
+
+export const storageService = {
+  async listConversations(): Promise<StoredConversation[]> {
+    return db.conversations.orderBy("updatedAt").reverse().toArray();
+  },
+
+  async getConversation(id: string): Promise<StoredConversation | undefined> {
+    return db.conversations.get(id);
+  },
+
+  async saveConversation(conv: StoredConversation): Promise<void> {
+    await db.conversations.put(conv);
+  },
+
+  async deleteConversation(id: string): Promise<void> {
+    await db.transaction("rw", [db.conversations, db.messages], async () => {
+      await db.messages.where("conversationId").equals(id).delete();
+      await db.conversations.delete(id);
+    });
+  },
+
+  async clearAllConversations(): Promise<void> {
+    await db.transaction("rw", [db.conversations, db.messages], async () => {
+      await db.messages.clear();
+      await db.conversations.clear();
+    });
+  },
+
+  async getMessages(conversationId: string): Promise<ChatMessage[]> {
+    const stored = await db.messages
+      .where("conversationId")
+      .equals(conversationId)
+      .sortBy("timestamp");
+
+    return stored.map((m) => {
+      const inlineToolCalls = m.inlineToolCalls ? JSON.parse(m.inlineToolCalls) : undefined;
+      const sources = extractSources(inlineToolCalls);
+      return {
+        id: m.id,
+        role: m.role,
+        content: deserializeContent(m.content),
+        tool_calls: m.toolCalls ? JSON.parse(m.toolCalls) : undefined,
+        tool_call_id: m.toolCallId,
+        inlineToolCalls,
+        sources: sources.length > 0 ? sources : undefined,
+        timestamp: m.timestamp,
+      };
+    });
+  },
+
+  async saveMessage(conversationId: string, message: ChatMessage): Promise<void> {
+    await db.messages.put({
+      id: message.id,
+      conversationId,
+      role: message.role,
+      content: serializeContent(message.content),
+      toolCalls: message.tool_calls ? JSON.stringify(message.tool_calls) : undefined,
+      toolCallId: message.tool_call_id,
+      inlineToolCalls: message.inlineToolCalls ? JSON.stringify(message.inlineToolCalls) : undefined,
+      timestamp: message.timestamp,
+    });
+
+    await db.conversations
+      .where("id")
+      .equals(conversationId)
+      .modify({ updatedAt: Date.now() });
+  },
+
+  async updateMessage(messageId: string, content: string): Promise<void> {
+    await db.messages.update(messageId, { content });
+  },
+};

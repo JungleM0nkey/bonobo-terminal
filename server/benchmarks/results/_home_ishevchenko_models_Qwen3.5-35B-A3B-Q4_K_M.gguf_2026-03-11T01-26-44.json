@@ -1,0 +1,213 @@
+{
+  "model": {
+    "id": "/home/ishevchenko/models/Qwen3.5-35B-A3B-Q4_K_M.gguf",
+    "params": "34.7B",
+    "contextSize": 262144
+  },
+  "timestamp": "2026-03-11T01:26:44.151Z",
+  "summary": {
+    "passed": 6,
+    "total": 13,
+    "avgTtftMs": 651,
+    "avgTokensPerSecond": 16,
+    "avgThinkingWords": 147,
+    "totalPromptTokens": 1834,
+    "totalCompletionTokens": 3997
+  },
+  "results": [
+    {
+      "name": "Simple greeting",
+      "category": "simple",
+      "ttftMs": 268.004482,
+      "totalMs": 14453.006263,
+      "promptTokens": 16,
+      "completionTokens": 242,
+      "tokensPerSecond": 16.743921340401346,
+      "thinkingTokens": 129,
+      "contentLength": 270,
+      "responsePreview": "Hello! I'm Qwen3.5, the latest large language model developed by Tongyi Lab. I can help you with a wide range of tasks, ",
+      "passed": true,
+      "notes": []
+    },
+    {
+      "name": "Factual question",
+      "category": "simple",
+      "ttftMs": 293.16513399999894,
+      "totalMs": 3927.5758449999994,
+      "promptTokens": 22,
+      "completionTokens": 64,
+      "tokensPerSecond": 16.29503860033033,
+      "thinkingTokens": 32,
+      "contentLength": 0,
+      "responsePreview": "",
+      "passed": false,
+      "notes": [
+        "Expected \"Paris\", got: \"\""
+      ]
+    },
+    {
+      "name": "Math word problem",
+      "category": "reasoning",
+      "ttftMs": 587.6332780000012,
+      "totalMs": 19796.199011,
+      "promptTokens": 48,
+      "completionTokens": 332,
+      "tokensPerSecond": 16.770896262232974,
+      "thinkingTokens": 135,
+      "contentLength": 91,
+      "responsePreview": "*   **Apples:** 5 × $2 = $10 *   **Oranges:** 3 × $3 = $9 *   **Total:** $10 + $9 = **$19**",
+      "passed": true,
+      "notes": []
+    },
+    {
+      "name": "Logic puzzle",
+      "category": "reasoning",
+      "ttftMs": 410.03245400000014,
+      "totalMs": 30569.931796999997,
+      "promptTokens": 36,
+      "completionTokens": 512,
+      "tokensPerSecond": 16.74848355566974,
+      "thinkingTokens": 283,
+      "contentLength": 0,
+      "responsePreview": "",
+      "passed": false,
+      "notes": []
+    },
+    {
+      "name": "Multi-step reasoning",
+      "category": "reasoning",
+      "ttftMs": 503.5772250000009,
+      "totalMs": 62146.54526700001,
+      "promptTokens": 40,
+      "completionTokens": 1024,
+      "tokensPerSecond": 16.477183013160136,
+      "thinkingTokens": 497,
+      "contentLength": 0,
+      "responsePreview": "",
+      "passed": false,
+      "notes": []
+    },
+    {
+      "name": "Code generation (TypeScript)",
+      "category": "code",
+      "ttftMs": 555.1873499999929,
+      "totalMs": 30016.728999000014,
+      "promptTokens": 48,
+      "completionTokens": 512,
+      "tokensPerSecond": 17.057155029019217,
+      "thinkingTokens": 251,
+      "contentLength": 0,
+      "responsePreview": "",
+      "passed": false,
+      "notes": [
+        "Missing function signature",
+        "Missing core logic (toLowerCase/replace/reverse)"
+      ]
+    },
+    {
+      "name": "Bug finding",
+      "category": "code",
+      "ttftMs": 535.8503830000118,
+      "totalMs": 25263.24629400001,
+      "promptTokens": 90,
+      "completionTokens": 439,
+      "tokensPerSecond": 17.377022528742156,
+      "thinkingTokens": 115,
+      "contentLength": 957,
+      "responsePreview": "The bug in the code is that it initializes `max` to `0`, which causes incorrect results when all elements in the array a",
+      "passed": true,
+      "notes": []
+    },
+    {
+      "name": "Single tool call (list files)",
+      "category": "tool_calling",
+      "ttftMs": 1388.941936999996,
+      "totalMs": 7495.557493,
+      "promptTokens": 467,
+      "completionTokens": 112,
+      "tokensPerSecond": 14.942184100995194,
+      "thinkingTokens": 65,
+      "contentLength": 0,
+      "responsePreview": "",
+      "passed": true,
+      "notes": []
+    },
+    {
+      "name": "Tool call with correct params (read file)",
+      "category": "tool_calling",
+      "ttftMs": 1227.3267089999863,
+      "totalMs": 4696.100088999985,
+      "promptTokens": 467,
+      "completionTokens": 61,
+      "tokensPerSecond": 12.989501680955378,
+      "thinkingTokens": 22,
+      "contentLength": 0,
+      "responsePreview": "",
+      "passed": true,
+      "notes": []
+    },
+    {
+      "name": "No tool call when unnecessary",
+      "category": "tool_calling",
+      "ttftMs": 1389.0595470000117,
+      "totalMs": 5044.541471000004,
+      "promptTokens": 473,
+      "completionTokens": 59,
+      "tokensPerSecond": 11.695810281108491,
+      "thinkingTokens": 37,
+      "contentLength": 9,
+      "responsePreview": "2 + 2 = 4",
+      "passed": true,
+      "notes": []
+    },
+    {
+      "name": "Format constraint (JSON output)",
+      "category": "instruction",
+      "ttftMs": 526.4599239999952,
+      "totalMs": 16027.305255999992,
+      "promptTokens": 44,
+      "completionTokens": 256,
+      "tokensPerSecond": 15.972741263174212,
+      "thinkingTokens": 106,
+      "contentLength": 0,
+      "responsePreview": "",
+      "passed": false,
+      "notes": [
+        "Output is not valid JSON array"
+      ]
+    },
+    {
+      "name": "Length constraint",
+      "category": "instruction",
+      "ttftMs": 337.17197700002,
+      "totalMs": 14724.77966,
+      "promptTokens": 27,
+      "completionTokens": 256,
+      "tokensPerSecond": 17.385659134542188,
+      "thinkingTokens": 153,
+      "contentLength": 0,
+      "responsePreview": "",
+      "passed": false,
+      "notes": [
+        "Expected ~2 sentences, counted 0"
+      ]
+    },
+    {
+      "name": "Multi-turn context retention",
+      "category": "context",
+      "ttftMs": 446.27160300000105,
+      "totalMs": 7474.072053000011,
+      "promptTokens": 56,
+      "completionTokens": 128,
+      "tokensPerSecond": 17.125871826272025,
+      "thinkingTokens": 80,
+      "contentLength": 0,
+      "responsePreview": "",
+      "passed": false,
+      "notes": [
+        "Failed to recall name 'Alex'",
+        "Failed to recall job 'data engineer'"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,88 @@
+// Shared backend types
+
+export type RiskTier = "read" | "write" | "execute" | "destructive";
+
+// Vision content parts (OpenAI format)
+export interface TextContentPart {
+  type: "text";
+  text: string;
+}
+
+export interface ImageContentPart {
+  type: "image_url";
+  image_url: { url: string };
+}
+
+export type ContentPart = TextContentPart | ImageContentPart;
+
+export interface ToolDefinition {
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
+  required?: string[];
+  riskTier: RiskTier;
+}
+
+export interface ToolCall {
+  id: string;
+  name: string;
+  arguments: Record<string, unknown>;
+}
+
+export interface ToolResult {
+  toolCallId: string;
+  content: string;
+  status: "success" | "error" | "denied";
+}
+
+export interface OpenAIToolCall {
+  id: string;
+  type: "function";
+  function: {
+    name: string;
+    arguments: string;
+  };
+}
+
+export interface ChatMessage {
+  role: "system" | "user" | "assistant" | "tool";
+  content: string | ContentPart[] | null;
+  tool_calls?: OpenAIToolCall[];
+  tool_call_id?: string;
+}
+
+export interface SSEChunk {
+  id?: string;
+  choices: Array<{
+    delta: {
+      role?: string;
+      content?: string | null;
+      /** Structured reasoning/thinking content (used by DeepSeek, Synthetic, etc.)
+       *  instead of <think> tags inside content. */
+      reasoning_content?: string | null;
+      tool_calls?: Array<{
+        index: number;
+        id?: string;
+        function?: {
+          name?: string;
+          arguments?: string;
+        };
+      }>;
+    };
+    finish_reason: string | null;
+  }>;
+  usage?: {
+    prompt_tokens: number;
+    completion_tokens: number;
+    total_tokens: number;
+  };
+}
+
+export interface ConversationMeta {
+  id: string;
+  title: string;
+  model: string;
+  cwd: string;
+  createdAt: string;
+  updatedAt: string;
+}

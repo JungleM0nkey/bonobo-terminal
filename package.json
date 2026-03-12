@@ -1,0 +1,23 @@
+{
+  "name": "bonobo-terminal",
+  "private": true,
+  "scripts": {
+    "dev": "bun run --filter '*' dev",
+    "dev:server": "bun run --filter server dev",
+    "dev:client": "bun run --filter bonobo-terminal-client dev",
+    "build": "bun run --filter bonobo-terminal-client build",
+    "build:server": "echo 'Server runs from source via bun'",
+    "build:client": "bun run build",
+    "test": "bun run test:server",
+    "test:server": "cd server && bun test",
+    "test:e2e": "npx playwright test"
+  },
+  "workspaces": ["server", "src"],
+  "devDependencies": {
+    "@playwright/test": "^1.58.2"
+  },
+  "dependencies": {
+    "@xyflow/react": "^12.10.1",
+    "simple-icons": "^16.11.0"
+  }
+}

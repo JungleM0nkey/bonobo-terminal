@@ -1,0 +1,97 @@
+.root {
+  font-size: var(--mantine-font-size-xs);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.filterInput {
+  max-width: 200px;
+}
+
+.tableWrapper {
+  max-height: 320px;
+  overflow-y: auto;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+
+  & thead {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+
+  & th {
+    text-align: left;
+    font-weight: 600;
+    font-size: var(--mantine-font-size-xs);
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--mantine-color-default-border);
+    background: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6));
+    color: var(--mantine-color-dimmed);
+  }
+
+  & td {
+    padding: 4px 8px;
+    vertical-align: middle;
+    border-bottom: 1px solid light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-5));
+  }
+}
+
+.thName {
+  width: 28%;
+}
+
+.thGroup {
+  width: 12%;
+}
+
+.thDesc {
+  width: 60%;
+}
+
+.row {
+  transition: background 100ms ease;
+
+  &:hover {
+    background: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-5));
+  }
+}
+
+.tdName {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tdGroup {
+  white-space: nowrap;
+}
+
+.tdDesc {
+  overflow: hidden;
+}
+
+.toolName {
+  font-family: var(--mantine-font-family-monospace);
+  font-size: calc(var(--mantine-font-size-xs) - 1px);
+  color: light-dark(var(--mantine-color-blue-7), var(--mantine-color-blue-4));
+  background: none;
+  padding: 0;
+}
+
+.descText {
+  display: block;
+  max-width: 100%;
+}

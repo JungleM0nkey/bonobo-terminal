@@ -1,0 +1,54 @@
+import { useEffect } from "react";
+import { Drawer, Stack, PasswordInput, Divider } from "@mantine/core";
+import { LlamaManager } from "./LlamaManager";
+import { ModelSelector } from "./ModelSelector";
+import { McpServerSettings } from "./McpServerSettings";
+import { SshSettings } from "./SshSettings";
+import { useAppStore } from "../../stores/appStore";
+
+export function SettingsDrawer() {
+  const settingsOpen = useAppStore((s) => s.settingsOpen);
+  const toggleSettings = useAppStore((s) => s.toggleSettings);
+  const authToken = useAppStore((s) => s.authToken);
+  const setAuthToken = useAppStore((s) => s.setAuthToken);
+
+  // Open settings drawer when auth is required (401 from any API call)
+  // Guard: only open, never close — prevents toggling closed when
+  // child components (LlamaManager, ModelSelector) trigger 401s on mount
+  useEffect(() => {
+    const handler = () => {
+      if (!useAppStore.getState().settingsOpen) {
+        toggleSettings();
+      }
+    };
+    window.addEventListener("ta:auth-required", handler);
+    return () => window.removeEventListener("ta:auth-required", handler);
+  }, [toggleSettings]);
+
+  return (
+    <Drawer
+      opened={settingsOpen}
+      onClose={toggleSettings}
+      title="Settings"
+      position="right"
+      size="md"
+    >
+      <Stack gap="lg">
+        <LlamaManager />
+        <Divider />
+        <ModelSelector />
+        <PasswordInput
+          label="Auth Token"
+          description="Bearer token from server console or .auth-token file"
+          value={authToken}
+          onChange={(e) => setAuthToken(e.currentTarget.value)}
+          placeholder="Paste token here"
+        />
+        <Divider />
+        <McpServerSettings />
+        <Divider />
+        <SshSettings />
+      </Stack>
+    </Drawer>
+  );
+}

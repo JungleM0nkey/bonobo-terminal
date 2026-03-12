@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.env
+.auth-token
+*.log
+server/.env
+server/node_modules/
+server/dist/
+.auth-token

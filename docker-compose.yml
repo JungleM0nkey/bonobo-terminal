@@ -1,0 +1,23 @@
+version: "3.8"
+
+services:
+  server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      - PORT=3000
+      - CORS_ORIGIN=${CORS_ORIGIN:-http://localhost:3000}
+      - LLM_BASE_URL=${LLM_BASE_URL:-http://host.docker.internal:8080}
+      - TA_AUTH_TOKEN=${TA_AUTH_TOKEN:-}
+      - MINDBASE_URL=${MINDBASE_URL:-http://host.docker.internal:18003}
+      - MINDBASE_TIMEOUT_MS=${MINDBASE_TIMEOUT_MS:-5000}
+      - MEILISEARCH_URL=${MEILISEARCH_URL:-http://host.docker.internal:7700}
+      - MEILISEARCH_KEY=${MEILISEARCH_KEY:-}
+      - MEILISEARCH_TIMEOUT_MS=${MEILISEARCH_TIMEOUT_MS:-5000}
+      - CRAWL4AI_MCP_URL=${CRAWL4AI_MCP_URL:-http://host.docker.internal:11235/mcp/sse}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped

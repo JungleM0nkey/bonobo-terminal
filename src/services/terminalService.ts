@@ -1,0 +1,86 @@
+import { wsUrl, getAuthToken } from "./api";
+
+/** Control message prefix from server */
+const CTRL_PREFIX = "\x00";
+
+export interface TerminalControlMessage {
+  type: string;
+  [key: string]: unknown;
+}
+
+export class TerminalWS {
+  private ws: WebSocket | null = null;
+  private onDataCallback: ((data: string) => void) | null = null;
+  private onCloseCallback: (() => void) | null = null;
+  private onControlCallback: ((msg: TerminalControlMessage) => void) | null = null;
+
+  connect(conversationId: string) {
+    const url = wsUrl(`/ws/terminal/${conversationId}`);
+    this.ws = new WebSocket(url);
+
+    this.ws.onopen = () => {
+      const token = getAuthToken();
+      if (token) {
+        this.ws?.send(JSON.stringify({ type: "auth", token }));
+      }
+    };
+
+    this.ws.onmessage = (event) => {
+      const raw = typeof event.data === "string" ? event.data : "";
+
+      // Check for control message prefix
+      if (raw.startsWith(CTRL_PREFIX)) {
+        try {
+          const msg = JSON.parse(raw.slice(1)) as TerminalControlMessage;
+          this.onControlCallback?.(msg);
+        } catch {
+          // Malformed control message — ignore
+        }
+        return;
+      }
+
+      this.onDataCallback?.(raw);
+    };
+
+    this.ws.onclose = () => {
+      this.onCloseCallback?.();
+    };
+
+    this.ws.onerror = () => {
+      console.error("Terminal WebSocket error");
+    };
+  }
+
+  send(data: string) {
+    if (this.ws?.readyState === WebSocket.OPEN) {
+      this.ws.send(data);
+    }
+  }
+
+  resize(cols: number, rows: number) {
+    if (this.ws?.readyState === WebSocket.OPEN) {
+      this.ws.send(JSON.stringify({ type: "resize", cols, rows }));
+    }
+  }
+
+  onData(callback: (data: string) => void) {
+    this.onDataCallback = callback;
+  }
+
+  onClose(callback: () => void) {
+    this.onCloseCallback = callback;
+  }
+
+  onControl(callback: (msg: TerminalControlMessage) => void) {
+    this.onControlCallback = callback;
+  }
+
+  disconnect() {
+    this.ws?.close();
+    this.ws = null;
+  }
+
+  get connected() {
+    return this.ws?.readyState === WebSocket.OPEN;
+  }
+}

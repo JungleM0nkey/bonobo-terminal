@@ -1,0 +1,269 @@
+import EasyDl from "easydl";
+import { resolve, basename } from "path";
+import { mkdirSync, existsSync, unlinkSync, readdirSync } from "fs";
+import { EventEmitter } from "events";
+
+const MAX_CONCURRENT = 5;
+
+/** Reject URLs targeting private/internal networks or non-HTTP schemes. */
+function validateUrl(url: string): void {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new Error("Invalid URL");
+  }
+
+  const scheme = parsed.protocol.toLowerCase();
+  if (scheme !== "http:" && scheme !== "https:") {
+    throw new Error(`Blocked URL scheme: ${scheme}`);
+  }
+
+  const hostname = parsed.hostname.toLowerCase();
+
+  // Block obvious names
+  if (hostname === "localhost" || hostname === "::1" || hostname === "0.0.0.0") {
+    throw new Error("Downloads from localhost/loopback are not allowed");
+  }
+
+  // Block IPv6 loopback in bracket form
+  if (hostname === "[::1]") {
+    throw new Error("Downloads from localhost/loopback are not allowed");
+  }
+
+  // Check IPv4 private ranges
+  const ipv4Match = hostname.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4Match) {
+    const [, a, b] = ipv4Match.map(Number);
+    if (
+      a === 127 ||                         // 127.0.0.0/8
+      a === 10 ||                           // 10.0.0.0/8
+      (a === 172 && b >= 16 && b <= 31) ||  // 172.16.0.0/12
+      (a === 192 && b === 168) ||           // 192.168.0.0/16
+      (a === 169 && b === 254) ||           // 169.254.0.0/16 (link-local / cloud metadata)
+      a === 0                               // 0.0.0.0/8
+    ) {
+      throw new Error("Downloads from private/internal IP addresses are not allowed");
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
+
+export type DownloadStatus = "queued" | "downloading" | "paused" | "complete" | "error";
+
+export interface DownloadEntry {
+  id: string;
+  url: string;
+  filename: string;
+  destPath: string;
+  status: DownloadStatus;
+  downloaded: number;
+  total: number;
+  speed: number;
+  percent: number;
+  error?: string;
+}
+
+// ---------------------------------------------------------------------------
+// Download Manager
+// ---------------------------------------------------------------------------
+
+class DownloadManager extends EventEmitter {
+  private downloads = new Map<string, DownloadEntry>();
+  private instances = new Map<string, EasyDl>();
+  private downloadDir: string;
+
+  constructor() {
+    super();
+    this.downloadDir = process.env.DOWNLOAD_DIR ?? resolve(process.env.HOME ?? "/tmp", "Downloads");
+    if (!existsSync(this.downloadDir)) {
+      mkdirSync(this.downloadDir, { recursive: true });
+    }
+  }
+
+  /** Start a new download. Returns the entry immediately (metadata resolved async). */
+  async startDownload(url: string, filename?: string): Promise<DownloadEntry> {
+    validateUrl(url);
+
+    if (this.instances.size >= MAX_CONCURRENT) {
+      throw new Error(`Concurrency limit reached (max ${MAX_CONCURRENT} simultaneous downloads)`);
+    }
+
+    const id = crypto.randomUUID();
+
+    // Derive filename from URL if not provided
+    if (!filename) {
+      try {
+        const urlObj = new URL(url);
+        const pathSegments = urlObj.pathname.split("/").filter(Boolean);
+        filename = decodeURIComponent(pathSegments[pathSegments.length - 1] || "download");
+      } catch {
+        filename = "download";
+      }
+    }
+
+    // Sanitize filename to prevent path traversal
+    filename = basename(filename);
+    if (!filename || filename === "." || filename === "..") {
+      filename = "download";
+    }
+
+    const destPath = resolve(this.downloadDir, filename);
+
+    const entry: DownloadEntry = {
+      id,
+      url,
+      filename,
+      destPath,
+      status: "queued",
+      downloaded: 0,
+      total: 0,
+      speed: 0,
+      percent: 0,
+    };
+
+    this.downloads.set(id, entry);
+    this._startInstance(id, entry);
+    return entry;
+  }
+
+  /** Pause an active download (destroys the EasyDL instance; resume recreates it). */
+  pauseDownload(id: string): DownloadEntry | null {
+    const entry = this.downloads.get(id);
+    if (!entry || entry.status !== "downloading") return entry ?? null;
+
+    const instance = this.instances.get(id);
+    if (instance) {
+      instance.destroy();
+      this.instances.delete(id);
+    }
+
+    entry.status = "paused";
+    entry.speed = 0;
+    this.emit("update", id, entry);
+    return entry;
+  }
+
+  /** Resume a paused download. EasyDL auto-detects existing chunks. */
+  resumeDownload(id: string): DownloadEntry | null {
+    const entry = this.downloads.get(id);
+    if (!entry || entry.status !== "paused") return entry ?? null;
+
+    entry.status = "queued";
+    this.emit("update", id, entry);
+    this._startInstance(id, entry);
+    return entry;
+  }
+
+  /** Cancel and remove a download, cleaning up partial files. */
+  cancelDownload(id: string): boolean {
+    const entry = this.downloads.get(id);
+    if (!entry) return false;
+
+    const instance = this.instances.get(id);
+    if (instance) {
+      instance.destroy();
+      this.instances.delete(id);
+    }
+
+    // Clean up chunk files
+    this._cleanupChunks(entry.destPath);
+
+    this.downloads.delete(id);
+    this.emit("removed", id);
+    return true;
+  }
+
+  listDownloads(): DownloadEntry[] {
+    return Array.from(this.downloads.values());
+  }
+
+  getDownload(id: string): DownloadEntry | null {
+    return this.downloads.get(id) ?? null;
+  }
+
+  // -------------------------------------------------------------------------
+  // Private
+  // -------------------------------------------------------------------------
+
+  private _startInstance(id: string, entry: DownloadEntry) {
+    const dl = new EasyDl(entry.url, entry.destPath, {
+      connections: 5,
+      existBehavior: "new_file",
+      maxRetry: 3,
+      retryDelay: 1000,
+      retryBackoff: 1000,
+      reportInterval: 500,
+    });
+
+    this.instances.set(id, dl);
+
+    dl.on("metadata", (meta) => {
+      entry.total = meta.size;
+      entry.destPath = meta.savedFilePath ?? entry.destPath;
+      entry.status = "downloading";
+      this.emit("update", id, entry);
+    });
+
+    dl.on("progress", (report) => {
+      entry.downloaded = report.total.bytes ?? 0;
+      entry.speed = report.total.speed ?? 0;
+      entry.percent = Math.round(report.total.percentage * 100) / 100;
+      entry.status = "downloading";
+      this.emit("update", id, entry);
+    });
+
+    dl.on("end", () => {
+      entry.status = "complete";
+      entry.percent = 100;
+      entry.speed = 0;
+      entry.downloaded = entry.total;
+      this.instances.delete(id);
+      this.emit("update", id, entry);
+    });
+
+    dl.on("error", (err) => {
+      entry.status = "error";
+      entry.error = err.message;
+      entry.speed = 0;
+      this.instances.delete(id);
+      this.emit("update", id, entry);
+    });
+
+    dl.start();
+  }
+
+  /** Destroy all active downloads for graceful shutdown. */
+  destroy() {
+    for (const instance of this.instances.values()) {
+      try { instance.destroy(); } catch { /* best effort */ }
+    }
+    this.instances.clear();
+    this.downloads.clear();
+  }
+
+  /** Remove leftover chunk files (EasyDL creates .0, .1, etc.) */
+  private _cleanupChunks(destPath: string) {
+    try {
+      // Remove the main file if it exists
+      if (existsSync(destPath)) unlinkSync(destPath);
+
+      // Remove chunk files (filename.0, filename.1, ...)
+      const dir = resolve(destPath, "..");
+      const base = destPath.split("/").pop() ?? "";
+      if (!base) return;
+
+      const files = readdirSync(dir);
+      for (const f of files) {
+        if (f.startsWith(base + ".") && /\.\d+$/.test(f)) {
+          try { unlinkSync(resolve(dir, f)); } catch { /* ignore */ }
+        }
+      }
+    } catch { /* best effort */ }
+  }
+}
+
+export const downloadManager = new DownloadManager();

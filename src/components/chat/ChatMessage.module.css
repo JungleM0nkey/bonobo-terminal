@@ -1,0 +1,46 @@
+.root {
+  border-bottom: 1px solid light-dark(
+    var(--mantine-color-gray-2),
+    var(--mantine-color-dark-5)
+  );
+
+  &[data-role="user"] {
+    background: light-dark(
+      var(--mantine-color-gray-0),
+      var(--mantine-color-dark-6)
+    );
+  }
+
+  &[data-role="assistant"] {
+    background: light-dark(
+      var(--mantine-color-body),
+      color-mix(in srgb, var(--mantine-color-dark-7) 94%, var(--mantine-color-teal-9))
+    );
+  }
+
+  &[data-role="system"] {
+    background: transparent;
+    border-bottom-color: transparent;
+  }
+}
+
+.actions {
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+
+.root:hover .actions {
+  opacity: 1;
+}
+
+.content {
+  flex: 1;
+  min-width: 0;
+}
+
+.systemContent {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  color: var(--mantine-color-dimmed);
+  padding-left: 28px;
+}

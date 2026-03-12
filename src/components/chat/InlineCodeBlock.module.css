@@ -1,0 +1,15 @@
+.root {
+  margin-block: var(--mantine-spacing-xs);
+  overflow: hidden;
+}
+
+.header {
+  border-bottom: 1px solid var(--mantine-color-default-border);
+  background: var(--mantine-color-default);
+}
+
+.code {
+  margin: 0;
+  border-radius: 0;
+  border: none;
+}

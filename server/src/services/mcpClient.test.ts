@@ -1,0 +1,190 @@
+import { describe, it, expect, beforeEach } from "bun:test";
+import {
+  McpClientService,
+  DEFAULT_MCP_SERVERS,
+  type McpServerConfig,
+} from "./mcpClient.js";
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+function makeService(): McpClientService {
+  return new McpClientService();
+}
+
+// ---------------------------------------------------------------------------
+// Config validation
+// ---------------------------------------------------------------------------
+
+describe("McpClientService — config validation", () => {
+  let svc: McpClientService;
+
+  beforeEach(() => {
+    svc = makeService();
+  });
+
+  it("rejects config with empty name", async () => {
+    await expect(
+      svc.connect({ name: "", transport: "sse", url: "http://x" }),
+    ).rejects.toThrow("non-empty name");
+  });
+
+  it("rejects SSE config without url", async () => {
+    await expect(
+      svc.connect({ name: "no-url", transport: "sse" }),
+    ).rejects.toThrow("requires a url");
+  });
+
+  it("rejects SSE config with invalid url", async () => {
+    await expect(
+      svc.connect({ name: "bad-url", transport: "sse", url: "not-a-url" }),
+    ).rejects.toThrow("invalid url");
+  });
+
+  it("rejects stdio config without command", async () => {
+    await expect(
+      svc.connect({ name: "no-cmd", transport: "stdio" }),
+    ).rejects.toThrow("requires a command");
+  });
+
+  it("rejects unsupported transport", async () => {
+    await expect(
+      svc.connect({
+        name: "bad-transport",
+        transport: "websocket" as "sse",
+      }),
+    ).rejects.toThrow("unsupported transport");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Connection pool management (without real servers)
+// ---------------------------------------------------------------------------
+
+describe("McpClientService — connection pool introspection", () => {
+  let svc: McpClientService;
+
+  beforeEach(() => {
+    svc = makeService();
+  });
+
+  it("starts with no connected servers", () => {
+    expect(svc.getConnectedServers()).toEqual([]);
+  });
+
+  it("isConnected returns false for unknown server", () => {
+    expect(svc.isConnected("nonexistent")).toBe(false);
+  });
+
+  it("getCachedTools returns empty for unknown server", () => {
+    expect(svc.getCachedTools("nonexistent")).toEqual([]);
+  });
+
+  it("getCachedTools returns empty when no servers connected", () => {
+    expect(svc.getCachedTools()).toEqual([]);
+  });
+
+  it("disconnect is a no-op for unknown server", async () => {
+    // Should not throw.
+    await svc.disconnect("ghost");
+  });
+
+  it("disconnectAll is safe with no connections", async () => {
+    await svc.disconnectAll();
+    expect(svc.getConnectedServers()).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Error handling for tool operations on disconnected servers
+// ---------------------------------------------------------------------------
+
+describe("McpClientService — error handling", () => {
+  let svc: McpClientService;
+
+  beforeEach(() => {
+    svc = makeService();
+  });
+
+  it("callTool throws for unknown server", async () => {
+    await expect(
+      svc.callTool("missing-server", "some_tool", {}),
+    ).rejects.toThrow('not connected');
+  });
+
+  it("callTool error includes connected server names", async () => {
+    await expect(
+      svc.callTool("missing-server", "some_tool", {}),
+    ).rejects.toThrow("Connected servers: []");
+  });
+
+  it("listTools throws for unknown server name", async () => {
+    await expect(svc.listTools("missing")).rejects.toThrow("not connected");
+  });
+
+  it("listTools returns empty array when no servers connected (all mode)", async () => {
+    const tools = await svc.listTools();
+    expect(tools).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Default server configs
+// ---------------------------------------------------------------------------
+
+describe("DEFAULT_MCP_SERVERS", () => {
+  it("contains crawl4ai as an SSE server", () => {
+    const crawl4ai = DEFAULT_MCP_SERVERS.find((s) => s.name === "crawl4ai");
+    expect(crawl4ai).toBeDefined();
+    expect(crawl4ai!.transport).toBe("sse");
+    expect(crawl4ai!.url).toContain("11235");
+    expect(crawl4ai!.enabled).toBe(true);
+  });
+
+  it("all configs have valid structure", () => {
+    for (const cfg of DEFAULT_MCP_SERVERS) {
+      expect(typeof cfg.name).toBe("string");
+      expect(cfg.name.length).toBeGreaterThan(0);
+      expect(["sse", "stdio"]).toContain(cfg.transport);
+
+      if (cfg.transport === "sse") {
+        expect(typeof cfg.url).toBe("string");
+        // Validate URL is parseable.
+        expect(() => new URL(cfg.url!)).not.toThrow();
+      }
+
+      if (cfg.transport === "stdio") {
+        expect(typeof cfg.command).toBe("string");
+      }
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Connection failure handling (real network — will fail immediately)
+// ---------------------------------------------------------------------------
+
+describe("McpClientService — connection failures", () => {
+  let svc: McpClientService;
+
+  beforeEach(() => {
+    svc = makeService();
+  });
+
+  it("connect wraps transport errors with server name", async () => {
+    // Port 1 is almost certainly not running an MCP server.
+    const cfg: McpServerConfig = {
+      name: "unreachable",
+      transport: "sse",
+      url: "http://127.0.0.1:1/mcp/sse",
+    };
+
+    await expect(svc.connect(cfg)).rejects.toThrow(
+      /Failed to connect to MCP server "unreachable"/,
+    );
+
+    // Should not leave a dangling entry.
+    expect(svc.isConnected("unreachable")).toBe(false);
+  });
+});

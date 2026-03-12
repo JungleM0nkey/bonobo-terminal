@@ -1,0 +1,219 @@
+import type { ChatMessage } from "../types/chat";
+import { getAuthToken } from "./api";
+
+interface SSECallbacks {
+  onToken: (token: string) => void;
+  onThinking: (token: string) => void;
+  onTools: (names: string[]) => void;
+  onToolResult: (data: { tool_call_id: string; result: string | { content: string; status: string; toolCallId: string } }) => void;
+  onToolCalls?: (calls: Array<{ id: string; name: string; arguments: unknown }>) => void;
+  onToolExecuting?: (data: { tool_call_id: string; name: string }) => void;
+  onUsage?: (usage: { prompt_tokens: number; completion_tokens: number; total_tokens: number }) => void;
+  onFallback?: (data: { from: string; reason: string; retryAfter?: number | null }) => void;
+  onRateLimit?: (data: { error: string; retryAfter?: number | null }) => void;
+  onDone: () => void;
+  onError: (error: Error) => void;
+}
+
+/** Serialize history for wire format — ContentPart[] messages become JSON string */
+function serializeHistory(history: ChatMessage[]) {
+  return history.map((m) => ({
+    role: m.role,
+    content: Array.isArray(m.content) ? JSON.stringify(m.content) : m.content,
+    tool_calls: m.tool_calls,
+    tool_call_id: m.tool_call_id,
+  }));
+}
+
+async function readSSEStream(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  callbacks: SSECallbacks,
+  signal?: AbortSignal
+): Promise<void> {
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+
+      for (const line of lines) {
+        if (!line.startsWith("data: ")) continue;
+
+        const data = line.slice(6).trim();
+        if (data === "[DONE]") {
+          callbacks.onDone();
+          return;
+        }
+
+        try {
+          const parsed = JSON.parse(data);
+
+          if (parsed.type === "tools") {
+            callbacks.onTools(parsed.names);
+            continue;
+          }
+
+          if (parsed.type === "thinking") {
+            callbacks.onThinking(parsed.content);
+            continue;
+          }
+
+          if (parsed.type === "content") {
+            callbacks.onToken(parsed.content);
+            continue;
+          }
+
+          if (parsed.type === "tool_result") {
+            callbacks.onToolResult({
+              tool_call_id: parsed.tool_call_id,
+              result: parsed.result,
+            });
+            continue;
+          }
+
+          if (parsed.type === "tool_executing") {
+            callbacks.onToolExecuting?.({
+              tool_call_id: parsed.tool_call_id,
+              name: parsed.name,
+            });
+            continue;
+          }
+
+          if (parsed.type === "tool_calls") {
+            callbacks.onToolCalls?.(parsed.calls);
+            continue;
+          }
+
+          if (parsed.type === "usage") {
+            callbacks.onUsage?.(parsed.usage);
+            continue;
+          }
+
+          if (parsed.type === "fallback") {
+            callbacks.onFallback?.({
+              from: parsed.from,
+              reason: parsed.reason,
+              retryAfter: parsed.retryAfter,
+            });
+            continue;
+          }
+
+          if (parsed.type === "rate_limit") {
+            callbacks.onRateLimit?.({
+              error: parsed.error,
+              retryAfter: parsed.retryAfter,
+            });
+            continue;
+          }
+
+          if (parsed.type === "error") {
+            callbacks.onError(new Error(parsed.error ?? "Unknown LLM error"));
+            continue;
+          }
+        } catch {
+          // Skip malformed JSON lines
+        }
+      }
+    }
+
+    callbacks.onDone();
+  } catch (err) {
+    if (signal?.aborted) {
+      callbacks.onDone();
+      return;
+    }
+    callbacks.onError(err instanceof Error ? err : new Error(String(err)));
+  }
+}
+
+export async function streamChat(
+  message: string,
+  conversationId: string,
+  history: ChatMessage[],
+  model: string,
+  callbacks: SSECallbacks,
+  signal?: AbortSignal
+): Promise<void> {
+  const token = getAuthToken();
+  const response = await fetch("/api/chat", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify({
+      message,
+      conversationId,
+      model: model || undefined,
+      history: serializeHistory(history),
+    }),
+    signal,
+  });
+
+  if (!response.ok) {
+    if (response.status === 401) {
+      window.dispatchEvent(new CustomEvent("ta:auth-required"));
+    }
+    throw new Error(`Chat request failed: ${response.status} ${response.statusText}`);
+  }
+
+  const reader = response.body?.getReader();
+  if (!reader) {
+    throw new Error("No response body");
+  }
+
+  await readSSEStream(reader, callbacks, signal);
+}
+
+/**
+ * Stream chat with a file attachment (vision).
+ * Sends multipart FormData to POST /api/chat/upload, then reads SSE stream.
+ */
+export async function streamChatWithFile(
+  message: string,
+  conversationId: string,
+  history: ChatMessage[],
+  model: string,
+  file: File,
+  callbacks: SSECallbacks,
+  signal?: AbortSignal
+): Promise<void> {
+  const token = getAuthToken();
+  const formData = new FormData();
+  formData.append("message", message);
+  formData.append("conversationId", conversationId);
+  formData.append("file", file);
+  if (model) formData.append("model", model);
+  formData.append("history", JSON.stringify(serializeHistory(history)));
+
+  const response = await fetch("/api/chat/upload", {
+    method: "POST",
+    headers: {
+      // Do NOT set Content-Type — browser sets multipart boundary automatically
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: formData,
+    signal,
+  });
+
+  if (!response.ok) {
+    if (response.status === 401) {
+      window.dispatchEvent(new CustomEvent("ta:auth-required"));
+    }
+    throw new Error(`Chat upload failed: ${response.status} ${response.statusText}`);
+  }
+
+  const reader = response.body?.getReader();
+  if (!reader) {
+    throw new Error("No response body");
+  }
+
+  await readSSEStream(reader, callbacks, signal);
+}

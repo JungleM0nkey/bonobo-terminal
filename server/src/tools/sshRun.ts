@@ -1,0 +1,31 @@
+import { registerTool } from "../services/toolExecutor.js";
+import { sshManager } from "../services/sshManager.js";
+
+registerTool("ssh_run", async (args, _context) => {
+  const connectionId = String(args.connection_id ?? "");
+  if (!connectionId) {
+    return "Error: no connection_id provided";
+  }
+
+  const command = String(args.command ?? "");
+  if (!command) {
+    return "Error: no command provided";
+  }
+
+  const timeoutMs = args.timeout_ms ? Number(args.timeout_ms) : undefined;
+
+  const result = await sshManager.runCommand(connectionId, command, timeoutMs);
+
+  const parts: string[] = [];
+
+  if (result.stdout) {
+    parts.push(result.stdout);
+  }
+  if (result.stderr) {
+    parts.push(`[stderr] ${result.stderr}`);
+  }
+
+  parts.push(`[exit code: ${result.exitCode}]`);
+
+  return parts.join("\n");
+});

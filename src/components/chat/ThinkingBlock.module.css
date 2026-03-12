@@ -1,0 +1,36 @@
+.root {
+  border-left: 2px solid var(--mantine-color-violet-4);
+  border-radius: 0 var(--mantine-radius-sm) var(--mantine-radius-sm) 0;
+  background: light-dark(
+    var(--mantine-color-violet-0),
+    var(--mantine-color-dark-6)
+  );
+}
+
+.toggle {
+  display: block;
+  width: 100%;
+  padding: 6px 10px;
+  color: var(--mantine-color-violet-6);
+
+  &:hover {
+    background: light-dark(
+      var(--mantine-color-violet-1),
+      var(--mantine-color-dark-5)
+    );
+  }
+}
+
+.chevron {
+  transition: transform 150ms ease;
+
+  &[data-opened] {
+    transform: rotate(90deg);
+  }
+}
+
+.content {
+  padding: 4px 10px 8px;
+  font-size: var(--mantine-font-size-xs);
+  opacity: 0.85;
+}

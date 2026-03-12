@@ -1,0 +1,16 @@
+.root {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--mantine-font-size-xs);
+  line-height: 1.4;
+}
+
+.copyBtn {
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+
+.root:hover .copyBtn {
+  opacity: 1;
+}

@@ -1,0 +1,40 @@
+const TOKEN_KEY = "ta-auth-token";
+
+/** Get the stored auth token. */
+export function getAuthToken(): string {
+  return localStorage.getItem(TOKEN_KEY) ?? "";
+}
+
+/** Set the auth token. */
+export function setAuthToken(token: string): void {
+  localStorage.setItem(TOKEN_KEY, token);
+}
+
+/** Wrapper around fetch() that adds Authorization header. */
+export async function apiFetch(
+  input: string,
+  init?: RequestInit
+): Promise<Response> {
+  const token = getAuthToken();
+  const headers = new Headers(init?.headers);
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+  if (!headers.has("Content-Type") && init?.method && init.method !== "GET") {
+    headers.set("Content-Type", "application/json");
+  }
+
+  const response = await fetch(input, { ...init, headers });
+
+  if (response.status === 401) {
+    window.dispatchEvent(new CustomEvent("ta:auth-required"));
+  }
+
+  return response;
+}
+
+/** Build a WebSocket URL (token is sent as first message after connection). */
+export function wsUrl(path: string): string {
+  const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+  return `${protocol}//${window.location.host}${path}`;
+}

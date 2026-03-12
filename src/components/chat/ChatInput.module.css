@@ -1,0 +1,98 @@
+.wrapper {
+  padding: 0 16px 12px;
+  max-width: 800px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+.container {
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: 2px;
+  background: light-dark(var(--mantine-color-white), var(--mantine-color-dark-7));
+  overflow: hidden;
+  transition: box-shadow 200ms ease;
+
+  &:focus-within {
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--mantine-primary-color-filled) 40%, transparent);
+  }
+}
+
+.attachmentRow {
+  padding: 8px 8px 0;
+}
+
+.attachmentChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 2px;
+  background: light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-5));
+}
+
+.fileIcon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 2px;
+  background: light-dark(var(--mantine-color-gray-2), var(--mantine-color-dark-4));
+  color: var(--mantine-color-dimmed);
+}
+
+.inputRow {
+  padding: 4px;
+}
+
+.prompt {
+  flex-shrink: 0;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--mantine-primary-color-filled);
+  padding: 0 2px 0 8px;
+  user-select: none;
+  align-self: center;
+  opacity: 0.7;
+}
+
+.textarea {
+  flex: 1;
+  min-width: 0;
+
+  & textarea {
+    padding: 8px 4px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+  }
+
+  & textarea::placeholder {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    opacity: 0.4;
+  }
+}
+
+.iconBtn {
+  flex-shrink: 0;
+  margin-bottom: 2px;
+  border-radius: 2px;
+}
+
+.sendBtn {
+  flex-shrink: 0;
+  margin-bottom: 2px;
+  border-radius: 2px;
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+
+.sendBtn[data-visible] {
+  opacity: 1;
+}
+
+.charCount {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+}

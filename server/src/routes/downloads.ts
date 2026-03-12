@@ -1,0 +1,150 @@
+import { Hono } from "hono";
+import { streamSSE } from "hono/streaming";
+import { z } from "zod";
+import { downloadManager, type DownloadEntry } from "../services/downloadManager.js";
+
+const downloadRoutes = new Hono();
+
+const startSchema = z.object({
+  url: z.string().url(),
+  filename: z.string().optional(),
+});
+
+// POST /downloads — start a new download
+downloadRoutes.post("/downloads", async (c) => {
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "Invalid JSON body" }, 400);
+  }
+
+  const parsed = startSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ error: "Invalid request", details: parsed.error.flatten() }, 400);
+  }
+
+  try {
+    const entry = await downloadManager.startDownload(parsed.data.url, parsed.data.filename);
+    return c.json({ id: entry.id, filename: entry.filename, totalBytes: entry.total }, 201);
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : "Download failed to start";
+    return c.json({ error: message }, 500);
+  }
+});
+
+// GET /downloads — list all downloads
+downloadRoutes.get("/downloads", (c) => {
+  return c.json(downloadManager.listDownloads());
+});
+
+// GET /downloads/:id/progress — SSE stream for real-time progress
+downloadRoutes.get("/downloads/:id/progress", (c) => {
+  const id = c.req.param("id");
+  const entry = downloadManager.getDownload(id);
+
+  if (!entry) {
+    return c.json({ error: "Download not found" }, 404);
+  }
+
+  return streamSSE(c, async (stream) => {
+    // Send current state immediately
+    await stream.writeSSE({ data: JSON.stringify(toProgressEvent(entry)) });
+
+    // If already done, close stream
+    if (entry.status === "complete" || entry.status === "error") {
+      return;
+    }
+
+    const onUpdate = async (_updatedId: string, updated: DownloadEntry) => {
+      if (_updatedId !== id) return;
+      try {
+        await stream.writeSSE({ data: JSON.stringify(toProgressEvent(updated)) });
+      } catch {
+        // Client disconnected
+        cleanup();
+      }
+    };
+
+    const onRemoved = async (removedId: string) => {
+      if (removedId !== id) return;
+      cleanup();
+    };
+
+    function cleanup() {
+      downloadManager.removeListener("update", onUpdate);
+      downloadManager.removeListener("removed", onRemoved);
+    }
+
+    downloadManager.on("update", onUpdate);
+    downloadManager.on("removed", onRemoved);
+
+    // Wait until stream is closed by client or download finishes
+    await new Promise<void>((resolve) => {
+      const checkDone = (_updatedId: string, updated: DownloadEntry) => {
+        if (_updatedId !== id) return;
+        if (updated.status === "complete" || updated.status === "error") {
+          downloadManager.removeListener("update", checkDone);
+          resolve();
+        }
+      };
+      downloadManager.on("update", checkDone);
+
+      // Also resolve if client disconnects
+      stream.onAbort(() => {
+        downloadManager.removeListener("update", checkDone);
+        resolve();
+      });
+    });
+
+    cleanup();
+  });
+});
+
+// POST /downloads/:id/pause
+downloadRoutes.post("/downloads/:id/pause", (c) => {
+  const id = c.req.param("id");
+  const entry = downloadManager.pauseDownload(id);
+  if (!entry) return c.json({ error: "Download not found" }, 404);
+  return c.json(entry);
+});
+
+// POST /downloads/:id/resume
+downloadRoutes.post("/downloads/:id/resume", (c) => {
+  const id = c.req.param("id");
+  const entry = downloadManager.resumeDownload(id);
+  if (!entry) return c.json({ error: "Download not found" }, 404);
+  return c.json(entry);
+});
+
+// DELETE /downloads/:id
+downloadRoutes.delete("/downloads/:id", (c) => {
+  const id = c.req.param("id");
+  const removed = downloadManager.cancelDownload(id);
+  if (!removed) return c.json({ error: "Download not found" }, 404);
+  return c.body(null, 204);
+});
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+function toProgressEvent(entry: DownloadEntry) {
+  if (entry.status === "complete") {
+    return { type: "complete", id: entry.id, path: entry.destPath };
+  }
+  if (entry.status === "error") {
+    return { type: "error", id: entry.id, error: entry.error };
+  }
+  return {
+    type: "progress",
+    id: entry.id,
+    downloaded: entry.downloaded,
+    total: entry.total,
+    speed: entry.speed,
+    percent: entry.percent,
+    status: entry.status,
+  };
+}
+
+export { downloadRoutes };

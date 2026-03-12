@@ -1,0 +1,22 @@
+.header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.content {
+  max-height: 300px;
+  overflow: auto;
+}
+
+.expandBtn {
+  font-size: var(--mantine-font-size-xs);
+  cursor: pointer;
+  color: var(--mantine-color-cyan-6);
+  padding: 2px 0;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}

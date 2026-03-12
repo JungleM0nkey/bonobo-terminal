@@ -1,0 +1,9 @@
+node_modules
+server/node_modules
+src/node_modules
+src/dist
+server/.auth-token
+server/.env
+.git
+*.md
+!README.md

@@ -1,0 +1,49 @@
+import { memoryService } from "./memoryService.js";
+import { getSessionState } from "./sessionState.js";
+
+/**
+ * Archive conversation context to MindBase when a session ends.
+ *
+ * Called from two lifecycle points:
+ *   1. DELETE /api/conversations/:id  (explicit user deletion)
+ *   2. ptyManager.destroySession()     (PTY teardown)
+ *
+ * Best-effort: if MindBase is unreachable, we log a warning and move on.
+ * The caller should never fail because archival failed.
+ */
+export async function archiveConversation(
+  conversationId: string,
+  title?: string,
+): Promise<void> {
+  try {
+    const state = getSessionState(conversationId);
+    const serialized = state.serialize();
+
+    // Only archive if there's meaningful content (at least ~20 chars)
+    if (!serialized || serialized.trim().length < 20) return;
+
+    const content = [
+      title ? `## Conversation: ${title}` : "## Conversation Session",
+      "",
+      serialized,
+    ].join("\n");
+
+    await memoryService.save({
+      content,
+      metadata: {
+        source: "conversation",
+        conversationId,
+        tags: ["session-archive", "auto-archived"],
+        timestamp: new Date().toISOString(),
+      },
+    });
+
+    console.log(`[archiver] Archived conversation ${conversationId}`);
+  } catch (err) {
+    // Best-effort -- don't crash if MindBase is down
+    console.warn(
+      `[archiver] Failed to archive conversation ${conversationId}:`,
+      err instanceof Error ? err.message : String(err),
+    );
+  }
+}
