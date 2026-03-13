@@ -344,3 +344,91 @@ describe("install flow (mock binary)", () => {
     }
   });
 });
+
+describe("rollback", () => {
+  let testDir: string;
+  let updater: IkLlamaUpdater;
+
+  beforeEach(() => {
+    testDir = join(tmpdir(), `ik-llama-rollback-${Date.now()}`);
+    mkdirFs(testDir, { recursive: true });
+    updater = new IkLlamaUpdater(testDir);
+  });
+
+  afterEach(() => {
+    mock.restore();
+    rmSync(testDir, { recursive: true, force: true });
+  });
+
+  it("errors when no previous version and no source build exists", async () => {
+    // Save and override HOME/SNAP_REAL_HOME to prevent finding real source build
+    const origHome = process.env.HOME;
+    const origSnap = process.env.SNAP_REAL_HOME;
+    process.env.HOME = testDir; // no ik_llama.cpp here
+    delete process.env.SNAP_REAL_HOME;
+
+    writeVersionMetadata(testDir, {
+      current: {
+        build: 4300, commit: "abc", tag: "t", installedAt: "x", asset: "a.zip",
+      },
+      previous: null,
+      lastCheckAt: null,
+    });
+
+    mock.module("./llamaManager.js", () => ({
+      llamaManager: {
+        status: "stopped",
+        stop: async () => {},
+        start: async () => {},
+        updateBinaryPath: () => {},
+        setDraining: () => {},
+      },
+    }));
+
+    try {
+      await expect(updater.rollback()).rejects.toThrow("No previous version");
+    } finally {
+      process.env.HOME = origHome;
+      if (origSnap !== undefined) process.env.SNAP_REAL_HOME = origSnap;
+    }
+  });
+
+  it("swaps symlink to previous version dir", async () => {
+    const prevDir = join(testDir, "b4200-old1234");
+    const currDir = join(testDir, "b4300-abc1234");
+    mkdirFs(prevDir, { recursive: true });
+    mkdirFs(currDir, { recursive: true });
+    writeFs(join(prevDir, "llama-server"), "#!/bin/bash\necho ok", { mode: 0o755 });
+    writeFs(join(currDir, "llama-server"), "#!/bin/bash\nexit 1", { mode: 0o755 });
+    symlinkSync("b4300-abc1234", join(testDir, "current"));
+
+    writeVersionMetadata(testDir, {
+      current: {
+        build: 4300, commit: "abc1234", tag: "t", installedAt: "x", asset: "a.zip",
+      },
+      previous: {
+        build: 4200, commit: "old1234", tag: "t", installedAt: "y", asset: "b.zip",
+      },
+      lastCheckAt: null,
+    });
+
+    mock.module("./llamaManager.js", () => ({
+      llamaManager: {
+        status: "stopped",
+        stop: async () => {},
+        start: async () => {},
+        updateBinaryPath: () => {},
+        setDraining: () => {},
+      },
+    }));
+
+    await updater.rollback();
+
+    const link = readlinkSync(join(testDir, "current"));
+    expect(link).toBe("b4200-old1234");
+
+    const meta = readVersionMetadata(testDir);
+    expect(meta!.current!.build).toBe(4200);
+    expect(meta!.previous).toBeNull();
+  });
+});
