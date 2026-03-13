@@ -51,6 +51,14 @@ const STOP_TIMEOUT_MS = 5000;
 /** Max time to wait for the port to become free after killing a stale process. */
 const PORT_FREE_TIMEOUT_MS = 3000;
 const PORT_FREE_POLL_MS = 200;
+/** Max time for an entire swap (stop + start) before force-aborting. */
+const SWAP_TIMEOUT_MS = 90_000;
+/** Consecutive health failures required before declaring error. */
+const HEALTH_FAIL_THRESHOLD = 3;
+/** Max health check backoff interval (ms) after entering error state. */
+const HEALTH_BACKOFF_MAX_MS = 30_000;
+/** GPU memory cooldown after killing a process (ms). */
+const GPU_COOLDOWN_MS = 5000;
 
 class LlamaManagerImpl extends EventEmitter {
   private proc: Subprocess | null = null;
@@ -61,8 +69,18 @@ class LlamaManagerImpl extends EventEmitter {
   private _supportsNativeTools: boolean | null = null;
   private _nativeToolsCheck: Promise<boolean> | null = null;
 
+  /** Consecutive health check failures (reset on success). */
+  private _healthFailCount = 0;
+  /** Current health check interval (increases with backoff in error recovery). */
+  private _healthIntervalMs = HEALTH_INTERVAL_MS;
+  /** Guard against overlapping async health check invocations. */
+  private _healthCheckInFlight = false;
+
   /** Async mutex — serialises start/stop/swap/restart to prevent races. */
   private _opLock: Promise<void> = Promise.resolve();
+
+  /** When true, chatOrchestrator should reject new requests (503 + Retry-After). */
+  private _draining = false;
 
   private readonly config: LlamaConfig;
 
@@ -74,7 +92,12 @@ class LlamaManagerImpl extends EventEmitter {
 
     const envExtraArgs = process.env.LLAMA_EXTRA_ARGS;
 
-    const binary = process.env.LLAMA_BINARY ?? join(home, "ik_llama.cpp/build/bin/llama-server");
+    const managedBinary = join(
+      process.env.LLAMA_BINARIES_DIR ?? join(home, ".bonobo/binaries/ik_llama"),
+      "current/llama-server",
+    );
+    const binary = process.env.LLAMA_BINARY
+      ?? (existsSync(managedBinary) ? managedBinary : join(home, "ik_llama.cpp/build/bin/llama-server"));
     const port = parseInt(url.port, 10) || 8080;
     if (port < 1 || port > 65535) {
       throw new Error(`Invalid LLM port: ${port}. Must be between 1 and 65535.`);
@@ -123,6 +146,30 @@ class LlamaManagerImpl extends EventEmitter {
 
   getPresets(): ModelPreset[] {
     return ALL_PRESETS;
+  }
+
+  /** Whether the server is draining (rejecting new requests before binary swap). */
+  get draining(): boolean {
+    return this._draining;
+  }
+
+  /** Set draining flag. Called by the updater before/after binary swap. */
+  setDraining(value: boolean): void {
+    this._draining = value;
+    if (value) {
+      console.log("[llama] entering drain mode — new requests will be rejected");
+    } else {
+      console.log("[llama] drain mode cleared");
+    }
+  }
+
+  /**
+   * Update the binary path at runtime. Called by the updater after symlink rotation.
+   * Only takes effect on next start/restart — does not affect a running process.
+   */
+  updateBinaryPath(newPath: string): void {
+    this.config.binary = newPath;
+    console.log(`[llama] binary path updated to: ${newPath}`);
   }
 
   /**
@@ -177,19 +224,48 @@ class LlamaManagerImpl extends EventEmitter {
   // ---------------------------------------------------------------------------
 
   /**
-   * Run `fn` under the operation lock. Only one lifecycle operation
-   * (start/stop/swap/restart) can execute at a time. Concurrent callers
-   * queue behind the current one.
+   * Run `fn` under the operation lock with a timeout.
+   * Only one lifecycle operation (start/stop/swap/restart) can execute at a
+   * time. Concurrent callers queue behind the current one.
+   *
+   * If the operation exceeds `timeoutMs`, the lock is released and the
+   * manager is forced into "error" state. This prevents a single hung
+   * operation from blocking all future lifecycle calls.
    */
-  private withLock<T>(label: string, fn: () => Promise<T>): Promise<T> {
+  private withLock<T>(label: string, fn: () => Promise<T>, timeoutMs = SWAP_TIMEOUT_MS): Promise<T> {
     const prev = this._opLock;
     let resolve!: () => void;
     this._opLock = new Promise<void>((r) => { resolve = r; });
 
     return prev.catch(() => {}).then(async () => {
       console.log(`[llama] lock acquired: ${label}`);
+      let timer: ReturnType<typeof setTimeout> | undefined;
       try {
-        return await fn();
+        const result = await Promise.race([
+          fn(),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(
+              () => reject(new Error(`Operation "${label}" timed out after ${timeoutMs}ms`)),
+              timeoutMs,
+            );
+          }),
+        ]);
+        clearTimeout(timer);
+        return result;
+      } catch (err) {
+        clearTimeout(timer);
+        // On timeout, force-cleanup: kill any managed process and reset to error
+        const msg = getErrorMessage(err);
+        if (msg.includes("timed out")) {
+          console.error(`[llama] ${msg} — force-cleaning up`);
+          if (this.proc) {
+            try { this.proc.kill(9); } catch { /* already dead */ }
+            this.proc = null;
+          }
+          this._error = msg;
+          this.setStatus("error");
+        }
+        throw err;
       } finally {
         console.log(`[llama] lock released: ${label}`);
         resolve();
@@ -484,17 +560,39 @@ class LlamaManagerImpl extends EventEmitter {
     if (this.proc) {
       // We spawned this process — kill it directly
       const proc = this.proc;
+      const pid = proc.pid;
       try { proc.kill(); } catch { /* already dead */ }
 
       const timeout = new Promise<void>((resolve) => setTimeout(resolve, STOP_TIMEOUT_MS));
       await Promise.race([proc.exited, timeout]);
 
       try { proc.kill(9); } catch { /* already dead */ }
+
+      // Verify the process is actually dead after SIGKILL
+      if (pid) {
+        let confirmed = false;
+        for (let i = 0; i < 10; i++) {
+          try {
+            process.kill(pid, 0); // throws if dead
+            await new Promise<void>((r) => setTimeout(r, 300));
+          } catch {
+            confirmed = true;
+            break;
+          }
+        }
+        if (!confirmed) {
+          console.error(`[llama] PID ${pid} still alive after SIGKILL + 3s — proceeding anyway`);
+        }
+      }
       this.proc = null;
     } else {
       // Externally managed process (detected via probe) — kill by port
       await this.killByPort();
     }
+
+    // GPU memory cooldown: NVIDIA needs time to release VRAM after process death.
+    // Without this, the next spawn may compete for GPU memory and crash.
+    await new Promise<void>((r) => setTimeout(r, GPU_COOLDOWN_MS));
 
     this.setStatus("stopped");
   }
@@ -544,6 +642,8 @@ class LlamaManagerImpl extends EventEmitter {
 
   private startHealthCheck(): void {
     this.stopHealthCheck();
+    this._healthFailCount = 0;
+    this._healthIntervalMs = HEALTH_INTERVAL_MS;
     this.healthInterval = setInterval(() => this.checkHealth(), HEALTH_INTERVAL_MS);
   }
 
@@ -554,13 +654,35 @@ class LlamaManagerImpl extends EventEmitter {
     }
   }
 
+  /**
+   * Restart the health check with a new interval (used for backoff recovery).
+   */
+  private restartHealthCheckWithInterval(intervalMs: number): void {
+    this.stopHealthCheck();
+    this._healthIntervalMs = intervalMs;
+    this.healthInterval = setInterval(() => this.checkHealth(), intervalMs);
+  }
+
   private async checkHealth(): Promise<void> {
+    // Prevent overlapping async invocations (interval can fire while fetch is in-flight)
+    if (this._healthCheckInFlight) return;
+    this._healthCheckInFlight = true;
+    try {
+      await this._checkHealthInner();
+    } finally {
+      this._healthCheckInFlight = false;
+    }
+  }
+
+  private async _checkHealthInner(): Promise<void> {
     // If we have a managed process and it has exited, don't trust port health —
     // something else may have taken the port.
     if (this.proc && this.proc.exitCode !== null) {
       this._error = `Managed process exited (code ${this.proc.exitCode}) but health check still running`;
       this.setStatus("error");
-      this.stopHealthCheck();
+      // Don't stop health check — continue monitoring with backoff for recovery
+      this._healthFailCount = HEALTH_FAIL_THRESHOLD;
+      this.restartHealthCheckWithInterval(HEALTH_BACKOFF_MAX_MS);
       return;
     }
 
@@ -568,8 +690,23 @@ class LlamaManagerImpl extends EventEmitter {
       const res = await fetch(`${LLM_BASE_URL}/health`, {
         signal: AbortSignal.timeout(1500),
       });
-      if (res.ok && this._status === "starting") {
-        this.setStatus("running");
+      if (res.ok) {
+        // Health check succeeded
+        if (this._status === "starting") {
+          this.setStatus("running");
+        } else if (this._status === "error") {
+          // Auto-recovery: server came back after being in error state
+          console.log("[llama] server recovered — health check passing again");
+          this._error = null;
+          this.setStatus("running");
+        }
+        // Reset failure tracking
+        if (this._healthFailCount > 0) {
+          this._healthFailCount = 0;
+          if (this._healthIntervalMs !== HEALTH_INTERVAL_MS) {
+            this.restartHealthCheckWithInterval(HEALTH_INTERVAL_MS);
+          }
+        }
       }
     } catch {
       // Still starting or went down
@@ -578,13 +715,35 @@ class LlamaManagerImpl extends EventEmitter {
         if (elapsed > STARTUP_TIMEOUT_MS) {
           this._error = "Startup timeout — server did not become healthy within 60s";
           this.setStatus("error");
-          this.stopHealthCheck();
+          // Continue monitoring with backoff in case it eventually starts
+          this.restartHealthCheckWithInterval(HEALTH_BACKOFF_MAX_MS);
         }
       } else if (this._status === "running") {
-        // Server went down unexpectedly
-        this._error = "Health check failed — server stopped responding";
-        this.setStatus("error");
-        this.stopHealthCheck();
+        // Increment failure counter — only declare error after threshold
+        this._healthFailCount++;
+        if (this._healthFailCount >= HEALTH_FAIL_THRESHOLD) {
+          console.warn(
+            `[llama] ${this._healthFailCount} consecutive health check failures — marking as error`,
+          );
+          this._error = `Health check failed ${this._healthFailCount} times — server stopped responding`;
+          this.setStatus("error");
+          // Continue monitoring with exponential backoff for auto-recovery
+          const backoff = Math.min(
+            HEALTH_INTERVAL_MS * Math.pow(2, this._healthFailCount - HEALTH_FAIL_THRESHOLD),
+            HEALTH_BACKOFF_MAX_MS,
+          );
+          this.restartHealthCheckWithInterval(backoff);
+        } else {
+          console.warn(
+            `[llama] health check failed (${this._healthFailCount}/${HEALTH_FAIL_THRESHOLD})`,
+          );
+        }
+      } else if (this._status === "error") {
+        // Already in error — increase backoff interval
+        const backoff = Math.min(this._healthIntervalMs * 2, HEALTH_BACKOFF_MAX_MS);
+        if (backoff !== this._healthIntervalMs) {
+          this.restartHealthCheckWithInterval(backoff);
+        }
       }
     }
   }
