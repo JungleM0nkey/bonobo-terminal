@@ -33,3 +33,5 @@ import "./sshWriteFile.js";
 import "./sshTunnel.js";
 import "./sshListConnections.js";
 import "./sshDisconnect.js";
+// Phase 5: System info tool
+import "./systemInfo.js";

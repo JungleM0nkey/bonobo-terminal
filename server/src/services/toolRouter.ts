@@ -11,6 +11,7 @@ import {
   DOWNLOAD_TOOLS,
   BROWSER_TOOLS,
   SSH_TOOLS,
+  SYSTEM_INFO_TOOLS,
 } from "../config/toolDefinitions.js";
 
 // Re-export everything for backward compatibility
@@ -22,7 +23,15 @@ export {
   DOWNLOAD_TOOLS,
   BROWSER_TOOLS,
   SSH_TOOLS,
+  SYSTEM_INFO_TOOLS,
 } from "../config/toolDefinitions.js";
+
+// Memory tools are always available (not gated behind keywords).
+// The system prompt instructs the model when to use them proactively.
+const ALWAYS_ON_TOOLS: ToolDefinition[] = [
+  ...CORE_TOOL_DEFINITIONS,
+  ...MEMORY_TOOLS.filter((t) => t.name === "save_memory" || t.name === "search_memory"),
+];
 
 export {
   getRiskTier,
@@ -34,53 +43,63 @@ export {
 // ---------------------------------------------------------------------------
 
 const TOOL_TRIGGERS: Array<{
+  label: string;
   pattern: RegExp;
   tools: ToolDefinition[];
 }> = [
   {
+    label: "search",
     pattern:
       /find|search|grep|where|locate|definition|function|class|import|struct|method|symbol|pattern|codebase|reference|usage|variable|type|interface|enum|const|export/i,
     tools: CODE_SEARCH_TOOLS,
   },
   {
-    pattern:
-      /remember|recall|last time|before|history|past|save.*(?:this|that)|don't forget/i,
-    tools: MEMORY_TOOLS,
-  },
-  {
+    label: "web",
     pattern:
       /https?:\/\/|browse|scrape|web|search online|look up|url|website|page/i,
     tools: WEB_TOOLS,
   },
   {
+    label: "research",
     pattern:
       /research|investigate|find out|learn about|look into|check online|what do we know about/i,
     tools: WEB_TOOLS,
   },
   {
+    label: "internet-search",
     pattern:
       /search (?:the web|the internet|online for)|google|latest news|current price/i,
     tools: WEB_TOOLS.filter((t) => t.name === "internet_search"),
   },
   {
+    label: "discover",
     pattern:
       /find.*tool|discover|what can you|is there a way|available tools|mcp/i,
     tools: WEB_TOOLS.filter((t) => t.name === "discover_tools"),
   },
   {
+    label: "browser",
     pattern:
       /browse|click|fill.*form|interact.*page|button|submit|navigate.*page|agent.?browser/i,
     tools: BROWSER_TOOLS,
   },
   {
+    label: "ssh",
     pattern:
       /ssh|remote|server|connect|tunnel|deploy|infrastructure/i,
     tools: SSH_TOOLS,
   },
   {
+    label: "download",
     pattern:
       /download|fetch.*file|save.*file|pull.*model|\.gguf|\.safetensors|huggingface\.co.*resolve|grab.*file|get.*rom|rom.*download/i,
     tools: DOWNLOAD_TOOLS,
+  },
+  {
+    label: "system-info",
+    pattern:
+      /\b(hardware|gpu|vram|cpu cores|ram usage|memory capacity|system info|specs|topology|disk space|what machine|what server|nvidia|radeon|fit in (?:vram|memory)|model.*(?:run|fit)|system resources)\b/i,
+    tools: SYSTEM_INFO_TOOLS,
   },
 ];
 
@@ -139,16 +158,34 @@ function getMcpTools(message: string): ToolDefinition[] {
 // Public API
 // ---------------------------------------------------------------------------
 
+/** Metadata about tool selection (for telemetry). */
+export interface ToolSelectionMeta {
+  tools: ToolDefinition[];
+  triggersFired: string[];
+  mcpToolsCount: number;
+  toolCap: number;
+}
+
 /**
  * Select relevant tools based on user message content.
  * Dynamically loads additional tool groups based on keywords.
  */
 export function selectTools(message: string): ToolDefinition[] {
-  const tools = [...CORE_TOOL_DEFINITIONS];
+  return selectToolsWithMeta(message).tools;
+}
+
+/**
+ * Like `selectTools` but also returns metadata about which keyword
+ * triggers fired and how many MCP tools were injected.
+ */
+export function selectToolsWithMeta(message: string): ToolSelectionMeta {
+  const tools = [...ALWAYS_ON_TOOLS];
   const addedNames = new Set(tools.map((t) => t.name));
+  const triggersFired: string[] = [];
 
   for (const trigger of TOOL_TRIGGERS) {
     if (trigger.pattern.test(message)) {
+      triggersFired.push(trigger.label);
       for (const tool of trigger.tools) {
         if (!addedNames.has(tool.name)) {
           tools.push(tool);
@@ -174,5 +211,10 @@ export function selectTools(message: string): ToolDefinition[] {
     tools.length = MAX_TOOLS;
   }
 
-  return tools;
+  return {
+    tools,
+    triggersFired,
+    mcpToolsCount: mcpTools.length,
+    toolCap: MAX_TOOLS,
+  };
 }

@@ -11,6 +11,8 @@ interface SystemPromptOpts {
   model?: string;
   /** When true, tools are passed via the API body — skip injection into prompt. */
   nativeToolCalling?: boolean;
+  /** Relevant memories from previous conversations (injected automatically). */
+  memoryContext?: string;
 }
 
 /**
@@ -39,7 +41,7 @@ const TOOL_GUIDELINES = `
 - Use head/tail for large files to avoid token waste.
 - Use search_code (ripgrep) for text patterns. Default to mode="files" first.
 - Use find_files instead of exec_command with find/ls.
-- Use search_memory to check past discussions. Use save_memory for important knowledge.
+- PROACTIVE MEMORY: search_memory and save_memory are always available. Use them without being asked.
 - Use search_web_index before scraping — previously indexed content is faster.
 - Always use ssh_list_connections before creating new SSH connections.
 
@@ -54,6 +56,11 @@ User: "Download this model: https://x.co/m.gguf" → download_file(url="https://
 User: "Search for latest React 20 features" → internet_search(query="latest React 20 features")
 User: "What's in the terminal output?" → read_terminal(lines=50)
 User: "Check what we discussed about auth" → search_memory(query="auth")
+User: "What GPU do I have?" → get_system_info(scope="hardware")
+User: "Can I run a 70B model?" → get_system_info(scope="hardware")
+User: "Is melmbox reachable?" → get_system_info(scope="network")
+User: "What services are running?" → get_system_info(scope="services")
+User: "What's my system setup?" → get_system_info(scope="all")
 User: "What's the weather in Tokyo?" → Do NOT use tools. Answer from general knowledge.
 User: "Explain what Docker is" → Do NOT use tools. Answer from general knowledge.
 
@@ -101,7 +108,33 @@ You help with command-line tasks, debugging, system administration, development,
 - When the user asks to download files, use the download_file tool. Do NOT use exec_command with wget or curl for downloads.
 - download_file supports parallel chunked transfers, automatic resume, and shows real-time progress in the Downloads tab.
 - For batch downloads (multiple files), call download_file once per file. The user can monitor all downloads in the Downloads tab.
-- If you need to find download URLs on a page first, use exec_command with curl+grep to extract the URLs, then use download_file for each one.`;
+- If you need to find download URLs on a page first, use exec_command with curl+grep to extract the URLs, then use download_file for each one.
+
+## Memory Management
+
+You have persistent memory across conversations. Your context may be lost at any time -- anything important that is not saved to memory WILL BE LOST.
+
+**When to SAVE (proactive -- do not wait to be asked):**
+- User preferences or habits ("I prefer tabs", "always use bun not npm")
+- Project facts, architecture decisions, build commands, key file locations
+- Corrections or feedback ("actually that's wrong", "no, use X instead")
+- Important decisions made during this conversation
+- Names, roles, tools the user mentions
+
+**When to SEARCH (proactive -- do not wait to be asked):**
+- When the user references something from a past conversation
+- When the topic might have prior context (check before answering)
+- When the user asks about preferences, decisions, or history
+
+**Do NOT save:** small talk, your own generated output, temporary context, information already visible in the conversation.
+
+**Format:** save_memory(content="[CATEGORY] fact", tags=["tag1"]) where CATEGORY is one of: PREFERENCE, PROJECT, DECISION, CORRECTION, PERSON
+
+**Examples:**
+- User says "I always use tabs not spaces" -> save_memory(content="[PREFERENCE] User prefers tabs over spaces for indentation")
+- User asks "what build command do we use?" -> search_memory(query="build command") THEN answer
+- User says "the API uses port 3001 in production" -> save_memory(content="[PROJECT] Production API runs on port 3001")
+- User says "no, don't use wget, use the download tool" -> save_memory(content="[CORRECTION] User prefers download_file tool over wget/curl for downloads")`;
 
   // When native tool calling is enabled, the tools are passed via the API body
   // and the auto-parser handles format conversion. Skip the <tools> block and
@@ -148,6 +181,10 @@ ${TOOL_GUIDELINES}`;
   }
 
   const parts = [baseInstructions + toolBlock];
+
+  if (opts.memoryContext) {
+    parts.push(`\n## Known Context (from previous conversations)\n\n${opts.memoryContext}`);
+  }
 
   if (opts.repomap) {
     parts.push(`\n## Codebase Structure\n\n${opts.repomap}`);

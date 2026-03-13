@@ -609,3 +609,25 @@ export const SSH_TOOLS: ToolDefinition[] = [
     riskTier: "write",
   },
 ];
+
+// System info tool — loaded when message mentions hardware/gpu/specs/topology
+export const SYSTEM_INFO_TOOLS: ToolDefinition[] = [
+  {
+    name: "get_system_info",
+    description:
+      "Get hardware specs, network topology, running services, and OS details " +
+      "for the local machine and known network hosts.",
+    parameters: {
+      type: "object",
+      properties: {
+        scope: {
+          type: "string",
+          enum: ["all", "hardware", "network", "services", "os"],
+          description:
+            "What category of system information to return. Defaults to 'all'.",
+        },
+      },
+    },
+    riskTier: "read",
+  },
+];

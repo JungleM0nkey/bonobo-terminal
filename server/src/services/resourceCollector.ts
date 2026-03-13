@@ -57,7 +57,7 @@ export interface SystemResourcesPayload {
 // Shell helpers
 // ---------------------------------------------------------------------------
 
-async function runLocal(cmd: string): Promise<string> {
+export async function runLocal(cmd: string): Promise<string> {
   try {
     const proc = Bun.spawn(["sh", "-c", cmd], {
       stdout: "pipe",
