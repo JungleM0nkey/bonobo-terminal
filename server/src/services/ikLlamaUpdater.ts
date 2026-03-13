@@ -116,7 +116,8 @@ async function runCmd(cmd: string[]): Promise<string | null> {
   try {
     const proc = Bun.spawn(cmd, { stdout: "pipe", stderr: "pipe" });
     const out = await new Response(proc.stdout).text();
-    await proc.exited;
+    const code = await proc.exited;
+    if (code !== 0) return null;
     return out.trim() || null;
   } catch {
     return null;
