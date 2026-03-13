@@ -631,3 +631,17 @@ export const SYSTEM_INFO_TOOLS: ToolDefinition[] = [
     riskTier: "read",
   },
 ];
+
+// Llama update tool — loaded when message mentions update/version/upgrade llama
+export const LLAMA_UPDATE_TOOLS: ToolDefinition[] = [
+  {
+    name: "check_llama_updates",
+    description:
+      "Check if a newer ik_llama.cpp binary is available and report current vs latest version.",
+    parameters: {
+      type: "object",
+      properties: {},
+    },
+    riskTier: "read",
+  },
+];

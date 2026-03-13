@@ -143,6 +143,18 @@ describe("selectTools", () => {
     const names = tools.map((t) => t.name);
     expect(names).not.toContain("get_system_info");
   });
+
+  it("loads llama update tool for update-related messages", () => {
+    const tools = selectTools("update llama to the latest version");
+    const names = tools.map((t) => t.name);
+    expect(names).toContain("check_llama_updates");
+  });
+
+  it("does not load llama update tool for unrelated messages", () => {
+    const tools = selectTools("what is 2+2");
+    const names = tools.map((t) => t.name);
+    expect(names).not.toContain("check_llama_updates");
+  });
 });
 
 describe("needsApproval", () => {

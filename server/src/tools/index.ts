@@ -35,3 +35,5 @@ import "./sshListConnections.js";
 import "./sshDisconnect.js";
 // Phase 5: System info tool
 import "./systemInfo.js";
+// Phase 6: LLM binary update tool
+import "./checkLlamaUpdates.js";

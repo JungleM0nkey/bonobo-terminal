@@ -12,6 +12,7 @@ import {
   BROWSER_TOOLS,
   SSH_TOOLS,
   SYSTEM_INFO_TOOLS,
+  LLAMA_UPDATE_TOOLS,
 } from "../config/toolDefinitions.js";
 
 // Re-export everything for backward compatibility
@@ -24,6 +25,7 @@ export {
   BROWSER_TOOLS,
   SSH_TOOLS,
   SYSTEM_INFO_TOOLS,
+  LLAMA_UPDATE_TOOLS,
 } from "../config/toolDefinitions.js";
 
 // Memory tools are always available (not gated behind keywords).
@@ -100,6 +102,12 @@ const TOOL_TRIGGERS: Array<{
     pattern:
       /\b(hardware|gpu|vram|cpu cores|ram usage|memory capacity|system info|specs|topology|disk space|what machine|what server|nvidia|radeon|fit in (?:vram|memory)|model.*(?:run|fit)|system resources)\b/i,
     tools: SYSTEM_INFO_TOOLS,
+  },
+  {
+    label: "llama-update",
+    pattern:
+      /\b(update llama|latest llama version|ik_llama update|binary update|upgrade llama|llama version|update ik_llama|new llama build)\b/i,
+    tools: LLAMA_UPDATE_TOOLS,
   },
 ];
 
