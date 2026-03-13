@@ -3,6 +3,9 @@ import {
   renameSync, unlinkSync, symlinkSync, rmSync,
 } from "node:fs";
 import { join } from "node:path";
+import { EventEmitter } from "node:events";
+import { homedir } from "node:os";
+import { getErrorMessage } from "../utils/errorMessage.js";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -49,6 +52,12 @@ export interface UpdateCheckResult {
 const VERSION_FILE = "version.json";
 const GITHUB_REPO = "Thireus/ik_llama.cpp";
 const CHECK_CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
+
+const DEFAULT_BINARIES_DIR = join(
+  process.env.SNAP_REAL_HOME ?? process.env.HOME ?? homedir(),
+  ".bonobo/binaries/ik_llama",
+);
+const CHECK_TIMEOUT_MS = 10_000;
 
 // ---------------------------------------------------------------------------
 // Version metadata persistence
@@ -236,3 +245,111 @@ export function matchAsset(
 
   return null;
 }
+
+// ---------------------------------------------------------------------------
+// IkLlamaUpdater class
+// ---------------------------------------------------------------------------
+
+export class IkLlamaUpdater extends EventEmitter {
+  readonly baseDir: string;
+  private _lastCheckResult: UpdateCheckResult | null = null;
+  private _installing = false;
+
+  constructor(baseDir?: string) {
+    super();
+    this.baseDir = baseDir ?? process.env.LLAMA_BINARIES_DIR ?? DEFAULT_BINARIES_DIR;
+  }
+
+  get lastCheckResult(): UpdateCheckResult | null {
+    return this._lastCheckResult;
+  }
+
+  getVersionMetadata(): VersionMetadata | null {
+    return readVersionMetadata(this.baseDir);
+  }
+
+  async checkForUpdates(): Promise<UpdateCheckResult> {
+    const meta = readVersionMetadata(this.baseDir);
+
+    // Cache check: skip GitHub if checked recently
+    if (meta?.lastCheckAt) {
+      const elapsed = Date.now() - new Date(meta.lastCheckAt).getTime();
+      if (elapsed < CHECK_CACHE_TTL_MS) {
+        const result: UpdateCheckResult = {
+          available: false,
+          current: meta.current ?? null,
+          latest: null,
+          asset: null,
+        };
+        this._lastCheckResult = result;
+        return result;
+      }
+    }
+
+    this.emit("checking");
+
+    try {
+      const headers: Record<string, string> = {
+        Accept: "application/vnd.github+json",
+      };
+      const token = process.env.GITHUB_TOKEN;
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
+
+      const res = await fetch(
+        `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`,
+        {
+          headers,
+          signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
+        },
+      );
+
+      if (res.status === 403) {
+        console.warn("[updater] GitHub API rate limited, skipping check");
+        return { available: false, current: meta?.current ?? null, latest: null, asset: null };
+      }
+
+      if (!res.ok) {
+        throw new Error(`GitHub API error: ${res.status}`);
+      }
+
+      const release = (await res.json()) as GitHubRelease;
+      const parsed = parseRelease(release);
+
+      // Update lastCheckAt
+      const updatedMeta: VersionMetadata = {
+        current: meta?.current ?? null,
+        previous: meta?.previous ?? null,
+        lastCheckAt: new Date().toISOString(),
+      };
+      writeVersionMetadata(this.baseDir, updatedMeta);
+
+      // Compare builds
+      const currentBuild = meta?.current?.build ?? 0;
+      const available = parsed.build > currentBuild;
+
+      let asset: AssetInfo | null = null;
+      if (available) {
+        const variant = await detectVariant();
+        asset = matchAsset(variant, parsed.assets);
+        this.emit("update-available", { build: parsed.build, commit: parsed.commit });
+      }
+
+      const result: UpdateCheckResult = {
+        available,
+        current: meta?.current ?? null,
+        latest: { build: parsed.build, commit: parsed.commit, tag: parsed.tag },
+        asset,
+      };
+      this._lastCheckResult = result;
+      return result;
+    } catch (err) {
+      console.error("[updater] check failed:", getErrorMessage(err));
+      return { available: false, current: meta?.current ?? null, latest: null, asset: null };
+    }
+  }
+}
+
+// Singleton
+export const ikLlamaUpdater = new IkLlamaUpdater();

@@ -279,3 +279,33 @@ describe("matchAsset", () => {
     expect(match).toBeNull();
   });
 });
+
+import { IkLlamaUpdater } from "./ikLlamaUpdater.js";
+
+describe("checkForUpdates cache", () => {
+  let testDir: string;
+  let updater: IkLlamaUpdater;
+
+  beforeEach(() => {
+    testDir = join(tmpdir(), `ik-llama-updater-check-${Date.now()}`);
+    mkdirSync(testDir, { recursive: true });
+    updater = new IkLlamaUpdater(testDir);
+  });
+
+  afterEach(() => {
+    rmSync(testDir, { recursive: true, force: true });
+  });
+
+  it("skips GitHub API if lastCheckAt is within TTL", async () => {
+    const recentCheck = new Date().toISOString();
+    writeVersionMetadata(testDir, {
+      current: null,
+      previous: null,
+      lastCheckAt: recentCheck,
+    });
+
+    const result = await updater.checkForUpdates();
+    expect(result.available).toBe(false);
+    expect(result.current).toBeNull();
+  });
+});
