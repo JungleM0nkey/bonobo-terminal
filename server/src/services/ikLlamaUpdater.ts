@@ -172,3 +172,67 @@ export async function detectAvxLevel(flagsOverride?: string): Promise<string> {
   if (hasAvx512f) return "avx512";
   return "avx2";
 }
+
+// ---------------------------------------------------------------------------
+// GitHub release parsing
+// ---------------------------------------------------------------------------
+
+interface GitHubAsset {
+  name: string;
+  browser_download_url: string;
+  size: number;
+}
+
+interface GitHubRelease {
+  tag_name: string;
+  assets: GitHubAsset[];
+}
+
+export function parseRelease(release: GitHubRelease): {
+  build: number;
+  commit: string;
+  tag: string;
+  assets: GitHubAsset[];
+} {
+  const match = release.tag_name.match(/ik_llama-main-b(\d+)-([a-f0-9]+)/);
+  if (!match) {
+    throw new Error(`Cannot parse release tag: "${release.tag_name}"`);
+  }
+  return {
+    build: parseInt(match[1], 10),
+    commit: match[2],
+    tag: release.tag_name,
+    assets: release.assets,
+  };
+}
+
+export function matchAsset(
+  variant: BinaryVariant,
+  assets: GitHubAsset[],
+): AssetInfo | null {
+  for (const asset of assets) {
+    if (!asset.name.endsWith(".zip")) continue;
+    if (!asset.name.includes("bin-ubuntu")) continue;
+
+    const isCudart = asset.name.includes("-cudart-");
+
+    if (variant.backend === "cuda") {
+      if (!asset.name.includes(`cuda-${variant.cudaVersion}`)) continue;
+      if (variant.cudart !== isCudart) continue;
+    } else if (variant.backend === "vulkan") {
+      if (!asset.name.includes("-vulkan-")) continue;
+    } else {
+      if (asset.name.includes("cuda") || asset.name.includes("vulkan")) continue;
+    }
+
+    if (!asset.name.endsWith(`-${variant.avx}.zip`)) continue;
+
+    return {
+      name: asset.name,
+      url: asset.browser_download_url,
+      size: asset.size,
+    };
+  }
+
+  return null;
+}

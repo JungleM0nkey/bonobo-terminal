@@ -9,7 +9,7 @@ import {
   type VersionInfo,
   type VersionMetadata,
 } from "./ikLlamaUpdater.js";
-import { detectVariant, detectAvxLevel } from "./ikLlamaUpdater.js";
+import { detectVariant, detectAvxLevel, parseRelease, matchAsset, type BinaryVariant } from "./ikLlamaUpdater.js";
 import { mock, spyOn } from "bun:test";
 
 const TEST_DIR = join(tmpdir(), `ik-llama-updater-test-${Date.now()}`);
@@ -173,5 +173,109 @@ describe("detectAvxLevel", () => {
     const flags = "avx avx2 avx512f avx512dq avx512cd avx512bw avx512vl";
     const result = await detectAvxLevel(flags);
     expect(result).toBe("avx512");
+  });
+});
+
+const SAMPLE_RELEASE = {
+  tag_name: "ik_llama-main-b4300-abc1234",
+  assets: [
+    {
+      name: "ik_llama-main-b4300-abc1234-bin-ubuntu-cuda-12.8-x64-avx512_vnni_vbmi_bf16.zip",
+      browser_download_url: "https://github.com/Thireus/ik_llama.cpp/releases/download/ik_llama-main-b4300-abc1234/ik_llama-main-b4300-abc1234-bin-ubuntu-cuda-12.8-x64-avx512_vnni_vbmi_bf16.zip",
+      size: 670_000_000,
+    },
+    {
+      name: "ik_llama-cudart-main-b4300-abc1234-bin-ubuntu-cuda-12.8-x64-avx512_vnni_vbmi_bf16.zip",
+      browser_download_url: "https://github.com/...",
+      size: 1_200_000_000,
+    },
+    {
+      name: "ik_llama-main-b4300-abc1234-bin-ubuntu-vulkan-x64-avx2.zip",
+      browser_download_url: "https://github.com/...",
+      size: 200_000_000,
+    },
+    {
+      name: "ik_llama-main-b4300-abc1234-bin-ubuntu-x64-avx2.zip",
+      browser_download_url: "https://github.com/...",
+      size: 39_000_000,
+    },
+  ],
+};
+
+describe("parseRelease", () => {
+  it("extracts build number, commit, and tag", () => {
+    const parsed = parseRelease(SAMPLE_RELEASE);
+    expect(parsed.build).toBe(4300);
+    expect(parsed.commit).toBe("abc1234");
+    expect(parsed.tag).toBe("ik_llama-main-b4300-abc1234");
+  });
+
+  it("throws on malformed tag", () => {
+    expect(() =>
+      parseRelease({ ...SAMPLE_RELEASE, tag_name: "some-random-tag" }),
+    ).toThrow();
+  });
+});
+
+describe("matchAsset", () => {
+  const assets = SAMPLE_RELEASE.assets;
+
+  it("matches cuda variant", () => {
+    const variant: BinaryVariant = {
+      backend: "cuda",
+      cudaVersion: "12.8",
+      cudart: false,
+      avx: "avx512_vnni_vbmi_bf16",
+    };
+    const match = matchAsset(variant, assets);
+    expect(match).not.toBeNull();
+    expect(match!.name).toContain("cuda-12.8");
+    expect(match!.name).not.toContain("cudart");
+  });
+
+  it("matches cudart variant", () => {
+    const variant: BinaryVariant = {
+      backend: "cuda",
+      cudaVersion: "12.8",
+      cudart: true,
+      avx: "avx512_vnni_vbmi_bf16",
+    };
+    const match = matchAsset(variant, assets);
+    expect(match).not.toBeNull();
+    expect(match!.name).toContain("cudart");
+  });
+
+  it("matches vulkan variant", () => {
+    const variant: BinaryVariant = {
+      backend: "vulkan",
+      cudart: false,
+      avx: "avx2",
+    };
+    const match = matchAsset(variant, assets);
+    expect(match).not.toBeNull();
+    expect(match!.name).toContain("vulkan");
+  });
+
+  it("matches cpu-only variant", () => {
+    const variant: BinaryVariant = {
+      backend: "cpu",
+      cudart: false,
+      avx: "avx2",
+    };
+    const match = matchAsset(variant, assets);
+    expect(match).not.toBeNull();
+    expect(match!.name).not.toContain("cuda");
+    expect(match!.name).not.toContain("vulkan");
+  });
+
+  it("returns null when no matching AVX variant", () => {
+    const variant: BinaryVariant = {
+      backend: "cuda",
+      cudaVersion: "12.8",
+      cudart: false,
+      avx: "avx512_vnni_vbmi",
+    };
+    const match = matchAsset(variant, assets);
+    expect(match).toBeNull();
   });
 });
