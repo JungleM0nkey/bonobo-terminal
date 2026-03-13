@@ -15,7 +15,9 @@ import { syntheticRoutes } from "./routes/synthetic.js";
 import { systemRoutes } from "./routes/system.js";
 import { downloadRoutes } from "./routes/downloads.js";
 import { screenshotRoutes } from "./routes/screenshots.js";
+import { llamaUpdateRoutes } from "./routes/llamaUpdate.js";
 import { llamaManager } from "./services/llamaManager.js";
+import { ikLlamaUpdater } from "./services/ikLlamaUpdater.js";
 import { downloadManager } from "./services/downloadManager.js";
 import {
   handleTerminalOpen,
@@ -37,6 +39,7 @@ import {
 import { ptyManager } from "./services/ptyManager.js";
 import { sshManager } from "./services/sshManager.js";
 import { mcpClient, DEFAULT_MCP_SERVERS } from "./services/mcpClient.js";
+import { init as initCliToolLayer } from "./services/cliToolLayer.js";
 
 // ---------------------------------------------------------------------------
 // Initialize auth
@@ -48,8 +51,16 @@ initAuth();
 // Connect default MCP servers (fire-and-forget)
 // ---------------------------------------------------------------------------
 
-// Probe ik_llama.cpp to detect if it's already running
-llamaManager.probe().catch(() => {});
+// Auto-start or probe ik_llama.cpp
+if (process.env.LLAMA_AUTO_START === "1" || process.env.LLAMA_AUTO_START === "true") {
+  console.log("[llama] LLAMA_AUTO_START enabled — starting llama-server");
+  llamaManager.start().catch((err) =>
+    console.error("[llama] auto-start failed:", err.message),
+  );
+} else {
+  // Just probe to detect if it's already running externally
+  llamaManager.probe().catch(() => {});
+}
 
 for (const cfg of DEFAULT_MCP_SERVERS) {
   if (cfg.enabled !== false) {
@@ -58,6 +69,16 @@ for (const cfg of DEFAULT_MCP_SERVERS) {
     );
   }
 }
+
+// CLI tool layer (ocli/mcp2cli) — fire-and-forget
+initCliToolLayer().catch((err) =>
+  console.warn("[cli-layer] init failed:", err.message ?? err),
+);
+
+// Fire-and-forget update check for ik_llama.cpp binary
+ikLlamaUpdater.checkForUpdates().catch((err) =>
+  console.warn("[updater] startup check failed:", err.message ?? err),
+);
 
 // ---------------------------------------------------------------------------
 // Hono app
@@ -103,6 +124,7 @@ app.route("/api", syntheticRoutes);
 app.route("/api", systemRoutes);
 app.route("/api", downloadRoutes);
 app.route("/api", screenshotRoutes);
+app.route("/api", llamaUpdateRoutes);
 
 // Serve frontend static files in production (Docker build copies dist → server/public)
 app.use("/*", serveStatic({ root: "./public" }));
