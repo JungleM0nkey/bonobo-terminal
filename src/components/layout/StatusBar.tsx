@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
 import { Group, Tooltip } from "@mantine/core";
+import { notifications } from "@mantine/notifications";
 import { useAppStore } from "../../stores/appStore";
 import { apiFetch } from "../../services/api";
 import { HEALTH_POLL_MS } from "../../config/timing";
@@ -73,8 +74,43 @@ function useMelmboxStatus() {
   }, [authToken, setMelmboxOnline]);
 }
 
+const LLAMA_STATUS_COLOR: Record<string, string> = {
+  running: "green",
+  starting: "yellow",
+  stopping: "yellow",
+  stopped: "gray",
+  error: "red",
+};
+
+const LLAMA_STATUS_LABEL: Record<string, string> = {
+  running: "model ready",
+  starting: "model starting",
+  stopping: "model stopping",
+  stopped: "model stopped",
+  error: "model error",
+};
+
 export function StatusBar() {
   useMelmboxStatus();
+
+  useEffect(() => {
+    apiFetch("/api/llama/updates/check")
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.available && data.latest) {
+          const currentBuild = data.current?.build ?? "none";
+          notifications.show({
+            title: "ik_llama.cpp Update Available",
+            message: `Build ${data.latest.build} available (current: ${currentBuild})`,
+            color: "blue",
+            autoClose: 10000,
+          });
+        }
+      })
+      .catch(() => {
+        // Silently ignore — update checks are not critical
+      });
+  }, []);
 
   const tokens = useAppStore((s) => s.streamingTokens);
   const contextUsed = useAppStore((s) => s.contextUsed);
@@ -82,11 +118,29 @@ export function StatusBar() {
   const isStreaming = useAppStore((s) => s.streamingConversations.size > 0);
   const activeTools = useAppStore((s) => s.activeTools);
   const melmboxOnline = useAppStore((s) => s.melmboxOnline);
+  const llamaStatus = useAppStore((s) => s.llamaStatus);
+  const llamaError = useAppStore((s) => s.llamaError);
+  const presetLabel = useAppStore((s) => s.presetLabel);
+  const presetIsRemote = useAppStore((s) => s.presetIsRemote);
 
   const toolGroups = useMemo(() => getActiveGroups(activeTools), [activeTools]);
 
+  const statusColor = presetIsRemote ? "cyan" : (LLAMA_STATUS_COLOR[llamaStatus] ?? "gray");
+  const statusLabel = presetIsRemote ? "remote" : (LLAMA_STATUS_LABEL[llamaStatus] ?? llamaStatus);
+  const statusTooltip = presetIsRemote
+    ? `Remote API: ${presetLabel}`
+    : llamaError
+      ? `${statusLabel}: ${llamaError}`
+      : `${statusLabel}${presetLabel ? ` (${presetLabel})` : ""}`;
+
   return (
     <Group gap="md" className={classes.root}>
+      <Tooltip label={statusTooltip} withArrow>
+        <span className={classes.tag}>
+          <span className={classes.dot} data-color={statusColor} />
+          {presetIsRemote ? presetLabel || "remote" : presetLabel || statusLabel}
+        </span>
+      </Tooltip>
       {isStreaming && (
         <span className={classes.tag}>
           <span className={classes.dot} data-color="green" />
