@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "bun:test";
-import { mkdirSync, rmSync, readFileSync, existsSync } from "node:fs";
+import { mkdirSync, rmSync, readFileSync, existsSync, writeFileSync as writeFs, mkdirSync as mkdirFs, symlinkSync, readlinkSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
@@ -307,5 +307,40 @@ describe("checkForUpdates cache", () => {
     const result = await updater.checkForUpdates();
     expect(result.available).toBe(false);
     expect(result.current).toBeNull();
+  });
+});
+
+describe("install flow (mock binary)", () => {
+  let testDir: string;
+  let updater: IkLlamaUpdater;
+
+  beforeEach(() => {
+    testDir = join(tmpdir(), `ik-llama-install-${Date.now()}`);
+    mkdirFs(testDir, { recursive: true });
+    updater = new IkLlamaUpdater(testDir);
+  });
+
+  afterEach(() => {
+    rmSync(testDir, { recursive: true, force: true });
+  });
+
+  it("refuses to operate when LLAMA_BINARY env is set", async () => {
+    const origEnv = process.env.LLAMA_BINARY;
+    process.env.LLAMA_BINARY = "/some/path";
+    try {
+      await expect(updater.install()).rejects.toThrow("LLAMA_BINARY");
+    } finally {
+      if (origEnv === undefined) delete process.env.LLAMA_BINARY;
+      else process.env.LLAMA_BINARY = origEnv;
+    }
+  });
+
+  it("rejects concurrent install calls via mutex", async () => {
+    (updater as any)._installing = true;
+    try {
+      await expect(updater.install()).rejects.toThrow("already in progress");
+    } finally {
+      (updater as any)._installing = false;
+    }
   });
 });
