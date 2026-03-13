@@ -1,0 +1,266 @@
+.overlay {
+  position: fixed;
+  bottom: 120px;
+  right: 16px;
+  z-index: 200;
+  width: 340px;
+  max-height: 65vh;
+  overflow-y: auto;
+  background: light-dark(
+    var(--mantine-color-white),
+    rgba(30, 30, 46, 0.95)
+  );
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid light-dark(
+    var(--mantine-color-gray-3),
+    rgba(255, 255, 255, 0.08)
+  );
+  border-radius: 10px;
+  padding: 0;
+  animation: slideIn 150ms ease-out;
+  font-family: "JetBrains Mono", "Fira Code", monospace;
+
+  /* Scrollbar */
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.1) transparent;
+}
+
+@keyframes slideIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ── Header ── */
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid light-dark(
+    var(--mantine-color-gray-2),
+    rgba(255, 255, 255, 0.06)
+  );
+  position: sticky;
+  top: 0;
+  background: light-dark(
+    var(--mantine-color-white),
+    rgba(30, 30, 46, 0.98)
+  );
+  z-index: 1;
+}
+
+.headerTitle {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: light-dark(
+    var(--mantine-color-dark-4),
+    rgba(226, 232, 240, 0.7)
+  );
+  flex: 1;
+}
+
+.liveBadge {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 9px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: #14b8a6;
+}
+
+.liveDot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #14b8a6;
+  animation: pulse 2s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+.closeBtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  border: none;
+  background: none;
+  color: light-dark(
+    var(--mantine-color-gray-5),
+    rgba(148, 163, 184, 0.6)
+  );
+  cursor: pointer;
+  border-radius: 4px;
+  transition: color 40ms ease, background 40ms ease;
+}
+
+.closeBtn:hover {
+  color: light-dark(
+    var(--mantine-color-dark-7),
+    #e2e8f0
+  );
+  background: light-dark(
+    var(--mantine-color-gray-1),
+    rgba(255, 255, 255, 0.06)
+  );
+}
+
+/* ── Host card ── */
+
+.hostCard {
+  padding: 10px 12px;
+}
+
+.hostCard:not(:last-child) {
+  border-bottom: 1px solid light-dark(
+    var(--mantine-color-gray-2),
+    rgba(255, 255, 255, 0.06)
+  );
+}
+
+.hostHeader {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.hostDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.hostDotOk {
+  background: #14b8a6;
+  box-shadow: 0 0 6px rgba(20, 184, 166, 0.5);
+}
+
+.hostDotError {
+  background: #ef4444;
+}
+
+.hostLabel {
+  font-size: 11px;
+  font-weight: 600;
+  color: light-dark(
+    var(--mantine-color-dark-6),
+    #e2e8f0
+  );
+}
+
+.hostHostname {
+  font-size: 9px;
+  color: light-dark(
+    var(--mantine-color-gray-5),
+    rgba(148, 163, 184, 0.5)
+  );
+  margin-left: auto;
+}
+
+.hostError {
+  font-size: 10px;
+  color: light-dark(
+    var(--mantine-color-red-6),
+    #ef4444
+  );
+  padding: 4px 0;
+}
+
+/* ── Metric rows ── */
+
+.metricsGrid {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.metricRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.metricLabel {
+  font-size: 10px;
+  color: light-dark(
+    var(--mantine-color-gray-6),
+    rgba(148, 163, 184, 0.6)
+  );
+  width: 36px;
+  flex-shrink: 0;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+
+.metricBarWrap {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: light-dark(
+    var(--mantine-color-gray-2),
+    rgba(255, 255, 255, 0.06)
+  );
+  overflow: hidden;
+}
+
+.metricBar {
+  height: 100%;
+  border-radius: 2px;
+  transition: width 300ms ease;
+}
+
+.metricValue {
+  font-size: 10px;
+  color: light-dark(
+    var(--mantine-color-dark-4),
+    rgba(203, 213, 225, 0.8)
+  );
+  min-width: 72px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* ── Bar colors by severity ── */
+
+.barLow {
+  background: #14b8a6;
+}
+
+.barMed {
+  background: #f59e0b;
+}
+
+.barHigh {
+  background: #ef4444;
+}
+
+/* ── Loading state ── */
+
+.loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 12px;
+  color: light-dark(
+    var(--mantine-color-gray-5),
+    rgba(148, 163, 184, 0.5)
+  );
+  font-size: 11px;
+}

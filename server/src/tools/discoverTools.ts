@@ -5,6 +5,7 @@ import {
   CODE_SEARCH_TOOLS,
   MEMORY_TOOLS,
   WEB_TOOLS,
+  DOWNLOAD_TOOLS,
   BROWSER_TOOLS,
   SSH_TOOLS,
 } from "../services/toolRouter.js";
@@ -18,6 +19,7 @@ registerTool("discover_tools", async (args, _context) => {
     ...CODE_SEARCH_TOOLS,
     ...MEMORY_TOOLS,
     ...WEB_TOOLS,
+    ...DOWNLOAD_TOOLS,
     ...BROWSER_TOOLS,
     ...SSH_TOOLS,
   ];
@@ -37,6 +39,7 @@ registerTool("discover_tools", async (args, _context) => {
   groupMap.set(CODE_SEARCH_TOOLS, "Code Search");
   groupMap.set(MEMORY_TOOLS, "Memory");
   groupMap.set(WEB_TOOLS, "Web");
+  groupMap.set(DOWNLOAD_TOOLS, "Download");
   groupMap.set(BROWSER_TOOLS, "Browser");
   groupMap.set(SSH_TOOLS, "SSH");
 

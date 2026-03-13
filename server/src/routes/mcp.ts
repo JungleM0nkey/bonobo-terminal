@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { mcpClient, type McpServerConfig } from "../services/mcpClient.js";
+import { getErrorMessage } from "../utils/errorMessage.js";
 
 const mcpRoutes = new Hono();
 
@@ -15,6 +16,11 @@ const mcpServerSchema = z.discriminatedUnion("transport", [
   z.object({
     ...mcpServerBase,
     transport: z.literal("sse"),
+    url: z.string().url(),
+  }),
+  z.object({
+    ...mcpServerBase,
+    transport: z.literal("streamable-http"),
     url: z.string().url(),
   }),
   z.object({
@@ -74,7 +80,7 @@ mcpRoutes.post("/mcp/servers", async (c) => {
     );
   } catch (err) {
     return c.json(
-      { error: err instanceof Error ? err.message : String(err) },
+      { error: getErrorMessage(err) },
       502
     );
   }
@@ -105,7 +111,7 @@ mcpRoutes.post("/mcp/servers/:name/test", async (c) => {
     });
   } catch (err) {
     return c.json(
-      { error: err instanceof Error ? err.message : String(err) },
+      { error: getErrorMessage(err) },
       502
     );
   }

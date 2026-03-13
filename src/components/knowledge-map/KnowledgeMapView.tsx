@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { KMAP_POLL_MS } from "../../config/timing";
 import {
   ReactFlow,
   Background,
@@ -17,212 +18,17 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { Loader, Text } from "@mantine/core";
-import {
-  IconBrain,
-  IconFileDescription,
-  IconStack2,
-  IconTool,
-  IconListCheck,
-  IconHistory,
-  IconBinaryTree2,
-  IconTerminal2,
-  IconVectorBezier2,
-  IconFileAnalytics,
-  IconTerminal,
-  IconSearch,
-  IconDeviceSdCard,
-  IconWorld,
-  IconBrowser,
-  IconServer2,
-  IconPlug,
-  IconX,
-  IconMap,
-  IconChevronDown,
-  IconChevronUp,
-} from "@tabler/icons-react";
 import { apiFetch } from "../../services/api";
-import { buildGraph, type KnowledgeMapResponse, type KMapNodeData, type NodeCategory } from "./knowledgeMapData";
+import { buildGraph, type KnowledgeMapResponse, type KMapNodeData } from "./knowledgeMapData";
 import { KMapNode } from "./KMapNode";
+import { KMapLegend, CATEGORY_COLOR } from "./KMapLegend";
+import { KMapDetailPanel } from "./KMapDetailPanel";
 import classes from "./KnowledgeMapView.module.css";
 
 const nodeTypes: NodeTypes = { kmap: KMapNode };
 
-const POLL_INTERVAL = 60_000;
+const POLL_INTERVAL = KMAP_POLL_MS;
 const FIT_VIEW_OPTS = { padding: 0.25, duration: 400 };
-
-/* ── Icon registry (shared with KMapNode for the detail panel) ── */
-const ICON_MAP: Record<string, ComponentType<{ size?: number; stroke?: number }>> = {
-  brain: IconBrain,
-  "file-description": IconFileDescription,
-  "stack-2": IconStack2,
-  tool: IconTool,
-  "list-check": IconListCheck,
-  history: IconHistory,
-  "binary-tree-2": IconBinaryTree2,
-  "terminal-2": IconTerminal2,
-  "vector-bezier-2": IconVectorBezier2,
-  "file-analytics": IconFileAnalytics,
-  terminal: IconTerminal,
-  search: IconSearch,
-  "device-sd-card": IconDeviceSdCard,
-  world: IconWorld,
-  browser: IconBrowser,
-  "server-2": IconServer2,
-  plug: IconPlug,
-};
-
-const CATEGORY_COLOR: Record<NodeCategory, string> = {
-  llm: "#f59e0b",
-  system: "#a855f7",
-  context: "#3b82f6",
-  tools: "#10b981",
-  mcp: "#06b6d4",
-};
-
-const CATEGORY_LABEL: Record<NodeCategory, string> = {
-  llm: "Language Model",
-  system: "System",
-  context: "Context",
-  tools: "Tools",
-  mcp: "MCP",
-};
-
-const STATUS_LABEL: Record<string, string> = {
-  online: "Online",
-  idle: "Idle",
-  offline: "Offline",
-};
-
-/* ── Legend component ── */
-function Legend() {
-  const [expanded, setExpanded] = useState(false);
-  const categories: NodeCategory[] = ["llm", "system", "context", "tools", "mcp"];
-
-  return (
-    <div className={`${classes.legend} ${expanded ? classes.legendExpanded : ""}`}>
-      <button
-        className={classes.legendToggle}
-        onClick={() => setExpanded((v) => !v)}
-        title={expanded ? "Collapse legend" : "Expand legend"}
-      >
-        <IconMap size={13} stroke={1.5} />
-        <span className={classes.legendToggleLabel}>Legend</span>
-        {expanded ? <IconChevronUp size={12} /> : <IconChevronDown size={12} />}
-      </button>
-      {expanded && (
-        <div className={classes.legendBody}>
-          <div className={classes.legendTitle}>Status</div>
-          <div className={classes.legendRow}>
-            <div className={`${classes.legendDot} ${classes.legendDotOnline}`} />
-            <span className={classes.legendLabel}>Online</span>
-          </div>
-          <div className={classes.legendRow}>
-            <div className={`${classes.legendDot} ${classes.legendDotIdle}`} />
-            <span className={classes.legendLabel}>Idle</span>
-          </div>
-          <div className={classes.legendRow}>
-            <div className={`${classes.legendDot} ${classes.legendDotOffline}`} />
-            <span className={classes.legendLabel}>Offline</span>
-          </div>
-          <div className={classes.legendDivider} />
-          <div className={classes.legendTitle}>Category</div>
-          {categories.map((cat) => (
-            <div key={cat} className={classes.legendCatRow}>
-              <div
-                className={classes.legendCatSwatch}
-                style={{ background: CATEGORY_COLOR[cat] }}
-              />
-              <span className={classes.legendLabel}>{CATEGORY_LABEL[cat]}</span>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/* ── Node detail panel ── */
-function NodeDetailPanel({
-  nodeData,
-  onClose,
-}: {
-  nodeData: KMapNodeData;
-  onClose: () => void;
-}) {
-  const IconComponent = ICON_MAP[nodeData.icon];
-  const catColor = CATEGORY_COLOR[nodeData.category] ?? "#64748b";
-  const statusColor =
-    nodeData.status === "online" ? "#14b8a6" :
-    nodeData.status === "idle" ? "#3b82f6" : "#64748b";
-
-  return (
-    <div className={classes.detailPanel}>
-      <button className={classes.detailClose} onClick={onClose} title="Close">
-        <IconX size={14} />
-      </button>
-
-      <div className={classes.detailHeader}>
-        <div
-          className={classes.detailIconWrap}
-          style={{ background: `color-mix(in srgb, ${catColor} 15%, transparent)`, color: catColor }}
-        >
-          {IconComponent && <IconComponent size={22} stroke={1.5} />}
-        </div>
-        <div className={classes.detailHeaderText}>
-          <div className={classes.detailTitle}>
-            {nodeData.label}
-            {nodeData.badge && (
-              <span className={classes.detailBadge} style={{ background: catColor }}>
-                {nodeData.badge}
-              </span>
-            )}
-          </div>
-          <div className={classes.detailStatus} style={{ color: statusColor }}>
-            <span
-              style={{
-                width: 6,
-                height: 6,
-                borderRadius: "50%",
-                background: statusColor,
-                display: "inline-block",
-              }}
-            />
-            {STATUS_LABEL[nodeData.status] ?? nodeData.status}
-            {nodeData.detail && (
-              <span style={{ color: "rgba(148,163,184,0.6)", marginLeft: 4 }}>
-                {nodeData.detail}
-              </span>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {nodeData.description && (
-        <>
-          <div className={classes.detailSeparator} />
-          <div className={classes.detailDescription}>{nodeData.description}</div>
-        </>
-      )}
-
-      {nodeData.items && nodeData.items.length > 0 && (
-        <>
-          <div className={classes.detailSeparator} />
-          <div className={classes.detailItemsLabel}>
-            {nodeData.category === "mcp" ? "Tools" : "Components"}
-          </div>
-          <ul
-            className={classes.detailItemsList}
-            style={{ "--panel-cat-color": catColor } as React.CSSProperties}
-          >
-            {nodeData.items.map((item, i) => (
-              <li key={i} className={classes.detailItem}>{item}</li>
-            ))}
-          </ul>
-        </>
-      )}
-    </div>
-  );
-}
 
 /* ── Main knowledge map ── */
 function KnowledgeMapInner() {
@@ -310,7 +116,6 @@ function KnowledgeMapInner() {
     (_event: React.MouseEvent, node: Node) => {
       setSelectedNodeId((prev) => {
         const newId = prev === node.id ? null : node.id;
-        // Mark the clicked node as selected (uses functional updater to avoid stale closure)
         setNodes((nds) =>
           nds.map((n) => ({
             ...n,
@@ -323,7 +128,6 @@ function KnowledgeMapInner() {
     [setNodes],
   );
 
-  // Close detail panel
   const closeDetail = useCallback(() => {
     setSelectedNodeId(null);
     setNodes((nds) =>
@@ -334,7 +138,6 @@ function KnowledgeMapInner() {
     );
   }, [setNodes]);
 
-  // Click on pane (empty space) → deselect
   const onPaneClick = useCallback(() => {
     closeDetail();
   }, [closeDetail]);
@@ -344,6 +147,9 @@ function KnowledgeMapInner() {
     (_event, node) => {
       const connectedNodeIds = new Set<string>();
       connectedNodeIds.add(node.id);
+
+      const hoveredData = node.data as unknown as KMapNodeData;
+      const highlightColor = CATEGORY_COLOR[hoveredData.category] ?? "#94a3b8";
 
       setEdges((eds) =>
         eds.map((e) => {
@@ -355,8 +161,8 @@ function KnowledgeMapInner() {
           return {
             ...e,
             style: isConnected
-              ? { stroke: "rgba(148,163,184,0.9)", strokeWidth: 2 }
-              : { stroke: "rgba(100,116,139,0.12)", strokeWidth: 1 },
+              ? { stroke: highlightColor, strokeWidth: 2.5, opacity: 0.85 }
+              : { stroke: "rgba(100,116,139,0.08)", strokeWidth: 1 },
           };
         }),
       );
@@ -392,27 +198,24 @@ function KnowledgeMapInner() {
     [setNodes, setEdges],
   );
 
-  // ── MiniMap node color by category (with online brightness boost) ──
   const minimapNodeColor = useCallback((node: Node) => {
     const data = node.data as unknown as KMapNodeData;
     const catColor = CATEGORY_COLOR[data.category] ?? "#6b7280";
-    // Offline nodes get dimmed version
     if (data.status === "offline") return "#4b5563";
     return catColor;
   }, []);
 
   const defaultEdgeOptions = useMemo(
     () => ({
-      type: "smoothstep",
+      type: "default",
       style: {
-        stroke: "rgba(100,116,139,0.4)",
+        stroke: "rgba(100,116,139,0.45)",
         strokeWidth: 1.5,
       },
     }),
     [],
   );
 
-  // Find selected node data for detail panel
   const selectedNode = selectedNodeId
     ? nodes.find((n) => n.id === selectedNodeId)
     : null;
@@ -422,7 +225,7 @@ function KnowledgeMapInner() {
 
   if (loading) {
     return (
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100%" }}>
+      <div className={classes.placeholder}>
         <Loader size="sm" />
       </div>
     );
@@ -430,7 +233,7 @@ function KnowledgeMapInner() {
 
   if (error) {
     return (
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100%" }}>
+      <div className={classes.placeholder}>
         <Text size="sm" c="red">{error}</Text>
       </div>
     );
@@ -450,7 +253,7 @@ function KnowledgeMapInner() {
         onInit={onInit}
         nodeTypes={nodeTypes}
         defaultEdgeOptions={defaultEdgeOptions}
-        connectionLineType={ConnectionLineType.SmoothStep}
+        connectionLineType={ConnectionLineType.Bezier}
         colorMode="dark"
         nodesDraggable={false}
         nodesConnectable={false}
@@ -462,16 +265,9 @@ function KnowledgeMapInner() {
         <Background
           id="dots"
           variant={BackgroundVariant.Dots}
-          gap={20}
-          size={1}
-          color="rgba(255,255,255,0.05)"
-        />
-        <Background
-          id="lines"
-          variant={BackgroundVariant.Lines}
-          gap={100}
-          size={1}
-          color="rgba(255,255,255,0.03)"
+          gap={24}
+          size={0.8}
+          color="rgba(255,255,255,0.035)"
         />
         <Controls
           showInteractive={false}
@@ -486,12 +282,10 @@ function KnowledgeMapInner() {
         />
       </ReactFlow>
 
-      {/* Legend above minimap */}
-      <Legend />
+      <KMapLegend />
 
-      {/* Detail panel (right side, on node click) */}
       {selectedNodeData && (
-        <NodeDetailPanel nodeData={selectedNodeData} onClose={closeDetail} />
+        <KMapDetailPanel nodeData={selectedNodeData} onClose={closeDetail} />
       )}
     </div>
   );

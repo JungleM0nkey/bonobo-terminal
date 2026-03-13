@@ -14,6 +14,7 @@ import { llamaRoutes } from "./routes/llama.js";
 import { syntheticRoutes } from "./routes/synthetic.js";
 import { systemRoutes } from "./routes/system.js";
 import { downloadRoutes } from "./routes/downloads.js";
+import { screenshotRoutes } from "./routes/screenshots.js";
 import { llamaManager } from "./services/llamaManager.js";
 import { downloadManager } from "./services/downloadManager.js";
 import {
@@ -101,6 +102,7 @@ app.route("/api", llamaRoutes);
 app.route("/api", syntheticRoutes);
 app.route("/api", systemRoutes);
 app.route("/api", downloadRoutes);
+app.route("/api", screenshotRoutes);
 
 // Serve frontend static files in production (Docker build copies dist → server/public)
 app.use("/*", serveStatic({ root: "./public" }));

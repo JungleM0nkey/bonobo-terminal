@@ -4,6 +4,7 @@ import { useState, useMemo, useEffect } from "react";
 import { useConversations } from "../../hooks/useConversations";
 import { useAppStore } from "../../stores/appStore";
 import { exportAsJSON, exportAsMarkdown } from "../../services/exportService";
+import { SEARCH_DEBOUNCE_MS, CONFIRM_RESET_MS } from "../../config/timing";
 
 function formatRelativeTime(timestamp: number): string {
   const now = Date.now();
@@ -33,7 +34,7 @@ export function ChatSidebar() {
   const [debouncedSearch, setDebouncedSearch] = useState("");
 
   useEffect(() => {
-    const timer = setTimeout(() => setDebouncedSearch(search), 300);
+    const timer = setTimeout(() => setDebouncedSearch(search), SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [search]);
 
@@ -142,7 +143,7 @@ export function ChatSidebar() {
               setConfirmClear(false);
             } else {
               setConfirmClear(true);
-              setTimeout(() => setConfirmClear(false), 3000);
+              setTimeout(() => setConfirmClear(false), CONFIRM_RESET_MS);
             }
           }}
         >

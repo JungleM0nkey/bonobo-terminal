@@ -35,18 +35,17 @@ describe("findPreset", () => {
 });
 
 describe("presetToArgs", () => {
-  it("for a 9B preset includes -fa, --jinja, --spec-type, --reasoning-budget", () => {
+  it("for a 9B preset includes -fa, --jinja, --reasoning-budget but NOT --spec-type (disabled for native tool calling)", () => {
     const preset = findPreset("qwen3.5-9b-q4km")!;
     const args = presetToArgs(preset);
 
     expect(args).toContain("-fa");
     expect(args).toContain("--jinja");
-    expect(args).toContain("--spec-type");
     expect(args).toContain("--reasoning-budget");
 
-    // Verify the values following the flags
-    const specIdx = args.indexOf("--spec-type");
-    expect(args[specIdx + 1]).toBe("ngram-mod");
+    // spec-type is skipped when nativeToolCalling is true to avoid ik_llama SIGABRT crash
+    expect(args).not.toContain("--spec-type");
+    expect(args).not.toContain("--draft");
 
     const budgetIdx = args.indexOf("--reasoning-budget");
     expect(args[budgetIdx + 1]).toBe("-1");

@@ -11,7 +11,7 @@
 .icon {
   opacity: 0.06;
   color: #c9d1d9;
-  transition: opacity 400ms ease;
+  transition: opacity 80ms ease;
 }
 
 .faded {

@@ -9,6 +9,7 @@
  */
 
 import type { ChatMessage } from "../types/index.js";
+import { getErrorMessage } from "../utils/errorMessage.js";
 
 const SUMMARIZER_BASE_URL = (
   process.env.SUMMARIZER_BASE_URL ?? "http://192.168.30.50:11434"
@@ -122,7 +123,7 @@ export async function summarizeMessages(
 
     return summary;
   } catch (err) {
-    console.warn(`[summarizer] Failed: ${(err as Error).message}`);
+    console.warn(`[summarizer] Failed: ${getErrorMessage(err)}`);
     return null;
   } finally {
     clearTimeout(timer);

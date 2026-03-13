@@ -44,7 +44,7 @@
   flex: 1;
   min-width: 0;
   border: 2px solid transparent;
-  transition: border-color 200ms ease;
+  transition: border-color 40ms ease;
   position: relative;
   z-index: 1;
 
@@ -83,10 +83,28 @@
   pointer-events: none;
   opacity: 0;
   transform: translateY(-4px);
-  transition: opacity 350ms ease, transform 350ms ease;
+  transition: opacity 120ms ease, transform 120ms ease;
 
   &[data-visible] {
     opacity: 1;
     transform: translateY(0);
   }
+}
+
+/* ── Screenshot flash ───────────────────────────────────────── */
+
+.screenshotFlash {
+  position: absolute;
+  inset: 0;
+  z-index: 99;
+  pointer-events: none;
+  background: white;
+  opacity: 0;
+  animation: cameraFlash 350ms ease-out forwards;
+}
+
+@keyframes cameraFlash {
+  0%   { opacity: 0; }
+  8%   { opacity: 0.65; }
+  100% { opacity: 0; }
 }

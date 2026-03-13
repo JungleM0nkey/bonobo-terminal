@@ -1,5 +1,5 @@
-import { Paper, Group, Text, ThemeIcon, Box, Image, ActionIcon, CopyButton, Tooltip } from "@mantine/core";
-import { IconUser, IconRefresh, IconCopy, IconCheck } from "@tabler/icons-react";
+import { Paper, Group, Text, ThemeIcon, Box, Image } from "@mantine/core";
+import { IconUser } from "@tabler/icons-react";
 import { StreamingMarkdown } from "./StreamingMarkdown";
 import { ThinkingBlock } from "./ThinkingBlock";
 import { ToolCallInline } from "./ToolCallInline";
@@ -8,6 +8,8 @@ import { SourcesBlock } from "./SourcesBlock";
 import { MessageSkeleton } from "./MessageSkeleton";
 import type { ChatMessage as ChatMessageType, InlineToolCall } from "../../types/chat";
 import type { RiskTier } from "../../types/tools";
+import { extractTextContent } from "../../utils/content";
+import { groupToolCalls } from "../../utils/groupToolCalls";
 import classes from "./ChatMessage.module.css";
 
 function ModelIcon({ size = 14 }: { size?: number }) {
@@ -32,7 +34,6 @@ interface ChatMessageProps {
   message: ChatMessageType;
   isStreaming?: boolean;
   model?: string;
-  onRegenerate?: () => void;
   pendingApprovals?: PendingApprovalInfo[];
 }
 
@@ -43,45 +44,20 @@ function formatTime(timestamp: number): string {
   });
 }
 
-/** Group consecutive completed tool calls with the same name for compact display. */
-function groupToolCalls(calls: InlineToolCall[]): (InlineToolCall | InlineToolCall[])[] {
-  const result: (InlineToolCall | InlineToolCall[])[] = [];
-  let i = 0;
-  while (i < calls.length) {
-    let j = i + 1;
-    while (
-      j < calls.length &&
-      calls[j].name === calls[i].name &&
-      calls[j].status === "done" &&
-      calls[i].status === "done"
-    ) {
-      j++;
-    }
-    if (j - i >= 3) {
-      result.push(calls.slice(i, j));
-    } else {
-      for (let k = i; k < j; k++) result.push(calls[k]);
-    }
-    i = j;
-  }
-  return result;
-}
-
 /** Extract text and image URLs from content (string or ContentPart[]) */
 function extractContent(content: ChatMessageType["content"]) {
-  if (content === null) return { text: null, images: [] };
-  if (typeof content === "string") return { text: content, images: [] };
+  if (content === null) return { text: null, images: [] as string[] };
+  if (typeof content === "string") return { text: content, images: [] as string[] };
 
-  let text = "";
+  const text = extractTextContent(content);
   const images: string[] = [];
   for (const part of content) {
-    if (part.type === "text") text += part.text;
-    else if (part.type === "image_url") images.push(part.image_url.url);
+    if (part.type === "image_url") images.push(part.image_url.url);
   }
   return { text: text || null, images };
 }
 
-export function ChatMessage({ message, isStreaming = false, model, onRegenerate, pendingApprovals }: ChatMessageProps) {
+export function ChatMessage({ message, isStreaming = false, model, pendingApprovals }: ChatMessageProps) {
   const isUser = message.role === "user";
   const isSystem = message.role === "system";
   const { text, images } = extractContent(message.content);
@@ -102,28 +78,6 @@ export function ChatMessage({ message, isStreaming = false, model, onRegenerate,
 
   return (
     <Paper className={classes.root} data-role={message.role} radius={0} p="md" pos="relative">
-      {!isUser && !isStreaming && (text || onRegenerate) && (
-        <Group gap={2} pos="absolute" top={8} right={8} className={classes.actions}>
-          {text && (
-            <CopyButton value={text}>
-              {({ copied, copy }) => (
-                <Tooltip label={copied ? "Copied" : "Copy"} position="top">
-                  <ActionIcon variant="subtle" size="xs" color={copied ? "teal" : "gray"} onClick={copy} aria-label="Copy message">
-                    {copied ? <IconCheck size={14} /> : <IconCopy size={14} />}
-                  </ActionIcon>
-                </Tooltip>
-              )}
-            </CopyButton>
-          )}
-          {onRegenerate && (
-            <Tooltip label="Regenerate" position="top">
-              <ActionIcon variant="subtle" size="xs" onClick={onRegenerate} aria-label="Regenerate response">
-                <IconRefresh size={14} />
-              </ActionIcon>
-            </Tooltip>
-          )}
-        </Group>
-      )}
       <Group align="flex-start" gap="xs" wrap="nowrap">
         <ThemeIcon
           size="sm"
@@ -134,7 +88,7 @@ export function ChatMessage({ message, isStreaming = false, model, onRegenerate,
         >
           {isUser ? <IconUser size={12} /> : <ModelIcon size={12} />}
         </ThemeIcon>
-        <Box className={classes.content} maw="100%" style={{ overflow: "hidden" }}>
+        <Box className={classes.content} maw="100%">
           <Group gap="xs" mb={4}>
             <Text size="xs" fw={600}>
               {isUser ? "You" : "Assistant"}

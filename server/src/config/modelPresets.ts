@@ -51,13 +51,13 @@ export const MODEL_PRESETS: ModelPreset[] = [
     label: "Qwen3.5-9B Q4_K_M",
     description: "Fastest — 120 t/s, thinking tokens",
     modelPath: `${HOME}/models/Qwen3.5-9B-Q4_K_M.gguf`,
-    contextSize: 131072,
+    contextSize: 65536,
     flashAttention: true,
     jinja: true,
     reasoningFormat: "deepseek",
     noContextShift: true,
-    cacheTypeK: "q4_0",
-    cacheTypeV: "q4_0",
+    cacheTypeK: "q8_0",
+    cacheTypeV: "q8_0",
     parallelSlots: 1,
     threads: 2,
     specType: "ngram-mod",
@@ -71,13 +71,13 @@ export const MODEL_PRESETS: ModelPreset[] = [
     label: "Qwen3.5-9B Q6_K",
     description: "Balanced quality/speed — 99 t/s",
     modelPath: `${HOME}/models/Qwen3.5-9B-Q6_K.gguf`,
-    contextSize: 131072,
+    contextSize: 65536,
     flashAttention: true,
     jinja: true,
     reasoningFormat: "deepseek",
     noContextShift: true,
-    cacheTypeK: "q4_0",
-    cacheTypeV: "q4_0",
+    cacheTypeK: "q8_0",
+    cacheTypeV: "q8_0",
     parallelSlots: 1,
     threads: 2,
     specType: "ngram-mod",
@@ -91,13 +91,33 @@ export const MODEL_PRESETS: ModelPreset[] = [
     label: "Qwen3.5-9B Q8_0",
     description: "Best quality — 83 t/s, thinking tokens",
     modelPath: `${HOME}/models/Qwen3.5-9B-Q8_0.gguf`,
-    contextSize: 131072,
+    contextSize: 65536,
     flashAttention: true,
     jinja: true,
     reasoningFormat: "deepseek",
     noContextShift: true,
-    cacheTypeK: "q4_0",
-    cacheTypeV: "q4_0",
+    cacheTypeK: "q8_0",
+    cacheTypeV: "q8_0",
+    parallelSlots: 1,
+    threads: 2,
+    specType: "ngram-mod",
+    draftMax: 24,
+    thinkingBudget: -1,
+    gpuLayers: 999,
+    nativeToolCalling: true,
+  },
+  {
+    id: "qwen3.5-9b-uncensored-q8",
+    label: "Qwen3.5-9B Uncensored Q8_0",
+    description: "Uncensored variant — 0/465 refusals, same quality",
+    modelPath: `${HOME}/models/Qwen3.5-9B-Uncensored-Q8_0.gguf`,
+    contextSize: 65536,
+    flashAttention: true,
+    jinja: true,
+    reasoningFormat: "deepseek",
+    noContextShift: true,
+    cacheTypeK: "q8_0",
+    cacheTypeV: "q8_0",
     parallelSlots: 1,
     threads: 2,
     specType: "ngram-mod",
@@ -225,8 +245,13 @@ export function presetToArgs(preset: ModelPreset): string[] {
   if (preset.cacheTypeK) args.push("--cache-type-k", preset.cacheTypeK);
   if (preset.cacheTypeV) args.push("--cache-type-v", preset.cacheTypeV);
   if (preset.parallelSlots != null) args.push("-np", String(preset.parallelSlots));
-  if (preset.specType) args.push("--spec-type", preset.specType);
-  if (preset.draftMax != null) args.push("--draft", String(preset.draftMax));
+  // KNOWN BUG: ik_llama.cpp crashes (SIGABRT) when --spec-type ngram-mod is used
+  // together with native tool calling (--jinja + tools API). Skip spec decoding
+  // when native tool calling is enabled to avoid exit code 134 crashes.
+  if (preset.specType && !preset.nativeToolCalling) {
+    args.push("--spec-type", preset.specType);
+    if (preset.draftMax != null) args.push("--draft", String(preset.draftMax));
+  }
   if (preset.threads != null) args.push("-t", String(preset.threads));
   if (preset.thinkingBudget != null) args.push("--reasoning-budget", String(preset.thinkingBudget));
   args.push("-ngl", String(preset.gpuLayers ?? 999));

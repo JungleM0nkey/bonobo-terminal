@@ -5,9 +5,9 @@ AI-powered terminal combining a chat interface with a full terminal emulator. Us
 ## Architecture
 
 ```
-Browser (React 19 + Mantine 8 + xterm.js + React Flow)
+Browser (React 19 + Mantine 8 + xterm.js + React Flow + react-force-graph-3d)
   |
-  |-- HTTP /api/*  --> Hono server (chat, conversations, models, MCP, SSH, system)
+  |-- HTTP /api/*  --> Hono server (chat, conversations, models, MCP, SSH, screenshots, system)
   |-- WS /ws/terminal/:id --> PTY manager (shell I/O)
   |-- WS /ws/approval/:id --> Tool approval flow
   |
@@ -16,10 +16,11 @@ ik_llama.cpp (OpenAI-compatible API on :8080, router mode)
   |
   v
 melmbox (192.168.30.50) -- Ollama embeddings + summarizer, MindBase, Airis MCP Gateway
+raidbox (192.168.20.2) -- SearXNG internet search (MCP)
 ```
 
 **Backend:** Bun + Hono + TypeScript
-**Frontend:** React 19 + Mantine 8 + Vite 6 + Zustand + Dexie + xterm.js + React Flow
+**Frontend:** React 19 + Mantine 8 + Vite 6 + Zustand + Dexie + xterm.js + React Flow + react-force-graph-3d
 **LLM:** ik_llama.cpp with Qwen3.5 (local, OpenAI-compatible, native tool calling)
 **Remote LLMs:** Synthetic API (Qwen3.5-397B MoE, Qwen3-Coder 480B, DeepSeek-V3.2, Kimi-K2.5, GLM-4.7 Flash)
 
@@ -40,6 +41,7 @@ melmbox (192.168.30.50) -- Ollama embeddings + summarizer, MindBase, Airis MCP G
 - Meilisearch -- web content search index (melmbox)
 - Crawl4AI -- web scraping MCP server (melmbox)
 - Ollama -- embeddings + summarizer models (melmbox)
+- SearXNG -- internet search / URL discovery (raidbox, MCP)
 
 ## Quick Start
 
@@ -76,7 +78,7 @@ bun run dev:server
 # Frontend only (Vite HMR)
 bun run dev:client
 
-# Run server tests (287 tests across 18 files)
+# Run server tests (336 tests across 21 files)
 cd server && bun test
 
 # Type check
@@ -104,18 +106,25 @@ bonobo-terminal/
         ssh.ts          # SSH connections, tunnels, hosts
         system.ts       # System info, knowledge map, services health
         llama.ts        # LLM process management (start/stop/swap presets)
+        synthetic.ts    # Synthetic API status and quota endpoint
+        screenshots.ts  # Screenshot save/list/thumb/delete
+        downloads.ts    # Download manager endpoints
       services/         # Core services
         auth.ts         # Bearer token auth
+        chatOrchestrator.ts # Shared streaming + tool-calling loop for chat routes
         llamaManager.ts # ik_llama.cpp process manager (spawn, health, router mode)
         llmService.ts   # LLM API client (local + remote)
         streamInterceptor.ts # SSE parser + tool call detection
         toolRouter.ts   # Dynamic tool selection + risk tiers + MCP routing
         toolExecutor.ts # Tool dispatch + approval flow
+        commandRisk.ts  # Command risk assessment (safe patterns, destructive detection)
         systemPrompt.ts # Dynamic system prompt builder (native vs XML tools)
         sessionState.ts # Per-conversation state tracking
         contextManager.ts # Token estimation, smart/basic message trimming
         embeddingService.ts # Ollama embedding client (melmbox), LRU cache
         summarizerService.ts # Conversation summarizer (Qwen3 8B on melmbox)
+        toolResultStore.ts # FTS5-backed SQLite index for tool results
+        screenshotManager.ts # Screenshot capture and storage
         ptyManager.ts   # Terminal PTY management
         sandbox.ts      # Bubblewrap command sandbox
         sshManager.ts   # SSH connection pool + SFTP + tunnels
@@ -125,36 +134,48 @@ bonobo-terminal/
         repomapService.ts # Code structure map (ctags)
         browserService.ts # agent-browser CLI wrapper
         conversationArchiver.ts # Archive conversations to MindBase
+        downloadManager.ts # File download manager (aria2/curl)
         sshDetector.ts  # SSH session detection in scrollback
         sshConfigParser.ts # ~/.ssh/config parser
         distroDetector.ts # Linux distro detection
         osc133Parser.ts # Shell integration parser
         sudoCache.ts    # Sudo password caching
-      tools/            # Tool implementations (22+ tools)
-        execCommand.ts, readFile.ts, writeFile.ts, readTerminal.ts,
-        getWorkingDirectory.ts, searchCode.ts, findFiles.ts,
-        listSymbols.ts, searchCodeStructural.ts, saveMemory.ts,
-        searchMemory.ts, searchWebIndex.ts, webScrape.ts,
-        webSearch.ts, webCrawl.ts, browseWeb.ts, discoverTools.ts,
-        sshConnect.ts, sshRun.ts, sshReadFile.ts, sshWriteFile.ts,
-        sshTunnel.ts, sshDisconnect.ts, sshListConnections.ts
+      tools/            # Tool implementations (27 tools)
+        execCommand.ts, batchCommands.ts, readFile.ts, writeFile.ts,
+        readTerminal.ts, getWorkingDirectory.ts, searchCode.ts,
+        findFiles.ts, listSymbols.ts, searchCodeStructural.ts,
+        saveMemory.ts, searchMemory.ts, searchWebIndex.ts,
+        webScrape.ts, webSearch.ts, webCrawl.ts, browseWeb.ts,
+        internetSearch.ts, searchToolResults.ts, downloadFile.ts,
+        discoverTools.ts, sshConnect.ts, sshRun.ts, sshReadFile.ts,
+        sshWriteFile.ts, sshTunnel.ts, sshDisconnect.ts,
+        sshListConnections.ts
       ws/               # WebSocket handlers
         terminalHandler.ts  # Terminal I/O bridge
         approvalHandler.ts  # Tool approval protocol
       types/index.ts    # Shared TypeScript types
       config/
-        modelPresets.ts # Model preset definitions (local + remote)
+        modelPresets.ts   # Model preset definitions (local + remote)
+        toolDefinitions.ts # Centralized tool definitions and categories
+      utils/
+        errorMessage.ts # Error message extraction utility
   src/                  # Frontend (React + Vite)
     src/
       components/
-        layout/         # AppLayout, ChatPanel, RightPanel, StatusBar
+        layout/         # AppLayout, ChatPanel, RightPanel, TerminalPanel, StatusBar
         chat/           # ChatInput, ChatMessages, ChatMessage, StreamingMarkdown, etc.
-        terminal/       # Terminal (xterm.js), DistroWatermark
-        settings/       # SettingsDrawer, ModelSelector, McpServerSettings, LlamaManager
+          tool-results/ # Typed renderers: CommandResult, FileContentResult, SearchResult, etc.
+          shared/       # PathChip, CopyIconButton, fileTypeUtils
+        terminal/       # Terminal (xterm.js), DistroWatermark, distroIcons
+        settings/       # SettingsDrawer, ModelPanel, McpServerSettings, SshSettings, shared
         knowledge-map/  # KnowledgeMapView (React Flow), KMapNode, knowledgeMapData
-      hooks/            # useChat, useTerminal, useConversations, useToolApproval
-      services/         # api, chatService, terminalService, storageService, exportService
+        memory-graph/   # MemoryGraphView (react-force-graph-3d), memoryGraphData
+        screenshots/    # ScreenshotsView, ScreenshotItem
+        downloads/      # DownloadsView, DownloadItem, AddDownloadModal
+      hooks/            # useChat, useTerminal, useConversations, useToolApproval, useScreenshots, useDownloads
+      services/         # api, chatService, terminalService, storageService, exportService, screenshotService, downloadService, slashCommands
       stores/           # Zustand store (4 slices)
+      utils/            # content, fileValidation, groupToolCalls, sourceExtractor
   docs/                 # Project documentation
     MCP-INTEGRATION.md  # MCP protocol integration guide
     ROADMAP-PRODUCTION.md # Production roadmap
@@ -173,6 +194,7 @@ The backend manages ik_llama.cpp via `llamaManager` with preconfigured model pre
 | `qwen3.5-9b-q4km` | Q4_K_M | ~120 t/s | Fastest, speculative decoding |
 | `qwen3.5-9b-q6k` | Q6_K | ~99 t/s | Balanced quality/speed |
 | `qwen3.5-9b-q8` (default) | Q8_0 | ~83 t/s | Best 9B quality |
+| `qwen3.5-9b-uncensored-q8` | Q8_0 | ~83 t/s | Uncensored variant (0/465 refusals) |
 
 All local presets use: 131K context, flash attention, deepseek reasoning format, native tool calling, ngram-mod speculative decoding.
 
@@ -198,6 +220,30 @@ When the conversation exceeds the token budget, the backend uses relevance-based
 4. **Optional summarization**: Dropped messages can be summarized (via Qwen3 8B on melmbox) and injected as context
 5. **Graceful fallback**: Falls back to basic oldest-first trimming if melmbox is unreachable
 
+## Message Actions
+
+Each message (user and assistant) has a footer bar at the bottom-right with action buttons. The footer is hidden during streaming and appears once the response is complete. Buttons are rendered at 50% opacity by default and brighten to full on hover. They are excluded from screenshot captures via `data-screenshot-hide`.
+
+| Button | Scope | Description |
+|--------|-------|-------------|
+| **Copy** | All messages with text | Copies the message text to clipboard (Mantine `CopyButton`) |
+| **Save as Markdown** | All messages with text | Downloads the single message as a `.md` file via `exportMessageAsMarkdown()` |
+| **Regenerate** | Last assistant message only | Re-sends the previous user prompt to get a new response |
+
+### Save as Markdown
+
+The per-message export (`exportService.ts:exportMessageAsMarkdown`) produces a minimal markdown file:
+
+```markdown
+# Assistant
+
+*3/12/2026, 4:30:00 PM*
+
+The response content here...
+```
+
+Filename format: `assistant-2026-03-12.md` or `you-2026-03-12.md`. This is separate from the per-conversation export (sidebar menu), which exports the full conversation history.
+
 ## Knowledge Map
 
 A live, interactive visualization of the system's knowledge sources and their status. Accessible via the "Knowledge" tab in the right panel.
@@ -214,6 +260,35 @@ Graph structure:
 - Root: LLM model node (status from llamaManager)
 - Ring 1: System Prompt, Context Manager, Tool System
 - Ring 2: Sub-components (rules, session, repomap, SSH context, embeddings, summarizer, core tools, search, memory, web, browser, SSH tools, MCP servers)
+
+## 3D Memory Graph
+
+An interactive 3D force-directed graph showing everything the model can "see" in a conversation. Accessible via the "Memory" tab in the right panel.
+
+- **react-force-graph-3d** (Three.js) — interactive 3D visualization with orbit controls
+- **Node types**: System prompt (purple), User messages (blue), Assistant responses (teal), Tool calls (green), MindBase memories (cyan)
+- **Node sizing**: Proportional to `sqrt(tokens)` — larger nodes = more tokens consumed
+- **Kept vs trimmed**: Solid nodes are kept in context; transparent nodes would be dropped by smart trimming
+- **Similarity links**: Amber edges between semantically similar message groups (cosine > 0.6 threshold)
+- **Memory connections**: Cyan edges linking MindBase memories to related conversation nodes
+- **Sequence links**: Thin chronological links connecting messages in order
+- **Relevance scoring**: Per-node cosine similarity to the current user query (via melmbox embeddings)
+- **Click-to-scroll**: Clicking a conversation node scrolls the chat panel to that message (with highlight animation)
+- **Detail panel**: Click a node to see full content, token count, relevance bar, and kept/trimmed status
+- **Stats overlay**: Context budget (tokens used/total), messages kept/total, embedding/MindBase service status
+- **Collapsible legend**: Node and link type reference
+- **Lazy-loaded**: Three.js bundle isolated in `vendor-three` chunk (~1.3 MB, 362 KB gzip), loaded only when Memory tab is opened
+- **Debounced refresh**: Re-fetches on message changes (600ms debounce) and after assistant responses complete
+
+### API: `POST /api/system/memory-graph`
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `history` | `ChatMessage[]` | Conversation messages from frontend store |
+| `currentMessage` | `string?` | Latest user message for relevance scoring |
+| `contextSize` | `number?` | Context window size (defaults to active preset) |
+
+Returns `{ nodes, links, stats }` — see `server/docs/ROADMAP-3D-MEMORY-VIZ.md` for full schema.
 
 ## API Reference
 
@@ -237,11 +312,18 @@ All endpoints require `Authorization: Bearer <token>` except `/health`.
 | `/api/system/distro` | GET | Detect local Linux distribution |
 | `/api/system/services` | GET | Health check for melmbox services (embedding, summarizer) |
 | `/api/system/knowledge-map` | GET | Aggregated view of LLM, melmbox, and MCP status |
+| `/api/system/memory-graph` | POST | 3D memory graph data (nodes, links, stats) |
 | `/api/llama/status` | GET | ik_llama.cpp process status |
 | `/api/llama/start` | POST | Start/restart ik_llama.cpp with preset |
 | `/api/llama/stop` | POST | Stop ik_llama.cpp |
 | `/api/llama/presets` | GET | List available model presets |
 | `/api/llama/swap` | POST | Hot-swap model preset (router mode) |
+| `/api/synthetic/status` | GET | Synthetic API quota and status |
+| `/api/screenshots` | POST | Save screenshot (PNG) |
+| `/api/screenshots` | GET | List all screenshots |
+| `/api/screenshots/:id/thumb` | GET | Get screenshot thumbnail (inline PNG) |
+| `/api/screenshots/:id` | DELETE | Delete screenshot |
+| `/api/downloads` | GET/POST/DELETE | Manage file downloads |
 
 ### WebSocket Channels
 
@@ -307,11 +389,28 @@ The `/api/chat` and `/api/chat/upload` endpoints return SSE streams with these e
 | `MEILISEARCH_TIMEOUT_MS` | `5000` | Meilisearch request timeout |
 | `AIRIS_MCP_URL` | `http://192.168.30.50:9400/sse` | Airis MCP Gateway SSE endpoint |
 | `CRAWL4AI_MCP_URL` | `http://192.168.30.50:11235/mcp/sse` | Crawl4AI MCP endpoint |
+| `SEARXNG_MCP_URL` | `http://192.168.20.2:3000/mcp` | SearXNG internet search MCP (raidbox) |
 | `SYNTHETIC_API_KEY` | (none) | API key for Synthetic remote presets |
 
-## Tool Risk Tiers
+## Tool System
 
-Tools are categorized by risk level. Higher tiers require explicit user approval via the WebSocket approval channel.
+### Dynamic Tool Loading
+
+Tools are loaded dynamically based on keyword triggers in the user's message. This keeps the tool count low (max 16) to reduce prompt token usage and improve model focus.
+
+| Category | Tools | Trigger Keywords |
+|----------|-------|-----------------|
+| Core (always loaded) | exec_command, batch_commands, read_terminal, read_file, write_file, get_working_directory, web_scrape, web_search | (always) |
+| Code search | search_code, find_files, search_code_structural, list_symbols | find, search, grep, codebase |
+| Memory | save_memory, search_memory, search_web_index | remember, recall, history, save |
+| Web | web_crawl, discover_tools, internet_search, search_tool_results | browse, scrape, web, research |
+| Downloads | download_file | download, fetch, .gguf, huggingface |
+| Browser | browse_web | browse, click, interact, form |
+| SSH | ssh_connect, ssh_run, ssh_read_file, ssh_write_file, ssh_tunnel, ssh_list_connections, ssh_disconnect | ssh, remote, server, tunnel |
+
+### Tool Risk Tiers
+
+Tools are categorized by risk level. Higher tiers require explicit user approval via the WebSocket approval channel. Read-only commands (ls, cat, grep, git status, etc.) are auto-approved via `commandRisk.ts` pattern matching (~40 safe patterns).
 
 | Tier | Approval | Examples |
 |------|----------|---------|
@@ -320,10 +419,15 @@ Tools are categorized by risk level. Higher tiers require explicit user approval
 | `execute` | Requires approval | exec_command, ssh_connect, ssh_run, airis-exec |
 | `destructive` | Requires approval + warning | exec_command with `rm -rf`, `DROP TABLE`, `git push --force` |
 
+### Tool Result Store
+
+All tool outputs are indexed in a local FTS5-backed SQLite database for intra-conversation recall. The `search_tool_results` tool lets the LLM search past tool results using BM25-ranked full-text search with porter stemming. Results are scoped per-conversation with automatic 7-day TTL cleanup.
+
 ## Security
 
 - All API/WS requests require bearer token authentication
 - Commands run in a bubblewrap sandbox (read-only filesystem, writable CWD only, no network)
+- Command risk assessment: read-only commands auto-approved, destructive patterns escalated
 - File read/write restricted to conversation working directory (path traversal blocked)
 - PTY processes get minimal environment (no server secrets)
 - SSH tunnels restricted to localhost (127.0.0.1)
@@ -333,7 +437,7 @@ Tools are categorized by risk level. Higher tiers require explicit user approval
 
 ## Testing
 
-- **Unit tests**: 287 tests across 18 files (`cd server && bun test`)
+- **Unit tests**: 336 tests across 21 files (`cd server && bun test`)
 - **E2E tests**: Playwright (`bun run test:e2e`)
 - **Benchmarks**: Streaming performance (`cd server && bun run bench`)
 

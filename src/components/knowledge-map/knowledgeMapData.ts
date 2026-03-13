@@ -48,8 +48,8 @@ function radialLayout(
   edges: Edge[],
   rootId: string,
 ) {
-  const RING_GAP = 280;
-  const MIN_ARC = 0.35;
+  const RING_GAP = 220;
+  const MIN_ARC = 0.4;
   const nodeMap = new Map(nodes.map((n) => [n.id, n]));
 
   const childrenOf = new Map<string, string[]>();
@@ -162,10 +162,11 @@ export function buildGraph(data: KnowledgeMapResponse): {
       id: `${source}-${target}`,
       source,
       target,
+      type: "default",
       animated: isOnline,
       style: isOnline
-        ? { stroke: "rgba(20,184,166,0.5)", strokeWidth: 1.5 }
-        : { stroke: "rgba(100,116,139,0.35)", strokeWidth: 1.5 },
+        ? { stroke: "rgba(20,184,166,0.55)", strokeWidth: 1.5 }
+        : { stroke: "rgba(100,116,139,0.4)", strokeWidth: 1.5 },
     });
   };
 

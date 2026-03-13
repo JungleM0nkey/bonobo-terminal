@@ -7,10 +7,10 @@
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
-// StreamableHTTPClientTransport available for future use when servers migrate
-// import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
+import { getErrorMessage } from "../utils/errorMessage.js";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -18,7 +18,7 @@ import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 
 export interface McpServerConfig {
   name: string;
-  transport: "sse" | "stdio";
+  transport: "sse" | "stdio" | "streamable-http";
   /** URL for SSE / StreamableHTTP transport */
   url?: string;
   /** Executable for stdio transport */
@@ -31,7 +31,7 @@ export interface McpServerConfig {
   cwd?: string;
   /** Set to false to skip this server during batch connect. Default true. */
   enabled?: boolean;
-  /** Attempt to reconnect on disconnect (SSE only). Default false. */
+  /** Attempt to reconnect on disconnect. Default false. */
   autoReconnect?: boolean;
   /** Maximum number of reconnect attempts. Default 3. */
   maxReconnectAttempts?: number;
@@ -73,6 +73,7 @@ interface ServerEntry {
 export class McpClientService {
   private servers = new Map<string, ServerEntry>();
   private reconnectAttempts = new Map<string, number>();
+  private reconnectTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   // -----------------------------------------------------------------------
   // Connection lifecycle
@@ -107,31 +108,32 @@ export class McpClientService {
 
     try {
       await client.connect(transport);
+
+      // Discover tools eagerly so callers can list them synchronously.
+      const tools = await this.fetchTools(client, config.name);
+
+      this.servers.set(config.name, {
+        client,
+        transport,
+        config,
+        tools,
+        reconnectAttempts: 0,
+      });
+
+      // Clear reconnect attempts on successful connection
+      this.reconnectAttempts.delete(config.name);
+
+      console.log(
+        `[mcp] connected to "${config.name}" — ${tools.length} tool(s) discovered`,
+      );
     } catch (err) {
+      // Clean up transport on failure — prevent resource leaks and phantom onclose.
+      transport.onclose = undefined;
+      try { await transport.close(); } catch { /* best-effort */ }
       throw new Error(
-        `Failed to connect to MCP server "${config.name}": ${
-          err instanceof Error ? err.message : String(err)
-        }`,
+        `Failed to connect to MCP server "${config.name}": ${getErrorMessage(err)}`,
       );
     }
-
-    // Discover tools eagerly so callers can list them synchronously.
-    const tools = await this.fetchTools(client, config.name);
-
-    this.servers.set(config.name, {
-      client,
-      transport,
-      config,
-      tools,
-      reconnectAttempts: 0,
-    });
-
-    // Clear reconnect attempts on successful connection
-    this.reconnectAttempts.delete(config.name);
-
-    console.log(
-      `[mcp] connected to "${config.name}" — ${tools.length} tool(s) discovered`,
-    );
   }
 
   /**
@@ -142,6 +144,19 @@ export class McpClientService {
     if (!entry) return;
 
     this.servers.delete(serverName);
+
+    // Cancel any pending reconnect timer from a prior disconnect event.
+    const timer = this.reconnectTimers.get(serverName);
+    if (timer) {
+      clearTimeout(timer);
+      this.reconnectTimers.delete(serverName);
+    }
+    this.reconnectAttempts.delete(serverName);
+
+    // Prevent onclose from triggering handleDisconnect during intentional close.
+    // StreamableHTTP's close() fires onclose synchronously, which would schedule
+    // a spurious reconnect for autoReconnect servers.
+    entry.transport.onclose = undefined;
 
     try {
       await entry.transport.close();
@@ -185,7 +200,7 @@ export class McpClientService {
       } catch (err) {
         console.error(
           `[mcp] failed to list tools for "${name}":`,
-          err instanceof Error ? err.message : String(err),
+          getErrorMessage(err),
         );
       }
     }
@@ -234,9 +249,7 @@ export class McpClientService {
       };
     } catch (err) {
       throw new Error(
-        `MCP tool call "${serverName}.${toolName}" failed: ${
-          err instanceof Error ? err.message : String(err)
-        }`,
+        `MCP tool call "${serverName}.${toolName}" failed: ${getErrorMessage(err)}`,
       );
     }
   }
@@ -286,17 +299,17 @@ export class McpClientService {
       throw new Error("MCP server config must include a non-empty name");
     }
 
-    if (config.transport === "sse") {
+    if (config.transport === "sse" || config.transport === "streamable-http") {
       if (!config.url || typeof config.url !== "string") {
         throw new Error(
-          `MCP SSE server "${config.name}" requires a url property`,
+          `MCP ${config.transport} server "${config.name}" requires a url property`,
         );
       }
       try {
         new URL(config.url);
       } catch {
         throw new Error(
-          `MCP SSE server "${config.name}" has an invalid url: ${config.url}`,
+          `MCP ${config.transport} server "${config.name}" has an invalid url: ${config.url}`,
         );
       }
     } else if (config.transport === "stdio") {
@@ -317,11 +330,11 @@ export class McpClientService {
   /** Build the appropriate Transport instance from config. */
   private createTransport(config: McpServerConfig): Transport {
     if (config.transport === "sse") {
-      const url = new URL(config.url!);
-      // Use legacy SSE transport since Crawl4AI exposes /mcp/sse.
-      // The newer StreamableHTTPClientTransport can be added later when
-      // servers migrate.
-      return new SSEClientTransport(url);
+      return new SSEClientTransport(new URL(config.url!));
+    }
+
+    if (config.transport === "streamable-http") {
+      return new StreamableHTTPClientTransport(new URL(config.url!));
     }
 
     // stdio
@@ -373,7 +386,7 @@ export class McpClientService {
 
     const maxAttempts = config.maxReconnectAttempts ?? 3;
 
-    if (!config.autoReconnect || attempts >= maxAttempts) {
+    if (!config.autoReconnect || attempts > maxAttempts) {
       this.servers.delete(serverName);
       this.reconnectAttempts.delete(serverName);
       console.warn(
@@ -385,25 +398,51 @@ export class McpClientService {
     const delay = Math.min(1000 * 2 ** attempts, 30_000);
 
     console.log(
-      `[mcp] scheduling reconnect for "${serverName}" in ${delay}ms (attempt ${attempts})`,
+      `[mcp] scheduling reconnect for "${serverName}" in ${delay}ms (attempt ${attempts}/${maxAttempts})`,
     );
 
     // Remove stale entry before reconnecting.
     this.servers.delete(serverName);
 
-    setTimeout(async () => {
+    const timerId = setTimeout(async () => {
+      this.reconnectTimers.delete(serverName);
       try {
-        await this.connect({
-          ...config,
-        });
+        await this.connect(config);
         // On success, reconnectAttempts is cleared inside connect()
       } catch (err) {
         console.error(
           `[mcp] reconnect failed for "${serverName}":`,
-          err instanceof Error ? err.message : String(err),
+          getErrorMessage(err),
         );
+        // Schedule next attempt if we haven't exhausted the limit
+        const currentAttempts = this.reconnectAttempts.get(serverName) ?? attempts;
+        if (currentAttempts < maxAttempts) {
+          const nextDelay = Math.min(1000 * 2 ** (currentAttempts + 1), 30_000);
+          this.reconnectAttempts.set(serverName, currentAttempts + 1);
+          console.log(
+            `[mcp] scheduling retry for "${serverName}" in ${nextDelay}ms (attempt ${currentAttempts + 1}/${maxAttempts})`,
+          );
+          const retryId = setTimeout(async () => {
+            this.reconnectTimers.delete(serverName);
+            try {
+              await this.connect(config);
+            } catch (retryErr) {
+              console.error(
+                `[mcp] reconnect failed for "${serverName}":`,
+                getErrorMessage(retryErr),
+              );
+              this.reconnectAttempts.delete(serverName);
+              console.warn(`[mcp] "${serverName}" reconnect exhausted`);
+            }
+          }, nextDelay);
+          this.reconnectTimers.set(serverName, retryId);
+        } else {
+          this.reconnectAttempts.delete(serverName);
+          console.warn(`[mcp] "${serverName}" reconnect exhausted`);
+        }
       }
     }, delay);
+    this.reconnectTimers.set(serverName, timerId);
   }
 }
 
@@ -426,9 +465,18 @@ export const DEFAULT_MCP_SERVERS: McpServerConfig[] = [
     transport: "sse",
     url:
       process.env.AIRIS_MCP_URL ?? "http://192.168.30.50:9400/sse",
-    enabled: !!process.env.AIRIS_MCP_URL || true,
+    enabled: true,
     autoReconnect: true,
     maxReconnectAttempts: 5,
+  },
+  {
+    name: "searxng",
+    transport: "streamable-http",
+    url:
+      process.env.SEARXNG_MCP_URL ?? "http://192.168.20.2:3000/mcp",
+    enabled: true,
+    autoReconnect: true,
+    maxReconnectAttempts: 3,
   },
 ];
 

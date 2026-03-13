@@ -7,6 +7,8 @@
  * Degrades gracefully: returns null when the embedding service is unreachable.
  */
 
+import { getErrorMessage } from "../utils/errorMessage.js";
+
 const EMBEDDING_BASE_URL = (
   process.env.EMBEDDING_BASE_URL ?? "http://192.168.30.50:11434"
 ).replace(/\/+$/, "");
@@ -89,7 +91,7 @@ export async function embedText(text: string): Promise<number[] | null> {
     cache.set(key, embedding);
     return embedding;
   } catch (err) {
-    console.warn(`[embedding] Unreachable: ${(err as Error).message}`);
+    console.warn(`[embedding] Unreachable: ${getErrorMessage(err)}`);
     return null;
   } finally {
     clearTimeout(timer);
@@ -160,7 +162,7 @@ export async function embedTexts(
 
     return results;
   } catch (err) {
-    console.warn(`[embedding] Batch unreachable: ${(err as Error).message}`);
+    console.warn(`[embedding] Batch unreachable: ${getErrorMessage(err)}`);
     return results;
   } finally {
     clearTimeout(timer);

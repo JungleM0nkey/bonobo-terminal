@@ -105,7 +105,7 @@ export function streamProgress(
                 status: parsed.status,
               });
             }
-          } catch { /* skip malformed lines */ }
+          } catch (e) { console.debug("[downloadService] malformed SSE:", e); }
         }
       }
     })

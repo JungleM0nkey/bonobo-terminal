@@ -27,8 +27,8 @@ export function TunnelDashboard() {
     try {
       const res = await apiFetch("/api/ssh/tunnels");
       if (res.ok) setTunnels(await res.json());
-    } catch {
-      // server might not be running
+    } catch (e) {
+      console.debug("[TunnelDashboard] failed to fetch tunnels:", e);
     }
   }, []);
 

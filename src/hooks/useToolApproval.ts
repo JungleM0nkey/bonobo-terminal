@@ -70,8 +70,8 @@ export function useToolApproval(conversationId: string | null) {
             },
           });
         }
-      } catch {
-        // Skip malformed messages
+      } catch (e) {
+        console.debug("[useToolApproval] malformed WS message:", e);
       }
     };
 

@@ -18,6 +18,7 @@ services:
       - MEILISEARCH_KEY=${MEILISEARCH_KEY:-}
       - MEILISEARCH_TIMEOUT_MS=${MEILISEARCH_TIMEOUT_MS:-5000}
       - CRAWL4AI_MCP_URL=${CRAWL4AI_MCP_URL:-http://host.docker.internal:11235/mcp/sse}
+      - SEARXNG_MCP_URL=${SEARXNG_MCP_URL:-http://host.docker.internal:3000/mcp}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     restart: unless-stopped

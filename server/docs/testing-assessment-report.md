@@ -7,7 +7,7 @@
 
 ## Executive Summary
 
-Bonobo Terminal has **220 backend tests across 14 files** using bun:test, but **zero frontend tests** and **no browser-based E2E tests**. Key API endpoints (chat streaming, model management, SSH, MCP) lack route-level tests. The frontend has no test infrastructure at all — no framework, no config, no CI.
+Bonobo Terminal has **336 backend tests across 21 files** using bun:test, but **zero frontend tests**. Key API endpoints (chat streaming, model management, SSH, MCP) lack route-level tests. The frontend has no test infrastructure at all — no framework, no config, no CI.
 
 ### Coverage Matrix
 
@@ -126,8 +126,8 @@ App.tsx → AppLayout.tsx → Resizable Panels
 
 ### What Exists
 - bun:test runner (zero-config, discovers `*.test.ts`)
-- 14 test files, 220 tests, all pass
-- No test scripts in package.json (must run `bun test` manually)
+- 21 test files, 336 tests, all pass (717 expect() calls)
+- Playwright installed (chromium) for E2E tests
 
 ### What's Missing
 - **Playwright** — not installed, no browser E2E
@@ -195,14 +195,14 @@ Install Playwright, create browser-based E2E tests against a running dev server.
 
 ### What Was Done
 
-| Item | Before | After |
-|------|--------|-------|
-| Backend test files | 14 | 18 (+4) |
-| Backend tests | 220 | 287 (+67) |
-| Assertions | 442 | 599 (+157) |
-| Playwright installed | No | Yes (chromium) |
-| E2E browser specs | 0 | 1 (app.spec.ts, 12 tests) |
-| Test scripts in package.json | 0 | 3 (test, test:server, test:e2e) |
+| Item | Before | After | Current |
+|------|--------|-------|---------|
+| Backend test files | 14 | 18 (+4) | 21 (+7) |
+| Backend tests | 220 | 287 (+67) | 336 (+116) |
+| Assertions | 442 | 599 (+157) | 717 (+275) |
+| Playwright installed | No | Yes (chromium) | Yes |
+| E2E browser specs | 0 | 1 (app.spec.ts, 12 tests) | 1 |
+| Test scripts in package.json | 0 | 3 (test, test:server, test:e2e) | 3 |
 
 ### New Test Files Created
 

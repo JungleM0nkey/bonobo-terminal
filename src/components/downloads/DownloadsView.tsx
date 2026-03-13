@@ -1,34 +1,28 @@
-import { useState } from "react";
-import { ActionIcon, Text, Tooltip } from "@mantine/core";
-import { IconDownload, IconPlus } from "@tabler/icons-react";
+import { Text } from "@mantine/core";
+import { IconDownload } from "@tabler/icons-react";
 import { useDownloads } from "../../hooks/useDownloads";
 import { DownloadItemRow } from "./DownloadItem";
 import { AddDownloadModal } from "./AddDownloadModal";
 import classes from "./DownloadsView.module.css";
 
-export function DownloadsView() {
+interface Props {
+  addModalOpen?: boolean;
+  onAddModalClose?: () => void;
+}
+
+export function DownloadsView({ addModalOpen = false, onAddModalClose }: Props) {
   const { downloads, start, pause, resume, cancel } = useDownloads();
-  const [modalOpen, setModalOpen] = useState(false);
 
   const handleAdd = async (url: string, filename?: string) => {
     try {
       await start(url, filename);
-    } catch {
-      // Could add a toast here in the future
+    } catch (e) {
+      console.debug("[DownloadsView] failed to start download:", e);
     }
   };
 
   return (
     <div className={classes.container}>
-      <div className={classes.header}>
-        <Text size="sm" fw={500}>Downloads</Text>
-        <Tooltip label="Add download">
-          <ActionIcon variant="subtle" size="sm" onClick={() => setModalOpen(true)}>
-            <IconPlus size={14} />
-          </ActionIcon>
-        </Tooltip>
-      </div>
-
       <div className={classes.list}>
         {downloads.length === 0 ? (
           <div className={classes.empty}>
@@ -53,8 +47,8 @@ export function DownloadsView() {
       </div>
 
       <AddDownloadModal
-        opened={modalOpen}
-        onClose={() => setModalOpen(false)}
+        opened={addModalOpen}
+        onClose={() => onAddModalClose?.()}
         onSubmit={handleAdd}
       />
     </div>

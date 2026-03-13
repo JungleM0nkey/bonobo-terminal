@@ -6,7 +6,7 @@ import {
 } from "./toolRouter.js";
 
 describe("selectTools", () => {
-  it("always includes 7 core tools", () => {
+  it("always includes 8 core tools", () => {
     const tools = selectTools("hello");
     const names = tools.map((t) => t.name);
     expect(names).toContain("exec_command");
@@ -16,7 +16,8 @@ describe("selectTools", () => {
     expect(names).toContain("get_working_directory");
     expect(names).toContain("web_scrape");
     expect(names).toContain("web_search");
-    expect(tools.length).toBe(7);
+    expect(names).toContain("batch_commands");
+    expect(tools.length).toBe(8);
   });
 
   it("loads code search tools for search-related messages", () => {
@@ -26,7 +27,7 @@ describe("selectTools", () => {
     expect(names).toContain("find_files");
     expect(names).toContain("search_code_structural");
     expect(names).toContain("list_symbols");
-    expect(tools.length).toBe(11); // 7 core + 4 search
+    expect(tools.length).toBe(12); // 8 core + 4 search
   });
 
   it("loads code search tools for grep keyword", () => {
@@ -62,11 +63,30 @@ describe("selectTools", () => {
     expect(names).toContain("discover_tools");
   });
 
-  it("loads web_crawl for research intent", () => {
+  it("loads web_crawl and internet_search for research intent", () => {
     const tools = selectTools("research quantum computing");
     const names = tools.map((t) => t.name);
     expect(names).toContain("web_crawl");
     expect(names).toContain("discover_tools");
+    expect(names).toContain("internet_search");
+  });
+
+  it("loads internet_search for 'search the web' queries", () => {
+    const tools = selectTools("search the web for bitcoin prices");
+    const names = tools.map((t) => t.name);
+    expect(names).toContain("internet_search");
+  });
+
+  it("loads internet_search for 'google' queries", () => {
+    const tools = selectTools("can you google this for me");
+    const names = tools.map((t) => t.name);
+    expect(names).toContain("internet_search");
+  });
+
+  it("does not load internet_search for generic messages", () => {
+    const tools = selectTools("hello how are you");
+    const names = tools.map((t) => t.name);
+    expect(names).not.toContain("internet_search");
   });
 
   it("always includes web_scrape and web_search in core", () => {
@@ -85,6 +105,7 @@ describe("needsApproval", () => {
     expect(needsApproval("search_code")).toBe(false);
     expect(needsApproval("find_files")).toBe(false);
     expect(needsApproval("list_symbols")).toBe(false);
+    expect(needsApproval("internet_search")).toBe(false);
   });
 
   it("returns true for write-tier tools", () => {

@@ -20,7 +20,10 @@ export async function apiFetch(
   if (token) {
     headers.set("Authorization", `Bearer ${token}`);
   }
-  if (!headers.has("Content-Type") && init?.method && init.method !== "GET") {
+  // Auto-set JSON Content-Type for non-GET requests, but skip when body is
+  // FormData so the browser can auto-generate the multipart boundary.
+  const isFormData = init?.body instanceof FormData;
+  if (!headers.has("Content-Type") && init?.method && init.method !== "GET" && !isFormData) {
     headers.set("Content-Type", "application/json");
   }
 

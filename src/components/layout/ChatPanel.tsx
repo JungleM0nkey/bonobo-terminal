@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChatErrorBoundary } from "../chat/ChatErrorBoundary";
-import { ChatInput, validateFile } from "../chat/ChatInput";
+import { ChatInput } from "../chat/ChatInput";
 import type { ChatInputHandle } from "../chat/ChatInput";
 import { ChatMessages } from "../chat/ChatMessages";
 import { useAppStore } from "../../stores/appStore";
@@ -10,6 +10,10 @@ import { apiFetch } from "../../services/api";
 import { useToolApproval } from "../../hooks/useToolApproval";
 import { SudoPrompt } from "../chat/SudoPrompt";
 import { parseSlashCommand, executeSlashCommand } from "../../services/slashCommands";
+import { captureScreenshot } from "../../services/screenshotService";
+import { ResourcesOverlay } from "../chat/ResourcesOverlay";
+import { extractTextContent } from "../../utils/content";
+import { TOAST_DURATION_MS, TOAST_FADE_MS } from "../../config/timing";
 import type { ChatMessage } from "../../types/chat";
 import logoSrc from "../../assets/logo_no_bg.png";
 import classes from "./ChatPanel.module.css";
@@ -38,6 +42,20 @@ export function ChatPanel() {
     }
     return userMsgs.reverse(); // oldest first, newest last
   }, [messages]);
+
+  // Extract last assistant message for input bar actions (copy/download/regen)
+  const lastAssistantMessage = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].role === "assistant" && messages[i].content) return messages[i];
+    }
+    return null;
+  }, [messages]);
+
+  const lastAssistantText = useMemo(() => {
+    if (!lastAssistantMessage?.content) return null;
+    if (typeof lastAssistantMessage.content === "string") return lastAssistantMessage.content;
+    return extractTextContent(lastAssistantMessage.content) || null;
+  }, [lastAssistantMessage]);
 
   const pendingApprovals = useAppStore((s) => s.pendingApprovals);
   const { approve, deny } = useToolApproval(activeConversationId);
@@ -70,11 +88,15 @@ export function ChatPanel() {
     toastTimer.current = setTimeout(() => {
       setToastVisible(false);
       // Remove from DOM after fade-out transition
-      setTimeout(() => setToast(null), 400);
-    }, 3000);
+      setTimeout(() => setToast(null), TOAST_FADE_MS);
+    }, TOAST_DURATION_MS);
   }, []);
 
   useEffect(() => () => clearTimeout(toastTimer.current), []);
+
+  // --- Screenshot content ref + flash ---
+  const chatContentRef = useRef<HTMLDivElement>(null);
+  const [flashKey, setFlashKey] = useState(0);
 
   // --- Drag-and-drop state ---
   const chatInputRef = useRef<ChatInputHandle>(null);
@@ -114,12 +136,6 @@ export function ChatPanel() {
       const file = e.dataTransfer.files[0];
       if (!file) return;
 
-      const error = validateFile(file);
-      if (error) {
-        chatInputRef.current?.attachFile(file);
-        return;
-      }
-
       chatInputRef.current?.attachFile(file);
     },
     []
@@ -143,6 +159,31 @@ export function ChatPanel() {
     // --- Slash command interception ---
     const parsed = parseSlashCommand(message);
     if (parsed) {
+      // /screenshot needs DOM access — handle before executeSlashCommand
+      // to avoid an unnecessary async gap (Clipboard API needs user activation)
+      if (parsed.command === "/screenshot") {
+        const conv = state.activeConversationId
+          ? state.conversations.get(state.activeConversationId)
+          : null;
+        if (!chatContentRef.current || !conv || conv.messages.length === 0) {
+          showToast("No messages to capture");
+          return;
+        }
+        try {
+          await captureScreenshot(chatContentRef.current);
+          setFlashKey((k) => k + 1);
+          showToast("Screenshot saved and copied to clipboard");
+        } catch {
+          showToast("Failed to capture screenshot");
+        }
+        return;
+      }
+
+      if (parsed.command === "/resources") {
+        useAppStore.getState().toggleResources();
+        return;
+      }
+
       const result = await executeSlashCommand(parsed.command, parsed.args, state.activeConversationId);
       // For /clear, the conversation is already removed — nothing to show
       if (parsed.command === "/clear") return;
@@ -221,19 +262,28 @@ export function ChatPanel() {
         onDragOver={handleDragOver}
         onDrop={handleDrop}
       >
+        {flashKey > 0 && (
+          <div
+            key={flashKey}
+            className={classes.screenshotFlash}
+            data-screenshot-hide
+            onAnimationEnd={(e) => e.currentTarget.remove()}
+          />
+        )}
         {toast && (
           <div className={classes.toast} data-visible={toastVisible || undefined}>
             {toast.replace(/\*\*/g, "")}
           </div>
         )}
+        <ResourcesOverlay />
         <div className={classes.messages}>
           <ChatErrorBoundary>
             <ChatMessages
               messages={messages}
               streamingMessageId={isStreaming ? messages[messages.length - 1]?.id : null}
               model={activeConversation?.model}
-              onRegenerate={activeConversationId && !isStreaming ? () => regenerate(activeConversationId) : undefined}
               pendingApprovals={inlineApprovals}
+              contentRef={chatContentRef}
             />
           </ChatErrorBoundary>
         </div>
@@ -247,6 +297,9 @@ export function ChatPanel() {
             onStop={activeConversationId ? () => stopStreaming(activeConversationId) : undefined}
             isStreaming={isStreaming}
             history={inputHistory}
+            lastAssistantText={lastAssistantText}
+            lastAssistantTimestamp={lastAssistantMessage?.timestamp}
+            onRegenerate={activeConversationId && !isStreaming ? () => regenerate(activeConversationId) : undefined}
           />
         </div>
       </div>

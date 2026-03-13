@@ -1,4 +1,4 @@
-import { getTextContent } from "../types/chat";
+import { extractTextContent } from "../utils/content";
 import type { Conversation } from "../types/chat";
 
 function downloadBlob(blob: Blob, filename: string) {
@@ -12,6 +12,23 @@ function downloadBlob(blob: Blob, filename: string) {
 
 function sanitizeFilename(title: string): string {
   return title.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 50);
+}
+
+/** Export a single message as a markdown file. */
+export function exportMessageAsMarkdown(text: string, role: string, timestamp: number) {
+  const date = new Date(timestamp);
+  const label = role === "user" ? "You" : "Assistant";
+  const lines = [
+    `# ${label}`,
+    "",
+    `*${date.toLocaleString()}*`,
+    "",
+    text,
+    "",
+  ];
+  const blob = new Blob([lines.join("\n")], { type: "text/markdown" });
+  const dateStr = date.toISOString().slice(0, 10);
+  downloadBlob(blob, `${label.toLowerCase()}-${dateStr}.md`);
 }
 
 export function exportAsJSON(conv: Conversation) {
@@ -71,7 +88,7 @@ export function exportAsMarkdown(conv: Conversation) {
       lines.push("");
     }
 
-    const textContent = getTextContent(msg.content);
+    const textContent = extractTextContent(msg.content);
     if (textContent) {
       lines.push(textContent);
     } else {

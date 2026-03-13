@@ -1,6 +1,7 @@
 import { registerTool } from "../services/toolExecutor.js";
 import { resolve, relative } from "path";
 import { realpathSync } from "fs";
+import { getErrorMessage } from "../utils/errorMessage.js";
 
 registerTool(
   "read_file",
@@ -45,7 +46,7 @@ registerTool(
 
       return text;
     } catch (err) {
-      return `Error reading file: ${err instanceof Error ? err.message : String(err)}`;
+      return `Error reading file: ${getErrorMessage(err)}`;
     }
   }
 );

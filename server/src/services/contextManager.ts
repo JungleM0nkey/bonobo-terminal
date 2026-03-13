@@ -39,14 +39,49 @@ export function estimateMessagesTokens(messages: ChatMessage[]): number {
 }
 
 /**
- * Truncate text content to a maximum character count.
- * Appends a truncation notice if content was cut.
+ * Truncate text content preserving both head and tail (60/40 split by default).
+ * Snaps to line boundaries so output is never mid-line.
+ *
+ * @param tailWeight — fraction of budget allocated to the tail (0-0.5, default 0.4)
  */
-export function truncateContent(content: string, maxChars: number = 8000): string {
+export function truncateContent(
+  content: string,
+  maxChars: number = 8000,
+  tailWeight: number = 0.4,
+): string {
   if (content.length <= maxChars) return content;
-  const truncated = content.slice(0, maxChars);
-  const cutNewlines = (content.slice(maxChars).match(/\n/g) ?? []).length;
-  return truncated + `\n\n[... truncated ~${cutNewlines + 1} more lines]`;
+
+  const lines = content.split("\n");
+  const headBudget = Math.floor(maxChars * (1 - tailWeight));
+  const tailBudget = maxChars - headBudget;
+
+  // Build head: first N lines that fit in headBudget
+  const headLines: string[] = [];
+  let headChars = 0;
+  for (const line of lines) {
+    const lineLen = line.length + 1; // +1 for newline
+    if (headChars + lineLen > headBudget) break;
+    headLines.push(line);
+    headChars += lineLen;
+  }
+
+  // Build tail: last N lines that fit in tailBudget
+  const tailLines: string[] = [];
+  let tailChars = 0;
+  for (let i = lines.length - 1; i >= headLines.length; i--) {
+    const lineLen = lines[i].length + 1;
+    if (tailChars + lineLen > tailBudget) break;
+    tailLines.unshift(lines[i]);
+    tailChars += lineLen;
+  }
+
+  const skippedLines = lines.length - headLines.length - tailLines.length;
+  const skippedChars = content.length - headChars - tailChars;
+  const skippedKB = (skippedChars / 1024).toFixed(1);
+
+  const separator = `\n\n[... ${skippedLines} lines / ${skippedKB}KB omitted — showing first ${headLines.length} + last ${tailLines.length} lines ...]\n\n`;
+
+  return headLines.join("\n") + separator + tailLines.join("\n");
 }
 
 /**
@@ -72,7 +107,7 @@ export function computePromptBudget(
  * - An assistant response: [assistant]
  * - A tool call round: [assistant(tool_calls), tool, tool, ...]
  */
-interface MessageGroup {
+export interface MessageGroup {
   messages: ChatMessage[];
   tokens: number;
 }
@@ -81,7 +116,7 @@ interface MessageGroup {
  * Split a message array into logical groups that can be safely trimmed.
  * Tool result messages are always grouped with their preceding assistant message.
  */
-function buildGroups(messages: ChatMessage[]): MessageGroup[] {
+export function buildGroups(messages: ChatMessage[]): MessageGroup[] {
   const groups: MessageGroup[] = [];
   let current: ChatMessage[] = [];
 

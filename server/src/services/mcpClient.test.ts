@@ -48,6 +48,18 @@ describe("McpClientService — config validation", () => {
     ).rejects.toThrow("requires a command");
   });
 
+  it("rejects streamable-http config without url", async () => {
+    await expect(
+      svc.connect({ name: "no-url-sh", transport: "streamable-http" }),
+    ).rejects.toThrow("requires a url");
+  });
+
+  it("rejects streamable-http config with invalid url", async () => {
+    await expect(
+      svc.connect({ name: "bad-url-sh", transport: "streamable-http", url: "not-a-url" }),
+    ).rejects.toThrow("invalid url");
+  });
+
   it("rejects unsupported transport", async () => {
     await expect(
       svc.connect({
@@ -142,13 +154,21 @@ describe("DEFAULT_MCP_SERVERS", () => {
     expect(crawl4ai!.enabled).toBe(true);
   });
 
+  it("contains searxng as a streamable-http server", () => {
+    const searxng = DEFAULT_MCP_SERVERS.find((s) => s.name === "searxng");
+    expect(searxng).toBeDefined();
+    expect(searxng!.transport).toBe("streamable-http");
+    expect(searxng!.url).toContain("3000/mcp");
+    expect(searxng!.enabled).toBe(true);
+  });
+
   it("all configs have valid structure", () => {
     for (const cfg of DEFAULT_MCP_SERVERS) {
       expect(typeof cfg.name).toBe("string");
       expect(cfg.name.length).toBeGreaterThan(0);
-      expect(["sse", "stdio"]).toContain(cfg.transport);
+      expect(["sse", "stdio", "streamable-http"]).toContain(cfg.transport);
 
-      if (cfg.transport === "sse") {
+      if (cfg.transport === "sse" || cfg.transport === "streamable-http") {
         expect(typeof cfg.url).toBe("string");
         // Validate URL is parseable.
         expect(() => new URL(cfg.url!)).not.toThrow();

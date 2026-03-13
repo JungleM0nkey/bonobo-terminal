@@ -33,8 +33,8 @@ export class TerminalWS {
         try {
           const msg = JSON.parse(raw.slice(1)) as TerminalControlMessage;
           this.onControlCallback?.(msg);
-        } catch {
-          // Malformed control message — ignore
+        } catch (e) {
+          console.debug("[terminalService] malformed control message:", e);
         }
         return;
       }

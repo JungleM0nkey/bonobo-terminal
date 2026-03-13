@@ -8,7 +8,7 @@ import {
   ActionIcon,
   Divider,
 } from "@mantine/core";
-import { IconPlugOff, IconRefresh } from "@tabler/icons-react";
+import { IconPlugOff } from "@tabler/icons-react";
 import { TunnelDashboard } from "./TunnelDashboard";
 import { apiFetch } from "../../services/api";
 
@@ -35,8 +35,8 @@ export function SshSettings() {
       ]);
       if (connRes.ok) setConnections(await connRes.json());
       if (hostsRes.ok) setHosts(await hostsRes.json());
-    } catch {
-      // server might not be running
+    } catch (e) {
+      console.debug("[SshSettings] failed to fetch:", e);
     }
   }, []);
 
@@ -66,15 +66,6 @@ export function SshSettings() {
 
   return (
     <Stack gap="md">
-      <Group justify="space-between">
-        <Text fw={600} size="sm">
-          SSH Connections
-        </Text>
-        <ActionIcon size="sm" variant="subtle" onClick={fetchData} title="Refresh">
-          <IconRefresh size={14} />
-        </ActionIcon>
-      </Group>
-
       {connections.length === 0 ? (
         <Text size="xs" c="dimmed" ta="center">
           No active SSH connections. Use the chat to connect via ssh_connect tool.

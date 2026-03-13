@@ -1,0 +1,59 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { ScreenshotEntry } from "../services/screenshotService";
+import {
+  fetchScreenshots,
+  deleteScreenshot,
+  fetchThumbBlobUrl,
+} from "../services/screenshotService";
+
+export function useScreenshots() {
+  const [screenshots, setScreenshots] = useState<ScreenshotEntry[]>([]);
+  const [thumbUrls, setThumbUrls] = useState<Record<string, string>>({});
+  const [loading, setLoading] = useState(true);
+  const blobUrlsRef = useRef<string[]>([]);
+
+  const refresh = useCallback(async () => {
+    const entries = await fetchScreenshots();
+    setScreenshots(entries);
+    setLoading(false);
+
+    // Fetch authenticated blob URLs for each thumbnail
+    const urls: Record<string, string> = {};
+    await Promise.all(
+      entries.map(async (e) => {
+        const url = await fetchThumbBlobUrl(e.id);
+        if (url) urls[e.id] = url;
+      }),
+    );
+
+    // Revoke old blob URLs
+    for (const old of blobUrlsRef.current) URL.revokeObjectURL(old);
+    blobUrlsRef.current = Object.values(urls);
+
+    setThumbUrls(urls);
+  }, []);
+
+  useEffect(() => {
+    refresh();
+    return () => {
+      for (const url of blobUrlsRef.current) URL.revokeObjectURL(url);
+    };
+  }, [refresh]);
+
+  const remove = useCallback(
+    async (id: string) => {
+      await deleteScreenshot(id);
+      const url = thumbUrls[id];
+      if (url) URL.revokeObjectURL(url);
+      setScreenshots((prev) => prev.filter((s) => s.id !== id));
+      setThumbUrls((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+    },
+    [thumbUrls],
+  );
+
+  return { screenshots, thumbUrls, loading, refresh, remove };
+}

@@ -18,10 +18,11 @@ export default defineConfig({
     outDir: "dist",
     rollupOptions: {
       output: {
-        manualChunks: {
-          "vendor-mantine": ["@mantine/core", "@mantine/hooks"],
-          "vendor-xterm": ["@xterm/xterm", "@xterm/addon-fit", "@xterm/addon-web-links"],
-          "vendor-streamdown": ["streamdown"],
+        manualChunks(id) {
+          if (id.includes("@mantine/core") || id.includes("@mantine/hooks")) return "vendor-mantine";
+          if (id.includes("@xterm/xterm") || id.includes("@xterm/addon-fit") || id.includes("@xterm/addon-web-links")) return "vendor-xterm";
+          if (id.includes("streamdown")) return "vendor-streamdown";
+          if (id.includes("three") || id.includes("3d-force-graph") || id.includes("react-force-graph")) return "vendor-three";
         },
       },
     },

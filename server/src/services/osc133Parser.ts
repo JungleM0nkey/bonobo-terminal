@@ -166,22 +166,3 @@ export class OSC133Parser {
     return Math.min(idx1, idx2);
   }
 }
-
-/**
- * Bash shell integration script for OSC 133.
- * This should be written to a temp file and passed via --rcfile.
- */
-export const BASH_OSC133_RCFILE = [
-  "# OSC 133 shell integration for Bonobo Terminal",
-  "__ta_osc133_prompt() {",
-  "  local exit_code=$?",
-  "  printf '\\e]133;D;%d\\a' \"$exit_code\"",
-  "  printf '\\e]133;A\\a'",
-  "}",
-  "__ta_osc133_preexec() {",
-  "  printf '\\e]133;C\\a'",
-  "}",
-  "PROMPT_COMMAND='__ta_osc133_prompt'",
-  "PS1=\"\\[\\e]133;B\\a\\]\\$ \"",
-  "trap '__ta_osc133_preexec' DEBUG",
-].join("\n");

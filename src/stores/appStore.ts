@@ -42,9 +42,11 @@ interface UISlice {
   contextMax: number;
   melmboxOnline: boolean | null; // null = unknown/not checked yet
   terminalHasNewOutput: boolean;
+  resourcesOpen: boolean;
   activeRightTab: string;
   toggleSidebar: () => void;
   toggleSettings: () => void;
+  toggleResources: () => void;
   setStreaming: (conversationId: string, streaming: boolean) => void;
   setActiveTools: (tools: string[]) => void;
   setStreamingStats: (stats: { tokens?: number; speed?: number; contextUsed?: number; contextMax?: number }) => void;
@@ -236,9 +238,11 @@ export const useAppStore = create<AppStore>()(
       contextMax: 131072,
       melmboxOnline: null,
       terminalHasNewOutput: false,
+      resourcesOpen: false,
       activeRightTab: "terminal",
       toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
       toggleSettings: () => set((s) => ({ settingsOpen: !s.settingsOpen })),
+      toggleResources: () => set((s) => ({ resourcesOpen: !s.resourcesOpen })),
       setStreaming: (conversationId, streaming) =>
         set((s) => {
           const next = new Set(s.streamingConversations);

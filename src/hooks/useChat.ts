@@ -5,17 +5,9 @@ import { storageService } from "../services/storageService";
 import type { ChatMessage, ContentPart, InlineToolCall } from "../types/chat";
 import { extractSources } from "../utils/sourceExtractor";
 import { extractTextContent } from "../utils/content";
+import { fileToDataUrl } from "../utils/fileToDataUrl";
 
 const abortControllers = new Map<string, AbortController>();
-
-function fileToDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
-}
 
 export function useChat() {
   const sendMessage = useCallback(

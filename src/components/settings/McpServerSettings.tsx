@@ -52,8 +52,8 @@ export function McpServerSettings() {
       if (res.ok) {
         setServers(await res.json());
       }
-    } catch {
-      // silently fail — server might not be running
+    } catch (e) {
+      console.debug("[McpServerSettings] failed to fetch servers:", e);
     } finally {
       setLoading(false);
     }
@@ -120,8 +120,8 @@ export function McpServerSettings() {
       if (res.ok) {
         await fetchServers();
       }
-    } catch {
-      // ignore
+    } catch (e) {
+      console.debug("[McpServerSettings] test failed:", e);
     }
   };
 
@@ -139,10 +139,6 @@ export function McpServerSettings() {
 
   return (
     <Stack gap="md">
-      <Text fw={600} size="sm">
-        MCP Servers
-      </Text>
-
       {/* Connected servers */}
       {servers.map((server) => (
         <Paper key={server.name} withBorder p="sm" radius="sm">

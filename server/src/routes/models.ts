@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { LLM_BASE_URL } from "../services/llmService.js";
+import { getErrorMessage } from "../utils/errorMessage.js";
 
 const modelRoutes = new Hono();
 
@@ -19,7 +20,7 @@ modelRoutes.get("/models", async (c) => {
     return c.json(
       {
         error: "Cannot connect to LLM server",
-        details: err instanceof Error ? err.message : String(err),
+        details: getErrorMessage(err),
       },
       502
     );

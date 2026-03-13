@@ -6,6 +6,8 @@
  * Degrades gracefully when Meilisearch is unreachable.
  */
 
+import { getErrorMessage } from "../utils/errorMessage.js";
+
 export interface SearchResult {
   id: string;
   url: string;
@@ -60,7 +62,7 @@ class SearchService {
         }
       );
     } catch (err) {
-      console.error("Meilisearch search error:", (err as Error).message);
+      console.error("Meilisearch search error:", getErrorMessage(err));
       return [];
     }
 
@@ -197,13 +199,13 @@ class SearchService {
         },
       });
     } catch (err) {
-      if ((err as Error).name === "AbortError") {
+      if (err instanceof Error && err.name === "AbortError") {
         throw new Error(
           `Meilisearch request timed out after ${this.requestTimeout}ms: ${path}`
         );
       }
       throw new Error(
-        `Meilisearch unreachable at ${this.baseUrl}: ${(err as Error).message}`
+        `Meilisearch unreachable at ${this.baseUrl}: ${getErrorMessage(err)}`
       );
     } finally {
       clearTimeout(timer);

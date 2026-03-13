@@ -48,7 +48,7 @@ interface OpenAITool {
   };
 }
 
-export interface ChatCompletionRequest {
+interface ChatCompletionRequest {
   messages: ChatMessage[];
   model?: string;
   stream?: boolean;
@@ -61,9 +61,10 @@ export interface ChatCompletionRequest {
   seed?: number;
   tools?: OpenAITool[];
   grammar?: string;
+  chat_template_kwargs?: Record<string, unknown>;
 }
 
-export interface ChatCompletionOptions {
+interface ChatCompletionOptions {
   messages: ChatMessage[];
   model?: string;
   temperature?: number;
@@ -77,6 +78,9 @@ export interface ChatCompletionOptions {
   /** When true, pass tools via OpenAI API body (native auto-parser).
    *  When false/undefined, tools are injected into the system prompt instead. */
   nativeToolCalling?: boolean;
+  /** When true, disable thinking/reasoning on this request via chat_template_kwargs.
+   *  Used on tool-result follow-up rounds to prevent thinking budget exhaustion. */
+  disableThinking?: boolean;
 
   // --- Remote provider overrides ---
   /** Override LLM_BASE_URL for this request (e.g. Synthetic API). */
@@ -131,6 +135,15 @@ export async function streamChatCompletion(
     body.grammar = opts.grammar;
   }
 
+  // Disable thinking on tool-result follow-up rounds to prevent the model from
+  // spending its entire token budget on <think> reasoning with no visible answer.
+  // This uses llama.cpp's chat_template_kwargs to inject empty think tags at the
+  // template level — far more reliable than a system prompt instruction.
+  // Only applied to local models (no baseUrl); remote APIs handle thinking differently.
+  if (opts.disableThinking && !opts.baseUrl) {
+    body.chat_template_kwargs = { enable_thinking: false };
+  }
+
   // Remote baseUrl (e.g. "https://api.synthetic.new/v1") already includes the
   // version prefix; local LLM_BASE_URL (e.g. "http://localhost:8080") does not.
   const endpoint = opts.baseUrl
@@ -167,76 +180,3 @@ export async function streamChatCompletion(
   return response;
 }
 
-/**
- * Non-streaming completion (for tool result follow-ups, etc.)
- */
-export async function chatCompletion(
-  opts: ChatCompletionOptions
-): Promise<Record<string, unknown>> {
-  const body: ChatCompletionRequest = {
-    messages: opts.messages,
-    model: opts.model ?? "default",
-    stream: false,
-    temperature: opts.temperature ?? 0.7,
-    max_tokens: opts.maxTokens ?? 2048,
-  };
-
-  if (opts.topP != null) body.top_p = opts.topP;
-  if (opts.minP != null) body.min_p = opts.minP;
-  if (opts.repeatPenalty != null) body.repeat_penalty = opts.repeatPenalty;
-  if (opts.seed != null) body.seed = opts.seed;
-
-  // When nativeToolCalling is enabled, pass tools via the OpenAI API body
-  // (same logic as streamChatCompletion).
-  if (opts.nativeToolCalling && opts.tools?.length) {
-    body.tools = toOpenAITools(opts.tools);
-  }
-
-  if (opts.grammar) {
-    body.grammar = opts.grammar;
-  }
-
-  const endpoint = opts.baseUrl
-    ? `${opts.baseUrl}/chat/completions`
-    : `${LLM_BASE_URL}/v1/chat/completions`;
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (opts.authHeader) headers["Authorization"] = opts.authHeader;
-
-  const response = await fetch(endpoint, {
-    method: "POST",
-    headers,
-    body: JSON.stringify(body),
-  });
-
-  if (!response.ok) {
-    const text = await response.text();
-    const retryAfterRaw = response.headers.get("Retry-After");
-    const retryAfterParsed = retryAfterRaw ? parseInt(retryAfterRaw, 10) : NaN;
-    const retryAfter = Number.isFinite(retryAfterParsed) ? retryAfterParsed : null;
-    const isRemote = !!opts.baseUrl;
-    if (isRemote) {
-      console.error(`[llm] Remote API error ${response.status}: ${text.slice(0, 500)}`);
-    }
-    throw new LLMError({
-      message: isRemote
-        ? `Remote API error (${response.status})`
-        : `LLM server error ${response.status}: ${text.slice(0, 200)}`,
-      status: response.status,
-      retryAfter,
-      isRemote,
-    });
-  }
-
-  return response.json() as Promise<Record<string, unknown>>;
-}
-
-/**
- * List available models from ik_llama.cpp.
- */
-export async function listModels(): Promise<Record<string, unknown>> {
-  const response = await fetch(`${LLM_BASE_URL}/v1/models`);
-  if (!response.ok) {
-    throw new Error(`LLM server error ${response.status}`);
-  }
-  return response.json() as Promise<Record<string, unknown>>;
-}

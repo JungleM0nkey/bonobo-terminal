@@ -235,19 +235,3 @@ export async function runAsUser(
     exitCode,
   };
 }
-
-/**
- * Check if bubblewrap is available on the system.
- */
-export async function isSandboxAvailable(): Promise<boolean> {
-  try {
-    const proc = Bun.spawn(["bwrap", "--version"], {
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-    await proc.exited;
-    return proc.exitCode === 0;
-  } catch {
-    return false;
-  }
-}

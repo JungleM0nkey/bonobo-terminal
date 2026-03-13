@@ -1,4 +1,6 @@
 .root {
+  --cs-bg: var(--mantine-color-cyan-0);
+  --cs-hover: var(--mantine-color-cyan-1);
   border-left: 2px solid var(--mantine-color-cyan-5);
   border-radius: 0 var(--mantine-radius-sm) var(--mantine-radius-sm) 0;
   background: light-dark(
@@ -53,7 +55,8 @@
 }
 
 .chevron {
-  transition: transform 150ms ease;
+  transition: transform 40ms ease;
+  flex-shrink: 0;
 
   &[data-opened] {
     transform: rotate(90deg);
@@ -64,4 +67,3 @@
   padding: 4px 10px 8px;
   font-size: var(--mantine-font-size-xs);
 }
-

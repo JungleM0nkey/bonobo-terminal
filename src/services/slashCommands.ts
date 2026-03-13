@@ -100,6 +100,16 @@ export const SLASH_COMMANDS: SlashCommand[] = [
     description: "Download a file",
     usage: "/download <url>",
   },
+  {
+    name: "/screenshot",
+    description: "Copy chat as image to clipboard",
+    usage: "/screenshot [save]",
+  },
+  {
+    name: "/resources",
+    description: "Toggle system resource monitor",
+    usage: "/resources",
+  },
 ];
 
 // ---------------------------------------------------------------------------
@@ -107,7 +117,7 @@ export const SLASH_COMMANDS: SlashCommand[] = [
 // ---------------------------------------------------------------------------
 
 export function isSlashCommand(input: string): boolean {
-  return input.trimStart().startsWith("/");
+  return /^\s*\/[a-z]/i.test(input);
 }
 
 export function parseSlashCommand(input: string): { command: string; args: string } | null {
@@ -144,6 +154,9 @@ export async function executeSlashCommand(
       return handleHelpCommand();
     case "/download":
       return handleDownloadCommand(args);
+    case "/screenshot":
+      // Handled by ChatPanel (needs DOM access) — this is a fallback
+      return { systemMessage: "Screenshot captured.", toast: true };
     default:
       return { systemMessage: `Unknown command: \`${command}\`\n\nType \`/help\` for available commands.` };
   }
@@ -175,13 +188,13 @@ async function handleModelCommand(args: string): Promise<CommandResult> {
       .filter((p) => p.id.includes(args.toLowerCase()) || p.label.toLowerCase().includes(args.toLowerCase()))
       .slice(0, 5);
     const hint = suggestions.length > 0
-      ? `\n\nDid you mean:\n${suggestions.map((p) => `- \`${p.id}\``).join("\n")}`
+      ? `\n\nDid you mean:\n\n| ID | Label |\n|----|-------|\n${suggestions.map((p) => `| \`${p.id}\` | ${p.label} |`).join("\n")}`
       : `\n\nType \`/models\` to see all available presets.`;
     return { systemMessage: `Unknown model: \`${args}\`${hint}` };
   }
 
   // Update frontend state
-  useAppStore.getState().setModel(target.id);
+  useAppStore.getState().setModel(target.id, target.label);
 
   // Trigger backend swap (works for both local and remote)
   try {
@@ -201,13 +214,19 @@ async function handleModelsCommand(): Promise<CommandResult> {
   const presets = cachedPresets.length > 0 ? cachedPresets : await fetchPresets();
   const current = useAppStore.getState().model;
 
-  const lines = presets.map((p) => {
-    const active = p.id === current ? " **(active)**" : "";
+  const rows = presets.map((p) => {
+    const status = p.id === current ? "**active**" : "";
     const badge = p.remote ? "remote" : "local";
-    return `\`${p.id}\` [${badge}] — ${p.label}${active}`;
+    return `| \`${p.id}\` | ${p.label} | ${badge} | ${status} |`;
   });
 
-  return { systemMessage: `**Available Models**\n\n${lines.join("\n")}` };
+  const table = [
+    "| ID | Label | Type | Status |",
+    "|----|-------|------|--------|",
+    ...rows,
+  ].join("\n");
+
+  return { systemMessage: `**Available Models**\n\n${table}` };
 }
 
 function handleClearCommand(conversationId: string | null): CommandResult {
@@ -218,8 +237,15 @@ function handleClearCommand(conversationId: string | null): CommandResult {
 }
 
 function handleHelpCommand(): CommandResult {
-  const lines = SLASH_COMMANDS.map((c) => `\`${c.usage}\` — ${c.description}`);
-  return { systemMessage: `**Commands**\n\n${lines.join("\n")}` };
+  const rows = SLASH_COMMANDS.map(
+    (c) => `| \`${c.usage}\` | ${c.description} |`,
+  );
+  const table = [
+    "| Command | Description |",
+    "|---------|-------------|",
+    ...rows,
+  ].join("\n");
+  return { systemMessage: `**Commands**\n\n${table}` };
 }
 
 async function handleDownloadCommand(args: string): Promise<CommandResult> {

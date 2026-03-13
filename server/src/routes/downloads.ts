@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import { downloadManager, type DownloadEntry } from "../services/downloadManager.js";
+import { getErrorMessage } from "../utils/errorMessage.js";
 
 const downloadRoutes = new Hono();
 
@@ -28,7 +29,7 @@ downloadRoutes.post("/downloads", async (c) => {
     const entry = await downloadManager.startDownload(parsed.data.url, parsed.data.filename);
     return c.json({ id: entry.id, filename: entry.filename, totalBytes: entry.total }, 201);
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Download failed to start";
+    const message = getErrorMessage(err);
     return c.json({ error: message }, 500);
   }
 });

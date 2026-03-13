@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { sshManager } from "../services/sshManager.js";
 import { sshConfigParser } from "../services/sshConfigParser.js";
+import { getErrorMessage } from "../utils/errorMessage.js";
 
 const sshRoutes = new Hono();
 
@@ -21,7 +22,7 @@ sshRoutes.get("/ssh/connections", (c) => {
       }))
     );
   } catch (err) {
-    return c.json({ error: err instanceof Error ? err.message : String(err) }, 500);
+    return c.json({ error: getErrorMessage(err) }, 500);
   }
 });
 
@@ -36,7 +37,7 @@ sshRoutes.delete("/ssh/connections/:id", async (c) => {
     await sshManager.disconnect(id);
     return c.body(null, 204);
   } catch (err) {
-    return c.json({ error: err instanceof Error ? err.message : String(err) }, 500);
+    return c.json({ error: getErrorMessage(err) }, 500);
   }
 });
 
@@ -46,7 +47,7 @@ sshRoutes.get("/ssh/tunnels", (c) => {
     const tunnels = sshManager.listTunnels();
     return c.json(tunnels);
   } catch (err) {
-    return c.json({ error: err instanceof Error ? err.message : String(err) }, 500);
+    return c.json({ error: getErrorMessage(err) }, 500);
   }
 });
 
@@ -57,7 +58,7 @@ sshRoutes.delete("/ssh/tunnels/:id", async (c) => {
     await sshManager.closeTunnel(id);
     return c.body(null, 204);
   } catch (err) {
-    return c.json({ error: err instanceof Error ? err.message : String(err) }, 500);
+    return c.json({ error: getErrorMessage(err) }, 500);
   }
 });
 
@@ -67,7 +68,7 @@ sshRoutes.get("/ssh/hosts", async (c) => {
     const hosts = await sshConfigParser.listHosts();
     return c.json(hosts);
   } catch (err) {
-    return c.json({ error: err instanceof Error ? err.message : String(err) }, 500);
+    return c.json({ error: getErrorMessage(err) }, 500);
   }
 });
 

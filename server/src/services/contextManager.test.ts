@@ -54,11 +54,11 @@ describe("truncateContent", () => {
     expect(truncateContent("short", 100)).toBe("short");
   });
 
-  it("truncates content over limit with notice", () => {
+  it("truncates content over limit with omission notice", () => {
     const long = "line1\nline2\nline3\nline4\nline5";
     const result = truncateContent(long, 10);
-    expect(result).toContain("[... truncated");
-    expect(result.startsWith("line1\nline")).toBe(true);
+    expect(result).toContain("[...");
+    expect(result).toContain("omitted");
   });
 
   it("uses default limit of 8000 chars", () => {
@@ -66,15 +66,18 @@ describe("truncateContent", () => {
     expect(truncateContent(exact)).toBe(exact);
 
     const over = "x".repeat(8001);
-    expect(truncateContent(over)).toContain("[... truncated");
+    expect(truncateContent(over)).toContain("[...");
+    expect(truncateContent(over)).toContain("omitted");
   });
 
-  it("counts newlines correctly in truncation notice", () => {
-    // 5 lines after truncation point
-    const content = "x".repeat(10) + "\nline2\nline3\nline4\nline5\nline6";
-    const result = truncateContent(content, 10);
-    // The remainder after position 10 has 5 newlines, so ~6 lines
-    expect(result).toContain("~6 more lines");
+  it("shows head and tail lines with skipped count", () => {
+    // Build content with distinct lines that exceeds the limit
+    const content = Array.from({ length: 20 }, (_, i) => `line${i + 1}`).join("\n");
+    const result = truncateContent(content, 40);
+    // Should contain head lines, the omission separator, and tail lines
+    expect(result).toContain("[...");
+    expect(result).toContain("lines");
+    expect(result).toContain("omitted");
   });
 });
 

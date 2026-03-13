@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { ALL_PRESETS, resolveApiKey } from "../config/modelPresets.js";
+import { getErrorMessage } from "../utils/errorMessage.js";
 
 const syntheticRoutes = new Hono();
 
@@ -62,7 +63,7 @@ syntheticRoutes.get("/synthetic/status", async (c) => {
   } catch (err) {
     return c.json({
       connected: false,
-      error: err instanceof Error ? err.message : String(err),
+      error: getErrorMessage(err),
     });
   }
 });

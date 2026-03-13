@@ -4,6 +4,8 @@ interface SessionState {
   recentActions: string[];
   currentTask: string | null;
   errorsEncountered: string[];
+  /** The user's latest message — used by intent-driven filtering in web tools. */
+  currentQuery: string | null;
 }
 
 /**
@@ -21,6 +23,7 @@ export class SessionStateTracker {
       recentActions: [],
       currentTask: null,
       errorsEncountered: [],
+      currentQuery: null,
     };
   }
 
@@ -38,6 +41,14 @@ export class SessionStateTracker {
 
   hasTask(): boolean {
     return this.state.currentTask !== null;
+  }
+
+  setQuery(query: string): void {
+    this.state.currentQuery = query;
+  }
+
+  getQuery(): string | null {
+    return this.state.currentQuery;
   }
 
   /**

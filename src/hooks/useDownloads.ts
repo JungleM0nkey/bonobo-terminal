@@ -72,7 +72,7 @@ export function useDownloads() {
           ctrl.abort();
           sseControllers.current.delete(id);
         }
-      } catch { /* server may have already removed this download */ }
+      } catch (e) { console.debug("[useDownloads] download action failed:", e); }
     },
     [updateDownload]
   );
@@ -83,7 +83,7 @@ export function useDownloads() {
         await dlService.resumeDownload(id);
         updateDownload(id, { status: "queued" });
         connectSSE(id);
-      } catch { /* server may have already removed this download */ }
+      } catch (e) { console.debug("[useDownloads] download action failed:", e); }
     },
     [updateDownload, connectSSE]
   );
@@ -98,7 +98,7 @@ export function useDownloads() {
           ctrl.abort();
           sseControllers.current.delete(id);
         }
-      } catch { /* server may have already removed this download */ }
+      } catch (e) { console.debug("[useDownloads] download action failed:", e); }
     },
     [removeDownload]
   );

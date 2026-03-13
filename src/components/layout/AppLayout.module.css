@@ -8,7 +8,7 @@
 .resizeHandle {
   width: 4px;
   background: var(--mantine-color-default-border);
-  transition: background 150ms ease;
+  transition: background 40ms ease;
 
   &:hover,
   &[data-resize-handle-active] {

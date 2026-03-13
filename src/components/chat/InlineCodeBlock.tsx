@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { Paper, Group, ActionIcon, Code, Text, Tooltip, CopyButton } from "@mantine/core";
 import { IconPlayerPlay, IconCopy, IconCheck } from "@tabler/icons-react";
+import { FEEDBACK_RESET_MS } from "../../config/timing";
 import classes from "./InlineCodeBlock.module.css";
 
 interface InlineCodeBlockProps {
@@ -29,7 +30,7 @@ export function InlineCodeBlock({
     onRun?.(code);
     setRan(true);
     if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => setRan(false), 2000);
+    timerRef.current = setTimeout(() => setRan(false), FEEDBACK_RESET_MS);
   }, [onRun, code]);
 
   const isShellCommand =

@@ -1,8 +1,12 @@
 import { registerTool } from "../services/toolExecutor.js";
 import { mcpClient } from "../services/mcpClient.js";
 import { extractCrawl4aiMarkdown } from "./crawl4aiUtils.js";
+import { filterByIntent } from "../services/toolResultStore.js";
+import { getSessionState } from "../services/sessionState.js";
 
-registerTool("web_search", async (args, _context) => {
+const FILTER_THRESHOLD = 8000;
+
+registerTool("web_search", async (args, context) => {
   const url = String(args.url ?? "");
   const question = String(args.question ?? "");
 
@@ -39,9 +43,12 @@ registerTool("web_search", async (args, _context) => {
     return `Error: Could not extract useful content from ${url}. The page may require JavaScript rendering. Try a different URL.`;
   }
 
-  // Truncate to avoid token explosion
-  const maxLen = 10_000;
-  return text.length > maxLen
-    ? text.slice(0, maxLen) + "\n\n[Truncated — content too large]"
-    : text;
+  // Intent-driven filtering for large results
+  if (text.length > FILTER_THRESHOLD) {
+    const query = getSessionState(context.convId).getQuery() ?? question;
+    const filtered = filterByIntent(context.convId, "web_search", url, text, query);
+    if (filtered) return filtered;
+  }
+
+  return text;
 });

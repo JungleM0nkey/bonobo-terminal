@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { llamaManager } from "../services/llamaManager.js";
+import { getErrorMessage } from "../utils/errorMessage.js";
 
 const llamaRoutes = new Hono();
 
@@ -68,7 +69,7 @@ llamaRoutes.post("/llama/start", async (c) => {
     return c.json({ status: llamaManager.status, pid: llamaManager.pid });
   } catch (err) {
     return c.json(
-      { error: err instanceof Error ? err.message : String(err) },
+      { error: getErrorMessage(err) },
       409
     );
   }
@@ -81,7 +82,7 @@ llamaRoutes.post("/llama/stop", async (c) => {
     return c.json({ status: llamaManager.status });
   } catch (err) {
     return c.json(
-      { error: err instanceof Error ? err.message : String(err) },
+      { error: getErrorMessage(err) },
       500
     );
   }
@@ -94,7 +95,7 @@ llamaRoutes.post("/llama/restart", async (c) => {
     return c.json({ status: llamaManager.status, pid: llamaManager.pid });
   } catch (err) {
     return c.json(
-      { error: err instanceof Error ? err.message : String(err) },
+      { error: getErrorMessage(err) },
       500
     );
   }
@@ -108,7 +109,7 @@ llamaRoutes.post("/llama/swap", async (c) => {
     return c.json({ status: llamaManager.status, pid: llamaManager.pid });
   } catch (err) {
     return c.json(
-      { error: err instanceof Error ? err.message : String(err) },
+      { error: getErrorMessage(err) },
       400
     );
   }

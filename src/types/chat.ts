@@ -51,15 +51,7 @@ export interface InlineToolCall {
   error?: string;
 }
 
-/** Extract plain text from content (string, ContentPart[], or null) */
-export function getTextContent(content: string | ContentPart[] | null): string | null {
-  if (content === null) return null;
-  if (typeof content === "string") return content;
-  return content
-    .filter((p): p is TextContentPart => p.type === "text")
-    .map((p) => p.text)
-    .join("") || null;
-}
+
 
 /** Serialize content for storage — ContentPart[] becomes JSON string */
 export function serializeContent(content: string | ContentPart[] | null): string | null {

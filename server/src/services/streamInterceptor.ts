@@ -1,4 +1,4 @@
-import type { SSEChunk, ToolCall, ToolResult } from "../types/index.js";
+import type { SSEChunk, ToolCall } from "../types/index.js";
 
 /**
  * Attempt to repair truncated JSON from incomplete LLM tool call arguments.
@@ -88,14 +88,12 @@ function parseToolCallXml(xml: string): {
   return { name, arguments: args };
 }
 
-export interface ToolCallDelta {
+interface ToolCallDelta {
   index: number;
   id: string;
   name: string;
   argumentsJson: string; // accumulated JSON string
 }
-
-export type OnToolCallFn = (toolCall: ToolCall) => Promise<ToolResult>;
 
 /**
  * StreamInterceptor sits between the LLM's SSE stream and the frontend.
@@ -460,7 +458,7 @@ export class StreamInterceptor {
   }
 }
 
-export interface ProcessResult {
+interface ProcessResult {
   contentDelta?: string;
   thinkingDelta?: string;
   toolCallDeltas?: ToolCallDelta[];

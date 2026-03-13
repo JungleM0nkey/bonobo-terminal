@@ -8,6 +8,8 @@
  * unreachable rather than crashing the server.
  */
 
+import { getErrorMessage } from "../utils/errorMessage.js";
+
 export interface MemoryEntry {
   id?: string;
   content: string;
@@ -81,7 +83,7 @@ class MemoryService {
         body: JSON.stringify({ query, limit }),
       });
     } catch (err) {
-      console.error("MindBase search error:", (err as Error).message);
+      console.error("MindBase search error:", getErrorMessage(err));
       return [];
     }
 
@@ -134,7 +136,7 @@ class MemoryService {
     try {
       res = await this.fetch(`/memories?limit=${limit}&sort=recent`);
     } catch (err) {
-      console.error("MindBase listRecent error:", (err as Error).message);
+      console.error("MindBase listRecent error:", getErrorMessage(err));
       return [];
     }
 
@@ -203,13 +205,13 @@ class MemoryService {
         },
       });
     } catch (err) {
-      if ((err as Error).name === "AbortError") {
+      if (err instanceof Error && err.name === "AbortError") {
         throw new Error(
           `MindBase request timed out after ${this.requestTimeout}ms: ${path}`
         );
       }
       throw new Error(
-        `MindBase unreachable at ${this.baseUrl}: ${(err as Error).message}`
+        `MindBase unreachable at ${this.baseUrl}: ${getErrorMessage(err)}`
       );
     } finally {
       clearTimeout(timer);

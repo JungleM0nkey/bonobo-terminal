@@ -1,5 +1,6 @@
 import { registerTool } from "../services/toolExecutor.js";
 import { downloadManager } from "../services/downloadManager.js";
+import { getErrorMessage } from "../utils/errorMessage.js";
 
 registerTool("download_file", async (args) => {
   const url = String(args.url ?? "");
@@ -38,7 +39,7 @@ registerTool("download_file", async (args) => {
 
     return `Download started: ${current?.filename ?? entry.filename} (${sizeStr})\nDownload ID: ${entry.id}\nDestination: ${current?.destPath ?? entry.destPath}\n\nThe user can track progress in the Downloads tab.`;
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
+    const message = getErrorMessage(err);
     return `Error: Failed to start download — ${message}`;
   }
 });

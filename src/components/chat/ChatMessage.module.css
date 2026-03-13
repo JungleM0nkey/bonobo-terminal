@@ -24,15 +24,6 @@
   }
 }
 
-.actions {
-  opacity: 0;
-  transition: opacity 150ms ease;
-}
-
-.root:hover .actions {
-  opacity: 1;
-}
-
 .content {
   flex: 1;
   min-width: 0;

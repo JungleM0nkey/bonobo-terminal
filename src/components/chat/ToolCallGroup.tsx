@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { UnstyledButton, Collapse, Text, Group, Box } from "@mantine/core";
-import { IconChevronRight, IconCheck, IconWorldSearch } from "@tabler/icons-react";
+import { IconCheck, IconWorldSearch } from "@tabler/icons-react";
+import { CollapsibleSection } from "./shared/CollapsibleSection";
 import type { InlineToolCall } from "../../types/chat";
 import { ToolCallInline } from "./ToolCallInline";
 import classes from "./ToolCallGroup.module.css";
@@ -33,31 +33,22 @@ export function ToolCallGroup({ calls }: ToolCallGroupProps) {
   const name = calls[0].name;
 
   return (
-    <Box className={classes.root}>
-      <UnstyledButton
-        onClick={() => setOpened((o) => !o)}
-        className={classes.toggle}
-      >
-        <Group gap={6}>
+    <CollapsibleSection
+      opened={opened}
+      onToggle={() => setOpened((o) => !o)}
+      icon={
+        <>
           <IconCheck size={14} color="var(--mantine-color-teal-5)" />
           <IconWorldSearch size={14} />
-          <Text size="xs" fw={500} style={{ flex: 1 }}>
-            {groupLabel(name, calls.length)}
-          </Text>
-          <IconChevronRight
-            size={12}
-            className={classes.chevron}
-            data-opened={opened || undefined}
-          />
-        </Group>
-      </UnstyledButton>
-      <Collapse in={opened}>
-        <Box className={classes.detail}>
-          {calls.map((tc) => (
-            <ToolCallInline key={tc.id} toolCall={tc} />
-          ))}
-        </Box>
-      </Collapse>
-    </Box>
+        </>
+      }
+      label={groupLabel(name, calls.length)}
+      className={classes.root}
+      contentClassName={classes.detail}
+    >
+      {calls.map((tc) => (
+        <ToolCallInline key={tc.id} toolCall={tc} />
+      ))}
+    </CollapsibleSection>
   );
 }

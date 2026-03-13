@@ -1,4 +1,4 @@
-import { useRef, useEffect, useCallback } from "react";
+import { useRef, useEffect, useCallback, type Ref } from "react";
 import { Stack, ScrollArea } from "@mantine/core";
 import { ChatMessage } from "./ChatMessage";
 import type { ChatMessage as ChatMessageType, InlineToolCall } from "../../types/chat";
@@ -14,11 +14,12 @@ interface ChatMessagesProps {
   messages: ChatMessageType[];
   streamingMessageId?: string | null;
   model?: string;
-  onRegenerate?: () => void;
   pendingApprovals?: PendingApprovalEntry[];
+  /** Ref to the inner content container (for screenshot capture) */
+  contentRef?: Ref<HTMLDivElement>;
 }
 
-export function ChatMessages({ messages, streamingMessageId, model, onRegenerate, pendingApprovals }: ChatMessagesProps) {
+export function ChatMessages({ messages, streamingMessageId, model, pendingApprovals, contentRef }: ChatMessagesProps) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const userScrolledUp = useRef(false);
 
@@ -35,6 +36,30 @@ export function ChatMessages({ messages, streamingMessageId, model, onRegenerate
     vp.scrollTo({ top: vp.scrollHeight, behavior: streamingMessageId ? "instant" : "smooth" });
   }, [messages.length, messages[messages.length - 1]?.content, messages[messages.length - 1]?.inlineToolCalls, streamingMessageId]);
 
+  // Listen for scroll-to-message events from the 3D memory graph
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const { index } = (e as CustomEvent<{ index: number }>).detail;
+      const vp = viewportRef.current;
+      if (!vp || index < 0 || index >= messages.length) return;
+      // Find the message element by its position in the stack
+      const children = vp.querySelectorAll("[data-message-index]");
+      const target = children[index] as HTMLElement | undefined;
+      if (target) {
+        target.scrollIntoView({ behavior: "smooth", block: "center" });
+        // Brief highlight effect
+        target.style.outline = "1px solid rgba(59,130,246,0.5)";
+        target.style.outlineOffset = "-1px";
+        setTimeout(() => {
+          target.style.outline = "";
+          target.style.outlineOffset = "";
+        }, 2000);
+      }
+    };
+    window.addEventListener("ta:scroll-to-message", handler);
+    return () => window.removeEventListener("ta:scroll-to-message", handler);
+  }, [messages.length]);
+
   if (messages.length === 0) {
     return <div style={{ height: "100%" }} />;
   }
@@ -50,16 +75,16 @@ export function ChatMessages({ messages, streamingMessageId, model, onRegenerate
 
   return (
     <ScrollArea h="100%" viewportRef={viewportRef} type="auto" onScrollPositionChange={handleScroll}>
-      <Stack gap={0}>
-        {messages.map((msg) => (
-          <ChatMessage
-            key={msg.id}
-            message={msg}
-            isStreaming={msg.id === streamingMessageId}
-            model={model}
-            onRegenerate={msg.id === lastAssistantId ? onRegenerate : undefined}
-            pendingApprovals={msg.id === lastAssistantId ? pendingApprovals : undefined}
-          />
+      <Stack gap={0} ref={contentRef}>
+        {messages.map((msg, idx) => (
+          <div key={msg.id} data-message-index={idx}>
+            <ChatMessage
+              message={msg}
+              isStreaming={msg.id === streamingMessageId}
+              model={model}
+              pendingApprovals={msg.id === lastAssistantId ? pendingApprovals : undefined}
+            />
+          </div>
         ))}
       </Stack>
     </ScrollArea>

@@ -4,9 +4,16 @@
   width: 100%;
 }
 
+.placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+}
+
 .wrapper :global(.react-flow__minimap) {
   opacity: 0.3;
-  transition: opacity 200ms ease;
+  transition: opacity 40ms ease;
 }
 
 .wrapper :global(.react-flow__minimap):hover {
@@ -20,8 +27,8 @@
   background: radial-gradient(
     ellipse at center,
     transparent 0%,
-    rgba(11, 13, 23, 0.4) 70%,
-    rgba(11, 13, 23, 0.8) 100%
+    rgba(11, 13, 23, 0.15) 60%,
+    rgba(11, 13, 23, 0.5) 100%
   );
   pointer-events: none;
   z-index: 1;
@@ -37,10 +44,10 @@
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   border: 1px solid rgba(255, 255, 255, 0.06);
-  border-radius: 0;
+  border-radius: 8px;
   padding: 0;
   opacity: 0.3;
-  transition: opacity 200ms ease;
+  transition: opacity 40ms ease;
   display: flex;
   flex-direction: column;
 }
@@ -66,7 +73,7 @@
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.5px;
-  transition: color 150ms ease;
+  transition: color 40ms ease;
 }
 
 .legendToggle:hover {
@@ -150,9 +157,9 @@
 }
 
 .legendCatSwatch {
-  width: 7px;
-  height: 7px;
-  border-radius: 2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 3px;
   flex-shrink: 0;
 }
 
@@ -169,7 +176,7 @@
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 0;
+  border-radius: 10px;
   padding: 16px;
   display: flex;
   flex-direction: column;
@@ -197,7 +204,7 @@
 .detailIconWrap {
   width: 36px;
   height: 36px;
-  border-radius: 0;
+  border-radius: 8px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -225,7 +232,7 @@
   letter-spacing: 0.5px;
   text-transform: uppercase;
   color: rgba(0, 0, 0, 0.85);
-  border-radius: 0;
+  border-radius: 4px;
   vertical-align: middle;
   line-height: 1.4;
 }
@@ -236,6 +243,18 @@
   align-items: center;
   gap: 4px;
   margin-top: 2px;
+}
+
+.detailStatusDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.detailStatusDetail {
+  color: rgba(148, 163, 184, 0.6);
+  margin-left: 4px;
 }
 
 .detailClose {
@@ -249,8 +268,8 @@
   padding: 2px;
   line-height: 1;
   font-size: 16px;
-  border-radius: 0;
-  transition: color 150ms ease, background 150ms ease;
+  border-radius: 4px;
+  transition: color 40ms ease, background 40ms ease;
 }
 
 .detailClose:hover {
@@ -286,7 +305,7 @@
   font-size: 11px;
   padding: 4px 8px;
   background: rgba(255, 255, 255, 0.03);
-  border-radius: 0;
+  border-radius: 4px;
   font-family: "JetBrains Mono", "Fira Code", monospace;
 }
 

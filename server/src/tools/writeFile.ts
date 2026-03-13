@@ -1,6 +1,7 @@
 import { registerTool } from "../services/toolExecutor.js";
 import { resolve, relative, dirname } from "path";
 import { mkdirSync, realpathSync } from "fs";
+import { getErrorMessage } from "../utils/errorMessage.js";
 
 registerTool(
   "write_file",
@@ -42,7 +43,7 @@ registerTool(
 
       return `File written: ${realPath} (${content.length} bytes)`;
     } catch (err) {
-      return `Error writing file: ${err instanceof Error ? err.message : String(err)}`;
+      return `Error writing file: ${getErrorMessage(err)}`;
     }
   }
 );

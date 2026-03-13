@@ -1,8 +1,12 @@
 import { registerTool } from "../services/toolExecutor.js";
 import { mcpClient } from "../services/mcpClient.js";
 import { extractCrawl4aiMarkdown } from "./crawl4aiUtils.js";
+import { filterByIntent } from "../services/toolResultStore.js";
+import { getSessionState } from "../services/sessionState.js";
 
-registerTool("web_crawl", async (args, _context) => {
+const FILTER_THRESHOLD = 8000;
+
+registerTool("web_crawl", async (args, context) => {
   const url = String(args.url ?? "");
 
   if (!url.startsWith("http://") && !url.startsWith("https://")) {
@@ -33,9 +37,16 @@ registerTool("web_crawl", async (args, _context) => {
   // Crawl4AI may return JSON envelope(s) — extract the markdown content
   const text = extractCrawl4aiMarkdown(rawText);
 
-  // Truncate to avoid token explosion
-  const maxLen = 10_000;
-  return text.length > maxLen
-    ? text.slice(0, maxLen) + "\n\n[Truncated — content too large]"
-    : (text || "No content could be extracted from the crawled pages.");
+  if (!text) return "No content could be extracted from the crawled pages.";
+
+  // Intent-driven filtering for large crawl results
+  if (text.length > FILTER_THRESHOLD) {
+    const query = getSessionState(context.convId).getQuery();
+    if (query) {
+      const filtered = filterByIntent(context.convId, "web_crawl", url, text, query);
+      if (filtered) return filtered;
+    }
+  }
+
+  return text;
 });

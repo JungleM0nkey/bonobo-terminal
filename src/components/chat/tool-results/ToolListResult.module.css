@@ -62,7 +62,7 @@
 }
 
 .row {
-  transition: background 100ms ease;
+  transition: background 40ms ease;
 
   &:hover {
     background: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-5));

@@ -387,3 +387,10 @@ The RTX 5070 Ti has 16GB VRAM. The 35B Q4_K_M model weighs 20.5 GiB — it physi
 4. **Model paths with special characters**: INI generation does not quote model paths; paths containing `#` would be truncated by INI comment parsing
 5. **No concurrent swap mutex**: Two simultaneous model swap requests in router mode could race; low risk for single-user deployments
 6. **`chatCompletion()` is currently unused**: The non-streaming path exists for future tool follow-ups but is not called by any route
+
+---
+
+## Related Documentation
+
+- **[BTC Trading Analysis Guide](./local-llm-btc-trading-guide-v2.md)** — Extending Bonobo Terminal for BTC trading analysis using the existing stack
+- **[Session Log: 2026-03-11](./session-2026-03-11-btc-guide-uncensored-model.md)** — BTC guide rewrite + uncensored model setup

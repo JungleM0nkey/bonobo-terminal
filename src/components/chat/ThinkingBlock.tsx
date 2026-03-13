@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
-import { UnstyledButton, Collapse, Text, Group, Box } from "@mantine/core";
-import { IconChevronRight, IconBrain } from "@tabler/icons-react";
+import { Box } from "@mantine/core";
+import { IconBrain } from "@tabler/icons-react";
+import { CollapsibleSection } from "./shared/CollapsibleSection";
 import { StreamingMarkdown } from "./StreamingMarkdown";
 import classes from "./ThinkingBlock.module.css";
 
@@ -24,28 +25,17 @@ export function ThinkingBlock({ content, isStreaming = false }: ThinkingBlockPro
   }, [isStreaming]);
 
   return (
-    <Box className={classes.root} mb="xs">
-      <UnstyledButton
-        onClick={() => setOpened((o) => !o)}
-        className={classes.toggle}
+    <Box mb="xs">
+      <CollapsibleSection
+        opened={opened}
+        onToggle={() => setOpened((o) => !o)}
+        icon={<IconBrain size={14} />}
+        label={isStreaming ? "Thinking..." : "Thinking"}
+        className={classes.root}
+        contentClassName={classes.content}
       >
-        <Group gap={6}>
-          <IconBrain size={14} />
-          <Text size="xs" fw={500}>
-            {isStreaming ? "Thinking..." : "Thinking"}
-          </Text>
-          <IconChevronRight
-            size={12}
-            className={classes.chevron}
-            data-opened={opened || undefined}
-          />
-        </Group>
-      </UnstyledButton>
-      <Collapse in={opened}>
-        <Box className={classes.content}>
-          <StreamingMarkdown content={content} isStreaming={isStreaming} />
-        </Box>
-      </Collapse>
+        <StreamingMarkdown content={content} isStreaming={isStreaming} />
+      </CollapsibleSection>
     </Box>
   );
 }

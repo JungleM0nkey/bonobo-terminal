@@ -8,7 +8,7 @@
 
 .copyBtn {
   opacity: 0;
-  transition: opacity 150ms ease;
+  transition: opacity 40ms ease;
 }
 
 .root:hover .copyBtn {

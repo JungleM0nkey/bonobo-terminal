@@ -1,5 +1,6 @@
 import { memoryService } from "./memoryService.js";
 import { getSessionState } from "./sessionState.js";
+import { getErrorMessage } from "../utils/errorMessage.js";
 
 /**
  * Archive conversation context to MindBase when a session ends.
@@ -43,7 +44,7 @@ export async function archiveConversation(
     // Best-effort -- don't crash if MindBase is down
     console.warn(
       `[archiver] Failed to archive conversation ${conversationId}:`,
-      err instanceof Error ? err.message : String(err),
+      getErrorMessage(err),
     );
   }
 }

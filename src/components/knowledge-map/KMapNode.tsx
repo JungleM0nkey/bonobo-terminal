@@ -76,9 +76,11 @@ function KMapNodeInner({ data }: NodeProps) {
   const catColor = CATEGORY_COLOR[d.category] ?? CATEGORY_COLOR.tools;
   const IconComponent = ICON_MAP[d.icon];
 
+  const isRoot = d.category === "llm";
   const nodeClass = [
     classes.node,
     CATEGORY_CLASS[d.category],
+    isRoot && classes.nodeRoot,
     isOnline && classes.nodeOnline,
     d.selected && classes.nodeSelected,
     d.dimmed && classes.dimmed,
@@ -110,7 +112,7 @@ function KMapNodeInner({ data }: NodeProps) {
       {/* Icon */}
       {IconComponent && (
         <div className={classes.iconWrap}>
-          <IconComponent size={22} stroke={1.5} />
+          <IconComponent size={isRoot ? 28 : 22} stroke={1.5} />
         </div>
       )}
 

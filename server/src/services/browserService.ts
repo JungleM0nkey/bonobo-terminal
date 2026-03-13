@@ -8,6 +8,8 @@
  * Commands are executed by spawning the CLI: `agent-browser <command>`.
  */
 
+import { getErrorMessage } from "../utils/errorMessage.js";
+
 export interface BrowserResult {
   success: boolean;
   output: string;
@@ -109,8 +111,7 @@ class BrowserService {
 
         results.push(stdout.trim());
       } catch (err) {
-        const message =
-          err instanceof Error ? err.message : String(err);
+        const message = getErrorMessage(err);
         return {
           success: false,
           output: results.join("\n---\n"),

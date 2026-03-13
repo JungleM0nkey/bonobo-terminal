@@ -1,57 +1,12 @@
 import { useRef, useCallback, useState, forwardRef, useImperativeHandle } from "react";
-import { Textarea, ActionIcon, Group, Image, Box, Text, Tooltip } from "@mantine/core";
-import { IconSend2, IconPaperclip, IconPlayerStop, IconX, IconFile } from "@tabler/icons-react";
+import { Textarea, ActionIcon, Group, Image, Box, Text, Tooltip, CopyButton } from "@mantine/core";
+import { IconSend2, IconPaperclip, IconPlayerStop, IconX, IconFile, IconCopy, IconCheck, IconDownload, IconRefresh } from "@tabler/icons-react";
 import { SlashCommandMenu } from "./SlashCommandMenu";
 import { isSlashCommand } from "../../services/slashCommands";
+import { isImageFile, validateFile, getAcceptTypes } from "../../utils/fileValidation";
+import { exportMessageAsMarkdown } from "../../services/exportService";
+import { useAppStore } from "../../stores/appStore";
 import classes from "./ChatInput.module.css";
-
-const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
-
-/** MIME types we accept for text/code files. */
-const TEXT_MIME_TYPES = new Set([
-  "text/plain", "text/markdown", "text/html", "text/css", "text/xml", "text/csv",
-  "application/json", "application/xml", "application/javascript", "application/typescript",
-  "application/x-yaml", "application/toml", "application/x-sh",
-]);
-
-/** Extensions accepted when MIME type is unreliable (e.g. .ts → "video/mp2t"). */
-const TEXT_EXTENSIONS = new Set([
-  "txt", "md", "json", "xml", "html", "css", "js", "mjs", "cjs",
-  "ts", "tsx", "jsx", "py", "rb", "go", "rs", "java", "c", "cpp", "h", "hpp",
-  "sh", "bash", "zsh", "fish", "yaml", "yml", "toml", "ini", "conf", "env",
-  "sql", "graphql", "gql", "proto", "vue", "svelte", "lua", "zig", "hs",
-  "csv", "log", "dockerfile", "makefile", "gitignore",
-]);
-
-const MAX_IMAGE_SIZE = 10 * 1024 * 1024; // 10MB
-const MAX_TEXT_SIZE = 512 * 1024; // 512KB
-
-export function isImageFile(file: File): boolean {
-  return IMAGE_TYPES.has(file.type);
-}
-
-function isTextFile(file: File): boolean {
-  if (TEXT_MIME_TYPES.has(file.type)) return true;
-  if (file.type.startsWith("text/")) return true;
-  const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
-  return TEXT_EXTENSIONS.has(ext);
-}
-
-export function validateFile(file: File): string | null {
-  if (isImageFile(file)) {
-    if (file.size > MAX_IMAGE_SIZE) {
-      return `File too large: ${(file.size / 1024 / 1024).toFixed(1)}MB (max 10MB)`;
-    }
-    return null;
-  }
-  if (isTextFile(file)) {
-    if (file.size > MAX_TEXT_SIZE) {
-      return `File too large: ${(file.size / 1024).toFixed(0)}KB (max 512KB for text files)`;
-    }
-    return null;
-  }
-  return `Unsupported file type: ${file.type || file.name.split(".").pop()}`;
-}
 
 interface ChatInputProps {
   onSend: (message: string, file?: File) => void;
@@ -60,6 +15,12 @@ interface ChatInputProps {
   isStreaming?: boolean;
   /** Last N user messages for up/down history cycling. Most recent last. */
   history?: string[];
+  /** Text of the last assistant message (for copy/export actions) */
+  lastAssistantText?: string | null;
+  /** Timestamp of the last assistant message (for export filename) */
+  lastAssistantTimestamp?: number;
+  /** Callback to regenerate the last assistant response */
+  onRegenerate?: () => void;
 }
 
 export interface ChatInputHandle {
@@ -67,8 +28,10 @@ export interface ChatInputHandle {
 }
 
 export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
-  function ChatInput({ onSend, onStop, disabled = false, isStreaming = false, history = [] }, ref) {
+  function ChatInput({ onSend, onStop, disabled = false, isStreaming = false, history = [], lastAssistantText, lastAssistantTimestamp, onRegenerate }, ref) {
     const fileInputRef = useRef<HTMLInputElement>(null);
+    const presetLabel = useAppStore((s) => s.presetLabel);
+    const speed = useAppStore((s) => s.streamingSpeed);
     const [value, setValue] = useState("");
     const [attachedFile, setAttachedFile] = useState<File | null>(null);
     const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -140,6 +103,12 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       [doAttachFile]
     );
 
+    const handleExportLastMessage = useCallback(() => {
+      if (lastAssistantText && lastAssistantTimestamp) {
+        exportMessageAsMarkdown(lastAssistantText, "assistant", lastAssistantTimestamp);
+      }
+    }, [lastAssistantText, lastAssistantTimestamp]);
+
     const handleSend = useCallback(async () => {
       const trimmed = value.trim();
       if (!trimmed && !attachedFile) return;
@@ -191,7 +160,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       const hasSpace = selected.includes(" ");
       setValue(selected + (hasSpace ? "" : " "));
       // If it's a complete command with no args needed, or has args already, auto-send
-      const noArgCommands = ["/models", "/clear", "/help"];
+      const noArgCommands = ["/models", "/clear", "/help", "/screenshot"];
       if (noArgCommands.includes(selected) || hasSpace) {
         // Defer to next tick so state updates first
         setTimeout(() => {
@@ -245,7 +214,8 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
 
         if (e.key === "Enter" && !e.shiftKey) {
           e.preventDefault();
-          if (isStreaming) return;
+          // Allow slash commands (like /screenshot) even while streaming
+          if (isStreaming && !isSlashCommand(value)) return;
           handleSend();
         }
       },
@@ -255,11 +225,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
     const canSend = (value.trim().length > 0 || attachedFile !== null) && !disabled && !isStreaming;
 
     // Build the accept attribute for the file input
-    const acceptTypes = [
-      ...IMAGE_TYPES,
-      ...TEXT_MIME_TYPES,
-      ...[...TEXT_EXTENSIONS].map((e) => `.${e}`),
-    ].join(",");
+    const acceptTypes = getAcceptTypes();
 
     return (
       <Box className={classes.wrapper} style={{ position: "relative" }}>
@@ -369,14 +335,45 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
               </Tooltip>
             )}
           </Group>
-        </Box>
 
-        {/* Footer: char count */}
-        {value.length > 0 && (
-          <Text className={classes.charCount} c={value.length > 4000 ? "red" : "dimmed"} ta="right" px="sm" pt={4} pb={2}>
-            {value.length.toLocaleString()} chars
-          </Text>
-        )}
+          {/* Info row: message actions (left) + status (right) */}
+          <div className={classes.infoRow}>
+            <div className={classes.actions}>
+              {lastAssistantText && !isStreaming && (
+                <>
+                  {onRegenerate && (
+                    <Tooltip label="Regenerate" position="top">
+                      <ActionIcon variant="subtle" size={20} color="gray" onClick={onRegenerate} aria-label="Regenerate response">
+                        <IconRefresh size={12} />
+                      </ActionIcon>
+                    </Tooltip>
+                  )}
+                  <CopyButton value={lastAssistantText}>
+                    {({ copied, copy }) => (
+                      <Tooltip label={copied ? "Copied" : "Copy"} position="top">
+                        <ActionIcon variant="subtle" size={20} color={copied ? "teal" : "gray"} onClick={copy} aria-label="Copy message">
+                          {copied ? <IconCheck size={12} /> : <IconCopy size={12} />}
+                        </ActionIcon>
+                      </Tooltip>
+                    )}
+                  </CopyButton>
+                  <Tooltip label="Save as Markdown" position="top">
+                    <ActionIcon variant="subtle" size={20} color="gray" onClick={handleExportLastMessage} aria-label="Save as Markdown">
+                      <IconDownload size={12} />
+                    </ActionIcon>
+                  </Tooltip>
+                </>
+              )}
+            </div>
+            <span className={classes.statusText} data-warn={value.length > 4000 || undefined}>
+              {[
+                ...(value.length > 0 ? [`${value.length.toLocaleString()} chars`] : []),
+                ...(presetLabel ? [presetLabel] : []),
+                ...(speed > 0 ? [`${speed.toFixed(1)} t/s`] : []),
+              ].join(" \u00b7 ")}
+            </span>
+          </div>
+        </Box>
       </Box>
     );
   }

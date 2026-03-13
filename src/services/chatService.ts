@@ -117,8 +117,8 @@ async function readSSEStream(
             callbacks.onError(new Error(parsed.error ?? "Unknown LLM error"));
             continue;
           }
-        } catch {
-          // Skip malformed JSON lines
+        } catch (e) {
+          console.debug("[chatService] malformed SSE JSON:", e);
         }
       }
     }
