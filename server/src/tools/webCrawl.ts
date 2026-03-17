@@ -3,6 +3,7 @@ import { mcpClient } from "../services/mcpClient.js";
 import { extractCrawl4aiMarkdown } from "./crawl4aiUtils.js";
 import { filterByIntent } from "../services/toolResultStore.js";
 import { getSessionState } from "../services/sessionState.js";
+import { extractMcpText } from "../utils/mcpHelpers.js";
 
 const FILTER_THRESHOLD = 8000;
 
@@ -29,10 +30,7 @@ registerTool("web_crawl", async (args, context) => {
   const result = await mcpClient.callTool("crawl4ai", "crawl", crawlArgs);
 
   // Extract text content from MCP result
-  const rawText = result.content
-    .filter((c) => c.type === "text")
-    .map((c) => c.text ?? "")
-    .join("\n");
+  const rawText = extractMcpText(result);
 
   // Crawl4AI may return JSON envelope(s) — extract the markdown content
   const text = extractCrawl4aiMarkdown(rawText);

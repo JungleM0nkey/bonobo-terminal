@@ -3,6 +3,7 @@ import { mcpClient } from "../services/mcpClient.js";
 import { searchService } from "../services/searchService.js";
 import { indexToolResult } from "../services/toolResultStore.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
+import { extractMcpText } from "../utils/mcpHelpers.js";
 
 const MAX_QUERY_LENGTH = 500;
 const VALID_TIME_RANGES = new Set(["day", "week", "month", "year"]);
@@ -52,10 +53,7 @@ registerTool("internet_search", async (args, context) => {
     mcpArgs,
   );
 
-  const rawText = result.content
-    .filter((c) => c.type === "text")
-    .map((c) => c.text ?? "")
-    .join("\n");
+  const rawText = extractMcpText(result);
 
   if (!rawText || rawText.trim().length < 10) {
     return `No results found for "${query}".`;
@@ -69,8 +67,8 @@ registerTool("internet_search", async (args, context) => {
   // Also index into local FTS5 for search_tool_results
   try {
     indexToolResult(context.convId, "internet_search", `search:${query}`, rawText);
-  } catch {
-    // Best-effort
+  } catch (err) {
+    console.debug("[internet_search] FTS5 indexing error:", (err as Error).message);
   }
 
   return rawText;
