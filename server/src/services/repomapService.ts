@@ -162,6 +162,11 @@ class RepomapServiceImpl {
       this.cache.clear();
     }
   }
+
+  /** Clear all cached data. Called during graceful shutdown / hot-reload cleanup. */
+  destroy(): void {
+    this.cache.clear();
+  }
 }
 
 export const repomapService = new RepomapServiceImpl();

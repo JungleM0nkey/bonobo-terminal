@@ -106,9 +106,36 @@ class ScreenshotManager {
     }
   }
 
+  /** Delete all screenshots. Returns the number of files deleted. */
+  async deleteAll(): Promise<number> {
+    await this.ready;
+    let files: string[];
+    try {
+      files = await readdir(this.dir);
+    } catch {
+      return 0;
+    }
+    const pngs = files.filter((f) => f.endsWith(".png"));
+    let count = 0;
+    for (const f of pngs) {
+      try {
+        await unlink(join(this.dir, f));
+        count++;
+      } catch {
+        // File may have already been deleted
+      }
+    }
+    return count;
+  }
+
   /** Get the screenshots directory path. */
   getDir(): string {
     return this.dir;
+  }
+
+  /** No-op — no persistent resources to release. Present for singleton cleanup consistency. */
+  destroy(): void {
+    // ScreenshotManager has no persistent handles or timers to clean up.
   }
 }
 

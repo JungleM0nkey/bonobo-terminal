@@ -39,6 +39,11 @@ class SudoCache {
       this.clear(convId);
     }
   }
+
+  /** Alias for clearAll — used during graceful shutdown / hot-reload cleanup. */
+  destroy(): void {
+    this.clearAll();
+  }
 }
 
 export const sudoCache = new SudoCache();
