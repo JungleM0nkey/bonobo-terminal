@@ -84,6 +84,16 @@ function getDb(): Database {
 }
 
 /**
+ * Close the SQLite database handle. Called during graceful shutdown.
+ */
+export function closeToolResultStore(): void {
+  if (db) {
+    db.close();
+    db = null;
+  }
+}
+
+/**
  * Split content into chunks by markdown headers, then by paragraphs for large sections.
  */
 function chunkContent(content: string): string[] {
