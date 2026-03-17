@@ -7,6 +7,10 @@
  * Phase 2 (v2): tree-sitter + PageRank for importance ranking.
  */
 
+import { createLogger } from "../utils/logger.js";
+
+const log = createLogger("repomap");
+
 interface RepomapSymbol {
   path: string;
   line: number;
@@ -45,7 +49,7 @@ class RepomapServiceImpl {
       this.cache.set(workspaceRoot, { map, generatedAt: Date.now() });
       return map;
     } catch (err) {
-      console.error("Repomap generation failed:", err);
+      log.error(`Repomap generation failed: ${err}`);
       return "";
     }
   }

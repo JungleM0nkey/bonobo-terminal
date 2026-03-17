@@ -11,6 +11,9 @@
 
 import { memoryService } from "./memoryService.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
+import { createLogger } from "../utils/logger.js";
+
+const log = createLogger("memory-extractor");
 
 // Categories that the extraction prompt can produce
 const VALID_CATEGORIES = new Set([
@@ -52,12 +55,12 @@ export async function extractAndSaveMemories(
             timestamp: new Date().toISOString(),
           },
         });
-        console.log(`[memory-extractor] Saved: ${fact.slice(0, 80)}...`);
+        log.info(`Saved: ${fact.slice(0, 80)}...`);
       }
     }
   } catch (err) {
     // Never crash the server — extraction is best-effort
-    console.debug("[memory-extractor] Failed:", getErrorMessage(err));
+    log.debug(`Failed: ${getErrorMessage(err)}`);
   }
 }
 
@@ -152,7 +155,7 @@ async function isFactNovel(fact: string): Promise<boolean> {
     return topScore < (1 - NOVELTY_THRESHOLD);
   } catch (err) {
     // If we can't check novelty, save anyway (better duplicate than lost)
-    console.debug("[memory-extractor] Novelty check failed, saving anyway:", (err as Error).message);
+    log.debug(`Novelty check failed, saving anyway: ${(err as Error).message}`);
     return true;
   }
 }

@@ -44,7 +44,7 @@ import type { ChatMessage, ToolDefinition } from "../types/index.js";
 // ---------------------------------------------------------------------------
 
 /** Max time to wait for model to become ready during a swap (request queuing). */
-const SWAP_WAIT_TIMEOUT_MS = 30_000;
+export const SWAP_WAIT_TIMEOUT_MS = 30_000;
 
 // ---------------------------------------------------------------------------
 // Pure helpers

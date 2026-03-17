@@ -42,6 +42,7 @@ import {
   isConnectionError,
   finalizeStream,
   waitForModelReady,
+  SWAP_WAIT_TIMEOUT_MS,
   type SamplingParams,
 } from "./orchestrationPrep.js";
 
@@ -84,9 +85,6 @@ const LOCAL_STALL_TIMEOUT_MS = 60_000;
 /** Overall round timeout: abort if a single LLM round exceeds this duration (local models only).
  *  Catches cases where the model keeps sending data (e.g. thinking tokens) but never finishes. */
 const LOCAL_ROUND_TIMEOUT_MS = 120_000;
-
-/** Max time to wait for model to become ready during a swap (request queuing). */
-const SWAP_WAIT_TIMEOUT_MS = 30_000;
 
 // Helpers extracted to orchestrationPrep.ts:
 // isConnectionError, estimateFallbackUsage, finalizeStream, waitForModelReady,

@@ -1,5 +1,8 @@
 import type { ServerWebSocket } from "bun";
 import type { ToolCall, ToolResult } from "../types/index.js";
+import { createLogger } from "../utils/logger.js";
+
+const log = createLogger("approval");
 
 export interface ApprovalWSData {
   convId: string;
@@ -120,7 +123,7 @@ export async function requestApproval(
 ): Promise<boolean> {
   const connections = approvalConnections.get(convId);
   if (!connections || connections.size === 0) {
-    console.warn(`No approval WS connections for conversation ${convId}`);
+    log.warn(`No approval WS connections for conversation ${convId}`);
     return false;
   }
 

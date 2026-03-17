@@ -1,6 +1,9 @@
 import { memoryService } from "./memoryService.js";
 import { getSessionState } from "./sessionState.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
+import { createLogger } from "../utils/logger.js";
+
+const log = createLogger("archiver");
 
 /**
  * Archive conversation context to MindBase when a session ends.
@@ -39,12 +42,9 @@ export async function archiveConversation(
       },
     });
 
-    console.log(`[archiver] Archived conversation ${conversationId}`);
+    log.info(`Archived conversation ${conversationId}`);
   } catch (err) {
     // Best-effort -- don't crash if MindBase is down
-    console.warn(
-      `[archiver] Failed to archive conversation ${conversationId}:`,
-      getErrorMessage(err),
-    );
+    log.warn(`Failed to archive conversation ${conversationId}: ${getErrorMessage(err)}`);
   }
 }

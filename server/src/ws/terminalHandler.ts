@@ -1,6 +1,7 @@
 import type { ServerWebSocket } from "bun";
 import { ptyManager } from "../services/ptyManager.js";
 import { getLocalDistro, detectDistroFromText } from "../services/distroDetector.js";
+import { DIM, CYAN, RESET } from "../utils/ansi.js";
 
 export interface TerminalWSData {
   convId: string;
@@ -45,9 +46,6 @@ export function handleTerminalOpen(ws: ServerWebSocket<TerminalWSData>): void {
 
   // Welcome banner for new sessions (only if scrollback is empty)
   if (session.scrollback.length === 0) {
-    const DIM = "\x1b[2m";
-    const RESET = "\x1b[0m";
-    const CYAN = "\x1b[36m";
     const banner = [
       `${DIM}Bonobo Terminal${RESET}`,
       ``,

@@ -6,6 +6,9 @@ import { join } from "node:path";
 import { EventEmitter } from "node:events";
 import { homedir } from "node:os";
 import { getErrorMessage } from "../utils/errorMessage.js";
+import { createLogger } from "../utils/logger.js";
+
+const log = createLogger("updater");
 
 // ---------------------------------------------------------------------------
 // Types
@@ -307,7 +310,7 @@ export class IkLlamaUpdater extends EventEmitter {
       );
 
       if (res.status === 403) {
-        console.warn("[updater] GitHub API rate limited, skipping check");
+        log.warn("GitHub API rate limited, skipping check");
         return { available: false, current: meta?.current ?? null, latest: null, asset: null };
       }
 
@@ -346,7 +349,7 @@ export class IkLlamaUpdater extends EventEmitter {
       this._lastCheckResult = result;
       return result;
     } catch (err) {
-      console.error("[updater] check failed:", getErrorMessage(err));
+      log.error(`check failed: ${getErrorMessage(err)}`);
       return { available: false, current: meta?.current ?? null, latest: null, asset: null };
     }
   }
@@ -482,7 +485,7 @@ export class IkLlamaUpdater extends EventEmitter {
       try {
         await llamaManager.stop();
       } catch (err) {
-        console.warn("[updater] stop warning:", getErrorMessage(err));
+        log.warn(`stop warning: ${getErrorMessage(err)}`);
       }
     }
 
@@ -529,7 +532,7 @@ export class IkLlamaUpdater extends EventEmitter {
         llamaManager.setDraining(false);
         this.emit("complete", { build: releaseInfo.build });
       } catch (startErr) {
-        console.error("[updater] restart with new binary failed, rolling back:", getErrorMessage(startErr));
+        log.error(`restart with new binary failed, rolling back: ${getErrorMessage(startErr)}`);
         llamaManager.setDraining(false);
         try {
           await this.rollback();
@@ -559,9 +562,7 @@ export class IkLlamaUpdater extends EventEmitter {
 
         const contentLength = parseInt(res.headers.get("content-length") ?? "0", 10);
         if (contentLength > 0 && contentLength !== expectedSize) {
-          console.warn(
-            `[updater] Content-Length mismatch: expected ${expectedSize}, got ${contentLength}`,
-          );
+          log.warn(`Content-Length mismatch: expected ${expectedSize}, got ${contentLength}`);
         }
 
         const body = res.body;
@@ -591,7 +592,7 @@ export class IkLlamaUpdater extends EventEmitter {
 
         return;
       } catch (err) {
-        console.error(`[updater] download attempt ${attempt}/${maxRetries} failed:`, getErrorMessage(err));
+        log.error(`download attempt ${attempt}/${maxRetries} failed: ${getErrorMessage(err)}`);
         rmSync(destPath, { force: true });
         if (attempt === maxRetries) throw err;
         await new Promise((r) => setTimeout(r, 1000 * Math.pow(2, attempt - 1)));
@@ -683,7 +684,7 @@ export class IkLlamaUpdater extends EventEmitter {
       try {
         await llamaManager.start();
       } catch (startErr) {
-        console.error("[updater] previous binary also failed:", getErrorMessage(startErr));
+        log.error(`previous binary also failed: ${getErrorMessage(startErr)}`);
         return this.fallbackToSourceBuild(llamaManager);
       }
     }
@@ -694,7 +695,7 @@ export class IkLlamaUpdater extends EventEmitter {
     const home = process.env.SNAP_REAL_HOME ?? process.env.HOME ?? homedir();
     const sourceBuild = join(home, "ik_llama.cpp/build/bin/llama-server");
     if (existsSync(sourceBuild)) {
-      console.warn("[updater] falling back to source build:", sourceBuild);
+      log.warn(`falling back to source build: ${sourceBuild}`);
       llamaManager.updateBinaryPath(sourceBuild);
       try {
         if (llamaManager.status !== "running") await llamaManager.start();

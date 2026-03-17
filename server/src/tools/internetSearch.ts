@@ -4,6 +4,9 @@ import { searchService } from "../services/searchService.js";
 import { indexToolResult } from "../services/toolResultStore.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
 import { extractMcpText } from "../utils/mcpHelpers.js";
+import { createLogger } from "../utils/logger.js";
+
+const log = createLogger("internet-search");
 
 const MAX_QUERY_LENGTH = 500;
 const VALID_TIME_RANGES = new Set(["day", "week", "month", "year"]);
@@ -61,14 +64,14 @@ registerTool("internet_search", async (args, context) => {
 
   // Fire-and-forget: index each result into Meilisearch for future search_web_index queries
   indexSearchResults(query, rawText).catch((err) => {
-    console.error("[internet_search] indexing error:", getErrorMessage(err));
+    log.error(`indexing error: ${getErrorMessage(err)}`);
   });
 
   // Also index into local FTS5 for search_tool_results
   try {
     indexToolResult(context.convId, "internet_search", `search:${query}`, rawText);
   } catch (err) {
-    console.debug("[internet_search] FTS5 indexing error:", (err as Error).message);
+    log.debug(`FTS5 indexing error: ${(err as Error).message}`);
   }
 
   return rawText;
@@ -109,16 +112,11 @@ async function indexSearchResults(
       );
       indexed++;
     } catch (err) {
-      console.warn(
-        `[internet_search] failed to index ${url}:`,
-        getErrorMessage(err),
-      );
+      log.warn(`failed to index ${url}: ${getErrorMessage(err)}`);
     }
   }
 
   if (indexed > 0) {
-    console.log(
-      `[internet_search] indexed ${indexed} result(s) for "${query}"`,
-    );
+    log.info(`indexed ${indexed} result(s) for "${query}"`);
   }
 }

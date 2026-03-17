@@ -2,6 +2,9 @@ import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { ikLlamaUpdater } from "../services/ikLlamaUpdater.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
+import { createLogger } from "../utils/logger.js";
+
+const log = createLogger("updater");
 
 const llamaUpdateRoutes = new Hono();
 
@@ -32,7 +35,7 @@ llamaUpdateRoutes.post("/llama/updates/install", async (c) => {
 
   // Fire-and-forget install — progress via SSE on /progress endpoint
   ikLlamaUpdater.install(body.tag).catch((err) => {
-    console.error("[updater] install failed:", getErrorMessage(err));
+    log.error(`install failed: ${getErrorMessage(err)}`);
   });
 
   return c.json({ status: "started" }, 202);

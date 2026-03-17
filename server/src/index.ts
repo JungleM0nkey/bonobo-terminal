@@ -234,7 +234,11 @@ log.info(`Bonobo Terminal server running on :${server.port}`);
 // Graceful shutdown
 // ---------------------------------------------------------------------------
 
+let shuttingDown = false;
+
 async function shutdown() {
+  if (shuttingDown) return;
+  shuttingDown = true;
   log.info("Shutting down...");
 
   // Hard deadline — if cleanup hangs, force exit

@@ -1,5 +1,8 @@
 import type { Subprocess } from "bun";
 import { archiveConversation } from "./conversationArchiver.js";
+import { createLogger } from "../utils/logger.js";
+
+const log = createLogger("pty");
 
 export interface PtySession {
   proc: Subprocess;
@@ -72,9 +75,9 @@ class PtyManagerImpl {
     };
 
     // Read stdout and distribute to listeners + scrollback
-    this.pipeOutput(session, convId, proc.stdout).catch(err => console.error('pipeOutput stdout error:', err));
+    this.pipeOutput(session, convId, proc.stdout).catch(err => log.error(`pipeOutput stdout error: ${err}`));
     if (proc.stderr) {
-      this.pipeOutput(session, convId, proc.stderr).catch(err => console.error('pipeOutput stderr error:', err));
+      this.pipeOutput(session, convId, proc.stderr).catch(err => log.error(`pipeOutput stderr error: ${err}`));
     }
 
     this.sessions.set(convId, session);
