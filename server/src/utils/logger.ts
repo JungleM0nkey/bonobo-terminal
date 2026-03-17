@@ -7,7 +7,8 @@ const LEVEL_ORDER: Record<LogLevel, number> = {
   error: 3,
 };
 
-const LOG_LEVEL: LogLevel = (process.env.LOG_LEVEL as LogLevel) || "info";
+const _rawLevel = process.env.LOG_LEVEL?.toLowerCase();
+const LOG_LEVEL: LogLevel = _rawLevel && _rawLevel in LEVEL_ORDER ? (_rawLevel as LogLevel) : "info";
 const LOG_FORMAT = process.env.LOG_FORMAT || "text";
 
 function shouldLog(level: LogLevel): boolean {
