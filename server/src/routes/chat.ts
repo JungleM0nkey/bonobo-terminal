@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { streamSSE } from "hono/streaming";
 import type { ChatMessage, ContentPart } from "../types/index.js";
-import { chatMessageSchema, historySchema } from "../schemas/chatMessage.js";
+import { historySchema } from "../schemas/chatMessage.js";
 import {
   orchestrateChat,
   prepareOrchestration,

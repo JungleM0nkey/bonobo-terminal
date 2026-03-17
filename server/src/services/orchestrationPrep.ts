@@ -32,7 +32,7 @@ import { detectSSHSessions, buildSSHContext } from "./sshDetector.js";
 import { ptyManager } from "./ptyManager.js";
 import { getSessionState } from "./sessionState.js";
 import { getConversation } from "./conversationStore.js";
-import { isCodeRelated, computePromptBudget } from "./contextManager.js";
+import { isCodeRelated } from "./contextManager.js";
 import { buildSystemPrompt } from "./systemPrompt.js";
 import { memoryService } from "./memoryService.js";
 import { getCliToolContext } from "./cliToolLayer.js";

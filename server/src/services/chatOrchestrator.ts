@@ -214,6 +214,7 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
 
   // Track in-flight requests for frozen process detection (local models only)
   if (isLocalRequest) llamaManager.markRequestStart();
+  let roundUsage: { prompt_tokens: number; completion_tokens: number; total_tokens: number } | null = null;
   try {
 
   while (maxRounds-- > 0 && !streamClosed) {
@@ -422,11 +423,7 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
     const sseBuffer = new SSELineBuffer();
     let assistantContent = "";
     let hasToolCalls = false;
-    let roundUsage: {
-      prompt_tokens: number;
-      completion_tokens: number;
-      total_tokens: number;
-    } | null = null;
+    roundUsage = null;
 
     // Stall timeout: abort if no chunk received within LOCAL_STALL_TIMEOUT_MS (local models only).
     // Remote APIs have their own timeouts and may legitimately take longer (e.g. large models).
@@ -582,8 +579,8 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
             // Detect when the model loops on read_terminal or repeatedly fails
             const allReadTerminal = toolCalls.every((tc) => tc.name === "read_terminal");
             const allErrors = toolCalls.every((tc) => {
-              const result = currentMessages.findLast((m) => m.tool_call_id === tc.id);
-              const content = result?.content ?? "";
+              const result = currentMessages.findLast((m: { tool_call_id?: string }) => m.tool_call_id === tc.id);
+              const content = typeof result?.content === "string" ? result.content : "";
               return (
                 content.startsWith("[stderr]") ||
                 (content === "[exit code: 0]" && content.length < 20)

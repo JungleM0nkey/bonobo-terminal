@@ -10,7 +10,7 @@ import { z } from "zod";
 /** Schema for a tool call object in API requests. */
 export const toolCallSchema = z.object({
   id: z.string(),
-  type: z.literal("function").optional(),
+  type: z.literal("function").default("function"),
   function: z.object({
     name: z.string(),
     arguments: z.string(),
