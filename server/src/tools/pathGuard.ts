@@ -1,4 +1,4 @@
-import { resolve, relative, dirname } from "path";
+import { resolve, relative, dirname, posix } from "path";
 import { realpathSync } from "fs";
 
 /**
@@ -55,7 +55,8 @@ const BLOCKED_REMOTE_PREFIXES = ["/proc", "/sys", "/dev"];
 export function validateRemotePath(remotePath: string): string | null {
   if (remotePath.includes("\0")) return "Error: invalid path (null byte)";
   if (!remotePath.startsWith("/")) return "Error: remote path must be absolute";
-  if (BLOCKED_REMOTE_PREFIXES.some((p) => remotePath.startsWith(p + "/") || remotePath === p)) {
+  const normalized = posix.normalize(remotePath);
+  if (BLOCKED_REMOTE_PREFIXES.some((p) => normalized.startsWith(p + "/") || normalized === p)) {
     return "Error: access to system directories is not permitted";
   }
   return null;

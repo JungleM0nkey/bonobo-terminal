@@ -245,6 +245,9 @@ async function shutdown() {
   deadline.unref();
 
   try {
+    // Stop accepting new connections immediately
+    server.stop();
+
     // Immediate cleanup (sync)
     ptyManager.destroyAll();
     downloadManager.destroy();
@@ -255,6 +258,8 @@ async function shutdown() {
     sudoCache.destroy();
     repomapService.destroy();
     screenshotManager.destroy();
+
+    // browserService: no persistent handles to clean up (per-command spawning)
 
     // Process management
     // In dev mode (hot-reload), don't kill llama-server — the new process will probe and reuse it.
@@ -271,9 +276,6 @@ async function shutdown() {
       sshManager.disconnectAll(),
       mcpClient.disconnectAll(),
     ]);
-
-    // Stop HTTP server
-    server.stop();
   } catch (err) {
     log.error(`Error during shutdown: ${err}`);
   }
