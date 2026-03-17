@@ -2,11 +2,17 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { streamSSE } from "hono/streaming";
 import type { ChatMessage, ContentPart } from "../types/index.js";
+import { chatMessageSchema, historySchema } from "../schemas/chatMessage.js";
 import {
   orchestrateChat,
   prepareOrchestration,
 } from "../services/chatOrchestrator.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
+import { getTelemetry } from "../services/telemetryCollector.js";
+import { getSessionState } from "../services/sessionState.js";
+import { llamaManager } from "../services/llamaManager.js";
+import { findPreset } from "../config/modelPresets.js";
+import { mcpClient } from "../services/mcpClient.js";
 
 const chatRoutes = new Hono();
 
@@ -39,17 +45,7 @@ const chatRequestSchema = z.object({
   message: z.string().min(1),
   conversationId: z.string(),
   model: z.string().optional(),
-  history: z
-    .array(
-      z.object({
-        role: z.enum(["user", "assistant", "tool"]),
-        content: z.string().nullable(),
-        tool_calls: z.any().optional(),
-        tool_call_id: z.string().optional(),
-      })
-    )
-    .max(200)
-    .optional(),
+  history: historySchema.optional(),
   // Optional sampling parameters
   temperature: z.number().min(0).max(2).optional(),
   top_p: z.number().min(0).max(1).optional(),
@@ -93,7 +89,7 @@ chatRoutes.post("/chat", async (c) => {
     return c.json({ error: prep.error }, 400);
   }
 
-  const { messages, tools, preset, remoteConfig, nativeTools, session, repomap, sshContext, terminalContext } = prep.result;
+  const { messages, tools, preset, remoteConfig, nativeTools, session, repomap, sshContext, terminalContext, memoryContext, toolSelectionMeta } = prep.result;
 
   try {
     return streamSSE(c, async (stream) => {
@@ -115,7 +111,9 @@ chatRoutes.post("/chat", async (c) => {
           repomap: repomap || undefined,
           sshContext,
           terminalContext,
+          memoryContext,
           logTag: "[chat]",
+          toolSelectionMeta,
         });
       } finally {
         releaseLock();
@@ -195,14 +193,6 @@ chatRoutes.post("/chat/upload", async (c) => {
   if (historyRaw) {
     try {
       const parsed = JSON.parse(historyRaw);
-      const historySchema = z.array(
-        z.object({
-          role: z.enum(["user", "assistant", "tool"]),
-          content: z.string().nullable(),
-          tool_calls: z.any().optional(),
-          tool_call_id: z.string().optional(),
-        })
-      ).max(200);
       const result = historySchema.safeParse(parsed);
       if (!result.success) {
         return c.json({ error: "Invalid history format", details: result.error.flatten() }, 400);
@@ -237,7 +227,7 @@ chatRoutes.post("/chat/upload", async (c) => {
     return c.json({ error: prep.error }, 400);
   }
 
-  const { messages, tools, preset, remoteConfig, nativeTools, session, repomap, sshContext, terminalContext } = prep.result;
+  const { messages, tools, preset, remoteConfig, nativeTools, session, repomap, sshContext, terminalContext, memoryContext, toolSelectionMeta } = prep.result;
 
   try {
     return streamSSE(c, async (stream) => {
@@ -259,7 +249,9 @@ chatRoutes.post("/chat/upload", async (c) => {
           repomap: repomap || undefined,
           sshContext,
           terminalContext,
+          memoryContext,
           logTag: "[chat/upload]",
+          toolSelectionMeta,
         });
       } finally {
         releaseLock();
@@ -270,6 +262,42 @@ chatRoutes.post("/chat/upload", async (c) => {
     console.error(`Chat upload error for conversation ${conversationId}:`, errorMsg);
     return c.json({ error: errorMsg }, 502);
   }
+});
+
+// GET /api/chat/:convId/debug-dump — export telemetry + session state for debugging
+chatRoutes.get("/chat/:convId/debug-dump", (c) => {
+  const convId = c.req.param("convId");
+
+  const requests = getTelemetry(convId);
+  const session = getSessionState(convId);
+  const config = llamaManager.getConfig();
+  const preset = config.activePresetId ? findPreset(config.activePresetId) : null;
+
+  const mcpServers = mcpClient.getCachedTools()
+    .map((t) => t.serverName)
+    .filter((v, i, a) => a.indexOf(v) === i);
+
+  const dump = {
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    conversation: {
+      id: convId,
+    },
+    sessionState: session.serialize() || null,
+    requests,
+    config: {
+      presetId: preset?.id ?? config.activePresetId ?? "none",
+      presetLabel: preset?.label ?? "unknown",
+      remote: !!preset?.remote,
+      nativeToolCalling: !!preset?.nativeToolCalling || !!preset?.remote,
+      contextSize: preset?.contextSize ?? 8192,
+      llamaStatus: llamaManager.status,
+      llamaPid: llamaManager.pid,
+      mcpServersConnected: mcpServers,
+    },
+  };
+
+  return c.json(dump);
 });
 
 export { chatRoutes };
