@@ -62,7 +62,7 @@ export function handleTerminalOpen(ws: ServerWebSocket<TerminalWSData>): void {
   let recentOutput = "";
   let currentDistro = localDistro;
   let inSSH = false;
-  const timers = { detect: null as ReturnType<typeof setTimeout> | null, probe: null as ReturnType<typeof setTimeout> | null };
+  const timers = { detect: null as ReturnType<typeof setTimeout> | null, probe: null as ReturnType<typeof setTimeout> | null, drain: null as ReturnType<typeof setTimeout> | null };
 
   // Forward PTY output to WebSocket with backpressure handling
   let buffered = 0;
@@ -80,9 +80,10 @@ export function handleTerminalOpen(ws: ServerWebSocket<TerminalWSData>): void {
         if (buffered > HIGH_WATERMARK) {
           paused = true;
           // Single drain timer — reset after 50ms
-          setTimeout(() => {
+          timers.drain = setTimeout(() => {
             buffered = 0;
             paused = false;
+            timers.drain = null;
           }, 50);
         }
       }
@@ -183,5 +184,6 @@ export function handleTerminalClose(
   const t = (ws as any).__timers;
   if (t?.detect) clearTimeout(t.detect);
   if (t?.probe) clearTimeout(t.probe);
+  if (t?.drain) clearTimeout(t.drain);
   // Don't destroy the PTY session — it persists for the conversation
 }
