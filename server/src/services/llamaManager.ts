@@ -236,8 +236,8 @@ class LlamaManagerImpl extends EventEmitter {
         && props.chat_template_tool_use.length > 0;
       log.info(`native tool calling support: ${this._supportsNativeTools}`);
       return this._supportsNativeTools;
-    } catch {
-      /* TODO: add logging */
+    } catch (err) {
+      log.debug(`failed to fetch /props for native tool support check: ${getErrorMessage(err)}`);
       return false;
     } finally {
       this._nativeToolsCheck = null;

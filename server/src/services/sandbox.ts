@@ -57,9 +57,8 @@ function killProcessTree(pid: number): void {
 /**
  * Execute a command directly as the current user (no sandbox).
  *
- * Uses the same interface as runSandboxed — timeout, output limiting,
- * proper env — but without bwrap restrictions. The approval flow in
- * toolExecutor.ts is the safety gate.
+ * Execute a command as the current user with timeout and output limiting.
+ * The approval flow in toolExecutor.ts is the safety gate.
  */
 export async function runAsUser(
   command: string,
@@ -86,8 +85,8 @@ export async function runAsUser(
     sink.end();
   }
 
-  // Kill the entire process tree on timeout (same fix as runSandboxed —
-  // pipelines like `du | sort | head` survive a simple SIGTERM to bash).
+  // Kill the entire process tree on timeout — pipelines like
+  // `du | sort | head` survive a simple SIGTERM to the parent bash.
   let timedOut = false;
   const timer = setTimeout(() => {
     timedOut = true;

@@ -9,6 +9,7 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync } from "fs";
 import { join } from "path";
 import { NETWORK_HOSTS } from "../config/networkRegistry.js";
 import { createLogger } from "../utils/logger.js";
+import { findBinaryInPath } from "../utils/findBinary.js";
 
 const log = createLogger("cli-layer");
 
@@ -83,16 +84,7 @@ const CACHE_TTL_MS = 30_000;
 // ---------------------------------------------------------------------------
 
 async function commandExists(cmd: string): Promise<boolean> {
-  try {
-    const proc = Bun.spawn(["which", cmd], {
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-    const code = await proc.exited;
-    return code === 0;
-  } catch {
-    return false;
-  }
+  return (await findBinaryInPath([cmd])) !== null;
 }
 
 function ensureDataDir(): void {

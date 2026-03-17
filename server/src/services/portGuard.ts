@@ -13,8 +13,8 @@ const log = createLogger("port-guard");
 const PORT_FREE_TIMEOUT_MS = 3000;
 const PORT_FREE_POLL_MS = 200;
 
-/** Check if anything is listening on the given port (via HTTP health probe). */
-export async function isPortInUse(port: number): Promise<boolean> {
+/** Check if a llama-server is responding on the given port (HTTP /health probe). */
+export async function isLlamaPortActive(port: number): Promise<boolean> {
   try {
     await fetch(`http://localhost:${port}/health`, {
       signal: AbortSignal.timeout(1500),
@@ -88,7 +88,7 @@ export async function killByPort(port: number): Promise<number | null> {
 export async function waitForPortFree(port: number): Promise<void> {
   const deadline = Date.now() + PORT_FREE_TIMEOUT_MS;
   while (Date.now() < deadline) {
-    if (!(await isPortInUse(port))) return;
+    if (!(await isLlamaPortActive(port))) return;
     await new Promise<void>((r) => setTimeout(r, PORT_FREE_POLL_MS));
   }
   throw new Error(

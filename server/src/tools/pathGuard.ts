@@ -36,6 +36,9 @@ export function validatePathForWrite(baseCwd: string, targetPath: string): strin
       const realParent = realpathSync(dirname(fullPath));
       realPath = resolve(realParent, fullPath.split("/").pop()!);
     } catch {
+      // Neither the file nor its parent directory exist yet. Fall through
+      // with the unresolved path — the relative() check below will still
+      // catch any ".." escape attempts against baseCwd.
       realPath = fullPath;
     }
   }
