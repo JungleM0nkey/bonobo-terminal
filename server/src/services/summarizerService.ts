@@ -6,18 +6,19 @@
  * summary instead of silently dropping them.
  *
  * Degrades gracefully: returns null when the summarizer is unreachable.
+ *
+ * Extends RemoteServiceClient for shared fetch-with-timeout and error handling.
  */
 
 import type { ChatMessage } from "../types/index.js";
-import { getErrorMessage } from "../utils/errorMessage.js";
+import { RemoteServiceClient } from "../utils/RemoteServiceClient.js";
 
-const SUMMARIZER_BASE_URL = (
-  process.env.SUMMARIZER_BASE_URL ?? "http://192.168.30.50:11434"
-).replace(/\/+$/, "");
+const SUMMARIZER_BASE_URL =
+  process.env.SUMMARIZER_BASE_URL ?? "http://192.168.30.50:11434";
 const SUMMARIZER_MODEL =
   process.env.SUMMARIZER_MODEL ?? "qwen3:8b-q4_K_M";
 const SUMMARIZER_TIMEOUT_MS =
-  Number(process.env.SUMMARIZER_TIMEOUT_MS) || 5000;
+  Number(process.env.SUMMARIZER_TIMEOUT_MS) || 15000;
 
 const SUMMARIZE_PROMPT = `Summarize the following conversation transcript concisely. Preserve:
 - Key decisions and conclusions
@@ -49,6 +50,88 @@ function stripThinkingBlock(text: string): string {
   return cleaned.trim();
 }
 
+class SummarizerServiceClient extends RemoteServiceClient {
+  constructor() {
+    super({
+      name: "Summarizer",
+      baseUrl: SUMMARIZER_BASE_URL,
+      timeoutMs: SUMMARIZER_TIMEOUT_MS,
+    });
+  }
+
+  /**
+   * Summarize a list of old conversation messages into a compact text.
+   * Returns null if the summarizer is unreachable or fails.
+   */
+  async summarize(messages: ChatMessage[]): Promise<string | null> {
+    if (messages.length === 0) return null;
+
+    // Format messages into a readable transcript for the summarizer
+    const transcript = messages
+      .map((m) => {
+        const content =
+          typeof m.content === "string"
+            ? m.content
+            : m.content
+              ? JSON.stringify(m.content)
+              : "";
+        const truncated =
+          content.length > 2000 ? content.slice(0, 2000) + "..." : content;
+        return `[${formatRole(m)}]: ${truncated}`;
+      })
+      .join("\n");
+
+    try {
+      const res = await this.fetch("/v1/chat/completions", {
+        method: "POST",
+        body: JSON.stringify({
+          model: SUMMARIZER_MODEL,
+          messages: [
+            { role: "system", content: SUMMARIZE_PROMPT },
+            { role: "user", content: `<transcript>\n${transcript}\n</transcript>` },
+          ],
+          stream: false,
+          temperature: 0.3,
+          max_tokens: 768,
+        }),
+      });
+
+      if (!res.ok) {
+        console.warn(`[summarizer] Server error ${res.status}`);
+        return null;
+      }
+
+      const data = (await res.json()) as {
+        choices?: Array<{
+          message?: { content?: string };
+          finish_reason?: string;
+        }>;
+      };
+
+      // Discard truncated responses — they're likely incomplete mid-sentence
+      if (data.choices?.[0]?.finish_reason === "length") {
+        console.warn("[summarizer] Response truncated (finish_reason=length), discarding");
+        return null;
+      }
+
+      const raw = data.choices?.[0]?.message?.content?.trim() ?? "";
+      const summary = stripThinkingBlock(raw);
+      if (!summary) {
+        console.warn("[summarizer] Empty response");
+        return null;
+      }
+
+      return summary;
+    } catch (err) {
+      console.warn(`[summarizer] Failed: ${err instanceof Error ? err.message : String(err)}`);
+      return null;
+    }
+  }
+}
+
+/** Singleton instance. */
+const client = new SummarizerServiceClient();
+
 /**
  * Summarize a list of old conversation messages into a compact text.
  * Returns null if the summarizer is unreachable or fails.
@@ -56,92 +139,10 @@ function stripThinkingBlock(text: string): string {
 export async function summarizeMessages(
   messages: ChatMessage[],
 ): Promise<string | null> {
-  if (messages.length === 0) return null;
-
-  // Format messages into a readable transcript for the summarizer
-  const transcript = messages
-    .map((m) => {
-      const content =
-        typeof m.content === "string"
-          ? m.content
-          : m.content
-            ? JSON.stringify(m.content)
-            : "";
-      const truncated =
-        content.length > 2000 ? content.slice(0, 2000) + "..." : content;
-      return `[${formatRole(m)}]: ${truncated}`;
-    })
-    .join("\n");
-
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), SUMMARIZER_TIMEOUT_MS);
-
-  try {
-    const res = await fetch(`${SUMMARIZER_BASE_URL}/v1/chat/completions`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
-      body: JSON.stringify({
-        model: SUMMARIZER_MODEL,
-        messages: [
-          { role: "system", content: SUMMARIZE_PROMPT },
-          { role: "user", content: `<transcript>\n${transcript}\n</transcript>` },
-        ],
-        stream: false,
-        temperature: 0.3,
-        max_tokens: 768,
-      }),
-      signal: controller.signal,
-    });
-
-    if (!res.ok) {
-      console.warn(`[summarizer] Server error ${res.status}`);
-      return null;
-    }
-
-    const data = (await res.json()) as {
-      choices?: Array<{
-        message?: { content?: string };
-        finish_reason?: string;
-      }>;
-    };
-
-    // Discard truncated responses — they're likely incomplete mid-sentence
-    if (data.choices?.[0]?.finish_reason === "length") {
-      console.warn("[summarizer] Response truncated (finish_reason=length), discarding");
-      return null;
-    }
-
-    const raw = data.choices?.[0]?.message?.content?.trim() ?? "";
-    const summary = stripThinkingBlock(raw);
-    if (!summary) {
-      console.warn("[summarizer] Empty response");
-      return null;
-    }
-
-    return summary;
-  } catch (err) {
-    console.warn(`[summarizer] Failed: ${getErrorMessage(err)}`);
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
+  return client.summarize(messages);
 }
 
 /** Check if the summarizer service is reachable. */
 export async function isSummarizerAvailable(): Promise<boolean> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 2000);
-  try {
-    const res = await fetch(`${SUMMARIZER_BASE_URL}/v1/models`, {
-      signal: controller.signal,
-    });
-    return res.ok;
-  } catch {
-    return false;
-  } finally {
-    clearTimeout(timer);
-  }
+  return client.isAvailable("/v1/models");
 }

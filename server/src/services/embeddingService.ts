@@ -5,13 +5,14 @@
  * to avoid redundant embedding calls for repeated message content.
  *
  * Degrades gracefully: returns null when the embedding service is unreachable.
+ *
+ * Extends RemoteServiceClient for shared fetch-with-timeout and error handling.
  */
 
-import { getErrorMessage } from "../utils/errorMessage.js";
+import { RemoteServiceClient } from "../utils/RemoteServiceClient.js";
 
-const EMBEDDING_BASE_URL = (
-  process.env.EMBEDDING_BASE_URL ?? "http://192.168.30.50:11434"
-).replace(/\/+$/, "");
+const EMBEDDING_BASE_URL =
+  process.env.EMBEDDING_BASE_URL ?? "http://192.168.30.50:11434";
 const EMBEDDING_MODEL = process.env.EMBEDDING_MODEL ?? "qwen3-embedding:0.6b";
 const EMBEDDING_TIMEOUT_MS = Number(process.env.EMBEDDING_TIMEOUT_MS) || 5000;
 const MAX_BATCH_TIMEOUT_MS = 30000;
@@ -46,127 +47,142 @@ class EmbeddingCache {
   }
 }
 
-const cache = new EmbeddingCache();
+class EmbeddingServiceClient extends RemoteServiceClient {
+  private cache = new EmbeddingCache();
 
-/** Cache key: hash + text prefix to avoid 32-bit hash collisions. */
-function cacheKey(text: string): string {
-  let hash = 5381;
-  for (let i = 0; i < text.length; i++) {
-    hash = ((hash << 5) + hash + text.charCodeAt(i)) | 0;
-  }
-  return `${hash}:${text.length}:${text.slice(0, 32)}`;
-}
-
-/**
- * Embed a single text string. Returns null if the service is unreachable.
- */
-export async function embedText(text: string): Promise<number[] | null> {
-  const key = cacheKey(text);
-  const cached = cache.get(key);
-  if (cached) return cached;
-
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), EMBEDDING_TIMEOUT_MS);
-
-  try {
-    const res = await fetch(`${EMBEDDING_BASE_URL}/v1/embeddings`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ model: EMBEDDING_MODEL, input: text }),
-      signal: controller.signal,
+  constructor() {
+    super({
+      name: "Embedding",
+      baseUrl: EMBEDDING_BASE_URL,
+      timeoutMs: EMBEDDING_TIMEOUT_MS,
     });
+  }
 
-    if (!res.ok) {
-      console.warn(`[embedding] Server error ${res.status}`);
+  /** Cache key: hash + text prefix to avoid 32-bit hash collisions. */
+  private cacheKey(text: string): string {
+    let hash = 5381;
+    for (let i = 0; i < text.length; i++) {
+      hash = ((hash << 5) + hash + text.charCodeAt(i)) | 0;
+    }
+    return `${hash}:${text.length}:${text.slice(0, 32)}`;
+  }
+
+  /**
+   * Embed a single text string. Returns null if the service is unreachable.
+   */
+  async embedText(text: string): Promise<number[] | null> {
+    const key = this.cacheKey(text);
+    const cached = this.cache.get(key);
+    if (cached) return cached;
+
+    try {
+      const res = await this.fetch("/v1/embeddings", {
+        method: "POST",
+        body: JSON.stringify({ model: EMBEDDING_MODEL, input: text }),
+      });
+
+      if (!res.ok) {
+        console.warn(`[embedding] Server error ${res.status}`);
+        return null;
+      }
+
+      const data = (await res.json()) as {
+        data?: Array<{ embedding: number[]; index: number }>;
+      };
+
+      const embedding = data.data?.[0]?.embedding;
+      if (!embedding || embedding.length === 0) return null;
+
+      this.cache.set(key, embedding);
+      return embedding;
+    } catch (err) {
+      console.warn(`[embedding] Unreachable: ${err instanceof Error ? err.message : String(err)}`);
       return null;
     }
-
-    const data = (await res.json()) as {
-      data?: Array<{ embedding: number[]; index: number }>;
-    };
-
-    const embedding = data.data?.[0]?.embedding;
-    if (!embedding || embedding.length === 0) return null;
-
-    cache.set(key, embedding);
-    return embedding;
-  } catch (err) {
-    console.warn(`[embedding] Unreachable: ${getErrorMessage(err)}`);
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-/**
- * Embed multiple texts in a single batch request.
- * Returns null entries for texts that failed.
- */
-export async function embedTexts(
-  texts: string[],
-): Promise<(number[] | null)[]> {
-  const results: (number[] | null)[] = new Array(texts.length).fill(null);
-  const uncached: { index: number; text: string }[] = [];
-
-  for (let i = 0; i < texts.length; i++) {
-    const key = cacheKey(texts[i]);
-    const cached = cache.get(key);
-    if (cached) {
-      results[i] = cached;
-    } else {
-      uncached.push({ index: i, text: texts[i] });
-    }
   }
 
-  if (uncached.length === 0) return results;
+  /**
+   * Embed multiple texts in a single batch request.
+   * Returns null entries for texts that failed.
+   */
+  async embedTexts(texts: string[]): Promise<(number[] | null)[]> {
+    const results: (number[] | null)[] = new Array(texts.length).fill(null);
+    const uncached: { index: number; text: string }[] = [];
 
-  const controller = new AbortController();
-  const timer = setTimeout(
-    () => controller.abort(),
-    Math.min(EMBEDDING_TIMEOUT_MS + uncached.length * 500, MAX_BATCH_TIMEOUT_MS),
-  );
-
-  try {
-    const res = await fetch(`${EMBEDDING_BASE_URL}/v1/embeddings`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: EMBEDDING_MODEL,
-        input: uncached.map((u) => u.text),
-      }),
-      signal: controller.signal,
-    });
-
-    if (!res.ok) {
-      console.warn(`[embedding] Batch error ${res.status}`);
-      return results;
-    }
-
-    const data = (await res.json()) as {
-      data?: Array<{ embedding: number[]; index: number }>;
-    };
-
-    if (data.data) {
-      for (const item of data.data) {
-        const uncachedEntry = uncached[item.index];
-        if (
-          uncachedEntry &&
-          Array.isArray(item.embedding) &&
-          item.embedding.length > 0
-        ) {
-          results[uncachedEntry.index] = item.embedding;
-          cache.set(cacheKey(uncachedEntry.text), item.embedding);
-        }
+    for (let i = 0; i < texts.length; i++) {
+      const key = this.cacheKey(texts[i]);
+      const cached = this.cache.get(key);
+      if (cached) {
+        results[i] = cached;
+      } else {
+        uncached.push({ index: i, text: texts[i] });
       }
     }
 
-    return results;
-  } catch (err) {
-    console.warn(`[embedding] Batch unreachable: ${getErrorMessage(err)}`);
-    return results;
-  } finally {
-    clearTimeout(timer);
+    if (uncached.length === 0) return results;
+
+    const batchTimeout = Math.min(
+      EMBEDDING_TIMEOUT_MS + uncached.length * 500,
+      MAX_BATCH_TIMEOUT_MS,
+    );
+
+    try {
+      const res = await this.fetch(
+        "/v1/embeddings",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            model: EMBEDDING_MODEL,
+            input: uncached.map((u) => u.text),
+          }),
+        },
+        batchTimeout,
+      );
+
+      if (!res.ok) {
+        console.warn(`[embedding] Batch error ${res.status}`);
+        return results;
+      }
+
+      const data = (await res.json()) as {
+        data?: Array<{ embedding: number[]; index: number }>;
+      };
+
+      if (data.data) {
+        for (const item of data.data) {
+          const uncachedEntry = uncached[item.index];
+          if (
+            uncachedEntry &&
+            Array.isArray(item.embedding) &&
+            item.embedding.length > 0
+          ) {
+            results[uncachedEntry.index] = item.embedding;
+            this.cache.set(this.cacheKey(uncachedEntry.text), item.embedding);
+          }
+        }
+      }
+
+      return results;
+    } catch (err) {
+      console.warn(`[embedding] Batch unreachable: ${err instanceof Error ? err.message : String(err)}`);
+      return results;
+    }
   }
+}
+
+/** Singleton instance. */
+const client = new EmbeddingServiceClient();
+
+/** Embed a single text string. Returns null if the service is unreachable. */
+export async function embedText(text: string): Promise<number[] | null> {
+  return client.embedText(text);
+}
+
+/** Embed multiple texts in a single batch request. */
+export async function embedTexts(
+  texts: string[],
+): Promise<(number[] | null)[]> {
+  return client.embedTexts(texts);
 }
 
 /** Cosine similarity between two vectors. Returns 0 if inputs are invalid. */
@@ -188,16 +204,5 @@ export function cosineSimilarity(a: number[], b: number[]): number {
 
 /** Check if the embedding service is reachable. */
 export async function isEmbeddingAvailable(): Promise<boolean> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 2000);
-  try {
-    const res = await fetch(`${EMBEDDING_BASE_URL}/v1/models`, {
-      signal: controller.signal,
-    });
-    return res.ok;
-  } catch {
-    return false;
-  } finally {
-    clearTimeout(timer);
-  }
+  return client.isAvailable("/v1/models");
 }
