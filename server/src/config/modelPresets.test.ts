@@ -130,7 +130,7 @@ describe("generateRouterPresetIni", () => {
 
   it("all 9B presets have n-gpu-layers = 999 (full GPU offload)", () => {
     const ini = generateRouterPresetIni(MODEL_PRESETS, DEFAULT_PRESET_ID);
-    for (const preset of MODEL_PRESETS) {
+    for (const _preset of MODEL_PRESETS) {
       expect(ini).toContain(`n-gpu-layers = 999`);
     }
   });

@@ -130,13 +130,14 @@ describe("GET /api/llama/status", () => {
     });
     expect(res.status).toBe(200);
 
-    const body = await res.json();
+    const body = await res.json() as Record<string, unknown>;
     expect(body).toHaveProperty("status");
     expect(body).toHaveProperty("pid");
     expect(body).toHaveProperty("config");
-    expect(body.config.binary).toBe("/usr/bin/llama-server");
-    expect(body.config.model).toBe("/models/test.gguf");
-    expect(body.config.port).toBe(8080);
+    const config = body.config as Record<string, unknown>;
+    expect(config.binary).toBe("/usr/bin/llama-server");
+    expect(config.model).toBe("/models/test.gguf");
+    expect(config.port).toBe(8080);
 
     configSpy.mockRestore();
   });
@@ -161,7 +162,7 @@ describe("GET /api/llama/config", () => {
     const res = await app.request("/api/llama/config");
     expect(res.status).toBe(200);
 
-    const body = await res.json();
+    const body = await res.json() as Record<string, unknown>;
     expect(body.binary).toBe("/usr/bin/llama-server");
     expect(body.model).toBe("/models/test.gguf");
     expect(body.port).toBe(8080);
@@ -185,7 +186,7 @@ describe("GET /api/llama/config", () => {
     const res = await app.request("/api/llama/config");
     expect(res.status).toBe(200);
 
-    const body = await res.json();
+    const body = await res.json() as Record<string, unknown>;
     expect(body.authToken).toBe("dev-secret-token");
 
     configSpy.mockRestore();
@@ -247,7 +248,7 @@ describe("GET /api/llama/presets", () => {
     });
     expect(res.status).toBe(200);
 
-    const body = await res.json();
+    const body = await res.json() as Array<Record<string, unknown>>;
     expect(Array.isArray(body)).toBe(true);
     expect(body.length).toBe(2);
     expect(body[0].id).toBe("preset-a");
@@ -275,7 +276,7 @@ describe("POST /api/llama/start", () => {
     });
     expect(res.status).toBe(200);
 
-    const body = await res.json();
+    const body = await res.json() as Record<string, unknown>;
     expect(body.status).toBe("running");
     expect(body.pid).toBe(12345);
 
@@ -293,7 +294,7 @@ describe("POST /api/llama/start", () => {
     });
     expect(res.status).toBe(409);
 
-    const body = await res.json();
+    const body = await res.json() as Record<string, unknown>;
     expect(body.error).toBe("Cannot start: currently running");
 
     startSpy.mockRestore();
@@ -315,7 +316,7 @@ describe("POST /api/llama/stop", () => {
     });
     expect(res.status).toBe(200);
 
-    const body = await res.json();
+    const body = await res.json() as Record<string, unknown>;
     expect(body.status).toBe("stopped");
 
     stopSpy.mockRestore();
@@ -332,7 +333,7 @@ describe("POST /api/llama/stop", () => {
     });
     expect(res.status).toBe(500);
 
-    const body = await res.json();
+    const body = await res.json() as Record<string, unknown>;
     expect(body.error).toBe("Failed to stop process");
 
     stopSpy.mockRestore();
@@ -355,7 +356,7 @@ describe("POST /api/llama/restart", () => {
     });
     expect(res.status).toBe(200);
 
-    const body = await res.json();
+    const body = await res.json() as Record<string, unknown>;
     expect(body.status).toBe("running");
     expect(body.pid).toBe(99999);
 
@@ -373,7 +374,7 @@ describe("POST /api/llama/restart", () => {
     });
     expect(res.status).toBe(500);
 
-    const body = await res.json();
+    const body = await res.json() as Record<string, unknown>;
     expect(body.error).toBe("Restart failed: binary not found");
 
     restartSpy.mockRestore();
@@ -397,7 +398,7 @@ describe("POST /api/llama/swap", () => {
     });
     expect(res.status).toBe(200);
 
-    const body = await res.json();
+    const body = await res.json() as Record<string, unknown>;
     expect(body.status).toBe("running");
     expect(body.pid).toBe(54321);
     expect(swapSpy).toHaveBeenCalledWith("qwen3.5-9b-q8");
@@ -417,7 +418,7 @@ describe("POST /api/llama/swap", () => {
     });
     expect(res.status).toBe(400);
 
-    const body = await res.json();
+    const body = await res.json() as Record<string, unknown>;
     expect(body.error).toBe("Unknown preset: nonexistent-preset");
 
     swapSpy.mockRestore();

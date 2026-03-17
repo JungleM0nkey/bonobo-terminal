@@ -172,7 +172,7 @@ const server = Bun.serve<WSData>({
     return app.fetch(req);
   },
   websocket: {
-    open(ws) {
+    open(_ws) {
       // Connection accepted but not yet authenticated.
       // The client must send { type: "auth", token: "..." } as the first message.
     },
@@ -182,7 +182,7 @@ const server = Bun.serve<WSData>({
       // --- Auth-first gate: first message must be an auth message ---
       if (!data.authenticated) {
         try {
-          const text = typeof message === "string" ? message : new TextDecoder().decode(message as ArrayBuffer);
+          const text = typeof message === "string" ? message : new TextDecoder().decode(message as unknown as ArrayBuffer);
           const parsed = JSON.parse(text);
           if (parsed.type === "auth" && validateToken(parsed.token)) {
             data.authenticated = true;

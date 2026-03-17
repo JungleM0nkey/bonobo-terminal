@@ -524,8 +524,8 @@ function findMax(arr) {
       } catch { /* ignore */ }
 
       const isArray = Array.isArray(parsed);
-      const has3 = isArray && parsed.length === 3;
-      const hasFields = isArray && parsed.every((item: unknown) => {
+      const has3 = isArray && parsed!.length === 3;
+      const hasFields = isArray && parsed!.every((item: unknown) => {
         const obj = item as Record<string, unknown>;
         return typeof obj.name === "string" && typeof obj.year === "number";
       });

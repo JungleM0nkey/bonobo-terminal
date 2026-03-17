@@ -61,7 +61,7 @@ describe("Chat Input Validation", () => {
       }),
     });
     expect(res.status).toBe(400);
-    const body = await res.json();
+    const body = await res.json() as Record<string, unknown>;
     expect(body.error).toBeDefined();
   });
 
@@ -74,7 +74,7 @@ describe("Chat Input Validation", () => {
       }),
     });
     expect(res.status).toBe(400);
-    const body = await res.json();
+    const body = await res.json() as Record<string, unknown>;
     expect(body.error).toBeDefined();
   });
 
@@ -88,7 +88,7 @@ describe("Chat Input Validation", () => {
       body: "this is not json {{{",
     });
     expect(res.status).toBe(400);
-    const body = await res.json();
+    const body = await res.json() as Record<string, unknown>;
     expect(body.error).toBe("Invalid JSON body");
   });
 
@@ -106,9 +106,14 @@ describe("Chat Input Validation", () => {
         seed: 42,
       }),
     });
-    // Valid request should NOT return 400 -- it will likely fail at the LLM layer
-    // (502 or SSE stream) but the validation itself passed.
-    expect(res.status).not.toBe(400);
+    // Valid request passes Zod validation. May still return 400 from the readiness
+    // gate when llama-server isn't running (test env) — that's not a validation error.
+    if (res.status === 400) {
+      const body = await res.json() as Record<string, unknown>;
+      expect(body.error).toMatch(/Model is|API key/);
+    } else {
+      expect(res.status).not.toBe(400);
+    }
   });
 
   it("rejects out-of-range temperature (5.0) with 400", async () => {
@@ -122,7 +127,7 @@ describe("Chat Input Validation", () => {
       }),
     });
     expect(res.status).toBe(400);
-    const body = await res.json();
+    const body = await res.json() as Record<string, unknown>;
     expect(body.error).toBeDefined();
   });
 
@@ -137,7 +142,7 @@ describe("Chat Input Validation", () => {
       }),
     });
     expect(res.status).toBe(400);
-    const body = await res.json();
+    const body = await res.json() as Record<string, unknown>;
     expect(body.error).toBeDefined();
   });
 
@@ -152,7 +157,7 @@ describe("Chat Input Validation", () => {
       }),
     });
     expect(res.status).toBe(400);
-    const body = await res.json();
+    const body = await res.json() as Record<string, unknown>;
     expect(body.error).toBeDefined();
   });
 
@@ -167,7 +172,7 @@ describe("Chat Input Validation", () => {
       }),
     });
     expect(res.status).toBe(400);
-    const body = await res.json();
+    const body = await res.json() as Record<string, unknown>;
     expect(body.error).toBeDefined();
   });
 
@@ -182,7 +187,7 @@ describe("Chat Input Validation", () => {
       }),
     });
     expect(res.status).toBe(400);
-    const body = await res.json();
+    const body = await res.json() as Record<string, unknown>;
     expect(body.error).toBeDefined();
   });
 
@@ -199,8 +204,14 @@ describe("Chat Input Validation", () => {
         ],
       }),
     });
-    // Should pass validation (not 400). May fail at LLM layer which is expected.
-    expect(res.status).not.toBe(400);
+    // Valid request passes Zod validation. May still return 400 from readiness gate
+    // when llama-server isn't running (test env).
+    if (res.status === 400) {
+      const body = await res.json() as Record<string, unknown>;
+      expect(body.error).toMatch(/Model is|API key/);
+    } else {
+      expect(res.status).not.toBe(400);
+    }
   });
 });
 

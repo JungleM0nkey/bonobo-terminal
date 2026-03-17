@@ -71,7 +71,7 @@ describe("E2E: Health check", () => {
   it("returns ok without auth", async () => {
     const res = await app.request("/health");
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = await res.json() as Record<string, unknown>;
     expect(body.status).toBe("ok");
   });
 });
@@ -107,10 +107,10 @@ describe("E2E: Conversation CRUD", () => {
       body: JSON.stringify({ title: "E2E Test Conv" }),
     });
     expect(res.status).toBe(201);
-    const body = await res.json();
+    const body = await res.json() as Record<string, unknown>;
     expect(body.id).toBeDefined();
     expect(body.title).toBe("E2E Test Conv");
-    convId = body.id;
+    convId = body.id as string;
   });
 
   it("lists conversations including the new one", async () => {
@@ -118,7 +118,7 @@ describe("E2E: Conversation CRUD", () => {
       headers: authHeaders(),
     });
     expect(res.status).toBe(200);
-    const body: any[] = await res.json();
+    const body = await res.json() as any[];
     expect(body.some((c: any) => c.id === convId)).toBe(true);
   });
 
@@ -133,7 +133,7 @@ describe("E2E: Conversation CRUD", () => {
     const listRes = await app.request("/api/conversations", {
       headers: authHeaders(),
     });
-    const body: any[] = await listRes.json();
+    const body = await listRes.json() as any[];
     expect(body.some((c: any) => c.id === convId)).toBe(false);
   });
 });

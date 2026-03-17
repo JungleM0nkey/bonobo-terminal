@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "bun:test";
-import { mkdirSync, rmSync, readFileSync, existsSync, writeFileSync as writeFs, mkdirSync as mkdirFs, symlinkSync, readlinkSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync as writeFs, mkdirSync as mkdirFs, symlinkSync, readlinkSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
@@ -10,7 +10,7 @@ import {
   type VersionMetadata,
 } from "./ikLlamaUpdater.js";
 import { detectVariant, detectAvxLevel, parseRelease, matchAsset, type BinaryVariant } from "./ikLlamaUpdater.js";
-import { mock, spyOn } from "bun:test";
+import { mock } from "bun:test";
 
 const TEST_DIR = join(tmpdir(), `ik-llama-updater-test-${Date.now()}`);
 
