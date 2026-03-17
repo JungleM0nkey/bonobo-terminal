@@ -2,7 +2,7 @@ import type { RiskTier } from "../types/index.js";
 import { isOcliReadOnlyActive } from "./cliToolLayer.js";
 
 /** Curl flags that indicate data mutation — reject auto-approval if any are present */
-const CURL_WRITE_FLAGS = /\s(-X\s|--request\s|-d\s|--data\b|-F\s|--form\b|--upload-file\b|-T\s)/;
+const CURL_WRITE_FLAGS = /(?:\s-[a-zA-Z]*[XdFT]\b|\s--(?:request|data(?:-\w+)?|form|upload-file)\b)/;
 
 // Risk classification for approval decisions
 export const RISK_TIERS: Record<string, RiskTier> = {

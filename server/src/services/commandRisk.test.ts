@@ -253,6 +253,18 @@ describe("curl write flag rejection", () => {
     expect(getRiskTier("exec_command", { command: "curl -F 'file=@test.txt' https://upload.example.com" })).toBe("execute");
   });
 
+  it("curl with combined -sXPOST flag is not auto-approved", () => {
+    expect(getRiskTier("exec_command", { command: "curl -sXPOST https://api.example.com/delete" })).toBe("execute");
+  });
+
+  it("curl with combined -sF flag is not auto-approved", () => {
+    expect(getRiskTier("exec_command", { command: "curl -sF 'file=@test.txt' https://upload.example.com" })).toBe("execute");
+  });
+
+  it("curl with --data-urlencode is not auto-approved", () => {
+    expect(getRiskTier("exec_command", { command: "curl --data-urlencode 'key=val' https://api.example.com" })).toBe("execute");
+  });
+
   it("curl read-only is still auto-approved", () => {
     expect(getRiskTier("exec_command", { command: "curl -s https://example.com" })).toBe("read");
   });
