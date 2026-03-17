@@ -1,7 +1,8 @@
 import { registerTool } from "../services/toolExecutor.js";
-import { resolve, relative, dirname } from "path";
-import { mkdirSync, realpathSync } from "fs";
+import { resolve, dirname } from "path";
+import { mkdirSync } from "fs";
 import { getErrorMessage } from "../utils/errorMessage.js";
+import { validatePathForWrite } from "./pathGuard.js";
 
 registerTool(
   "write_file",
@@ -15,24 +16,16 @@ registerTool(
 
     const fullPath = resolve(context.cwd, filePath);
 
-    // Path traversal guard — follow symlinks and verify real path stays within CWD
-    // For new files, resolve the parent directory to catch symlinked parents
+    const pathError = validatePathForWrite(context.cwd, filePath);
+    if (pathError) return pathError;
+
+    // Resolve realPath for the actual write destination
     let realPath: string;
     try {
+      const { realpathSync } = await import("fs");
       realPath = realpathSync(fullPath);
     } catch {
-      // File may not exist yet — resolve the parent directory instead
-      try {
-        const realParent = realpathSync(dirname(fullPath));
-        realPath = resolve(realParent, fullPath.split("/").pop()!);
-      } catch {
-        // Parent doesn't exist either; will be created by mkdirSync below
-        realPath = fullPath;
-      }
-    }
-    const rel = relative(context.cwd, realPath);
-    if (rel.startsWith("..") || rel.startsWith("/")) {
-      return "Error: path must be within the working directory";
+      realPath = fullPath;
     }
 
     try {

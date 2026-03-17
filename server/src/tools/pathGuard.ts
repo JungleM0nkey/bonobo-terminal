@@ -1,4 +1,4 @@
-import { resolve, relative } from "path";
+import { resolve, relative, dirname } from "path";
 import { realpathSync } from "fs";
 
 /**
@@ -17,6 +17,46 @@ export function validatePath(baseCwd: string, targetPath: string): string | null
   const rel = relative(baseCwd, realPath);
   if (rel.startsWith("..") || rel.startsWith("/")) {
     return "Error: path must be within the working directory";
+  }
+  return null;
+}
+
+/**
+ * Validate a path for write operations. Unlike validatePath, this handles
+ * nonexistent files by resolving the parent directory instead.
+ * Returns null if valid, or an error message string if invalid.
+ */
+export function validatePathForWrite(baseCwd: string, targetPath: string): string | null {
+  const fullPath = resolve(baseCwd, targetPath);
+  let realPath: string;
+  try {
+    realPath = realpathSync(fullPath);
+  } catch {
+    try {
+      const realParent = realpathSync(dirname(fullPath));
+      realPath = resolve(realParent, fullPath.split("/").pop()!);
+    } catch {
+      realPath = fullPath;
+    }
+  }
+  const rel = relative(baseCwd, realPath);
+  if (rel.startsWith("..") || rel.startsWith("/")) {
+    return "Error: path must be within the working directory";
+  }
+  return null;
+}
+
+const BLOCKED_REMOTE_PREFIXES = ["/proc", "/sys", "/dev"];
+
+/**
+ * Validate a remote (SSH) path. Must be absolute and not target
+ * blocked system directories. Returns null if valid, or an error message.
+ */
+export function validateRemotePath(remotePath: string): string | null {
+  if (remotePath.includes("\0")) return "Error: invalid path (null byte)";
+  if (!remotePath.startsWith("/")) return "Error: remote path must be absolute";
+  if (BLOCKED_REMOTE_PREFIXES.some((p) => remotePath.startsWith(p + "/") || remotePath === p)) {
+    return "Error: access to system directories is not permitted";
   }
   return null;
 }

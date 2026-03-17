@@ -1,7 +1,7 @@
 import { registerTool } from "../services/toolExecutor.js";
-import { resolve, relative } from "path";
-import { realpathSync } from "fs";
+import { resolve } from "path";
 import { getErrorMessage } from "../utils/errorMessage.js";
+import { validatePath } from "./pathGuard.js";
 
 registerTool(
   "read_file",
@@ -14,17 +14,12 @@ registerTool(
     const maxLines = Number(args.max_lines) || 200;
     const fullPath = resolve(context.cwd, filePath);
 
-    // Path traversal guard — follow symlinks and verify real path stays within CWD
-    let realPath: string;
-    try {
-      realPath = realpathSync(fullPath);
-    } catch {
-      return `Error: file not found: ${fullPath}`;
-    }
-    const rel = relative(context.cwd, realPath);
-    if (rel.startsWith("..") || rel.startsWith("/")) {
-      return "Error: path must be within the working directory";
-    }
+    const pathError = validatePath(context.cwd, filePath);
+    if (pathError) return pathError;
+
+    // Resolve to real path for file operations
+    const { realpathSync } = await import("fs");
+    const realPath = realpathSync(fullPath);
 
     try {
       const file = Bun.file(realPath);
