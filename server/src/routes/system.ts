@@ -17,6 +17,7 @@ import { isSummarizerAvailable } from "../services/summarizerService.js";
 import { mcpClient } from "../services/mcpClient.js";
 import { llamaManager } from "../services/llamaManager.js";
 import { findPreset } from "../config/modelPresets.js";
+import { computePromptBudget } from "../services/contextManager.js";
 import { getRegisteredToolNames } from "../services/toolExecutor.js";
 import { buildMemoryGraph } from "../services/memoryGraphService.js";
 import type { ChatMessage } from "../types/index.js";
@@ -114,10 +115,19 @@ systemRoutes.post("/system/memory-graph", async (c) => {
   }
 
   const { history, currentMessage, contextSize } = parsed.data;
+
+  // Resolve context budget from request, active preset, or default
+  const llamaConfig = llamaManager.getConfig();
+  const activePreset = llamaConfig.activePresetId
+    ? findPreset(llamaConfig.activePresetId)
+    : null;
+  const ctxSize = contextSize ?? activePreset?.contextSize ?? 131072;
+  const contextBudget = computePromptBudget(ctxSize, 4096);
+
   const result = await buildMemoryGraph(
     history as unknown as ChatMessage[],
+    contextBudget,
     currentMessage,
-    contextSize,
   );
   return c.json(result);
 });

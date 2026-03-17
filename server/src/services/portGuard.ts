@@ -1,0 +1,110 @@
+/**
+ * Port guard utilities — detect and kill stale processes on a TCP port.
+ *
+ * Extracted from llamaManager.ts to allow standalone reuse.
+ * These functions are stateless (no dependency on llamaManager internals).
+ */
+
+/** Max time to wait for the port to become free after killing a stale process. */
+const PORT_FREE_TIMEOUT_MS = 3000;
+const PORT_FREE_POLL_MS = 200;
+
+/** Check if anything is listening on the given port (via HTTP health probe). */
+export async function isPortInUse(port: number): Promise<boolean> {
+  try {
+    await fetch(`http://localhost:${port}/health`, {
+      signal: AbortSignal.timeout(1500),
+    });
+    return true; // got a response — something is there
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Find and kill all processes listening on the given TCP port.
+ * Returns the first PID that was killed, or null if nothing was found.
+ */
+export async function killByPort(port: number): Promise<number | null> {
+  let pids: number[] = [];
+
+  // Try lsof first (reliable PID extraction)
+  try {
+    const lsof = Bun.spawn(
+      ["lsof", "-ti", `tcp:${port}`],
+      { stdout: "pipe", stderr: "pipe" },
+    );
+    const output = await new Response(lsof.stdout).text();
+    await lsof.exited;
+    pids = output.trim().split(/\s+/)
+      .map((s) => parseInt(s, 10))
+      .filter((n) => Number.isFinite(n) && n > 0);
+  } catch {
+    // lsof not available — try fuser without -k to discover PIDs
+    try {
+      const fuser = Bun.spawn(
+        ["fuser", `${port}/tcp`],
+        { stdout: "pipe", stderr: "pipe" },
+      );
+      const output = await new Response(fuser.stdout).text();
+      await fuser.exited;
+      pids = output.trim().split(/\s+/)
+        .map((s) => parseInt(s, 10))
+        .filter((n) => Number.isFinite(n) && n > 0);
+    } catch {
+      // fuser not available either
+    }
+  }
+
+  if (pids.length === 0) return null;
+
+  // SIGTERM all discovered PIDs
+  for (const p of pids) {
+    console.log(`[port-guard] killing stale process ${p} on port ${port}`);
+    try { process.kill(p, "SIGTERM"); } catch { /* expected: process already dead */ }
+  }
+
+  // Grace period for GPU memory cleanup, then SIGKILL survivors
+  await new Promise<void>((r) => setTimeout(r, 3000));
+  for (const p of pids) {
+    try {
+      process.kill(p, 0); // test if alive
+      process.kill(p, "SIGKILL");
+      console.log(`[port-guard] SIGKILL sent to stubborn PID ${p}`);
+    } catch { /* expected: process already dead */ }
+  }
+
+  return pids[0];
+}
+
+/**
+ * Wait until the port is free, polling every PORT_FREE_POLL_MS.
+ * Throws if the port is still in use after PORT_FREE_TIMEOUT_MS.
+ */
+export async function waitForPortFree(port: number): Promise<void> {
+  const deadline = Date.now() + PORT_FREE_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    if (!(await isPortInUse(port))) return;
+    await new Promise<void>((r) => setTimeout(r, PORT_FREE_POLL_MS));
+  }
+  throw new Error(
+    `Port ${port} still in use after killing stale process — cannot start`,
+  );
+}
+
+/**
+ * Ensure the port is free before spawning. If a stale process is detected,
+ * kill it and wait for the port to become available.
+ */
+export async function ensurePortFree(port: number): Promise<void> {
+  if (!(await isPortInUse(port))) return;
+
+  // Something is on our port that we didn't spawn
+  console.warn(`[port-guard] port ${port} is in use — cleaning up stale process`);
+  const killed = await killByPort(port);
+  if (killed != null) {
+    console.log(`[port-guard] killed stale PID ${killed}, waiting for port to free`);
+  }
+  await waitForPortFree(port);
+  console.log(`[port-guard] port ${port} is now free`);
+}
