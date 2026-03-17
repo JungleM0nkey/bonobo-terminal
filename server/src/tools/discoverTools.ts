@@ -8,6 +8,8 @@ import {
   DOWNLOAD_TOOLS,
   BROWSER_TOOLS,
   SSH_TOOLS,
+  SYSTEM_INFO_TOOLS,
+  LLAMA_UPDATE_TOOLS,
 } from "../services/toolRouter.js";
 
 registerTool("discover_tools", async (args, _context) => {
@@ -22,6 +24,8 @@ registerTool("discover_tools", async (args, _context) => {
     ...DOWNLOAD_TOOLS,
     ...BROWSER_TOOLS,
     ...SSH_TOOLS,
+    ...SYSTEM_INFO_TOOLS,
+    ...LLAMA_UPDATE_TOOLS,
   ];
 
   // Collect MCP tools (fresh listing to pick up newly connected servers)
@@ -42,6 +46,8 @@ registerTool("discover_tools", async (args, _context) => {
   groupMap.set(DOWNLOAD_TOOLS, "Download");
   groupMap.set(BROWSER_TOOLS, "Browser");
   groupMap.set(SSH_TOOLS, "SSH");
+  groupMap.set(SYSTEM_INFO_TOOLS, "System Info");
+  groupMap.set(LLAMA_UPDATE_TOOLS, "Llama Updates");
 
   // Build structured entries for built-in tools
   const builtInEntries: Array<{ name: string; description: string; group: string }> = [];

@@ -31,10 +31,6 @@ export const CORE_TOOL_DEFINITIONS: ToolDefinition[] = [
           type: "integer",
           description: "Lines to read (default: 50, max: 500)",
         },
-        last_n_commands: {
-          type: "integer",
-          description: "Return last N command blocks instead",
-        },
       },
     },
     riskTier: "read",
@@ -177,6 +173,26 @@ export const CODE_SEARCH_TOOLS: ToolDefinition[] = [
           type: "integer",
           description: "Max results (default: 50)",
         },
+        glob: {
+          type: "string",
+          description: "Glob pattern to filter files (e.g. '*.ts', 'src/**/*.js').",
+        },
+        word_match: {
+          type: "boolean",
+          description: "Match whole words only.",
+        },
+        fixed_string: {
+          type: "boolean",
+          description: "Treat pattern as literal string, not regex.",
+        },
+        multiline: {
+          type: "boolean",
+          description: "Enable multiline matching (dot matches newlines).",
+        },
+        context_lines: {
+          type: "integer",
+          description: "Number of context lines around each match. Default: 2.",
+        },
       },
       required: ["pattern"],
     },
@@ -203,6 +219,19 @@ export const CODE_SEARCH_TOOLS: ToolDefinition[] = [
         max_results: {
           type: "integer",
           description: "Max results (default: 50)",
+        },
+        glob_mode: {
+          type: "boolean",
+          description: "Treat pattern as glob instead of regex.",
+        },
+        type: {
+          type: "string",
+          enum: ["file", "directory", "symlink"],
+          description: "Filter by entry type. Default: file.",
+        },
+        max_depth: {
+          type: "integer",
+          description: "Maximum directory depth. Default: 10.",
         },
       },
       required: ["pattern"],
@@ -384,6 +413,19 @@ export const WEB_TOOLS: ToolDefinition[] = [
         query: {
           type: "string",
           description: "Search query",
+        },
+        pageno: {
+          type: "integer",
+          description: "Result page number (1-20). Default: 1.",
+        },
+        time_range: {
+          type: "string",
+          enum: ["day", "week", "month", "year"],
+          description: "Filter results by time period.",
+        },
+        language: {
+          type: "string",
+          description: "Language code (e.g. 'en', 'en-US').",
         },
       },
       required: ["query"],
