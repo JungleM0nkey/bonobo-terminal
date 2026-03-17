@@ -1,5 +1,6 @@
 import { registerTool } from "../services/toolExecutor.js";
 import { sshManager } from "../services/sshManager.js";
+import { validateRemotePath } from "./pathGuard.js";
 
 registerTool("ssh_read_file", async (args, _context) => {
   const connectionId = String(args.connection_id ?? "");
@@ -12,13 +13,8 @@ registerTool("ssh_read_file", async (args, _context) => {
     return "Error: no remote_path provided";
   }
 
-  // Validate remote path
-  if (remotePath.includes("\0")) return "Error: invalid path (null byte)";
-  if (!remotePath.startsWith("/")) return "Error: remote path must be absolute";
-  const BLOCKED_PREFIXES = ["/proc", "/sys", "/dev"];
-  if (BLOCKED_PREFIXES.some(p => remotePath.startsWith(p + "/") || remotePath === p)) {
-    return "Error: access to system directories is not permitted";
-  }
+  const pathError = validateRemotePath(remotePath);
+  if (pathError) return pathError;
 
   const content = await sshManager.readFile(connectionId, remotePath);
 
