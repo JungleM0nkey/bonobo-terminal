@@ -6,6 +6,7 @@
  * Degrades gracefully when Meilisearch is unreachable.
  */
 
+import { RemoteServiceClient } from "../utils/RemoteServiceClient.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
 
 export interface SearchResult {
@@ -24,18 +25,17 @@ export interface IndexDocument {
 
 const DEFAULT_INDEX = "web_content";
 
-class SearchService {
-  private baseUrl: string;
-  private apiKey: string;
-  private requestTimeout: number;
-
+class SearchService extends RemoteServiceClient {
   constructor() {
-    this.baseUrl = (
-      process.env.MEILISEARCH_URL ?? "http://192.168.30.50:7700"
-    ).replace(/\/+$/, "");
-    this.apiKey = process.env.MEILISEARCH_KEY ?? "";
-    this.requestTimeout =
-      Number(process.env.MEILISEARCH_TIMEOUT_MS) || 5000;
+    const apiKey = process.env.MEILISEARCH_KEY ?? "";
+    super({
+      name: "Meilisearch",
+      baseUrl: process.env.MEILISEARCH_URL ?? "http://192.168.30.50:7700",
+      timeoutMs: Number(process.env.MEILISEARCH_TIMEOUT_MS) || 5000,
+      defaultHeaders: {
+        Authorization: `Bearer ${apiKey}`,
+      },
+    });
   }
 
   /**
@@ -69,7 +69,7 @@ class SearchService {
     if (!res.ok) {
       console.error(
         `Meilisearch search failed (${res.status}):`,
-        await res.text().catch(() => "")
+        await this.errorText(res)
       );
       return [];
     }
@@ -99,10 +99,6 @@ class SearchService {
 
   /**
    * Index a single document. Returns the Meilisearch task UID as a string.
-   *
-   * Meilisearch indexing is asynchronous -- the returned UID can be used
-   * to poll task status if needed, but for our use case fire-and-forget
-   * is acceptable.
    */
   async index(
     document: IndexDocument,
@@ -125,9 +121,9 @@ class SearchService {
     );
 
     if (!res.ok) {
-      const text = await res.text().catch(() => "");
+      const text = await this.errorText(res);
       throw new Error(
-        `Meilisearch index failed (${res.status}): ${text.slice(0, 200)}`
+        `Meilisearch index failed (${res.status}): ${text}`
       );
     }
 
@@ -138,7 +134,7 @@ class SearchService {
   /**
    * Check if Meilisearch is reachable and healthy.
    */
-  async isAvailable(): Promise<boolean> {
+  override async isAvailable(): Promise<boolean> {
     try {
       const res = await this.fetch("/health");
       if (!res.ok) return false;
@@ -149,25 +145,8 @@ class SearchService {
     }
   }
 
-  // ---- Internal helpers ----
-
-  /** Construct full URL from relative path. */
-  buildUrl(path: string): string {
-    return `${this.baseUrl}${path}`;
-  }
-
-  /** Build the authorization headers. */
-  buildHeaders(): Record<string, string> {
-    return {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-      Authorization: `Bearer ${this.apiKey}`,
-    };
-  }
-
   /**
    * Generate a deterministic document ID from a URL.
-   * Uses a simple hash to avoid duplicates when re-indexing the same page.
    */
   private generateId(url: string): string {
     let hash = 0;
@@ -175,41 +154,6 @@ class SearchService {
       hash = ((hash << 5) - hash + url.charCodeAt(i)) | 0;
     }
     return `doc_${Math.abs(hash).toString(36)}`;
-  }
-
-  /** Fetch with timeout, auth header, and standard content type. */
-  private async fetch(
-    path: string,
-    init?: RequestInit
-  ): Promise<Response> {
-    const url = this.buildUrl(path);
-    const controller = new AbortController();
-    const timer = setTimeout(
-      () => controller.abort(),
-      this.requestTimeout
-    );
-
-    try {
-      return await fetch(url, {
-        ...init,
-        signal: controller.signal,
-        headers: {
-          ...this.buildHeaders(),
-          ...init?.headers,
-        },
-      });
-    } catch (err) {
-      if (err instanceof Error && err.name === "AbortError") {
-        throw new Error(
-          `Meilisearch request timed out after ${this.requestTimeout}ms: ${path}`
-        );
-      }
-      throw new Error(
-        `Meilisearch unreachable at ${this.baseUrl}: ${getErrorMessage(err)}`
-      );
-    } finally {
-      clearTimeout(timer);
-    }
   }
 }
 
