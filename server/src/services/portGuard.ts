@@ -101,7 +101,7 @@ export async function waitForPortFree(port: number): Promise<void> {
  * kill it and wait for the port to become available.
  */
 export async function ensurePortFree(port: number): Promise<void> {
-  if (!(await isPortInUse(port))) return;
+  if (!(await isLlamaPortActive(port))) return;
 
   // Something is on our port that we didn't spawn
   log.warn(`port ${port} is in use — cleaning up stale process`);
