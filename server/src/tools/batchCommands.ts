@@ -3,15 +3,10 @@ import { runAsUser } from "../services/sandbox.js";
 import { ptyManager } from "../services/ptyManager.js";
 import { truncateContent } from "../services/contextManager.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
+import { DIM, CYAN, RED, RESET } from "../utils/ansi.js";
 
 const MAX_COMMANDS = 10;
 const PER_COMMAND_MAX_CHARS = 4000;
-
-/** ANSI escape helpers for terminal mirroring */
-const DIM = "\x1b[2m";
-const CYAN = "\x1b[36m";
-const RED = "\x1b[31m";
-const RESET = "\x1b[0m";
 
 registerTool("batch_commands", async (args, context) => {
   const commands = args.commands;

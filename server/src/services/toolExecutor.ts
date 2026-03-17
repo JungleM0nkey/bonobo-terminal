@@ -5,6 +5,9 @@ import { ptyManager } from "./ptyManager.js";
 import { getSessionState } from "./sessionState.js";
 import { mcpClient } from "./mcpClient.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
+import { setActiveProfile } from "./cliToolLayer.js";
+import { DIM, CYAN, YELLOW, RED, RESET } from "../utils/ansi.js";
+import { extractMcpText } from "../utils/mcpHelpers.js";
 
 // Tool implementation registry
 type ToolHandler = (
@@ -67,10 +70,6 @@ export async function executeTool(
 
     // Show command preview in terminal while awaiting approval
     if (isShellTool && shellCmd) {
-      const DIM = "\x1b[2m";
-      const CYAN = "\x1b[36m";
-      const YELLOW = "\x1b[33m";
-      const RESET = "\x1b[0m";
       const preview = [
         `\r\n${DIM}──── AI: exec_command (pending) ────${RESET}`,
         `${CYAN}$ ${shellCmd}${RESET}`,
@@ -84,9 +83,6 @@ export async function executeTool(
     if (!approved) {
       // Update terminal preview to show denial
       if (isShellTool && shellCmd) {
-        const RED = "\x1b[31m";
-        const DIM = "\x1b[2m";
-        const RESET = "\x1b[0m";
         ptyManager.writeOutput(convId, `\r\n${RED}[denied]${RESET}\r\n${DIM}──────────────────────────────────${RESET}\r\n`);
       }
       const result: ToolResult = {
@@ -100,9 +96,17 @@ export async function executeTool(
 
     // Update terminal preview to show executing
     if (isShellTool && shellCmd) {
-      const CYAN = "\x1b[36m";
-      const RESET = "\x1b[0m";
       ptyManager.writeOutput(convId, `\r\n${CYAN}[executing...]${RESET}`);
+    }
+  }
+
+  // Track ocli profile switches so subsequent calls see the updated
+  // active profile for read-only auto-approval.
+  if (toolCall.name === "exec_command") {
+    const cmdStr = String(toolCall.arguments.command ?? toolCall.arguments.cmd ?? "");
+    const useMatch = cmdStr.match(/^\s*ocli\s+use\s+([a-zA-Z0-9_-]+)\s*$/);
+    if (useMatch) {
+      setActiveProfile(useMatch[1]);
     }
   }
 
@@ -199,10 +203,7 @@ async function tryMcpTool(
       toolCall.arguments,
     );
 
-    const text = callResult.content
-      .filter((c) => c.type === "text")
-      .map((c) => c.text ?? "")
-      .join("\n");
+    const text = extractMcpText(callResult);
 
     const status = callResult.isError ? "error" : "success";
 

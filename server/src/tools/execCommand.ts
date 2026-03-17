@@ -3,12 +3,7 @@ import { runAsUser } from "../services/sandbox.js";
 import { ptyManager } from "../services/ptyManager.js";
 import { sudoCache } from "../services/sudoCache.js";
 import { requestSudoPassword } from "../ws/approvalHandler.js";
-
-/** ANSI escape helpers */
-const DIM = "\x1b[2m";
-const CYAN = "\x1b[36m";
-const RED = "\x1b[31m";
-const RESET = "\x1b[0m";
+import { DIM, CYAN, RED, RESET } from "../utils/ansi.js";
 
 /** Detect commands that use sudo. */
 const SUDO_RE = /\bsudo\b/;
