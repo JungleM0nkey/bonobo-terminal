@@ -6,12 +6,15 @@ import type { ConversationMeta } from "../types/index.js";
 import { archiveConversation } from "../services/conversationArchiver.js";
 import { destroySessionState } from "../services/sessionState.js";
 import { ptyManager } from "../services/ptyManager.js";
+import {
+  getConversation,
+  setConversation,
+  deleteConversation,
+  hasConversation,
+  listConversations,
+} from "../services/conversationStore.js";
 
 const conversationRoutes = new Hono();
-
-// In-memory store — will be replaced by frontend IndexedDB for persistence
-// Backend only tracks active sessions
-const conversations = new Map<string, ConversationMeta>();
 
 const createConversationSchema = z.object({
   id: z.string().uuid().optional(),
@@ -22,10 +25,7 @@ const createConversationSchema = z.object({
 
 // GET /api/conversations
 conversationRoutes.get("/conversations", (c) => {
-  const list = Array.from(conversations.values()).sort(
-    (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
-  );
-  return c.json(list);
+  return c.json(listConversations());
 });
 
 // POST /api/conversations
@@ -68,23 +68,26 @@ conversationRoutes.post("/conversations", async (c) => {
     updatedAt: new Date().toISOString(),
   };
 
-  conversations.set(conv.id, conv);
+  setConversation(conv.id, conv);
   return c.json(conv, 201);
 });
 
 // DELETE /api/conversations/:id
+// Idempotent: returns 204 even if the conversation doesn't exist server-side
+// (conversations are created client-first; after server restart the in-memory
+// store is empty, but the frontend may still request cleanup).
 conversationRoutes.delete("/conversations/:id", async (c) => {
   const id = c.req.param("id");
-  if (!conversations.has(id)) {
-    return c.json({ error: "Not found" }, 404);
+
+  if (hasConversation(id)) {
+    const conv = getConversation(id);
+    // Archive to MindBase before deleting (best-effort, never blocks deletion)
+    archiveConversation(id, conv?.title).catch(() => {});
+    deleteConversation(id);
   }
 
-  const conv = conversations.get(id);
-  // Archive to MindBase before deleting (best-effort, never blocks deletion)
-  await archiveConversation(id, conv?.title);
-
-  conversations.delete(id);
-  // Clean up associated resources
+  // Always clean up associated resources (PTY, session state) regardless
+  // of whether the conversation was in the server-side store
   ptyManager.destroySession(id);
   destroySessionState(id);
   return c.body(null, 204);
@@ -92,6 +95,5 @@ conversationRoutes.delete("/conversations/:id", async (c) => {
 
 export { conversationRoutes };
 
-export function getConversation(id: string): ConversationMeta | undefined {
-  return conversations.get(id);
-}
+// Re-export for backward compatibility
+export { getConversation } from "../services/conversationStore.js";
