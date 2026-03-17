@@ -157,6 +157,8 @@ export class HealthMonitor {
       });
       if (res.ok) {
         this._onHealthOk(status);
+      } else {
+        this._onHealthFail(status);
       }
     } catch {
       this._onHealthFail(status);
