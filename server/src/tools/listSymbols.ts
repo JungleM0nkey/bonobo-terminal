@@ -1,6 +1,7 @@
 import { registerTool } from "../services/toolExecutor.js";
 import { getSessionState } from "../services/sessionState.js";
 import { validatePath } from "./pathGuard.js";
+import { findBinaryInPath } from "../utils/findBinary.js";
 
 registerTool("list_symbols", async (args, context) => {
   const session = getSessionState(context.convId);
@@ -12,7 +13,7 @@ registerTool("list_symbols", async (args, context) => {
   if (pathError) return pathError;
 
   // Check if ctags is available
-  const ctagsBin = await findCtags();
+  const ctagsBin = await findBinaryInPath(["ctags", "uctags", "exctags", "universal-ctags"]);
   if (!ctagsBin)
     return "Error: universal-ctags is not installed. Install with: sudo apt install universal-ctags";
 
@@ -67,14 +68,3 @@ registerTool("list_symbols", async (args, context) => {
   return symbols || "No symbols found.";
 });
 
-async function findCtags(): Promise<string | null> {
-  for (const name of ["ctags", "uctags", "exctags", "universal-ctags"]) {
-    const proc = Bun.spawn(["which", name], {
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-    const path = (await new Response(proc.stdout).text()).trim();
-    if ((await proc.exited) === 0 && path) return path;
-  }
-  return null;
-}

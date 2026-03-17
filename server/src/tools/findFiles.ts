@@ -1,6 +1,7 @@
 import { registerTool } from "../services/toolExecutor.js";
 import { getSessionState } from "../services/sessionState.js";
 import { validatePath } from "./pathGuard.js";
+import { findBinaryInPath } from "../utils/findBinary.js";
 
 registerTool("find_files", async (args, context) => {
   const pattern = String(args.pattern ?? "");
@@ -16,22 +17,13 @@ registerTool("find_files", async (args, context) => {
   if (pathError) return pathError;
 
   // Try fd/fdfind first, fall back to find
-  const fdBin = await findBinary(["fd", "fdfind"]);
+  const fdBin = await findBinaryInPath(["fd", "fdfind"]);
 
   if (fdBin) {
     return await runFd(fdBin, pattern, searchPath, args, maxResults, maxDepth);
   }
   return await runFind(pattern, searchPath, args, maxResults, maxDepth);
 });
-
-async function findBinary(names: string[]): Promise<string | null> {
-  for (const name of names) {
-    const proc = Bun.spawn(["which", name], { stdout: "pipe", stderr: "pipe" });
-    const path = (await new Response(proc.stdout).text()).trim();
-    if ((await proc.exited) === 0 && path) return path;
-  }
-  return null;
-}
 
 async function runFd(
   bin: string,

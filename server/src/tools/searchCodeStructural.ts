@@ -1,6 +1,7 @@
 import { registerTool } from "../services/toolExecutor.js";
 import { getSessionState } from "../services/sessionState.js";
 import { validatePath } from "./pathGuard.js";
+import { findBinaryInPath } from "../utils/findBinary.js";
 
 registerTool("search_code_structural", async (args, context) => {
   const pattern = String(args.pattern ?? "");
@@ -17,7 +18,7 @@ registerTool("search_code_structural", async (args, context) => {
   if (pathError) return pathError;
 
   // ast-grep binary is "sg" on this system
-  const sgBin = await findSgBinary();
+  const sgBin = await findBinaryInPath(["sg", "ast-grep"]);
   if (!sgBin) return "Error: ast-grep (sg) is not installed.";
 
   const sgArgs = [
@@ -71,14 +72,3 @@ registerTool("search_code_structural", async (args, context) => {
   }
 });
 
-async function findSgBinary(): Promise<string | null> {
-  for (const name of ["sg", "ast-grep"]) {
-    const proc = Bun.spawn(["which", name], {
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-    const path = (await new Response(proc.stdout).text()).trim();
-    if ((await proc.exited) === 0 && path) return path;
-  }
-  return null;
-}
