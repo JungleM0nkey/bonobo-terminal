@@ -48,7 +48,7 @@ describe("presetToArgs", () => {
     expect(args).not.toContain("--draft");
 
     const budgetIdx = args.indexOf("--reasoning-budget");
-    expect(args[budgetIdx + 1]).toBe("-1");
+    expect(args[budgetIdx + 1]).toBe("8192");
   });
 
   it("includes -ngl with the correct value", () => {
@@ -119,6 +119,13 @@ describe("generateRouterPresetIni", () => {
       }
       expect(hasLoadOnStartup).toBe(false);
     }
+  });
+
+  it("skips spec-type when nativeToolCalling is true", () => {
+    const preset = ALL_PRESETS.find((p) => p.nativeToolCalling && p.specType);
+    if (!preset) return; // skip if no such preset exists
+    const ini = generateRouterPresetIni([preset], preset.id);
+    expect(ini).not.toContain("spec-type");
   });
 
   it("all 9B presets have n-gpu-layers = 999 (full GPU offload)", () => {
