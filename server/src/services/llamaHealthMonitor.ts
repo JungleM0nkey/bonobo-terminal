@@ -11,6 +11,9 @@
  */
 
 import { LLM_BASE_URL } from "./llmService.js";
+import { createLogger } from "../utils/logger.js";
+
+const log = createLogger("llama-health");
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -164,7 +167,7 @@ export class HealthMonitor {
     if (status === "starting") {
       this.cb.onStatusChange("running");
     } else if (status === "error") {
-      console.log("[health] server recovered — health check passing again");
+      log.info("server recovered — health check passing again");
       this.cb.onStatusChange("running");
     }
 
@@ -184,12 +187,12 @@ export class HealthMonitor {
       Date.now() - this._lastChunkAt > STALL_DETECT_MS
     ) {
       this._degradedCount++;
-      console.warn(
-        `[health] degraded: health OK but no inference progress for ${Math.round((Date.now() - this._lastChunkAt) / 1000)}s ` +
+      log.warn(
+        `degraded: health OK but no inference progress for ${Math.round((Date.now() - this._lastChunkAt) / 1000)}s ` +
         `(${this._degradedCount}/${DEGRADED_THRESHOLD})`,
       );
       if (this._degradedCount >= DEGRADED_THRESHOLD) {
-        console.error("[health] inference stuck — requesting restart");
+        log.error("inference stuck — requesting restart");
         this._degradedCount = 0;
         this._activeRequests = 0;
         this.cb.onRestartNeeded();
@@ -210,8 +213,8 @@ export class HealthMonitor {
     } else if (status === "running") {
       this._failCount++;
       if (this._failCount >= HEALTH_FAIL_THRESHOLD) {
-        console.warn(
-          `[health] ${this._failCount} consecutive health check failures — marking as error`,
+        log.warn(
+          `${this._failCount} consecutive health check failures — marking as error`,
         );
         this.cb.onStatusChange(
           "error",
@@ -223,8 +226,8 @@ export class HealthMonitor {
         );
         this.restart(backoff);
       } else {
-        console.warn(
-          `[health] health check failed (${this._failCount}/${HEALTH_FAIL_THRESHOLD})`,
+        log.warn(
+          `health check failed (${this._failCount}/${HEALTH_FAIL_THRESHOLD})`,
         );
       }
     } else if (status === "error") {

@@ -5,6 +5,10 @@
  * These functions are stateless (no dependency on llamaManager internals).
  */
 
+import { createLogger } from "../utils/logger.js";
+
+const log = createLogger("port-guard");
+
 /** Max time to wait for the port to become free after killing a stale process. */
 const PORT_FREE_TIMEOUT_MS = 3000;
 const PORT_FREE_POLL_MS = 200;
@@ -60,7 +64,7 @@ export async function killByPort(port: number): Promise<number | null> {
 
   // SIGTERM all discovered PIDs
   for (const p of pids) {
-    console.log(`[port-guard] killing stale process ${p} on port ${port}`);
+    log.info(`killing stale process ${p} on port ${port}`);
     try { process.kill(p, "SIGTERM"); } catch { /* expected: process already dead */ }
   }
 
@@ -70,7 +74,7 @@ export async function killByPort(port: number): Promise<number | null> {
     try {
       process.kill(p, 0); // test if alive
       process.kill(p, "SIGKILL");
-      console.log(`[port-guard] SIGKILL sent to stubborn PID ${p}`);
+      log.info(`SIGKILL sent to stubborn PID ${p}`);
     } catch { /* expected: process already dead */ }
   }
 
@@ -100,11 +104,11 @@ export async function ensurePortFree(port: number): Promise<void> {
   if (!(await isPortInUse(port))) return;
 
   // Something is on our port that we didn't spawn
-  console.warn(`[port-guard] port ${port} is in use — cleaning up stale process`);
+  log.warn(`port ${port} is in use — cleaning up stale process`);
   const killed = await killByPort(port);
   if (killed != null) {
-    console.log(`[port-guard] killed stale PID ${killed}, waiting for port to free`);
+    log.info(`killed stale PID ${killed}, waiting for port to free`);
   }
   await waitForPortFree(port);
-  console.log(`[port-guard] port ${port} is now free`);
+  log.info(`port ${port} is now free`);
 }

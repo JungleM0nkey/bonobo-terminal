@@ -1,4 +1,7 @@
 import type { ChatMessage, ToolDefinition } from "../types/index.js";
+import { createLogger } from "../utils/logger.js";
+
+const log = createLogger("llm");
 
 /**
  * Structured error from LLM requests — carries HTTP status, rate limit info,
@@ -87,6 +90,8 @@ interface ChatCompletionOptions {
   baseUrl?: string;
   /** Authorization header value (e.g. "Bearer sk-..."). */
   authHeader?: string;
+  /** Optional AbortSignal for request cancellation / timeout. */
+  signal?: AbortSignal;
 }
 
 /** Convert internal ToolDefinition to OpenAI function-calling format. */
@@ -156,6 +161,7 @@ export async function streamChatCompletion(
     method: "POST",
     headers,
     body: JSON.stringify(body),
+    signal: opts.signal,
   });
 
   if (!response.ok) {
@@ -165,7 +171,7 @@ export async function streamChatCompletion(
     const retryAfter = Number.isFinite(retryAfterParsed) ? retryAfterParsed : null;
     const isRemote = !!opts.baseUrl;
     if (isRemote) {
-      console.error(`[llm] Remote API error ${response.status}: ${text.slice(0, 500)}`);
+      log.error(`Remote API error ${response.status}: ${text.slice(0, 500)}`);
     }
     throw new LLMError({
       message: isRemote

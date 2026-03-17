@@ -10,6 +10,9 @@
  */
 
 import { RemoteServiceClient } from "../utils/RemoteServiceClient.js";
+import { createLogger } from "../utils/logger.js";
+
+const log = createLogger("embedding");
 
 const EMBEDDING_BASE_URL =
   process.env.EMBEDDING_BASE_URL ?? "http://192.168.30.50:11434";
@@ -82,7 +85,7 @@ class EmbeddingServiceClient extends RemoteServiceClient {
       });
 
       if (!res.ok) {
-        console.warn(`[embedding] Server error ${res.status}`);
+        log.warn(`Server error ${res.status}`);
         return null;
       }
 
@@ -96,7 +99,7 @@ class EmbeddingServiceClient extends RemoteServiceClient {
       this.cache.set(key, embedding);
       return embedding;
     } catch (err) {
-      console.warn(`[embedding] Unreachable: ${err instanceof Error ? err.message : String(err)}`);
+      log.warn(`Unreachable: ${err instanceof Error ? err.message : String(err)}`);
       return null;
     }
   }
@@ -140,7 +143,7 @@ class EmbeddingServiceClient extends RemoteServiceClient {
       );
 
       if (!res.ok) {
-        console.warn(`[embedding] Batch error ${res.status}`);
+        log.warn(`Batch error ${res.status}`);
         return results;
       }
 
@@ -164,7 +167,7 @@ class EmbeddingServiceClient extends RemoteServiceClient {
 
       return results;
     } catch (err) {
-      console.warn(`[embedding] Batch unreachable: ${err instanceof Error ? err.message : String(err)}`);
+      log.warn(`Batch unreachable: ${err instanceof Error ? err.message : String(err)}`);
       return results;
     }
   }

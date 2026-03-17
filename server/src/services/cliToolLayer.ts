@@ -8,6 +8,9 @@
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "fs";
 import { join } from "path";
 import { NETWORK_HOSTS } from "../config/networkRegistry.js";
+import { createLogger } from "../utils/logger.js";
+
+const log = createLogger("cli-layer");
 
 // ---------------------------------------------------------------------------
 // Types
@@ -139,7 +142,7 @@ function loadAccessLevels(): Record<string, AccessLevel> {
       return data;
     }
   } catch (err) {
-    console.warn(`[cli-layer] Failed to load access levels from ${PROFILE_ACCESS_PATH}:`, (err as Error).message);
+    log.warn(`Failed to load access levels from ${PROFILE_ACCESS_PATH}: ${(err as Error).message}`);
   }
   const empty: Record<string, AccessLevel> = {};
   _accessCache = { data: empty, ts: Date.now() };
@@ -333,18 +336,18 @@ export async function init(): Promise<void> {
   state.mcp2cliInstalled = hasMcp2cli;
 
   if (!hasOcli) {
-    console.warn("[cli-layer] ocli not found — install with: npm install -g openapi-to-cli");
+    log.warn("ocli not found — install with: npm install -g openapi-to-cli");
   }
   if (!hasMcp2cli) {
-    console.warn("[cli-layer] mcp2cli not found — install with: pipx install mcp2cli");
+    log.warn("mcp2cli not found — install with: pipx install mcp2cli");
   }
 
   if (hasOcli) {
     await refreshProfiles();
   }
 
-  console.log(
-    `[cli-layer] init complete — ocli: ${hasOcli}, mcp2cli: ${hasMcp2cli}, profiles: ${state.cachedProfiles.length}`,
+  log.info(
+    `init complete — ocli: ${hasOcli}, mcp2cli: ${hasMcp2cli}, profiles: ${state.cachedProfiles.length}`,
   );
 }
 
@@ -403,13 +406,13 @@ export async function refreshProfiles(): Promise<void> {
             if (details.apiBaseUrl) profile.apiBaseUrl = details.apiBaseUrl;
             if (details.authType) profile.authType = details.authType;
           } catch (err) {
-            console.debug(`[cli-layer] Failed to enrich profile ${profile.name}:`, (err as Error).message);
+            log.debug(`Failed to enrich profile ${profile.name}: ${(err as Error).message}`);
           }
         }),
       );
     }
   } catch (err) {
-    console.warn("[cli-layer] Failed to list ocli profiles:", err);
+    log.warn(`Failed to list ocli profiles: ${err}`);
     state.cachedProfiles = [];
   }
 }
@@ -486,7 +489,7 @@ function loadSources(): Mcp2cliSource[] {
       return data;
     }
   } catch (err) {
-    console.warn(`[cli-layer] Failed to load sources from ${MCP2CLI_SOURCES_PATH}:`, (err as Error).message);
+    log.warn(`Failed to load sources from ${MCP2CLI_SOURCES_PATH}: ${(err as Error).message}`);
   }
   const empty: Mcp2cliSource[] = [];
   _sourcesCache = { data: empty, ts: Date.now() };

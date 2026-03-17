@@ -10,6 +10,7 @@ import { streamChatCompletion, LLMError } from "./llmService.js";
 import { buildSystemPrompt } from "./systemPrompt.js";
 import type { ToolSelectionMeta } from "./toolRouter.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
+import { createLogger } from "../utils/logger.js";
 import {
   StreamInterceptor,
   SSELineBuffer,
@@ -43,6 +44,8 @@ import {
   waitForModelReady,
   type SamplingParams,
 } from "./orchestrationPrep.js";
+
+const log = createLogger("orchestrator");
 
 // Re-export prepareOrchestration and related types/functions so that
 // existing consumers (e.g. chat.ts) can keep importing from this module.
@@ -197,7 +200,7 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
     try {
       await rawWriteSSE(data);
     } catch (err) {
-      console.warn(`${logTag} SSE write failed, closing stream:`, getErrorMessage(err));
+      log.warn(`${logTag} SSE write failed, closing stream: ${getErrorMessage(err)}`, conversationId);
       streamClosed = true;
     }
   };
@@ -250,8 +253,9 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
         });
       }
     } catch (trimErr) {
-      console.warn(
-        `[smartTrim] Failed, falling back to basic trimming: ${getErrorMessage(trimErr)}`,
+      log.warn(
+        `smartTrim failed, falling back to basic trimming: ${getErrorMessage(trimErr)}`,
+        conversationId,
       );
       // Fall back to basic oldest-first trimming instead of using untrimmed messages
       const budget = computePromptBudget(preset?.contextSize ?? 8192, effectiveMaxTokens);
@@ -294,8 +298,9 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
         (err.isRateLimit || err.status >= 500) &&
         llamaManager.status === "running"
       ) {
-        console.warn(
+        log.warn(
           `${logTag} Remote failed (${err.status}), falling back to local`,
+          conversationId,
         );
         await writeSSE(
           JSON.stringify({
@@ -331,7 +336,7 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
           });
         } catch (localErr) {
           const rawLocalMsg = getErrorMessage(localErr);
-          console.error("Local fallback also failed:", rawLocalMsg);
+          log.error(`${logTag} Local fallback also failed: ${rawLocalMsg}`, conversationId);
           const localMsg = isConnectionError(localErr, rawLocalMsg)
             ? "Local model also unavailable — the LLM server is not responding."
             : rawLocalMsg;
@@ -342,15 +347,15 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
         }
       } else {
         const rawMsg = getErrorMessage(err);
-        console.error("LLM request failed:", rawMsg);
+        log.error(`${logTag} LLM request failed: ${rawMsg}`, conversationId);
 
         // Connection error + auto-restart pending → wait for recovery and retry once
         if (isConnectionError(err, rawMsg) && llamaManager.autoRestartPending) {
-          console.log("[chat] Connection failed but auto-restart pending — waiting for recovery");
+          log.info(`${logTag} Connection failed but auto-restart pending — waiting for recovery`, conversationId);
           await writeSSE(JSON.stringify({ type: "content", content: "\n\n*Model crashed mid-response — waiting for auto-restart...*\n\n" }));
           const recovered = await waitForModelReady(SWAP_WAIT_TIMEOUT_MS);
           if (recovered) {
-            console.log("[chat] Model recovered after crash — retrying request");
+            log.info(`${logTag} Model recovered after crash — retrying request`, conversationId);
             try {
               llmResponse = await streamChatCompletion({
                 messages: currentMessages,
@@ -366,7 +371,7 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
               // Success — fall through to response body processing below
             } catch (retryErr) {
               const retryMsg = getErrorMessage(retryErr);
-              console.error("Retry after auto-restart also failed:", retryMsg);
+              log.error(`${logTag} Retry after auto-restart also failed: ${retryMsg}`, conversationId);
               await writeSSE(JSON.stringify({ type: "error", error: `Model restarted but request still failed: ${retryMsg}` }));
               await writeSSE("[DONE]");
               if (currentRound) endRound(currentRound, null, "error");
@@ -604,8 +609,9 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
             // Break out if stuck
             const stuckCheck = stuckDetector.isStuck();
             if (stuckCheck.stuck) {
-              console.warn(
+              log.warn(
                 `${logTag} Stuck detection: ${stuckCheck.reason} — injecting hint (round ${roundNumber})`,
+                conversationId,
               );
               currentMessages.push({
                 role: "user",
@@ -617,7 +623,7 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
 
             // Wrap-up nudge: after 6 tool-calling rounds, tell the model to produce output
             if (roundNumber >= 6 && !stuckCheck.stuck) {
-              console.warn(`${logTag} Round ${roundNumber} — injecting wrap-up nudge`);
+              log.warn(`${logTag} Round ${roundNumber} — injecting wrap-up nudge`, conversationId);
               currentMessages.push({
                 role: "user",
                 content:
@@ -654,7 +660,7 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
       const isTimeout = readErr instanceof DOMException && readErr.name === "TimeoutError";
       if (isStall || isTimeout) {
         const reason = isTimeout ? "Round exceeded 120s time limit" : msg;
-        console.error(`${logTag} ${reason}`);
+        log.error(`${logTag} ${reason}`, conversationId);
         await writeSSE(JSON.stringify({ type: "error", error: "The model stopped responding. Try again or restart the model from Settings." }));
         await writeSSE("[DONE]");
         if (currentRound) endRound(currentRound, roundUsage, isTimeout ? "timeout" : "stalled");
@@ -662,11 +668,9 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
         return;
       }
       // Log diagnostic info for non-stall stream errors before re-throwing
-      console.error(
-        `${logTag} Stream read error in round ${roundNumber}:`,
-        msg,
-        `| contentChars=${assistantContent.length}`,
-        `| roundUsage=${roundUsage ? `${roundUsage.prompt_tokens}p/${roundUsage.completion_tokens}c` : "none"}`,
+      log.error(
+        `${logTag} Stream read error in round ${roundNumber}: ${msg} | contentChars=${assistantContent.length} | roundUsage=${roundUsage ? `${roundUsage.prompt_tokens}p/${roundUsage.completion_tokens}c` : "none"}`,
+        conversationId,
       );
       if (currentRound) endRound(currentRound, roundUsage, "error");
       throw readErr; // Re-throw non-stall errors
@@ -694,16 +698,18 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
       // ignored it on the first attempt. A second attempt with a nudge is the fallback.
       if (isFollowUpRound && !assistantContent && maxRounds > 0 && !nudgeRetried) {
         nudgeRetried = true;
-        console.warn(
+        log.warn(
           `${logTag} Follow-up round produced no content, retrying once`,
+          conversationId,
         );
         // Don't push a system message -- disableThinking handles it at the template level.
         // Just let the while loop continue for one more attempt.
       } else {
         // Guard: if stream ended with zero content, notify the user
         if (totalContentChars === 0) {
-          console.warn(
+          log.warn(
             `${logTag} Stream ended with zero content chars (model may have only emitted thinking tokens or returned empty)`,
+            conversationId,
           );
           await writeSSE(
             JSON.stringify({
@@ -733,9 +739,9 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
 
   } catch (err) {
     const msg = getErrorMessage(err);
-    console.error(`${logTag} Unhandled orchestration error (round ${roundNumber}):`, msg);
+    log.error(`${logTag} Unhandled orchestration error (round ${roundNumber}): ${msg}`, conversationId);
     if (streamClosed) {
-      console.error(`${logTag} Cannot deliver error to client — stream already closed`);
+      log.error(`${logTag} Cannot deliver error to client — stream already closed`, conversationId);
     }
     try {
       await writeSSE(JSON.stringify({ type: "error", error: msg }));

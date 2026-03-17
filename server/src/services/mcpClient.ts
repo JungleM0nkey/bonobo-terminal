@@ -11,6 +11,9 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
+import { createLogger } from "../utils/logger.js";
+
+const log = createLogger("mcp");
 
 // ---------------------------------------------------------------------------
 // Types
@@ -98,11 +101,11 @@ export class McpClientService {
 
     // Wire up error / close handlers before connecting so we never miss events.
     transport.onerror = (err) => {
-      console.error(`[mcp] transport error on "${config.name}":`, err.message);
+      log.error(`transport error on "${config.name}": ${err.message}`);
     };
 
     transport.onclose = () => {
-      console.warn(`[mcp] transport closed for "${config.name}"`);
+      log.warn(`transport closed for "${config.name}"`);
       this.handleDisconnect(config.name);
     };
 
@@ -123,8 +126,8 @@ export class McpClientService {
       // Clear reconnect attempts on successful connection
       this.reconnectAttempts.delete(config.name);
 
-      console.log(
-        `[mcp] connected to "${config.name}" — ${tools.length} tool(s) discovered`,
+      log.info(
+        `connected to "${config.name}" — ${tools.length} tool(s) discovered`,
       );
     } catch (err) {
       // Clean up transport on failure — prevent resource leaks and phantom onclose.
@@ -164,7 +167,7 @@ export class McpClientService {
       // Best-effort close — the transport may already be dead.
     }
 
-    console.log(`[mcp] disconnected from "${serverName}"`);
+    log.info(`disconnected from "${serverName}"`);
   }
 
   /**
@@ -198,9 +201,8 @@ export class McpClientService {
         entry.tools = await this.fetchTools(entry.client, name);
         results.push(...entry.tools);
       } catch (err) {
-        console.error(
-          `[mcp] failed to list tools for "${name}":`,
-          getErrorMessage(err),
+        log.error(
+          `failed to list tools for "${name}": ${getErrorMessage(err)}`,
         );
       }
     }
@@ -389,16 +391,16 @@ export class McpClientService {
     if (!config.autoReconnect || attempts > maxAttempts) {
       this.servers.delete(serverName);
       this.reconnectAttempts.delete(serverName);
-      console.warn(
-        `[mcp] "${serverName}" disconnected permanently (attempts: ${attempts})`,
+      log.warn(
+        `"${serverName}" disconnected permanently (attempts: ${attempts})`,
       );
       return;
     }
 
     const delay = Math.min(1000 * 2 ** attempts, 30_000);
 
-    console.log(
-      `[mcp] scheduling reconnect for "${serverName}" in ${delay}ms (attempt ${attempts}/${maxAttempts})`,
+    log.info(
+      `scheduling reconnect for "${serverName}" in ${delay}ms (attempt ${attempts}/${maxAttempts})`,
     );
 
     // Remove stale entry before reconnecting.
@@ -410,35 +412,33 @@ export class McpClientService {
         await this.connect(config);
         // On success, reconnectAttempts is cleared inside connect()
       } catch (err) {
-        console.error(
-          `[mcp] reconnect failed for "${serverName}":`,
-          getErrorMessage(err),
+        log.error(
+          `reconnect failed for "${serverName}": ${getErrorMessage(err)}`,
         );
         // Schedule next attempt if we haven't exhausted the limit
         const currentAttempts = this.reconnectAttempts.get(serverName) ?? attempts;
         if (currentAttempts < maxAttempts) {
           const nextDelay = Math.min(1000 * 2 ** (currentAttempts + 1), 30_000);
           this.reconnectAttempts.set(serverName, currentAttempts + 1);
-          console.log(
-            `[mcp] scheduling retry for "${serverName}" in ${nextDelay}ms (attempt ${currentAttempts + 1}/${maxAttempts})`,
+          log.info(
+            `scheduling retry for "${serverName}" in ${nextDelay}ms (attempt ${currentAttempts + 1}/${maxAttempts})`,
           );
           const retryId = setTimeout(async () => {
             this.reconnectTimers.delete(serverName);
             try {
               await this.connect(config);
             } catch (retryErr) {
-              console.error(
-                `[mcp] reconnect failed for "${serverName}":`,
-                getErrorMessage(retryErr),
+              log.error(
+                `reconnect failed for "${serverName}": ${getErrorMessage(retryErr)}`,
               );
               this.reconnectAttempts.delete(serverName);
-              console.warn(`[mcp] "${serverName}" reconnect exhausted`);
+              log.warn(`"${serverName}" reconnect exhausted`);
             }
           }, nextDelay);
           this.reconnectTimers.set(serverName, retryId);
         } else {
           this.reconnectAttempts.delete(serverName);
-          console.warn(`[mcp] "${serverName}" reconnect exhausted`);
+          log.warn(`"${serverName}" reconnect exhausted`);
         }
       }
     }, delay);

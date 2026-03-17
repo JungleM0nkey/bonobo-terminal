@@ -18,6 +18,9 @@
 
 import { LLMError } from "./llmService.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
+import { createLogger } from "../utils/logger.js";
+
+const log = createLogger("orchestrator");
 import { endRequest, startRequest } from "./telemetryCollector.js";
 import { extractAndSaveMemories } from "./memoryExtractor.js";
 import { llamaManager } from "./llamaManager.js";
@@ -93,7 +96,7 @@ export async function finalizeStream(params: {
       params.userMessage,
       params.finalAssistantContent,
       params.conversationId,
-    ).catch((err) => console.warn("[memory-extractor] fire-and-forget error:", getErrorMessage(err)));
+    ).catch((err) => log.warn(`memory-extractor fire-and-forget error: ${getErrorMessage(err)}`));
   }
 }
 
@@ -289,14 +292,14 @@ export async function prepareOrchestration(
       return { ok: false, error: "Model is stopped. Start it from Settings or switch to a remote preset." };
     }
     if (status === "stopping") {
-      console.log("[chat] Model is stopping (likely swapping) — queuing request (up to 30s)");
+      log.info("Model is stopping (likely swapping) — queuing request (up to 30s)");
       const ready = await waitForModelReady(SWAP_WAIT_TIMEOUT_MS);
       if (!ready) {
         return { ok: false, error: "Model shut down and did not restart. Try starting it from Settings." };
       }
     }
     if (status === "starting") {
-      console.log("[chat] Model is starting — queuing request (up to 30s)");
+      log.info("Model is starting — queuing request (up to 30s)");
       const ready = await waitForModelReady(SWAP_WAIT_TIMEOUT_MS);
       if (!ready) {
         const finalStatus = llamaManager.status;
@@ -308,7 +311,7 @@ export async function prepareOrchestration(
     if (status === "error") {
       // If auto-restart is pending, wait for it instead of rejecting immediately
       if (llamaManager.autoRestartPending) {
-        console.log("[chat] Model crashed but auto-restart pending — waiting up to 30s");
+        log.info("Model crashed but auto-restart pending — waiting up to 30s");
         const ready = await waitForModelReady(SWAP_WAIT_TIMEOUT_MS);
         if (!ready) {
           const errDetail = llamaManager.error ?? "unknown error";
@@ -330,12 +333,12 @@ export async function prepareOrchestration(
       const relevant = memories.filter((m) => m.score > 0.3);
       if (relevant.length > 0) {
         memoryContext = relevant.map((m) => `- ${m.content}`).join("\n");
-        console.log(`[memory] Injected ${relevant.length} relevant memories`);
+        log.info(`Injected ${relevant.length} relevant memories`);
       }
     }
   } catch (err) {
     // MindBase unavailable — degrade gracefully
-    console.debug("[memory] MindBase unreachable, skipping injection:", getErrorMessage(err));
+    log.debug(`MindBase unreachable, skipping injection: ${getErrorMessage(err)}`);
   }
 
   // Build messages array: system prompt + history + new user message

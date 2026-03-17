@@ -1,59 +1,12 @@
 import type { SSEChunk, ToolCall } from "../types/index.js";
+import { repairJson } from "../utils/jsonRepair.js";
+import { createLogger } from "../utils/logger.js";
 
-/**
- * Attempt to repair truncated JSON from incomplete LLM tool call arguments.
- *
- * Common patterns from local models (Qwen, etc.):
- * - `{"command":"ls -la ~`  → close the string and object
- * - `{"command":"ls -la ~"` → close the object
- * - `{`                     → not enough to repair, return null
- */
-function repairJson(raw: string): string | null {
-  const trimmed = raw.trim();
-  if (!trimmed.startsWith("{")) return null;
+const log = createLogger("streamInterceptor");
 
-  // Too little to work with
-  if (trimmed.length <= 1) return null;
-
-  // Try progressively adding closing characters
-  const suffixes = ['"}', '"}', '" }', '"}', '"}'];
-  // Count open braces/brackets
-  let braces = 0;
-  let inString = false;
-  let escaped = false;
-  let lastStringOpen = false;
-
-  for (let i = 0; i < trimmed.length; i++) {
-    const ch = trimmed[i];
-    if (escaped) { escaped = false; continue; }
-    if (ch === "\\") { escaped = true; continue; }
-    if (ch === '"') {
-      inString = !inString;
-      lastStringOpen = inString;
-      continue;
-    }
-    if (!inString) {
-      if (ch === "{") braces++;
-      else if (ch === "}") braces--;
-    }
-  }
-
-  if (braces <= 0) return null; // already balanced or weird
-
-  // Build repair suffix
-  let suffix = "";
-  if (inString) suffix += '"'; // close unclosed string
-  for (let i = 0; i < braces; i++) suffix += "}";
-
-  const repaired = trimmed + suffix;
-  // Validate it actually parses
-  try {
-    JSON.parse(repaired);
-    return repaired;
-  } catch {
-    return null;
-  }
-}
+// Re-export utilities for backward compatibility
+export { SSELineBuffer, parseSSELines } from "../utils/sseLineBuffer.js";
+export { repairJson } from "../utils/jsonRepair.js";
 
 /**
  * Parse Qwen3.5's native tool_call XML format.
@@ -416,21 +369,18 @@ export class StreamInterceptor {
         if (repaired) {
           try {
             args = JSON.parse(repaired);
-            console.warn(
-              `[streamInterceptor] Repaired truncated tool call args for "${delta.name}":`,
-              `raw=${JSON.stringify(delta.argumentsJson)} → repaired=${repaired}`,
+            log.warn(
+              `Repaired truncated tool call args for "${delta.name}": raw=${JSON.stringify(delta.argumentsJson)} → repaired=${repaired}`,
             );
           } catch {
-            console.error(
-              `[streamInterceptor] Failed to parse tool call arguments for "${delta.name}" (id=${delta.id}):`,
-              `raw=${JSON.stringify(delta.argumentsJson)}`,
+            log.error(
+              `Failed to parse tool call arguments for "${delta.name}" (id=${delta.id}): raw=${JSON.stringify(delta.argumentsJson)}`,
             );
             args = { _raw: delta.argumentsJson };
           }
         } else {
-          console.error(
-            `[streamInterceptor] Failed to parse tool call arguments for "${delta.name}" (id=${delta.id}):`,
-            `raw=${JSON.stringify(delta.argumentsJson)}`,
+          log.error(
+            `Failed to parse tool call arguments for "${delta.name}" (id=${delta.id}): raw=${JSON.stringify(delta.argumentsJson)}`,
           );
           args = { _raw: delta.argumentsJson };
         }
@@ -467,60 +417,5 @@ interface ProcessResult {
   usage?: { prompt_tokens: number; completion_tokens: number; total_tokens: number };
 }
 
-/**
- * Parse a raw SSE text blob into individual data strings.
- * Handles multi-line SSE data and partial chunks.
- */
-export function parseSSELines(text: string): string[] {
-  const results: string[] = [];
-  const lines = text.split("\n");
-  for (const line of lines) {
-    if (line.startsWith("data: ")) {
-      results.push(line.slice(6).trim());
-    }
-  }
-  return results;
-}
-
-/**
- * Stateful SSE line buffer that handles TCP chunk boundaries.
- *
- * TCP can split an SSE `data: {...}\n` line across multiple reader chunks.
- * This class buffers partial lines and only yields complete ones.
- */
-export class SSELineBuffer {
-  private partial = "";
-
-  /**
-   * Feed a raw chunk from the reader and return complete data strings.
-   */
-  feed(chunk: string): string[] {
-    const text = this.partial + chunk;
-    const lines = text.split("\n");
-
-    // Last element is either "" (chunk ended with \n) or a partial line.
-    // Keep it in the buffer for the next feed() call.
-    this.partial = lines.pop() ?? "";
-
-    const results: string[] = [];
-    for (const line of lines) {
-      if (line.startsWith("data: ")) {
-        results.push(line.slice(6).trim());
-      }
-    }
-    return results;
-  }
-
-  /**
-   * Flush any remaining partial line (call at stream end).
-   */
-  flush(): string[] {
-    if (!this.partial) return [];
-    const line = this.partial;
-    this.partial = "";
-    if (line.startsWith("data: ")) {
-      return [line.slice(6).trim()];
-    }
-    return [];
-  }
-}
+// parseSSELines and SSELineBuffer are re-exported from utils/sseLineBuffer.ts
+// at the top of this file for backward compatibility.

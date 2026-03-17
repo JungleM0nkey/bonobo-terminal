@@ -8,7 +8,10 @@ import {
   prepareOrchestration,
 } from "../services/chatOrchestrator.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
+import { createLogger } from "../utils/logger.js";
 import { getTelemetry } from "../services/telemetryCollector.js";
+
+const log = createLogger("chat");
 import { getSessionState } from "../services/sessionState.js";
 import { llamaManager } from "../services/llamaManager.js";
 import { findPreset } from "../config/modelPresets.js";
@@ -121,10 +124,7 @@ chatRoutes.post("/chat", async (c) => {
     });
   } catch (err) {
     const errorMsg = getErrorMessage(err);
-    console.error(
-      `Chat error for conversation ${conversationId}:`,
-      errorMsg
-    );
+    log.error(`Chat error: ${errorMsg}`, conversationId);
     return c.json({ error: errorMsg }, 502);
   }
 });
@@ -259,7 +259,7 @@ chatRoutes.post("/chat/upload", async (c) => {
     });
   } catch (err) {
     const errorMsg = getErrorMessage(err);
-    console.error(`Chat upload error for conversation ${conversationId}:`, errorMsg);
+    log.error(`Chat upload error: ${errorMsg}`, conversationId);
     return c.json({ error: errorMsg }, 502);
   }
 });

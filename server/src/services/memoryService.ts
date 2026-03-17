@@ -8,7 +8,11 @@
  * unreachable rather than crashing the server.
  */
 
+import { RemoteServiceClient } from "../utils/RemoteServiceClient.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
+import { createLogger } from "../utils/logger.js";
+
+const log = createLogger("memory");
 
 export interface MemoryEntry {
   id?: string;
@@ -28,15 +32,13 @@ export interface MemorySearchResult {
   metadata?: Record<string, unknown>;
 }
 
-class MemoryService {
-  private baseUrl: string;
-  private requestTimeout: number;
-
+class MemoryService extends RemoteServiceClient {
   constructor() {
-    this.baseUrl = (
-      process.env.MINDBASE_URL ?? "http://192.168.30.50:18003"
-    ).replace(/\/+$/, "");
-    this.requestTimeout = Number(process.env.MINDBASE_TIMEOUT_MS) || 5000;
+    super({
+      name: "MindBase",
+      baseUrl: process.env.MINDBASE_URL ?? "http://192.168.30.50:18003",
+      timeoutMs: Number(process.env.MINDBASE_TIMEOUT_MS) || 5000,
+    });
   }
 
   /**
@@ -59,9 +61,9 @@ class MemoryService {
     });
 
     if (!res.ok) {
-      const text = await res.text().catch(() => "");
+      const text = await this.errorText(res);
       throw new Error(
-        `MindBase save failed (${res.status}): ${text.slice(0, 200)}`
+        `MindBase save failed (${res.status}): ${text}`
       );
     }
 
@@ -83,14 +85,13 @@ class MemoryService {
         body: JSON.stringify({ query, limit }),
       });
     } catch (err) {
-      console.error("MindBase search error:", getErrorMessage(err));
+      log.error(`MindBase search error: ${getErrorMessage(err)}`);
       return [];
     }
 
     if (!res.ok) {
-      console.error(
-        `MindBase search failed (${res.status}):`,
-        await res.text().catch(() => "")
+      log.error(
+        `MindBase search failed (${res.status}): ${await this.errorText(res)}`,
       );
       return [];
     }
@@ -121,9 +122,9 @@ class MemoryService {
     });
 
     if (!res.ok && res.status !== 404) {
-      const text = await res.text().catch(() => "");
+      const text = await this.errorText(res);
       throw new Error(
-        `MindBase delete failed (${res.status}): ${text.slice(0, 200)}`
+        `MindBase delete failed (${res.status}): ${text}`
       );
     }
   }
@@ -136,14 +137,13 @@ class MemoryService {
     try {
       res = await this.fetch(`/memories?limit=${limit}&sort=recent`);
     } catch (err) {
-      console.error("MindBase listRecent error:", getErrorMessage(err));
+      log.error(`MindBase listRecent error: ${getErrorMessage(err)}`);
       return [];
     }
 
     if (!res.ok) {
-      console.error(
-        `MindBase listRecent failed (${res.status}):`,
-        await res.text().catch(() => "")
+      log.error(
+        `MindBase listRecent failed (${res.status}): ${await this.errorText(res)}`,
       );
       return [];
     }
@@ -161,61 +161,6 @@ class MemoryService {
       content: m.content,
       metadata: m.metadata as MemoryEntry["metadata"],
     }));
-  }
-
-  /**
-   * Check if MindBase is reachable and healthy.
-   */
-  async isAvailable(): Promise<boolean> {
-    try {
-      const res = await this.fetch("/health");
-      return res.ok;
-    } catch {
-      return false;
-    }
-  }
-
-  // ---- Internal helpers ----
-
-  /** Construct full URL from relative path. */
-  buildUrl(path: string): string {
-    return `${this.baseUrl}${path}`;
-  }
-
-  /** Fetch with timeout and standard headers. Throws on network error. */
-  private async fetch(
-    path: string,
-    init?: RequestInit
-  ): Promise<Response> {
-    const url = this.buildUrl(path);
-    const controller = new AbortController();
-    const timer = setTimeout(
-      () => controller.abort(),
-      this.requestTimeout
-    );
-
-    try {
-      return await fetch(url, {
-        ...init,
-        signal: controller.signal,
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json",
-          ...init?.headers,
-        },
-      });
-    } catch (err) {
-      if (err instanceof Error && err.name === "AbortError") {
-        throw new Error(
-          `MindBase request timed out after ${this.requestTimeout}ms: ${path}`
-        );
-      }
-      throw new Error(
-        `MindBase unreachable at ${this.baseUrl}: ${getErrorMessage(err)}`
-      );
-    } finally {
-      clearTimeout(timer);
-    }
   }
 }
 

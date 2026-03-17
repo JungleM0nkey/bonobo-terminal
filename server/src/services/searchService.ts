@@ -8,6 +8,9 @@
 
 import { RemoteServiceClient } from "../utils/RemoteServiceClient.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
+import { createLogger } from "../utils/logger.js";
+
+const log = createLogger("search");
 
 export interface SearchResult {
   id: string;
@@ -62,14 +65,13 @@ class SearchService extends RemoteServiceClient {
         }
       );
     } catch (err) {
-      console.error("Meilisearch search error:", getErrorMessage(err));
+      log.error(`Meilisearch search error: ${getErrorMessage(err)}`);
       return [];
     }
 
     if (!res.ok) {
-      console.error(
-        `Meilisearch search failed (${res.status}):`,
-        await this.errorText(res)
+      log.error(
+        `Meilisearch search failed (${res.status}): ${await this.errorText(res)}`,
       );
       return [];
     }

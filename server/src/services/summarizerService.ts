@@ -12,6 +12,9 @@
 
 import type { ChatMessage } from "../types/index.js";
 import { RemoteServiceClient } from "../utils/RemoteServiceClient.js";
+import { createLogger } from "../utils/logger.js";
+
+const log = createLogger("summarizer");
 
 const SUMMARIZER_BASE_URL =
   process.env.SUMMARIZER_BASE_URL ?? "http://192.168.30.50:11434";
@@ -97,7 +100,7 @@ class SummarizerServiceClient extends RemoteServiceClient {
       });
 
       if (!res.ok) {
-        console.warn(`[summarizer] Server error ${res.status}`);
+        log.warn(`Server error ${res.status}`);
         return null;
       }
 
@@ -110,20 +113,20 @@ class SummarizerServiceClient extends RemoteServiceClient {
 
       // Discard truncated responses — they're likely incomplete mid-sentence
       if (data.choices?.[0]?.finish_reason === "length") {
-        console.warn("[summarizer] Response truncated (finish_reason=length), discarding");
+        log.warn("Response truncated (finish_reason=length), discarding");
         return null;
       }
 
       const raw = data.choices?.[0]?.message?.content?.trim() ?? "";
       const summary = stripThinkingBlock(raw);
       if (!summary) {
-        console.warn("[summarizer] Empty response");
+        log.warn("Empty response");
         return null;
       }
 
       return summary;
     } catch (err) {
-      console.warn(`[summarizer] Failed: ${err instanceof Error ? err.message : String(err)}`);
+      log.warn(`Failed: ${err instanceof Error ? err.message : String(err)}`);
       return null;
     }
   }

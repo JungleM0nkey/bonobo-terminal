@@ -15,6 +15,9 @@ import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { LLM_BASE_URL } from "./llmService.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
+import { createLogger } from "../utils/logger.js";
+
+const log = createLogger("llama");
 import {
   MODEL_PRESETS,
   ALL_PRESETS,
@@ -130,7 +133,7 @@ class LlamaManagerImpl extends EventEmitter {
       },
       onRestartNeeded: () => {
         this.restart().catch((err) =>
-          console.error("[llama] auto-restart failed:", getErrorMessage(err)),
+          log.error(`auto-restart failed: ${getErrorMessage(err)}`),
         );
       },
       getStatus: () => this._status as "starting" | "running" | "error" | "stopped",
@@ -191,9 +194,9 @@ class LlamaManagerImpl extends EventEmitter {
   setDraining(value: boolean): void {
     this._draining = value;
     if (value) {
-      console.log("[llama] entering drain mode — new requests will be rejected");
+      log.info("entering drain mode — new requests will be rejected");
     } else {
-      console.log("[llama] drain mode cleared");
+      log.info("drain mode cleared");
     }
   }
 
@@ -203,7 +206,7 @@ class LlamaManagerImpl extends EventEmitter {
    */
   updateBinaryPath(newPath: string): void {
     this.config.binary = newPath;
-    console.log(`[llama] binary path updated to: ${newPath}`);
+    log.info(`binary path updated to: ${newPath}`);
   }
 
   /**
@@ -231,7 +234,7 @@ class LlamaManagerImpl extends EventEmitter {
       this._supportsNativeTools = "chat_template_tool_use" in props
         && typeof props.chat_template_tool_use === "string"
         && props.chat_template_tool_use.length > 0;
-      console.log(`[llama] native tool calling support: ${this._supportsNativeTools}`);
+      log.info(`native tool calling support: ${this._supportsNativeTools}`);
       return this._supportsNativeTools;
     } catch {
       /* TODO: add logging */
@@ -249,7 +252,7 @@ class LlamaManagerImpl extends EventEmitter {
         return readFileSync(tokenFile, "utf-8").trim() || null;
       }
     } catch (err) {
-      console.warn("[llama] Failed to read auth token:", (err as Error).message);
+      log.warn(`Failed to read auth token: ${(err as Error).message}`);
     }
     return null;
   }
@@ -273,7 +276,7 @@ class LlamaManagerImpl extends EventEmitter {
     this._opLock = new Promise<void>((r) => { resolve = r; });
 
     return prev.catch(() => {}).then(async () => {
-      console.log(`[llama] lock acquired: ${label}`);
+      log.info(`lock acquired: ${label}`);
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
         const result = await Promise.race([
@@ -292,7 +295,7 @@ class LlamaManagerImpl extends EventEmitter {
         // On timeout, force-cleanup: kill any managed process and reset to error
         const msg = getErrorMessage(err);
         if (msg.includes("timed out")) {
-          console.error(`[llama] ${msg} — force-cleaning up`);
+          log.error(`${msg} — force-cleaning up`);
           if (this.proc) {
             try { this.proc.kill(9); } catch { /* expected: process already dead */ }
             this.proc = null;
@@ -302,7 +305,7 @@ class LlamaManagerImpl extends EventEmitter {
         }
         throw err;
       } finally {
-        console.log(`[llama] lock released: ${label}`);
+        log.info(`lock released: ${label}`);
         resolve();
       }
     });
@@ -330,7 +333,7 @@ class LlamaManagerImpl extends EventEmitter {
         this.config.activePresetId = presetId;
         this._supportsNativeTools = null;
         this._nativeToolsCheck = null;
-        console.log(`[llama] switched to remote preset "${presetId}"`);
+        log.info(`switched to remote preset "${presetId}"`);
         this.emit("status", { status: this._status, preset: presetId, remote: true });
         return;
       }
@@ -350,11 +353,11 @@ class LlamaManagerImpl extends EventEmitter {
               signal: AbortSignal.timeout(15_000),
             });
             if (unloadRes.ok) {
-              console.log(`[llama] router mode: unloaded previous model "${this.config.activePresetId}"`);
+              log.info(`router mode: unloaded previous model "${this.config.activePresetId}"`);
             }
           } catch {
             // Unload is best-effort — the server may not support it or the model may already be unloaded
-            console.warn(`[llama] router mode: failed to unload "${this.config.activePresetId}" (non-fatal)`);
+            log.warn(`router mode: failed to unload "${this.config.activePresetId}" (non-fatal)`);
           }
         }
 
@@ -380,7 +383,7 @@ class LlamaManagerImpl extends EventEmitter {
         this.config.model = preset.modelPath;
         this._supportsNativeTools = null; // reset for new model
         this._nativeToolsCheck = null;
-        console.log(`[llama] router mode: loaded model "${presetId}"`);
+        log.info(`router mode: loaded model "${presetId}"`);
         return;
       }
 
@@ -444,7 +447,7 @@ class LlamaManagerImpl extends EventEmitter {
       const iniPath = join(iniDir, "router-presets.ini");
       const iniContent = generateRouterPresetIni(MODEL_PRESETS, this.config.activePresetId ?? DEFAULT_PRESET_ID);
       writeFileSync(iniPath, iniContent, "utf-8");
-      console.log(`[llama] router mode: wrote preset INI to ${iniPath}`);
+      log.info(`router mode: wrote preset INI to ${iniPath}`);
 
       args = [
         "--port", String(this.config.port),
@@ -478,7 +481,7 @@ class LlamaManagerImpl extends EventEmitter {
         },
       });
 
-      console.log(`[llama] spawned PID ${this.proc.pid} on port ${this.config.port}`);
+      log.info(`spawned PID ${this.proc.pid} on port ${this.config.port}`);
 
       // Pipe stdout/stderr with [llama] prefix
       this.pipeOutput(this.proc.stdout as ReadableStream<Uint8Array> | null, "stdout");
@@ -494,17 +497,17 @@ class LlamaManagerImpl extends EventEmitter {
           // Auto-restart if the server ran for a reasonable time (not a startup crash loop)
           if (uptime >= AUTO_RESTART_MIN_UPTIME_MS) {
             this._autoRestartPending = true;
-            console.log(`[llama] crashed after ${(uptime / 1000).toFixed(1)}s — auto-restarting in ${AUTO_RESTART_COOLDOWN_MS / 1000}s`);
+            log.info(`crashed after ${(uptime / 1000).toFixed(1)}s — auto-restarting in ${AUTO_RESTART_COOLDOWN_MS / 1000}s`);
             setTimeout(() => {
               this._autoRestartPending = false;
               if (this._status === "error") {
                 this.start().catch((err) =>
-                  console.error("[llama] auto-restart failed:", getErrorMessage(err)),
+                  log.error(`auto-restart failed: ${getErrorMessage(err)}`),
                 );
               }
             }, AUTO_RESTART_COOLDOWN_MS);
           } else {
-            console.error(`[llama] crashed after only ${(uptime / 1000).toFixed(1)}s — NOT auto-restarting (likely startup failure)`);
+            log.error(`crashed after only ${(uptime / 1000).toFixed(1)}s — NOT auto-restarting (likely startup failure)`);
           }
         }
         this.healthMonitor.stop();
@@ -552,7 +555,7 @@ class LlamaManagerImpl extends EventEmitter {
           }
         }
         if (!confirmed) {
-          console.error(`[llama] PID ${pid} still alive after SIGKILL + 3s — proceeding anyway`);
+          log.error(`PID ${pid} still alive after SIGKILL + 3s — proceeding anyway`);
         }
       }
       this.proc = null;
@@ -604,7 +607,7 @@ class LlamaManagerImpl extends EventEmitter {
           this._nativeToolsCheck = null;
           this.setStatus("running");
           this.healthMonitor.start();
-          console.log(`[llama] probe succeeded on attempt ${attempt}`);
+          log.info(`probe succeeded on attempt ${attempt}`);
           return;
         }
       } catch {
@@ -612,12 +615,12 @@ class LlamaManagerImpl extends EventEmitter {
       }
 
       if (attempt < maxAttempts) {
-        console.log(`[llama] probe attempt ${attempt}/${maxAttempts} failed, retrying in ${retryDelayMs}ms`);
+        log.info(`probe attempt ${attempt}/${maxAttempts} failed, retrying in ${retryDelayMs}ms`);
         await new Promise<void>((r) => setTimeout(r, retryDelayMs));
       }
     }
     // All attempts failed — status stays "stopped"
-    console.log("[llama] probe: no server detected after 3 attempts");
+    log.info("probe: no server detected after 3 attempts");
   }
 
   private setStatus(status: LlamaStatus): void {
@@ -662,7 +665,7 @@ class LlamaManagerImpl extends EventEmitter {
           if (now - windowStart >= 1000) {
             // New second — flush drop summary and reset counters
             if (droppedCount > 0) {
-              console.warn(`[llama:${label}] (dropped ${droppedCount} lines due to output flood)`);
+              log.warn(`[${label}] (dropped ${droppedCount} lines due to output flood)`);
               droppedCount = 0;
             }
             lineCount = 0;
@@ -671,7 +674,7 @@ class LlamaManagerImpl extends EventEmitter {
 
           lineCount++;
           if (lineCount <= MAX_LINES_PER_SEC) {
-            console.log(`[llama:${label}] ${line}`);
+            log.debug(`[${label}] ${line}`);
           } else {
             droppedCount++;
           }
@@ -681,7 +684,7 @@ class LlamaManagerImpl extends EventEmitter {
       // Stream closed
     } finally {
       if (droppedCount > 0) {
-        console.warn(`[llama:${label}] (dropped ${droppedCount} lines due to output flood)`);
+        log.warn(`[${label}] (dropped ${droppedCount} lines due to output flood)`);
       }
       reader.releaseLock();
     }

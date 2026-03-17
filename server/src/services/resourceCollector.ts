@@ -8,6 +8,9 @@
  */
 
 import { sshManager } from "./sshManager.js";
+import { createLogger } from "../utils/logger.js";
+
+const log = createLogger("resources");
 
 // ---------------------------------------------------------------------------
 // Types
@@ -66,7 +69,8 @@ export async function runLocal(cmd: string): Promise<string> {
     const out = await new Response(proc.stdout).text();
     await proc.exited;
     return out.trim();
-  } catch {
+  } catch (err) {
+    log.debug(`runLocal failed (${cmd.slice(0, 40)}): ${(err as Error).message}`);
     return "";
   }
 }
@@ -75,7 +79,8 @@ async function runRemote(connId: string, cmd: string): Promise<string> {
   try {
     const result = await sshManager.runCommand(connId, cmd, 8000);
     return result.exitCode === 0 ? result.stdout.trim() : "";
-  } catch {
+  } catch (err) {
+    log.debug(`runRemote failed (${cmd.slice(0, 40)}): ${(err as Error).message}`);
     return "";
   }
 }
@@ -243,7 +248,8 @@ async function getMelmboxConnId(): Promise<string | null> {
       authMethod: "agent",
     });
     return melmboxConnId;
-  } catch {
+  } catch (agentErr) {
+    log.debug(`melmbox agent auth failed: ${(agentErr as Error).message}`);
     // Try key-based auth as fallback
     try {
       const keyPath = process.env.MELMBOX_SSH_KEY_PATH ?? `${process.env.HOME}/.ssh/id_rsa`;
@@ -253,9 +259,24 @@ async function getMelmboxConnId(): Promise<string | null> {
         privateKeyPath: keyPath,
       });
       return melmboxConnId;
-    } catch {
+    } catch (keyErr) {
+      log.debug(`melmbox key auth also failed: ${(keyErr as Error).message}`);
       return null;
     }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Cleanup
+// ---------------------------------------------------------------------------
+
+/**
+ * Disconnect the melmbox SSH singleton. Called during graceful shutdown.
+ */
+export function destroyResourceCollector(): void {
+  if (melmboxConnId) {
+    sshManager.disconnect(melmboxConnId).catch(() => {});
+    melmboxConnId = null;
   }
 }
 

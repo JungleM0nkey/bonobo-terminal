@@ -1,6 +1,7 @@
 // Register all tool implementations
 import "./tools/index.js";
 
+import { createLogger } from "./utils/logger.js";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { logger } from "hono/logger";
@@ -13,6 +14,7 @@ import { sshRoutes } from "./routes/ssh.js";
 import { llamaRoutes } from "./routes/llama.js";
 import { syntheticRoutes } from "./routes/synthetic.js";
 import { systemRoutes } from "./routes/system.js";
+import { cliToolRoutes } from "./routes/cliTools.js";
 import { downloadRoutes } from "./routes/downloads.js";
 import { screenshotRoutes } from "./routes/screenshots.js";
 import { llamaUpdateRoutes } from "./routes/llamaUpdate.js";
@@ -40,6 +42,13 @@ import { ptyManager } from "./services/ptyManager.js";
 import { sshManager } from "./services/sshManager.js";
 import { mcpClient, DEFAULT_MCP_SERVERS } from "./services/mcpClient.js";
 import { init as initCliToolLayer } from "./services/cliToolLayer.js";
+import { closeToolResultStore } from "./services/toolResultStore.js";
+import { destroyResourceCollector } from "./services/resourceCollector.js";
+import { sudoCache } from "./services/sudoCache.js";
+import { repomapService } from "./services/repomapService.js";
+import { screenshotManager } from "./services/screenshotManager.js";
+
+const log = createLogger("server");
 
 // ---------------------------------------------------------------------------
 // Initialize auth
@@ -53,31 +62,31 @@ initAuth();
 
 // Auto-start or probe ik_llama.cpp
 if (process.env.LLAMA_AUTO_START === "1" || process.env.LLAMA_AUTO_START === "true") {
-  console.log("[llama] LLAMA_AUTO_START enabled — starting llama-server");
+  log.info("LLAMA_AUTO_START enabled — starting llama-server");
   llamaManager.start().catch((err) =>
-    console.error("[llama] auto-start failed:", err.message),
+    log.error(`llama auto-start failed: ${err.message}`),
   );
 } else {
   // Just probe to detect if it's already running externally
-  llamaManager.probe().catch(() => {});
+  llamaManager.probe().catch((err) => log.debug(`llama probe failed: ${err.message}`));
 }
 
 for (const cfg of DEFAULT_MCP_SERVERS) {
   if (cfg.enabled !== false) {
     mcpClient.connect(cfg).catch((err) =>
-      console.warn(`[mcp] failed to connect "${cfg.name}":`, err.message)
+      log.warn(`mcp failed to connect "${cfg.name}": ${err.message}`)
     );
   }
 }
 
 // CLI tool layer (ocli/mcp2cli) — fire-and-forget
 initCliToolLayer().catch((err) =>
-  console.warn("[cli-layer] init failed:", err.message ?? err),
+  log.warn(`cli-layer init failed: ${err.message ?? err}`),
 );
 
 // Fire-and-forget update check for ik_llama.cpp binary
 ikLlamaUpdater.checkForUpdates().catch((err) =>
-  console.warn("[updater] startup check failed:", err.message ?? err),
+  log.warn(`updater startup check failed: ${err.message ?? err}`),
 );
 
 // ---------------------------------------------------------------------------
@@ -122,6 +131,7 @@ app.route("/api", sshRoutes);
 app.route("/api", llamaRoutes);
 app.route("/api", syntheticRoutes);
 app.route("/api", systemRoutes);
+app.route("/api", cliToolRoutes);
 app.route("/api", downloadRoutes);
 app.route("/api", screenshotRoutes);
 app.route("/api", llamaUpdateRoutes);
@@ -218,19 +228,56 @@ const server = Bun.serve<WSData>({
   },
 });
 
-console.log(`Bonobo Terminal server running on :${server.port}`);
+log.info(`Bonobo Terminal server running on :${server.port}`);
 
 // ---------------------------------------------------------------------------
 // Graceful shutdown
 // ---------------------------------------------------------------------------
 
 async function shutdown() {
-  console.log("\nShutting down...");
-  ptyManager.destroyAll();
-  llamaManager.destroy();
-  sshManager.disconnectAll().catch(() => {});
-  mcpClient.disconnectAll().catch(() => {});
-  downloadManager.destroy();
+  log.info("Shutting down...");
+
+  // Hard deadline — if cleanup hangs, force exit
+  const deadline = setTimeout(() => {
+    log.error("Shutdown timed out after 5s, forcing exit");
+    process.exit(1);
+  }, 5000);
+  deadline.unref();
+
+  try {
+    // Immediate cleanup (sync)
+    ptyManager.destroyAll();
+    downloadManager.destroy();
+    closeToolResultStore();
+    destroyResourceCollector();
+
+    // Singleton cache cleanup (hot-reload safe)
+    sudoCache.destroy();
+    repomapService.destroy();
+    screenshotManager.destroy();
+
+    // Process management
+    // In dev mode (hot-reload), don't kill llama-server — the new process will probe and reuse it.
+    // In production, always kill it to avoid orphaned processes.
+    const isDev = process.env.NODE_ENV !== "production" && process.env.BUN_ENV !== "production";
+    if (!isDev) {
+      llamaManager.destroy();
+    } else {
+      llamaManager.detach();
+    }
+
+    // Async cleanup — await before exit
+    await Promise.allSettled([
+      sshManager.disconnectAll(),
+      mcpClient.disconnectAll(),
+    ]);
+
+    // Stop HTTP server
+    server.stop();
+  } catch (err) {
+    log.error(`Error during shutdown: ${err}`);
+  }
+
   process.exit(0);
 }
 
