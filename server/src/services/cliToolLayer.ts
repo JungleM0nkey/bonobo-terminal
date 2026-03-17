@@ -60,10 +60,20 @@ const PROFILE_ACCESS_PATH = join(DATA_DIR, "profile-access.json");
 // State
 // ---------------------------------------------------------------------------
 
-let ocliInstalled = false;
-let mcp2cliInstalled = false;
-let cachedProfiles: OcliProfile[] = [];
-let activeProfileName: string | null = null;
+const state = {
+  ocliInstalled: false,
+  mcp2cliInstalled: false,
+  cachedProfiles: [] as OcliProfile[],
+  activeProfileName: null as string | null,
+};
+
+// ---------------------------------------------------------------------------
+// TTL caches for loadSources / loadAccessLevels
+// ---------------------------------------------------------------------------
+
+let _sourcesCache: { data: Mcp2cliSource[]; ts: number } | null = null;
+let _accessCache: { data: Record<string, AccessLevel>; ts: number } | null = null;
+const CACHE_TTL_MS = 30_000;
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -121,19 +131,25 @@ function parseProfilesList(output: string): OcliProfile[] {
 // ---------------------------------------------------------------------------
 
 function loadAccessLevels(): Record<string, AccessLevel> {
+  if (_accessCache && Date.now() - _accessCache.ts < CACHE_TTL_MS) return _accessCache.data;
   try {
     if (existsSync(PROFILE_ACCESS_PATH)) {
-      return JSON.parse(readFileSync(PROFILE_ACCESS_PATH, "utf-8"));
+      const data = JSON.parse(readFileSync(PROFILE_ACCESS_PATH, "utf-8"));
+      _accessCache = { data, ts: Date.now() };
+      return data;
     }
   } catch (err) {
     console.warn(`[cli-layer] Failed to load access levels from ${PROFILE_ACCESS_PATH}:`, (err as Error).message);
   }
-  return {};
+  const empty: Record<string, AccessLevel> = {};
+  _accessCache = { data: empty, ts: Date.now() };
+  return empty;
 }
 
 function saveAccessLevels(levels: Record<string, AccessLevel>): void {
   ensureDataDir();
   writeFileSync(PROFILE_ACCESS_PATH, JSON.stringify(levels, null, 2));
+  _accessCache = null; // invalidate cache after write
 }
 
 export function getAccessLevel(profileName: string): AccessLevel {
@@ -163,12 +179,12 @@ export function listAccessLevels(): Record<string, AccessLevel> {
 
 /** Set the tracked active profile name. Called after `ocli use <name>`. */
 export function setActiveProfile(name: string): void {
-  activeProfileName = name;
+  state.activeProfileName = name;
 }
 
 /** Get the currently tracked active profile name (may be null). */
 export function getActiveProfile(): string | null {
-  return activeProfileName;
+  return state.activeProfileName;
 }
 
 /**
@@ -176,8 +192,8 @@ export function getActiveProfile(): string | null {
  * Used by commandRisk.ts to auto-approve ocli API commands.
  */
 export function isOcliReadOnlyActive(): boolean {
-  if (!activeProfileName) return false;
-  return getAccessLevel(activeProfileName) === "read-only";
+  if (!state.activeProfileName) return false;
+  return getAccessLevel(state.activeProfileName) === "read-only";
 }
 
 // ---------------------------------------------------------------------------
@@ -246,7 +262,7 @@ export async function discoverOpenApiSpec(baseUrl: string): Promise<string | nul
  * Excludes services that already have a matching ocli profile.
  */
 export function suggestProfiles(): ProfileSuggestion[] {
-  const existing = new Set(cachedProfiles.map((p) => p.name));
+  const existing = new Set(state.cachedProfiles.map((p) => p.name));
   const suggestions: ProfileSuggestion[] = [];
 
   for (const host of NETWORK_HOSTS) {
@@ -313,8 +329,8 @@ export async function init(): Promise<void> {
     commandExists("mcp2cli"),
   ]);
 
-  ocliInstalled = hasOcli;
-  mcp2cliInstalled = hasMcp2cli;
+  state.ocliInstalled = hasOcli;
+  state.mcp2cliInstalled = hasMcp2cli;
 
   if (!hasOcli) {
     console.warn("[cli-layer] ocli not found — install with: npm install -g openapi-to-cli");
@@ -328,7 +344,7 @@ export async function init(): Promise<void> {
   }
 
   console.log(
-    `[cli-layer] init complete — ocli: ${hasOcli}, mcp2cli: ${hasMcp2cli}, profiles: ${cachedProfiles.length}`,
+    `[cli-layer] init complete — ocli: ${hasOcli}, mcp2cli: ${hasMcp2cli}, profiles: ${state.cachedProfiles.length}`,
   );
 }
 
@@ -353,8 +369,12 @@ function parseProfileShow(output: string): { apiBaseUrl?: string; authType?: Ocl
 
 /** Refresh the cached profile list by running `ocli profiles list`. */
 export async function refreshProfiles(): Promise<void> {
-  if (!ocliInstalled) {
-    cachedProfiles = [];
+  // Invalidate TTL caches on explicit refresh
+  _sourcesCache = null;
+  _accessCache = null;
+
+  if (!state.ocliInstalled) {
+    state.cachedProfiles = [];
     return;
   }
 
@@ -365,10 +385,10 @@ export async function refreshProfiles(): Promise<void> {
     });
     const output = await new Response(proc.stdout).text();
     await proc.exited;
-    cachedProfiles = parseProfilesList(output);
+    state.cachedProfiles = parseProfilesList(output);
 
     // Enrich name-only profiles with details from `ocli profiles show`
-    const needsEnrichment = cachedProfiles.filter((p) => !p.apiBaseUrl);
+    const needsEnrichment = state.cachedProfiles.filter((p) => !p.apiBaseUrl);
     if (needsEnrichment.length > 0) {
       await Promise.all(
         needsEnrichment.map(async (profile) => {
@@ -390,13 +410,13 @@ export async function refreshProfiles(): Promise<void> {
     }
   } catch (err) {
     console.warn("[cli-layer] Failed to list ocli profiles:", err);
-    cachedProfiles = [];
+    state.cachedProfiles = [];
   }
 }
 
 /** Get cached ocli profiles. */
 export function listProfiles(): OcliProfile[] {
-  return cachedProfiles;
+  return state.cachedProfiles;
 }
 
 /** Add an ocli profile by running `ocli profiles add`. */
@@ -458,19 +478,25 @@ export async function removeProfile(name: string): Promise<void> {
 // ---------------------------------------------------------------------------
 
 function loadSources(): Mcp2cliSource[] {
+  if (_sourcesCache && Date.now() - _sourcesCache.ts < CACHE_TTL_MS) return _sourcesCache.data;
   try {
     if (existsSync(MCP2CLI_SOURCES_PATH)) {
-      return JSON.parse(readFileSync(MCP2CLI_SOURCES_PATH, "utf-8"));
+      const data = JSON.parse(readFileSync(MCP2CLI_SOURCES_PATH, "utf-8")) as Mcp2cliSource[];
+      _sourcesCache = { data, ts: Date.now() };
+      return data;
     }
   } catch (err) {
     console.warn(`[cli-layer] Failed to load sources from ${MCP2CLI_SOURCES_PATH}:`, (err as Error).message);
   }
-  return [];
+  const empty: Mcp2cliSource[] = [];
+  _sourcesCache = { data: empty, ts: Date.now() };
+  return empty;
 }
 
 function saveSources(sources: Mcp2cliSource[]): void {
   ensureDataDir();
   writeFileSync(MCP2CLI_SOURCES_PATH, JSON.stringify(sources, null, 2));
+  _sourcesCache = null; // invalidate cache after write
 }
 
 export function listSources(): Mcp2cliSource[] {
@@ -502,7 +528,7 @@ export function removeSource(name: string): void {
  * Returns empty string when no profiles or sources are configured.
  */
 export function getCliToolContext(): string {
-  const profiles = cachedProfiles;
+  const profiles = state.cachedProfiles;
   const sources = loadSources();
   const accessLevels = loadAccessLevels();
 
@@ -607,8 +633,8 @@ export function getCliToolContext(): string {
 
 export function status(): CliToolLayerStatus {
   return {
-    ocli: { installed: ocliInstalled, profiles: cachedProfiles },
-    mcp2cli: { installed: mcp2cliInstalled, sources: loadSources() },
+    ocli: { installed: state.ocliInstalled, profiles: state.cachedProfiles },
+    mcp2cli: { installed: state.mcp2cliInstalled, sources: loadSources() },
   };
 }
 
