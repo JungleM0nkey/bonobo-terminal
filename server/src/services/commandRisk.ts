@@ -1,4 +1,8 @@
 import type { RiskTier } from "../types/index.js";
+import { isOcliReadOnlyActive } from "./cliToolLayer.js";
+
+/** Curl flags that indicate data mutation — reject auto-approval if any are present */
+const CURL_WRITE_FLAGS = /\s(-X\s|--request\s|-d\s|--data\b|-F\s|--form\b|--upload-file\b|-T\s)/;
 
 // Risk classification for approval decisions
 export const RISK_TIERS: Record<string, RiskTier> = {
@@ -93,6 +97,21 @@ export const SAFE_COMMAND_PATTERNS = [
   /^\s*go\s+version\s*$/,
   /^\s*curl\s+(-[sS]\w*\s+)*(https?:\/\/)/,  // curl -s URL (read-only fetch)
   /^\s*wget\s+(-q\w*\s+)*--spider\s/,  // wget --spider (check only, no download)
+  // ocli discovery (read-only)
+  /^\s*ocli\s+commands(\s|$)/,                         // ocli commands --query "..."
+  /^\s*ocli\s+profiles\s+list\s*$/,                     // ocli profiles list
+  /^\s*ocli\s+profiles\s+show(\s|$)/,                   // ocli profiles show <name>
+  /^\s*ocli\s+use\s+[a-zA-Z0-9_-]+\s*$/,               // ocli use <profile>
+  /^\s*ocli\s+--version\s*$/,                            // ocli --version
+  /^\s*ocli\s+\w+\s+--help\s*$/,                        // ocli <command> --help
+  // mcp2cli discovery (read-only) — URL must contain ://
+  /^\s*mcp2cli\s+--mcp\s+\S+:\/\/\S+\s+--list\s*$/,                                       // mcp2cli --mcp <url> --list
+  /^\s*mcp2cli\s+--mcp\s+\S+:\/\/\S+\s+--transport\s+(auto|sse|streamable)\s+--list\s*$/,  // mcp2cli --mcp <url> --transport <t> --list
+  /^\s*mcp2cli\s+--mcp\s+\S+:\/\/\S+\s+--list-resources\s*$/,                              // mcp2cli --mcp <url> --list-resources
+  /^\s*mcp2cli\s+--mcp\s+\S+:\/\/\S+\s+--list-prompts\s*$/,                                // mcp2cli --mcp <url> --list-prompts
+  /^\s*mcp2cli\s+--mcp\s+\S+:\/\/\S+\s+[a-zA-Z0-9_-]+\s+--help\s*$/,                      // mcp2cli --mcp <url> <tool> --help
+  /^\s*mcp2cli\s+--version\s*$/,                                                             // mcp2cli --version
+  /^\s*mcp2cli\s+--session-list\s*$/,                                                        // mcp2cli --session-list
 ];
 
 // Destructive command patterns for risk tier escalation
@@ -151,8 +170,18 @@ export function getRiskTier(
       return "destructive";
     }
 
+    // Reject curl commands with write-capable flags regardless of position
+    if (/^\s*curl\b/.test(cmdArg) && CURL_WRITE_FLAGS.test(cmdArg)) {
+      return "execute";
+    }
+
     // Downgrade to "read" if command is a safe read-only command
     if (toolName === "exec_command" && SAFE_COMMAND_PATTERNS.some((p) => p.test(cmdArg))) {
+      return "read";
+    }
+
+    // Dynamic auto-approval: ocli API commands when active profile is read-only.
+    if (toolName === "exec_command" && /^\s*ocli\s+\w+/.test(cmdArg) && isOcliReadOnlyActive()) {
       return "read";
     }
   }
