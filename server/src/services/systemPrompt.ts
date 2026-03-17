@@ -13,6 +13,8 @@ interface SystemPromptOpts {
   nativeToolCalling?: boolean;
   /** Relevant memories from previous conversations (injected automatically). */
   memoryContext?: string;
+  /** CLI tool layer context (active profiles, MCP endpoints). */
+  cliToolContext?: string;
 }
 
 /**
@@ -184,6 +186,10 @@ ${TOOL_GUIDELINES}`;
 
   if (opts.memoryContext) {
     parts.push(`\n## Known Context (from previous conversations)\n\n${opts.memoryContext}`);
+  }
+
+  if (opts.cliToolContext) {
+    parts.push(opts.cliToolContext);
   }
 
   if (opts.repomap) {
