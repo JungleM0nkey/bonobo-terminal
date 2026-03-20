@@ -21,7 +21,7 @@ interface SystemPromptOpts {
  * Format a tool definition as a JSON object for the <tools> block.
  * Matches the format Qwen3.5's chat template expects.
  */
-function formatToolForPrompt(t: ToolDefinition): string {
+export function formatToolForPrompt(t: ToolDefinition): string {
   return JSON.stringify({
     type: "function",
     function: {
@@ -32,7 +32,7 @@ function formatToolForPrompt(t: ToolDefinition): string {
   });
 }
 
-const TOOL_GUIDELINES = `
+export const TOOL_GUIDELINES = `
 ## Guidelines
 
 - Use read_terminal before suggesting commands.
