@@ -145,4 +145,51 @@ describe("buildSystemPrompt", () => {
     expect(result).not.toContain("Active SSH connections");
     expect(result).not.toContain("192.168.1.100");
   });
+
+  it("includes CLI tool context when cliToolContext is provided", () => {
+    const cliToolContext =
+      "\n## API & MCP Tool Access (CLI Layer)\n\nYou can call external APIs.\n\n### Available API Profiles (ocli)\n- **gitea** (bearer) — https://gitea.example.com/api/v1";
+    const result = buildSystemPrompt({
+      cwd: "/tmp",
+      tools: [],
+      cliToolContext,
+    });
+    expect(result).toContain("## API & MCP Tool Access (CLI Layer)");
+    expect(result).toContain("gitea");
+    expect(result).toContain("gitea.example.com");
+  });
+
+  it("does NOT include CLI tool section when cliToolContext is absent", () => {
+    const result = buildSystemPrompt({
+      cwd: "/tmp",
+      tools: [],
+    });
+    expect(result).not.toContain("API & MCP Tool Access");
+    expect(result).not.toContain("CLI Layer");
+  });
+
+  it("does NOT include CLI tool section when cliToolContext is empty string", () => {
+    const result = buildSystemPrompt({
+      cwd: "/tmp",
+      tools: [],
+      cliToolContext: "",
+    });
+    expect(result).not.toContain("API & MCP Tool Access");
+  });
+
+  it("places CLI tool context after memory and before repomap", () => {
+    const result = buildSystemPrompt({
+      cwd: "/tmp",
+      tools: [],
+      memoryContext: "User prefers tabs",
+      cliToolContext: "\n## API & MCP Tool Access (CLI Layer)\n\nocli available",
+      repomap: "src/index.ts",
+    });
+    const memIdx = result.indexOf("Known Context");
+    const cliIdx = result.indexOf("API & MCP Tool Access");
+    const repoIdx = result.indexOf("Codebase Structure");
+    expect(memIdx).toBeGreaterThan(-1);
+    expect(cliIdx).toBeGreaterThan(memIdx);
+    expect(repoIdx).toBeGreaterThan(cliIdx);
+  });
 });

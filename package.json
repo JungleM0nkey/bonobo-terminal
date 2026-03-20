@@ -3,6 +3,7 @@
   "private": true,
   "scripts": {
     "dev": "bun run --filter '*' dev",
+    "dev:hot": "bun run --filter server dev:watch & bun run --filter bonobo-terminal-client dev & wait",
     "dev:server": "bun run --filter server dev",
     "dev:client": "bun run --filter bonobo-terminal-client dev",
     "build": "bun run --filter bonobo-terminal-client build",

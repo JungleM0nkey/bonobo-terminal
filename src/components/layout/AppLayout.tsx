@@ -1,29 +1,22 @@
-import { AppShell, Drawer } from "@mantine/core";
+import { AppShell } from "@mantine/core";
 import { PanelGroup, Panel, PanelResizeHandle } from "react-resizable-panels";
 import { ChatPanel } from "./ChatPanel";
 import { RightPanel } from "./RightPanel";
 import { StatusBar } from "./StatusBar";
 import { SettingsDrawer } from "../settings/SettingsDrawer";
-import { ChatSidebar } from "../chat/ChatSidebar";
+import { useLlamaStatus } from "../../hooks/useLlamaStatus";
+import { usePresetSync } from "../../hooks/usePresetSync";
 import { useAppStore } from "../../stores/appStore";
 import classes from "./AppLayout.module.css";
 
 export function AppLayout() {
-  const sidebarOpen = useAppStore((s) => s.sidebarOpen);
-  const toggleSidebar = useAppStore((s) => s.toggleSidebar);
+  const authToken = useAppStore((s) => s.authToken);
+  useLlamaStatus(authToken);
+  usePresetSync(authToken);
 
   return (
     <AppShell footer={{ height: 32 }} padding={0}>
       <SettingsDrawer />
-      <Drawer
-        opened={sidebarOpen}
-        onClose={toggleSidebar}
-        title="Chats"
-        position="left"
-        size="sm"
-      >
-        <ChatSidebar />
-      </Drawer>
 
       <AppShell.Main className={classes.main}>
         <PanelGroup direction="horizontal" autoSaveId="main-layout">

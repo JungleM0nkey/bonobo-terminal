@@ -5,6 +5,8 @@ export interface ToolCall {
   name: string;
   arguments: Record<string, unknown>;
   riskTier?: RiskTier;
+  approvalIndex?: number;
+  approvalTotal?: number;
 }
 
 export interface ToolResult {

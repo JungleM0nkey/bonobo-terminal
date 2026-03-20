@@ -1,11 +1,12 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { Tabs, Loader, Text, ActionIcon, Tooltip, Group, SegmentedControl } from "@mantine/core";
-import { IconTerminal, IconTopologyStar3, IconPlus, IconMessages, IconSettings, IconDownload, IconCamera, IconRefresh, IconFileDownload } from "@tabler/icons-react";
+import { Tabs, Loader, Text, ActionIcon, Tooltip, Group } from "@mantine/core";
+import { IconTerminal, IconTopologyStar3, IconSettings, IconDownload, IconCamera, IconRefresh, IconFileDownload, IconChartDots3, IconBrain, IconMap, IconTrash } from "@tabler/icons-react";
+import type { ScreenshotsRefHandle } from "../screenshots/ScreenshotsView";
 import { useAppStore } from "../../stores/appStore";
 import { apiFetch } from "../../services/api";
-import { storageService } from "../../services/storageService";
 import { ThemeToggle } from "../settings/ThemeToggle";
 import type { DistroId } from "../terminal/distroIcons";
+import { DiagramPanelView } from "../diagram/DiagramPanelView";
 import classes from "./RightPanel.module.css";
 
 const TerminalView = lazy(() =>
@@ -35,16 +36,18 @@ const ScreenshotsView = lazy(() =>
 export function RightPanel() {
   const activeConversationId = useAppStore((s) => s.activeConversationId);
   const toggleSettings = useAppStore((s) => s.toggleSettings);
-  const toggleSidebar = useAppStore((s) => s.toggleSidebar);
-  const addConversation = useAppStore((s) => s.addConversation);
-  const setActiveConversation = useAppStore((s) => s.setActiveConversation);
   const [localDistro, setLocalDistro] = useState<DistroId>("unknown");
   const activeTab = useAppStore((s) => s.activeRightTab);
   const setActiveRightTab = useAppStore((s) => s.setActiveRightTab);
   const terminalHasNewOutput = useAppStore((s) => s.terminalHasNewOutput);
   const [knowledgeView, setKnowledgeView] = useState("map");
+  const [legendOpen, setLegendOpen] = useState(false);
   const screenshotsRefreshRef = useRef<(() => void) | null>(null);
+  const screenshotsHandleRef = useRef<ScreenshotsRefHandle | null>(null);
+  const [screenshotCount, setScreenshotCount] = useState(0);
   const [addDownloadOpen, setAddDownloadOpen] = useState(false);
+  const diagramPanelSvg = useAppStore((s) => s.diagramPanelSvg);
+  const closeDiagramPanel = useAppStore((s) => s.closeDiagramPanel);
 
   useEffect(() => {
     apiFetch("/api/system/distro")
@@ -55,22 +58,12 @@ export function RightPanel() {
       .catch(() => {});
   }, []);
 
-  const handleNewChat = () => {
-    const id = crypto.randomUUID();
-    const now = Date.now();
-    const conv = {
-      id,
-      title: "New Chat",
-      model: "",
-      cwd: "",
-      messages: [] as never[],
-      createdAt: now,
-      updatedAt: now,
-    };
-    addConversation(conv);
-    setActiveConversation(id);
-    storageService.saveConversation(conv);
-  };
+  // Auto-refresh screenshots when switching to that tab
+  useEffect(() => {
+    if (activeTab === "screenshots") {
+      screenshotsRefreshRef.current?.();
+    }
+  }, [activeTab]);
 
   const placeholder = (msg: string) => (
     <div className={classes.placeholder}>
@@ -85,7 +78,7 @@ export function RightPanel() {
   );
 
   return (
-    <Tabs value={activeTab} onChange={(v) => v && setActiveRightTab(v)} classNames={{ root: classes.root, panel: classes.tabPanel }}>
+    <Tabs value={activeTab} onChange={(v) => { if (v) { setActiveRightTab(v); if (v !== "diagram") closeDiagramPanel(); } }} classNames={{ root: classes.root, panel: classes.tabPanel }}>
       <Tabs.List className={classes.tabList}>
         <Tabs.Tab value="terminal" leftSection={<IconTerminal size={14} />} className={classes.tab}>
           Terminal
@@ -102,13 +95,25 @@ export function RightPanel() {
         <Tabs.Tab value="screenshots" leftSection={<IconCamera size={14} />} className={classes.tab}>
           Screenshots
         </Tabs.Tab>
+        {diagramPanelSvg && (
+          <Tabs.Tab value="diagram" leftSection={<IconChartDots3 size={14} />} className={classes.tab}>
+            Diagram
+          </Tabs.Tab>
+        )}
         <Group gap={4} ml="auto" className={classes.actions}>
           {activeTab === "screenshots" && (
-            <Tooltip label="Refresh screenshots">
-              <ActionIcon variant="subtle" size="sm" color="teal" aria-label="Refresh screenshots" onClick={() => screenshotsRefreshRef.current?.()}>
-                <IconRefresh size={15} stroke={1.5} />
-              </ActionIcon>
-            </Tooltip>
+            <>
+              <Tooltip label="Delete all screenshots">
+                <ActionIcon variant="subtle" size="sm" color="orange" aria-label="Delete all screenshots" disabled={screenshotCount === 0} onClick={() => screenshotsHandleRef.current?.removeAll()}>
+                  <IconTrash size={15} stroke={1.5} />
+                </ActionIcon>
+              </Tooltip>
+              <Tooltip label="Refresh screenshots">
+                <ActionIcon variant="subtle" size="sm" color="teal" aria-label="Refresh screenshots" onClick={() => screenshotsRefreshRef.current?.()}>
+                  <IconRefresh size={15} stroke={1.5} />
+                </ActionIcon>
+              </Tooltip>
+            </>
           )}
           {activeTab === "downloads" && (
             <Tooltip label="Add download">
@@ -118,16 +123,6 @@ export function RightPanel() {
             </Tooltip>
           )}
           <div className={classes.actionsDivider} />
-          <Tooltip label="New chat">
-            <ActionIcon variant="subtle" size="sm" aria-label="New chat" onClick={handleNewChat}>
-              <IconPlus size={15} stroke={1.5} />
-            </ActionIcon>
-          </Tooltip>
-          <Tooltip label="Chats">
-            <ActionIcon variant="subtle" size="sm" aria-label="Chats" onClick={toggleSidebar}>
-              <IconMessages size={15} stroke={1.5} />
-            </ActionIcon>
-          </Tooltip>
           <Tooltip label="Settings">
             <ActionIcon variant="subtle" size="sm" aria-label="Settings" onClick={toggleSettings}>
               <IconSettings size={15} stroke={1.5} />
@@ -153,21 +148,41 @@ export function RightPanel() {
 
       <Tabs.Panel value="knowledge">
         <div className={classes.knowledgePanel}>
-          <div className={classes.knowledgeToggle}>
-            <SegmentedControl
-              size="xs"
-              value={knowledgeView}
-              onChange={setKnowledgeView}
-              data={[
-                { label: "Map", value: "map" },
-                { label: "Memory", value: "memory" },
-              ]}
-              className={classes.knowledgeSegment}
-            />
-          </div>
           <Suspense fallback={loader}>
-            {knowledgeView === "map" ? <KnowledgeMapView /> : <MemoryGraphView />}
+            {knowledgeView === "map" ? (
+              <KnowledgeMapView legendOpen={legendOpen} />
+            ) : (
+              <MemoryGraphView />
+            )}
           </Suspense>
+          <div className={`${classes.knowledgeToolbar} ${legendOpen ? classes.knowledgeToolbarExpanded : ""}`}>
+            <button
+              className={`${classes.knowledgeBtn} ${knowledgeView === "map" ? classes.knowledgeBtnActive : ""}`}
+              onClick={() => setKnowledgeView("map")}
+              title="Map"
+            >
+              <IconTopologyStar3 size={13} stroke={1.5} />
+              Map
+            </button>
+            <button
+              className={`${classes.knowledgeBtn} ${knowledgeView === "memory" ? classes.knowledgeBtnActive : ""} ${!activeConversationId ? classes.knowledgeBtnDisabled : ""}`}
+              onClick={() => activeConversationId && setKnowledgeView("memory")}
+              title={activeConversationId ? "Memory" : "Start a conversation first"}
+            >
+              <IconBrain size={13} stroke={1.5} />
+              Memory
+            </button>
+            {knowledgeView === "map" && (
+              <button
+                className={`${classes.knowledgeBtn} ${legendOpen ? classes.knowledgeBtnActive : ""}`}
+                onClick={() => setLegendOpen((v) => !v)}
+                title={legendOpen ? "Hide legend" : "Show legend"}
+              >
+                <IconMap size={13} stroke={1.5} />
+                Legend
+              </button>
+            )}
+          </div>
         </div>
       </Tabs.Panel>
 
@@ -179,9 +194,15 @@ export function RightPanel() {
 
       <Tabs.Panel value="screenshots">
         <Suspense fallback={loader}>
-          <ScreenshotsView onRefreshRef={screenshotsRefreshRef} />
+          <ScreenshotsView onRefreshRef={screenshotsRefreshRef} onHandleRef={screenshotsHandleRef} onCountChange={setScreenshotCount} />
         </Suspense>
       </Tabs.Panel>
+
+      {diagramPanelSvg && (
+        <Tabs.Panel value="diagram">
+          <DiagramPanelView svg={diagramPanelSvg} />
+        </Tabs.Panel>
+      )}
     </Tabs>
   );
 }

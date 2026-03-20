@@ -35,7 +35,7 @@ import { getConversation } from "./conversationStore.js";
 import { isCodeRelated } from "./contextManager.js";
 import { buildSystemPrompt } from "./systemPrompt.js";
 import { memoryService } from "./memoryService.js";
-import { getCliToolContext } from "./cliToolLayer.js";
+import { getCliToolContext, shouldInjectCliContext } from "./cliToolLayer.js";
 import type { ModelPreset } from "../config/modelPresets.js";
 import type { ChatMessage, ToolDefinition } from "../types/index.js";
 
@@ -187,6 +187,8 @@ export interface SamplingParams {
   topP?: number;
   minP?: number;
   repeatPenalty?: number;
+  topK?: number;
+  presencePenalty?: number;
   seed?: number;
 }
 
@@ -203,6 +205,8 @@ export interface PreOrchestrationParams {
   history?: ChatMessage[];
   /** For the upload route: multi-part user content instead of plain text. */
   userContent?: ChatMessage["content"];
+  /** Frontend-provided sampling params (may be sparse — preset defaults fill gaps). */
+  samplingParams?: SamplingParams;
 }
 
 export interface PreOrchestrationResult {
@@ -217,6 +221,10 @@ export interface PreOrchestrationResult {
   terminalContext: string | undefined;
   memoryContext: string | undefined;
   toolSelectionMeta: ToolSelectionMeta;
+  /** Merged sampling params: frontend overrides → preset defaults. */
+  samplingParams: SamplingParams;
+  /** Length of CLI tool context injected (0 when keyword-gated out). */
+  cliToolContextLength: number;
 }
 
 /**
@@ -343,7 +351,7 @@ export async function prepareOrchestration(
 
   // Build messages array: system prompt + history + new user message
   const nativeTools = await useNativeToolCalling(preset);
-  const cliToolContext = getCliToolContext();
+  const cliToolContext = shouldInjectCliContext(message) ? getCliToolContext() : "";
   const systemPrompt = buildSystemPrompt({
     cwd: session.cwd,
     tools,
@@ -366,6 +374,20 @@ export async function prepareOrchestration(
     { role: "user", content: userContent },
   ];
 
+  // Merge sampling: frontend-provided values override preset defaults
+  const presetSampling: SamplingParams = preset ? {
+    temperature: preset.temperature,
+    topP: preset.topP,
+    topK: preset.topK,
+    minP: preset.minP,
+    repeatPenalty: preset.repeatPenalty,
+    presencePenalty: preset.presencePenalty,
+  } : {};
+  const mergedSampling: SamplingParams = { ...presetSampling, ...params.samplingParams };
+  for (const key of Object.keys(mergedSampling) as (keyof SamplingParams)[]) {
+    if (mergedSampling[key] === undefined) delete mergedSampling[key];
+  }
+
   return {
     ok: true,
     result: {
@@ -380,6 +402,8 @@ export async function prepareOrchestration(
       terminalContext,
       memoryContext,
       toolSelectionMeta,
+      samplingParams: mergedSampling,
+      cliToolContextLength: cliToolContext.length,
     },
   };
 }

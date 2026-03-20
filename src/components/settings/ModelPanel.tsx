@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { Button, Tooltip, Loader } from "@mantine/core";
+import { Button, Tooltip, Loader, SegmentedControl } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { FEEDBACK_RESET_MS } from "../../config/timing";
 import {
@@ -13,7 +13,7 @@ import {
 } from "@tabler/icons-react";
 import { apiFetch } from "../../services/api";
 import { useAppStore } from "../../stores/appStore";
-import { useLlamaStatus } from "../../hooks/useLlamaStatus";
+import { useLlamaActions } from "../../hooks/useLlamaActions";
 import type { ModelPreset, LlamaConfig, SyntheticStatusData } from "./modelPanelTypes";
 import { basename, formatQuotaRenewal } from "./modelPanelTypes";
 import { PresetGrid } from "./PresetGrid";
@@ -28,9 +28,11 @@ export function ModelPanel() {
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
   const [swapping, setSwapping] = useState(false);
 
+  // Inference mode toggle — derived from active preset once loaded
+  const [mode, setMode] = useState<"local" | "remote">("local");
+
   // Inference config
   const [config, setConfig] = useState<LlamaConfig | null>(null);
-  const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [tokenCopied, setTokenCopied] = useState(false);
   const autoFilledRef = useRef(false);
 
@@ -43,13 +45,22 @@ export function ModelPanel() {
   const setModel = useAppStore((s) => s.setModel);
   const setAuthToken = useAppStore((s) => s.setAuthToken);
 
-  // SSE status stream
-  const { llamaStatus, llamaError } = useLlamaStatus(authToken);
+  // Llama status from global store (SSE subscription runs in AppLayout)
+  const llamaStatus = useAppStore((s) => s.llamaStatus);
+  const llamaError = useAppStore((s) => s.llamaError);
 
   const localPresets = presets.filter((p) => !p.remote);
   const remotePresets = presets.filter((p) => p.remote);
   const activePreset = presets.find((p) => p.id === activePresetId);
-  const isRemoteActive = activePreset?.remote === true;
+
+  // Set initial mode from active preset (once on load, not continuously)
+  const modeInitRef = useRef(false);
+  useEffect(() => {
+    if (activePreset && !modeInitRef.current) {
+      setMode(activePreset.remote ? "remote" : "local");
+      modeInitRef.current = true;
+    }
+  }, [activePreset]);
 
   /* ── Data fetching ─────────────────────────────────────────── */
 
@@ -87,15 +98,21 @@ export function ModelPanel() {
       .catch(() => setSyntheticStatus({ connected: false, error: "Unreachable" }));
   }, [debouncedToken]);
 
-  // Sync model identity to appStore
+  // Sync model identity + remote flag + context size to appStore
+  const setPresetIsRemote = useAppStore((s) => s.setPresetIsRemote);
+  const setStreamingStats = useAppStore((s) => s.setStreamingStats);
   useEffect(() => {
     if (!activePreset) return;
+    setPresetIsRemote(activePreset.remote === true);
     if (activePreset.remote && activePreset.remoteModelId) {
       setModel(activePreset.remoteModelId, activePreset.label);
     } else {
       setModel(activePreset.id, activePreset.label);
     }
-  }, [activePreset, setModel]);
+    if (activePreset.contextSize) {
+      setStreamingStats({ contextMax: activePreset.contextSize });
+    }
+  }, [activePreset, setModel, setPresetIsRemote, setStreamingStats]);
 
   /* ── Actions ───────────────────────────────────────────────── */
 
@@ -124,16 +141,13 @@ export function ModelPanel() {
     [activePresetId],
   );
 
-  const handleAction = useCallback(async (action: "start" | "stop" | "restart") => {
-    setActionLoading(action);
-    try {
-      await apiFetch(`/api/llama/${action}`, { method: "POST" });
-    } catch (e) {
-      console.debug("[ModelPanel] action error (SSE will update):", e);
-    } finally {
-      setActionLoading(null);
-    }
-  }, []);
+  const { handleAction, actionLoading } = useLlamaActions();
+
+  // Toggle only switches the visible section — no auto-swap, no auto-stop
+  const handleModeChange = useCallback(
+    (value: string) => setMode(value as "local" | "remote"),
+    [],
+  );
 
   const handleCopyToken = useCallback(() => {
     if (!config?.authToken) return;
@@ -164,31 +178,42 @@ export function ModelPanel() {
     );
   }
 
+  const hasLocal = localPresets.length > 0;
+  const hasRemote = remotePresets.length > 0;
+
   return (
     <div className={classes.root}>
+      {/* ── Mode toggle ── */}
+      {hasLocal && hasRemote && (
+        <SegmentedControl
+          value={mode}
+          onChange={handleModeChange}
+          size="xs"
+          fullWidth
+          data={[
+            { value: "local", label: "Local" },
+            { value: "remote", label: "Remote" },
+          ]}
+        />
+      )}
+
       {/* ── Local section ── */}
-      {localPresets.length > 0 && (
+      {mode === "local" && hasLocal && (
         <div className={classes.section}>
           <div className={classes.sectionRow}>
             <div className={classes.sectionLabel}>
               <IconServer size={13} />
               Local
             </div>
-            {!isRemoteActive ? (
-              <div className={classes.sectionMeta}>
-                {config && <span className={classes.statusText}>:{config.port}</span>}
-                <div
-                  className={classes.statusPulse}
-                  data-status={llamaStatus}
-                  title={llamaStatus}
-                />
-                <span className={classes.statusText}>{llamaStatus}</span>
-              </div>
-            ) : (
-              <span className={classes.statusTextMuted}>
-                {llamaStatus === "running" ? "ready" : llamaStatus}
-              </span>
-            )}
+            <div className={classes.sectionMeta}>
+              {config && <span className={classes.statusText}>:{config.port}</span>}
+              <div
+                className={classes.statusPulse}
+                data-status={llamaStatus}
+                title={llamaStatus}
+              />
+              <span className={classes.statusText}>{llamaStatus}</span>
+            </div>
           </div>
 
             <PresetGrid
@@ -286,7 +311,7 @@ export function ModelPanel() {
             </div>
           )}
 
-          {swapping && !isRemoteActive && (
+          {swapping && (
             <div className={classes.swapIndicator}>
               <IconLoader2 size={12} className={classes.spinIcon} />
               Swapping model...
@@ -295,35 +320,24 @@ export function ModelPanel() {
         </div>
       )}
 
-      {/* ── Divider ── */}
-      {localPresets.length > 0 && remotePresets.length > 0 && (
-        <div className={classes.divider} />
-      )}
-
       {/* ── Remote section ── */}
-      {remotePresets.length > 0 && (
+      {mode === "remote" && hasRemote && (
         <div className={classes.section}>
           <div className={classes.sectionRow}>
             <div className={classes.sectionLabel}>
               <IconCloud size={13} />
               Remote
             </div>
-            {isRemoteActive ? (
-              <div className={classes.sectionMeta}>
-                <div
-                  className={classes.statusPulse}
-                  data-status={syntheticStatus?.connected ? "connected" : "offline"}
-                  title={syntheticStatus?.connected ? "connected" : "offline"}
-                />
-                <span className={classes.statusText}>
-                  {syntheticStatus?.connected ? "connected" : "offline"}
-                </span>
-              </div>
-            ) : (
-              <span className={classes.statusTextMuted}>
-                {syntheticStatus?.connected ? "available" : "offline"}
+            <div className={classes.sectionMeta}>
+              <div
+                className={classes.statusPulse}
+                data-status={syntheticStatus?.connected ? "connected" : "offline"}
+                title={syntheticStatus?.connected ? "connected" : "offline"}
+              />
+              <span className={classes.statusText}>
+                {syntheticStatus?.connected ? "connected" : "offline"}
               </span>
-            )}
+            </div>
           </div>
 
             <PresetGrid
@@ -359,7 +373,7 @@ export function ModelPanel() {
             <div className={classes.errorText}>{syntheticStatus.error}</div>
           )}
 
-          {swapping && isRemoteActive && (
+          {swapping && (
             <div className={classes.swapIndicator}>
               <IconLoader2 size={12} className={classes.spinIcon} />
               Swapping model...

@@ -1,0 +1,117 @@
+%%{init: {'theme': 'base', 'themeVariables': {'primaryColor': '#ff6b6b', 'edgeLabelBackground':'#fff', 'tertiaryColor': '#f8f9fa'}}}%%
+graph TD
+    %% Internet Cloud
+    Internet[("Internet")]
+    
+    %% DNS Servers
+    DNS1[DNS Primary<br/>8.8.8.8]
+    DNS2[DNS Secondary<br/>8.8.4.4]
+    
+    %% Firewall
+    Firewall[Firewall<br/>pfSense/OPNsense]
+    
+    %% Load Balancer
+    LB[Load Balancer<br/>HAProxy/Nginx]
+    
+    %% Web Servers
+    Web1[Web Server 1<br/>Nginx/Node.js]
+    Web2[Web Server 2<br/>Nginx/Node.js]
+    Web3[Web Server 3<br/>Nginx/Node.js]
+    
+    %% Application Servers
+    App1[App Server 1<br/>Python/Django]
+    App2[App Server 2<br/>Python/Django]
+    App3[App Server 3<br/>Python/Django]
+    
+    %% Database Servers
+    DB1[(Primary DB<br/>PostgreSQL)]
+    DB2[(Replica DB<br/>PostgreSQL)]
+    DB3[(Redis Cache)]
+    
+    %% Monitoring
+    Monitor[Monitoring<br/>Prometheus/Grafana]
+    Alert[Alerting<br/>Alertmanager]
+    
+    %% Backup
+    Backup[Backup Server<br/>Bacula/Veeam]
+    
+    %% User
+    User[User]
+    
+    %% Connections
+    Internet -->|HTTPS/443| Firewall
+    Firewall -->|Internal| LB
+    LB -->|Round Robin| Web1
+    LB -->|Round Robin| Web2
+    LB -->|Round Robin| Web3
+    
+    Web1 -->|gRPC| App1
+    Web1 -->|gRPC| App2
+    Web1 -->|gRPC| App3
+    
+    Web2 -->|gRPC| App1
+    Web2 -->|gRPC| App2
+    Web2 -->|gRPC| App3
+    
+    Web3 -->|gRPC| App1
+    Web3 -->|gRPC| App2
+    Web3 -->|gRPC| App3
+    
+    App1 -->|Read/Write| DB1
+    App2 -->|Read/Write| DB1
+    App3 -->|Read/Write| DB1
+    
+    App1 -->|Replica| DB2
+    App2 -->|Replica| DB2
+    App3 -->|Replica| DB2
+    
+    App1 -->|Cache| DB3
+    App2 -->|Cache| DB3
+    App3 -->|Cache| DB3
+    
+    DB1 -.->|Sync| DB2
+    
+    Firewall -->|Port 443| Monitor
+    Monitor -->|Metrics| Alert
+    
+    Backup -->|Backup| DB1
+    Backup -->|Backup| DB2
+    Backup -->|Backup| Web1
+    
+    %% Legend
+    subgraph Public Zone
+        Internet
+        DNS1
+        DNS2
+        Firewall
+    end
+    
+    subgraph Private Zone
+        LB
+        Web1
+        Web2
+        Web3
+        App1
+        App2
+        App3
+        DB1
+        DB2
+        DB3
+        Monitor
+        Alert
+        Backup
+    end
+    
+    subgraph External
+        User
+    end
+    
+    %% Styling
+    style Internet fill:#4ecdc4,stroke:#2c3e50,stroke-width:2px
+    style Firewall fill:#ff6b6b,stroke:#2c3e50,stroke-width:3px
+    style DB1 fill:#45b7d1,stroke:#2c3e50,stroke-width:2px
+    style DB2 fill:#45b7d1,stroke:#2c3e50,stroke-width:2px
+    style DB3 fill:#45b7d1,stroke:#2c3e50,stroke-width:2px
+    style LB fill:#96ceb4,stroke:#2c3e50,stroke-width:2px
+    style Monitor fill:#ffeaa7,stroke:#2c3e50,stroke-width:2px
+    style Backup fill:#dfe6e9,stroke:#2c3e50,stroke-width:2px

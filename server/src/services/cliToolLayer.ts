@@ -515,6 +515,22 @@ export function removeSource(name: string): void {
 }
 
 // ---------------------------------------------------------------------------
+// Keyword gate — skip CLI context injection for non-API messages
+// ---------------------------------------------------------------------------
+
+/** Keywords that indicate the user message is API/CLI-related. */
+const CLI_CONTEXT_KEYWORDS =
+  /\b(api|ocli|mcp2cli|gitea|swagger|openapi|rest\s*api|endpoint|profile|bearer|mcp\s*server|meilisearch|searxng|webhook|crawl4ai)\b/i;
+
+/**
+ * Check if a user message warrants CLI tool context injection.
+ * Returns false for generic messages (saves ~541 tokens).
+ */
+export function shouldInjectCliContext(message: string): boolean {
+  return CLI_CONTEXT_KEYWORDS.test(message);
+}
+
+// ---------------------------------------------------------------------------
 // Prompt context builder
 // ---------------------------------------------------------------------------
 
@@ -569,8 +585,14 @@ export function getCliToolContext(): string {
       "**Step 3 — Execute using parameter names from --help:**",
       'exec_command(command="ocli repos_search --q test --limit 5")',
       "",
-      "**Filter large JSON responses with jq:**",
-      "exec_command(command=\"ocli repos_search --q test | jq '[.data[].full_name]'\")",
+      "**Filter JSON output with --jq (preferred over shell piping):**",
+      "exec_command(command=\"ocli repos_search --q test --jq '[.data[].full_name]'\")",
+      "",
+      "**Limit array results with --head:**",
+      'exec_command(command="ocli repos_search --q test --head 5")',
+      "",
+      "**Combine --jq and --head for token-efficient output:**",
+      "exec_command(command=\"ocli repos_search --q test --jq '[.data[] | {name: .full_name, stars: .stars_count}]' --head 10\")",
       "",
       "**Switch profiles:**",
       'exec_command(command="ocli use gitea")',
@@ -582,14 +604,15 @@ export function getCliToolContext(): string {
       "",
       "### How to use mcp2cli",
       "",
-      "**List available tools:**",
+      "**List available tools (use --search to filter):**",
       'exec_command(command="mcp2cli --mcp <url> --transport <transport> --list")',
+      'exec_command(command="mcp2cli --mcp <url> --list --search web")',
       "",
       "**Get tool parameters:**",
       'exec_command(command="mcp2cli --mcp <url> <tool-name> --help")',
       "",
-      "**Execute a tool:**",
-      'exec_command(command="mcp2cli --mcp <url> <tool-name> --param value")',
+      "**Execute a tool (use --jq/--head for concise output):**",
+      'exec_command(command="mcp2cli --mcp <url> <tool-name> --param value --jq \'.results\' --head 5")',
     );
   }
 
@@ -603,8 +626,8 @@ export function getCliToolContext(): string {
     "- **NEVER guess command names.** Always run `ocli commands --query` first. Command names are not predictable (e.g. `repos_search` not `repo_list`).",
     "- **Always run --help before first use of any command.** Parameter names vary per API — do not assume them.",
     "- Use `--limit 5` to keep ocli discovery results concise.",
-    "- **Pipe large JSON responses through jq** to extract only the fields you need. Do not dump raw API responses to the user.",
-    "- **ocli wraps responses in `{\"ok\": true, \"data\": [...]}`.** When using jq, access the array via `.data[]`, not `.[]`.",
+    "- **Use `--jq` and `--head` to filter output** instead of shell piping. Example: `--jq '[.data[].name]' --head 10`. Do not dump raw API responses to the user.",
+    "- **ocli wraps responses in `{\"ok\": true, \"data\": [...]}`.** In --jq expressions, access the array via `.data[]`, not `.[]`.",
     "- If a command fails, read the error message carefully and fix the specific issue. Do not retry the same command or suppress errors with `2>/dev/null`.",
     "- If you already retrieved data in this conversation, use it directly instead of re-fetching.",
   );

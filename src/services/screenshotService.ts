@@ -81,6 +81,14 @@ export async function deleteScreenshot(id: string): Promise<void> {
   });
 }
 
+/** Delete all screenshots. Returns the count deleted. */
+export async function deleteAllScreenshots(): Promise<number> {
+  const res = await apiFetch("/api/screenshots", { method: "DELETE" });
+  if (!res.ok) return 0;
+  const data = (await res.json()) as { deleted: number };
+  return data.deleted;
+}
+
 /** Fetch the thumbnail as an authenticated blob URL. */
 export async function fetchThumbBlobUrl(id: string): Promise<string> {
   const res = await apiFetch(

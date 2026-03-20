@@ -13,6 +13,9 @@ export const SEARCH_DEBOUNCE_MS = 300;
 /** SSE stream reconnect delay (ms) */
 export const STREAM_RECONNECT_MS = 3000;
 
+/** SSE read timeout — if no data (including heartbeats) within this window, reconnect (ms) */
+export const SSE_READ_TIMEOUT_MS = 25_000;
+
 /** Melmbox health check poll interval (ms) */
 export const HEALTH_POLL_MS = 30_000;
 
@@ -27,3 +30,6 @@ export const GRAPH_POST_RESPONSE_MS = 1000;
 
 /** Confirm-clear reset delay in sidebar (ms) */
 export const CONFIRM_RESET_MS = 3000;
+
+/** VRAM usage poll interval (ms) */
+export const VRAM_POLL_MS = 5000;

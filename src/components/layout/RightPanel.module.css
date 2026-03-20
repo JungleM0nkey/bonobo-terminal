@@ -63,16 +63,58 @@
   height: 100%;
 }
 
-.knowledgeToggle {
+.knowledgeToolbar {
   position: absolute;
-  top: 8px;
-  right: 8px;
+  top: 10px;
+  left: 10px;
   z-index: 10;
+  display: flex;
+  gap: 4px;
+  opacity: 0.3;
+  transition: opacity 40ms ease;
 }
 
-.knowledgeSegment {
-  background: rgba(30, 30, 46, 0.85);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+.knowledgeToolbar:hover {
+  opacity: 1;
+}
+
+.knowledgeToolbarExpanded {
+  opacity: 1;
+}
+
+.knowledgeBtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 60px;
+  padding: 6px 10px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: 2px;
+  background: var(--mantine-color-dark-7);
+  color: var(--mantine-color-dimmed);
+  cursor: pointer;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  transition: color 40ms ease, background 40ms ease;
+}
+
+.knowledgeBtn:hover {
+  color: var(--mantine-color-text);
+  background: var(--mantine-color-dark-6);
+}
+
+.knowledgeBtnActive {
+  color: var(--mantine-color-text);
+  background: var(--mantine-color-dark-5);
+  border-color: color-mix(in srgb, var(--mantine-primary-color-filled) 40%, var(--mantine-color-default-border));
+}
+
+.knowledgeBtnDisabled {
+  opacity: 0.35;
+  pointer-events: none;
+  cursor: default;
 }

@@ -3,18 +3,16 @@ import { ChatErrorBoundary } from "../chat/ChatErrorBoundary";
 import { ChatInput } from "../chat/ChatInput";
 import type { ChatInputHandle } from "../chat/ChatInput";
 import { ChatMessages } from "../chat/ChatMessages";
+import { ChatTabBar } from "../chat/ChatTabBar";
 import { useAppStore } from "../../stores/appStore";
 import { useChat } from "../../hooks/useChat";
-import { storageService } from "../../services/storageService";
-import { apiFetch } from "../../services/api";
 import { useToolApproval } from "../../hooks/useToolApproval";
+import { useChatActions } from "../../hooks/useChatActions";
+import { useDragDrop } from "../../hooks/useDragDrop";
 import { SudoPrompt } from "../chat/SudoPrompt";
-import { parseSlashCommand, executeSlashCommand } from "../../services/slashCommands";
-import { captureScreenshot } from "../../services/screenshotService";
 import { ResourcesOverlay } from "../chat/ResourcesOverlay";
 import { extractTextContent } from "../../utils/content";
 import { TOAST_DURATION_MS, TOAST_FADE_MS } from "../../config/timing";
-import type { ChatMessage } from "../../types/chat";
 import logoSrc from "../../assets/logo_no_bg.png";
 import classes from "./ChatPanel.module.css";
 
@@ -23,7 +21,7 @@ export function ChatPanel() {
   const conversations = useAppStore((s) => s.conversations);
   const streamingConversations = useAppStore((s) => s.streamingConversations);
   const isStreaming = activeConversationId ? streamingConversations.has(activeConversationId) : false;
-  const { sendMessage, regenerate, stopStreaming } = useChat();
+  const { regenerate, stopStreaming } = useChat();
 
   const activeConversation = activeConversationId
     ? conversations.get(activeConversationId)
@@ -70,6 +68,8 @@ export function ChatPanel() {
         arguments: toolCall.arguments,
         status: "pending" as const,
         riskTier: toolCall.riskTier,
+        approvalIndex: toolCall.approvalIndex,
+        approvalTotal: toolCall.approvalTotal,
       },
       onApprove: approve,
       onDeny: deny,
@@ -98,170 +98,35 @@ export function ChatPanel() {
   const chatContentRef = useRef<HTMLDivElement>(null);
   const [flashKey, setFlashKey] = useState(0);
 
-  // --- Drag-and-drop state ---
+  // --- Extracted hooks ---
+  const { handleSend, handleTabScreenshot, handleTabDump } = useChatActions({
+    showToast,
+    chatContentRef,
+    setFlashKey,
+  });
+
   const chatInputRef = useRef<ChatInputHandle>(null);
-  const [isDragging, setIsDragging] = useState(false);
-  const dragCounter = useRef(0);
-
-  const handleDragEnter = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    dragCounter.current++;
-    if (e.dataTransfer.types.includes("Files")) {
-      setIsDragging(true);
-    }
-  }, []);
-
-  const handleDragLeave = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    dragCounter.current--;
-    if (dragCounter.current === 0) {
-      setIsDragging(false);
-    }
-  }, []);
-
-  const handleDragOver = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-  }, []);
-
-  const handleDrop = useCallback(
-    (e: React.DragEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      dragCounter.current = 0;
-      setIsDragging(false);
-
-      const file = e.dataTransfer.files[0];
-      if (!file) return;
-
-      chatInputRef.current?.attachFile(file);
-    },
-    []
+  const onFileDrop = useCallback(
+    (file: File) => chatInputRef.current?.attachFile(file),
+    [],
   );
-
-  /** Add a system notification message to the active conversation. */
-  const addSystemMessage = useCallback((conversationId: string, text: string) => {
-    const msg: ChatMessage = {
-      id: crypto.randomUUID(),
-      role: "system",
-      content: text,
-      timestamp: Date.now(),
-    };
-    useAppStore.getState().addMessage(conversationId, msg);
-    storageService.saveMessage(conversationId, msg);
-  }, []);
-
-  const handleSend = useCallback(async (message: string, file?: File) => {
-    const state = useAppStore.getState();
-
-    // --- Slash command interception ---
-    const parsed = parseSlashCommand(message);
-    if (parsed) {
-      // /screenshot needs DOM access — handle before executeSlashCommand
-      // to avoid an unnecessary async gap (Clipboard API needs user activation)
-      if (parsed.command === "/screenshot") {
-        const conv = state.activeConversationId
-          ? state.conversations.get(state.activeConversationId)
-          : null;
-        if (!chatContentRef.current || !conv || conv.messages.length === 0) {
-          showToast("No messages to capture");
-          return;
-        }
-        try {
-          await captureScreenshot(chatContentRef.current);
-          setFlashKey((k) => k + 1);
-          showToast("Screenshot saved and copied to clipboard");
-        } catch {
-          showToast("Failed to capture screenshot");
-        }
-        return;
-      }
-
-      if (parsed.command === "/resources") {
-        useAppStore.getState().toggleResources();
-        return;
-      }
-
-      const result = await executeSlashCommand(parsed.command, parsed.args, state.activeConversationId);
-      // For /clear, the conversation is already removed — nothing to show
-      if (parsed.command === "/clear") return;
-
-      // Toast-style results float in top-right and fade away
-      if (result.toast) {
-        showToast(result.systemMessage);
-        return;
-      }
-
-      // Ensure a conversation exists for the system message
-      let convId = state.activeConversationId;
-      if (!convId) {
-        convId = crypto.randomUUID();
-        const now = Date.now();
-        const conv = {
-          id: convId,
-          title: parsed.command,
-          model: "",
-          cwd: "",
-          messages: [] as never[],
-          createdAt: now,
-          updatedAt: now,
-        };
-        state.addConversation(conv);
-        state.setActiveConversation(convId);
-        storageService.saveConversation(conv);
-      }
-
-      addSystemMessage(convId, result.systemMessage);
-      return;
-    }
-
-    // --- Normal message flow ---
-    let convId = state.activeConversationId;
-
-    if (!convId) {
-      convId = crypto.randomUUID();
-      const now = Date.now();
-      const conv = {
-        id: convId,
-        title: message.slice(0, 50),
-        model: "",
-        cwd: "",
-        messages: [] as never[],
-        createdAt: now,
-        updatedAt: now,
-      };
-      state.addConversation(conv);
-      state.setActiveConversation(convId);
-      storageService.saveConversation(conv);
-      // Register with backend before sending chat (server needs conversation for CWD)
-      await apiFetch("/api/conversations", {
-        method: "POST",
-        body: JSON.stringify({ id: convId, title: conv.title, cwd: conv.cwd }),
-      }).catch(() => {});
-    }
-
-    sendMessage(convId, message, file);
-  }, [sendMessage, addSystemMessage]);
+  const { isDragging, dragHandlers } = useDragDrop(onFileDrop);
 
   return (
     <div className={classes.root}>
-      <div className={classes.backdrop}>
-        <img src={logoSrc} alt="" className={classes.backdropLogo} />
-        <div className={classes.backdropTitle}>
-          <span>Bonobo</span>
-          <span>Terminal</span>
-        </div>
-      </div>
+      <ChatTabBar onScreenshot={handleTabScreenshot} onDump={handleTabDump} />
       <div
         className={classes.chatArea}
         data-dragging={isDragging || undefined}
-        onDragEnter={handleDragEnter}
-        onDragLeave={handleDragLeave}
-        onDragOver={handleDragOver}
-        onDrop={handleDrop}
+        {...dragHandlers}
       >
+        <div className={classes.backdrop}>
+          <img src={logoSrc} alt="" className={classes.backdropLogo} />
+          <div className={classes.backdropTitle}>
+            <span>Bonobo</span>
+            <span>Terminal</span>
+          </div>
+        </div>
         {flashKey > 0 && (
           <div
             key={flashKey}

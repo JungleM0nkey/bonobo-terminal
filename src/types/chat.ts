@@ -25,6 +25,8 @@ export interface ChatMessage {
   tool_call_id?: string;
   inlineToolCalls?: InlineToolCall[];
   sources?: SourceCitation[];
+  /** Interactive widget data (ephemeral, not persisted to IndexedDB). */
+  widget?: WidgetData;
   timestamp: number;
   tokenStats?: TokenStats;
 }
@@ -39,6 +41,27 @@ export interface SourceCitation {
   url: string;
   title: string;
 }
+
+// ---------------------------------------------------------------------------
+// Widget system — interactive components embedded in system messages
+// ---------------------------------------------------------------------------
+
+export interface McpServerCardData {
+  name: string;
+  url: string;
+  transport: "sse" | "streamable-http";
+  connected: boolean;
+  toolCount: number;
+  /** Whether this server is already registered as an mcp2cli source */
+  alreadyRegistered: boolean;
+}
+
+export interface McpPickerWidget {
+  type: "mcp-picker";
+  servers: McpServerCardData[];
+}
+
+export type WidgetData = McpPickerWidget;
 
 export type InlineToolCallStatus = "pending" | "running" | "done" | "error";
 

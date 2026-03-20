@@ -9,6 +9,7 @@ export interface ModelPreset {
   modelPath: string;
   remote?: boolean;
   remoteModelId?: string;
+  contextSize?: number;
 }
 
 export interface LlamaConfig {

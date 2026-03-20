@@ -191,6 +191,51 @@ describe("Chat Input Validation", () => {
     expect(body.error).toBeDefined();
   });
 
+  it("accepts top_k and presence_penalty sampling params", async () => {
+    const res = await app.request("/api/chat", {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({
+        message: "test new sampling params",
+        conversationId: "val-conv-new-sampling",
+        top_k: 20,
+        presence_penalty: 1.5,
+      }),
+    });
+    if (res.status === 400) {
+      const body = await res.json() as Record<string, unknown>;
+      expect(body.error).toMatch(/Model is|API key/);
+    } else {
+      expect(res.status).not.toBe(400);
+    }
+  });
+
+  it("rejects out-of-range top_k (-1) with 400", async () => {
+    const res = await app.request("/api/chat", {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({
+        message: "test top_k",
+        conversationId: "val-conv-topk",
+        top_k: -1,
+      }),
+    });
+    expect(res.status).toBe(400);
+  });
+
+  it("rejects out-of-range presence_penalty (5.0) with 400", async () => {
+    const res = await app.request("/api/chat", {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({
+        message: "test presence",
+        conversationId: "val-conv-presence",
+        presence_penalty: 5.0,
+      }),
+    });
+    expect(res.status).toBe(400);
+  });
+
   it("accepts valid message with history array", async () => {
     const res = await app.request("/api/chat", {
       method: "POST",

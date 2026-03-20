@@ -13,6 +13,7 @@ export class TerminalWS {
   private onDataCallback: ((data: string) => void) | null = null;
   private onCloseCallback: (() => void) | null = null;
   private onControlCallback: ((msg: TerminalControlMessage) => void) | null = null;
+  private intentionalClose = false;
 
   connect(conversationId: string) {
     const url = wsUrl(`/ws/terminal/${conversationId}`);
@@ -43,11 +44,16 @@ export class TerminalWS {
     };
 
     this.ws.onclose = () => {
-      this.onCloseCallback?.();
+      if (!this.intentionalClose) {
+        this.onCloseCallback?.();
+      }
     };
 
     this.ws.onerror = () => {
-      console.error("Terminal WebSocket error");
+      // Don't log errors from intentional closes (React StrictMode teardown)
+      if (!this.intentionalClose) {
+        console.error("Terminal WebSocket error");
+      }
     };
   }
 
@@ -76,7 +82,16 @@ export class TerminalWS {
   }
 
   disconnect() {
-    this.ws?.close();
+    this.intentionalClose = true;
+    if (this.ws) {
+      if (this.ws.readyState === WebSocket.OPEN) {
+        this.ws.close();
+      } else if (this.ws.readyState === WebSocket.CONNECTING) {
+        // Still handshaking — close on open to avoid orphaned connections
+        const ws = this.ws;
+        ws.onopen = () => ws.close();
+      }
+    }
     this.ws = null;
   }
 

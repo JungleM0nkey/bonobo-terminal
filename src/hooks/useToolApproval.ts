@@ -12,18 +12,29 @@ export function useToolApproval(conversationId: string | null) {
   useEffect(() => {
     if (!conversationId) return;
 
+    // Cancelled flag handles React StrictMode double-invocation: if cleanup runs
+    // before the WebSocket connects, we skip setting up handlers and close silently.
+    let cancelled = false;
+
     const url = wsUrl(`/ws/approval/${conversationId}`);
     const ws = new WebSocket(url);
     wsRef.current = ws;
 
     ws.onopen = () => {
+      if (cancelled) { ws.close(); return; }
       const token = getAuthToken();
       if (token) {
         ws.send(JSON.stringify({ type: "auth", token }));
       }
     };
 
+    ws.onerror = () => {
+      // Suppress noisy console errors from StrictMode teardown
+      if (cancelled) return;
+    };
+
     ws.onmessage = (event) => {
+      if (cancelled) return;
       try {
         const data = JSON.parse(event.data);
 
@@ -33,6 +44,8 @@ export function useToolApproval(conversationId: string | null) {
             name: data.toolCall.name,
             arguments: data.toolCall.arguments,
             riskTier: data.toolCall.riskTier,
+            approvalIndex: data.approvalIndex,
+            approvalTotal: data.approvalTotal,
           };
 
           addPendingApproval(toolCall, (approved) => {
@@ -76,6 +89,14 @@ export function useToolApproval(conversationId: string | null) {
     };
 
     return () => {
+      cancelled = true;
+      // Drain any orphaned pending approvals — auto-deny them so the backend
+      // isn't left waiting for a response on a dead WebSocket.
+      const pending = useAppStore.getState().pendingApprovals;
+      for (const [, entry] of pending) {
+        entry.resolve(false);
+      }
+      // Close WS regardless of readyState (spec allows closing CONNECTING sockets)
       ws.close();
       wsRef.current = null;
     };

@@ -3,6 +3,7 @@ import { useAppStore } from "../stores/appStore";
 import { storageService } from "../services/storageService";
 import { apiFetch } from "../services/api";
 import type { Conversation } from "../types/chat";
+import { abortStream, abortAllStreams } from "./useChat";
 
 export function useConversations() {
   const conversations = useAppStore((s) => s.conversations);
@@ -16,12 +17,19 @@ export function useConversations() {
   // Load conversations from IndexedDB on mount
   useEffect(() => {
     let cancelled = false;
+    const loadStart = performance.now();
     storageService.listConversations().then(async (stored) => {
+      console.debug(`[useConversations] loading ${stored.length} conversations from IndexedDB`);
       const convs = [];
       for (const conv of stored) {
         if (cancelled) return;
         try {
+          const msgStart = performance.now();
           const messages = await storageService.getMessages(conv.id);
+          const msgMs = Math.round(performance.now() - msgStart);
+          if (msgMs > 100) {
+            console.warn(`[useConversations] slow load: ${conv.id} (${messages.length} msgs, ${msgMs}ms)`);
+          }
           if (cancelled) return;
           convs.push({
             id: conv.id,
@@ -36,8 +44,21 @@ export function useConversations() {
           console.warn(`Failed to load messages for conversation ${conv.id}:`, err);
         }
       }
+      console.debug(`[useConversations] loaded ${convs.length} conversations in ${Math.round(performance.now() - loadStart)}ms`);
       if (!cancelled) {
         bulkAddConversations(convs);
+        // Validate persisted activeConversationId — fall back to most recent
+        const currentActive = useAppStore.getState().activeConversationId;
+        const loadedIds = new Set(convs.map((c) => c.id));
+        if (currentActive && !loadedIds.has(currentActive)) {
+          // Persisted ID no longer exists — pick most recent
+          const mostRecent = convs.sort((a, b) => b.updatedAt - a.updatedAt)[0];
+          useAppStore.getState().setActiveConversation(mostRecent?.id ?? null);
+        } else if (!currentActive && convs.length > 0) {
+          // No active conversation — pick most recent
+          const mostRecent = convs.sort((a, b) => b.updatedAt - a.updatedAt)[0];
+          useAppStore.getState().setActiveConversation(mostRecent.id);
+        }
       }
     });
     return () => { cancelled = true; };
@@ -76,6 +97,9 @@ export function useConversations() {
 
   const deleteConversation = useCallback(
     async (id: string) => {
+      // Abort any in-flight SSE stream before removing — prevents orphaned
+      // streams from writing to a deleted conversation and leaking connections.
+      abortStream(id);
       removeConversation(id);
       await storageService.deleteConversation(id);
       // Notify backend to clean up PTY sessions and server resources
@@ -85,6 +109,8 @@ export function useConversations() {
   );
 
   const clearAllConversations = useCallback(async () => {
+    // Abort all in-flight SSE streams before clearing
+    abortAllStreams();
     // Notify backend for each conversation to clean up PTY sessions
     for (const [id] of conversations) {
       apiFetch(`/api/conversations/${id}`, { method: "DELETE" }).catch(() => {});

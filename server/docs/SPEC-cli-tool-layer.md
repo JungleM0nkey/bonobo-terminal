@@ -1,8 +1,8 @@
 # SPEC: CLI-as-Tool-Layer Integration
 
 **Date:** 2026-03-13
-**Status:** Draft
-**Scope:** Phase 1 (ocli core), with Phase 2/3 outlined
+**Status:** Complete (Phases 1-3 implemented)
+**Scope:** Full CLI-as-tool-layer — ocli core, mcp2cli integration, agent-driven improvements
 
 ## Problem
 
@@ -176,7 +176,7 @@ Add to `SAFE_COMMAND_PATTERNS`:
 /^\s*ocli\s+commands(\s|$)/,                      // ocli commands --query "..."
 /^\s*ocli\s+profiles\s+list\s*$/,                  // ocli profiles list
 /^\s*ocli\s+profiles\s+show(\s|$)/,                // ocli profiles show <name>
-/^\s*ocli\s+use\s+\S+\s*$/,                        // ocli use <profile> (switching active profile)
+/^\s*ocli\s+use\s+[a-zA-Z0-9_-]+\s*$/,              // ocli use <profile> — restricted to safe chars
 /^\s*ocli\s+--version\s*$/,                         // ocli --version
 /^\s*ocli\s+\S+\s+--help\s*$/,                     // ocli <command> --help
 ```

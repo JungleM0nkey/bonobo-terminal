@@ -26,12 +26,10 @@ export async function isLlamaPortActive(port: number): Promise<boolean> {
 }
 
 /**
- * Find and kill all processes listening on the given TCP port.
- * Returns the first PID that was killed, or null if nothing was found.
+ * Find the PID(s) listening on a TCP port.
+ * Uses lsof (preferred) or fuser as fallback.
  */
-export async function killByPort(port: number): Promise<number | null> {
-  let pids: number[] = [];
-
+export async function findPidsOnPort(port: number): Promise<number[]> {
   // Try lsof first (reliable PID extraction)
   try {
     const lsof = Bun.spawn(
@@ -40,26 +38,38 @@ export async function killByPort(port: number): Promise<number | null> {
     );
     const output = await new Response(lsof.stdout).text();
     await lsof.exited;
-    pids = output.trim().split(/\s+/)
+    const pids = output.trim().split(/\s+/)
+      .map((s) => parseInt(s, 10))
+      .filter((n) => Number.isFinite(n) && n > 0);
+    if (pids.length > 0) return pids;
+  } catch {
+    // lsof not available
+  }
+
+  // Fallback: fuser
+  try {
+    const fuser = Bun.spawn(
+      ["fuser", `${port}/tcp`],
+      { stdout: "pipe", stderr: "pipe" },
+    );
+    const output = await new Response(fuser.stdout).text();
+    await fuser.exited;
+    return output.trim().split(/\s+/)
       .map((s) => parseInt(s, 10))
       .filter((n) => Number.isFinite(n) && n > 0);
   } catch {
-    // lsof not available — try fuser without -k to discover PIDs
-    try {
-      const fuser = Bun.spawn(
-        ["fuser", `${port}/tcp`],
-        { stdout: "pipe", stderr: "pipe" },
-      );
-      const output = await new Response(fuser.stdout).text();
-      await fuser.exited;
-      pids = output.trim().split(/\s+/)
-        .map((s) => parseInt(s, 10))
-        .filter((n) => Number.isFinite(n) && n > 0);
-    } catch {
-      // fuser not available either
-    }
+    // fuser not available either
   }
 
+  return [];
+}
+
+/**
+ * Find and kill all processes listening on the given TCP port.
+ * Returns the first PID that was killed, or null if nothing was found.
+ */
+export async function killByPort(port: number): Promise<number | null> {
+  const pids = await findPidsOnPort(port);
   if (pids.length === 0) return null;
 
   // SIGTERM all discovered PIDs

@@ -55,6 +55,8 @@ const chatRequestSchema = z.object({
   min_p: z.number().min(0).max(1).optional(),
   repeat_penalty: z.number().min(0).max(3).optional(),
   seed: z.number().int().optional(),
+  top_k: z.number().int().min(0).max(100).optional(),
+  presence_penalty: z.number().min(-2).max(3).optional(),
 });
 
 // POST /api/chat — sends user message, returns SSE stream
@@ -77,8 +79,12 @@ chatRoutes.post("/chat", async (c) => {
   const {
     message, conversationId, model, history,
     temperature, top_p, min_p, repeat_penalty, seed,
+    top_k, presence_penalty,
   } = parsed.data;
-  const samplingParams = { temperature, topP: top_p, minP: min_p, repeatPenalty: repeat_penalty, seed };
+  const samplingParams = {
+    temperature, topP: top_p, minP: min_p, repeatPenalty: repeat_penalty, seed,
+    topK: top_k, presencePenalty: presence_penalty,
+  };
 
   // Prepare common orchestration context (tools, preset, system prompt, messages)
   const prep = await prepareOrchestration({
@@ -86,13 +92,14 @@ chatRoutes.post("/chat", async (c) => {
     conversationId,
     model,
     history,
+    samplingParams,
   });
 
   if (!prep.ok) {
     return c.json({ error: prep.error }, 400);
   }
 
-  const { messages, tools, preset, remoteConfig, nativeTools, session, repomap, sshContext, terminalContext, memoryContext, toolSelectionMeta } = prep.result;
+  const { messages, tools, preset, remoteConfig, nativeTools, session, repomap, sshContext, terminalContext, memoryContext, toolSelectionMeta, cliToolContextLength } = prep.result;
 
   try {
     return streamSSE(c, async (stream) => {
@@ -107,7 +114,7 @@ chatRoutes.post("/chat", async (c) => {
           preset,
           remoteConfig,
           nativeTools,
-          samplingParams,
+          samplingParams: prep.result.samplingParams,
           model,
           cwd: session.cwd,
           sessionState: session.serialize() || undefined,
@@ -117,6 +124,7 @@ chatRoutes.post("/chat", async (c) => {
           memoryContext,
           logTag: "[chat]",
           toolSelectionMeta,
+          cliToolContextLength,
         });
       } finally {
         releaseLock();
@@ -150,6 +158,8 @@ chatRoutes.post("/chat/upload", async (c) => {
   const rawMinP = formData.get("min_p") ? Number(formData.get("min_p")) : undefined;
   const rawRepeat = formData.get("repeat_penalty") ? Number(formData.get("repeat_penalty")) : undefined;
   const rawSeed = formData.get("seed") ? Number(formData.get("seed")) : undefined;
+  const rawTopK = formData.get("top_k") ? Number(formData.get("top_k")) : undefined;
+  const rawPresence = formData.get("presence_penalty") ? Number(formData.get("presence_penalty")) : undefined;
 
   const clamp = (v: number | undefined, min: number, max: number) =>
     v != null && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : undefined;
@@ -160,6 +170,8 @@ chatRoutes.post("/chat/upload", async (c) => {
     minP: clamp(rawMinP, 0, 1),
     repeatPenalty: clamp(rawRepeat, 0, 3),
     seed: rawSeed != null && Number.isInteger(rawSeed) ? rawSeed : undefined,
+    topK: rawTopK != null && Number.isInteger(rawTopK) ? clamp(rawTopK, 0, 100) : undefined,
+    presencePenalty: clamp(rawPresence, -2, 3),
   };
 
   if (!message || typeof message !== "string" || !message.trim()) {
@@ -221,13 +233,14 @@ chatRoutes.post("/chat/upload", async (c) => {
     model,
     history,
     userContent,
+    samplingParams,
   });
 
   if (!prep.ok) {
     return c.json({ error: prep.error }, 400);
   }
 
-  const { messages, tools, preset, remoteConfig, nativeTools, session, repomap, sshContext, terminalContext, memoryContext, toolSelectionMeta } = prep.result;
+  const { messages, tools, preset, remoteConfig, nativeTools, session, repomap, sshContext, terminalContext, memoryContext, toolSelectionMeta, cliToolContextLength } = prep.result;
 
   try {
     return streamSSE(c, async (stream) => {
@@ -242,7 +255,7 @@ chatRoutes.post("/chat/upload", async (c) => {
           preset,
           remoteConfig,
           nativeTools,
-          samplingParams,
+          samplingParams: prep.result.samplingParams,
           model: model ?? undefined,
           cwd: session.cwd,
           sessionState: session.serialize() || undefined,
@@ -252,6 +265,7 @@ chatRoutes.post("/chat/upload", async (c) => {
           memoryContext,
           logTag: "[chat/upload]",
           toolSelectionMeta,
+          cliToolContextLength,
         });
       } finally {
         releaseLock();

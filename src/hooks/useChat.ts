@@ -2,12 +2,29 @@ import { useCallback } from "react";
 import { useAppStore } from "../stores/appStore";
 import { streamChat, streamChatWithFile } from "../services/chatService";
 import { storageService } from "../services/storageService";
-import type { ChatMessage, ContentPart, InlineToolCall } from "../types/chat";
-import { extractSources } from "../utils/sourceExtractor";
+import type { ChatMessage, ContentPart } from "../types/chat";
 import { extractTextContent } from "../utils/content";
 import { fileToDataUrl } from "../utils/fileToDataUrl";
+import { createStreamCallbacks } from "../utils/streamCallbacks";
+import type { StreamState } from "../utils/streamCallbacks";
 
 const abortControllers = new Map<string, AbortController>();
+
+/** Abort an in-flight stream for a specific conversation. Safe to call if no stream is active. */
+export function abortStream(conversationId: string): void {
+  abortControllers.get(conversationId)?.abort();
+  abortControllers.delete(conversationId);
+  useAppStore.getState().setStreaming(conversationId, false);
+}
+
+/** Abort all in-flight streams. Used when clearing all conversations. */
+export function abortAllStreams(): void {
+  for (const [id, ctrl] of abortControllers) {
+    ctrl.abort();
+    useAppStore.getState().setStreaming(id, false);
+  }
+  abortControllers.clear();
+}
 
 export function useChat() {
   const sendMessage = useCallback(
@@ -49,146 +66,27 @@ export function useChat() {
       state.addMessage(conversationId, assistantMsg);
 
       state.setStreaming(conversationId, true);
+      // Abort any in-flight request for this conversation (prevents orphaned streams on rapid re-send)
+      abortControllers.get(conversationId)?.abort();
       abortControllers.set(conversationId, new AbortController());
 
-      let accumulated = "";
-      let accumulatedThinking = "";
       const streamStart = Date.now();
 
-      // RAF-buffered updates: accumulate tokens and flush once per frame
-      // for smooth 60fps rendering even with bursty speculative decoding
-      let contentDirty = false;
-      let thinkingDirty = false;
-      let rafId: number | null = null;
-
-      function scheduleFlush() {
-        if (rafId !== null) return;
-        rafId = requestAnimationFrame(() => {
-          rafId = null;
-          if (contentDirty) {
-            useAppStore.getState().updateLastMessage(conversationId, accumulated);
-            contentDirty = false;
-          }
-          if (thinkingDirty) {
-            useAppStore.getState().updateLastMessageThinking(conversationId, accumulatedThinking);
-            thinkingDirty = false;
-          }
-        });
-      }
-
-      const callbacks = {
-        onToken: (token: string) => {
-          accumulated += token;
-          contentDirty = true;
-          scheduleFlush();
-        },
-        onTools: (names: string[]) => {
-          useAppStore.getState().setActiveTools(names);
-        },
-        onThinking: (token: string) => {
-          accumulatedThinking += token;
-          thinkingDirty = true;
-          scheduleFlush();
-        },
-        onToolExecuting: (data: { tool_call_id: string; name: string }) => {
-          if (data.name === "exec_command" || data.name === "bash" || data.name === "run_command" || data.name === "execute_command") {
-            const store = useAppStore.getState();
-            if (store.activeRightTab !== "terminal") {
-              store.setActiveRightTab("terminal");
-            }
-          }
-        },
-        onToolCalls: (calls: Array<{ id: string; name: string; arguments: unknown }>) => {
-          const inlineCalls: InlineToolCall[] = calls.map((c) => ({
-            id: c.id,
-            name: c.name,
-            arguments: (c.arguments ?? {}) as Record<string, unknown>,
-            status: "running" as const,
-          }));
-          useAppStore.getState().addLastMessageToolCalls(conversationId, inlineCalls);
-        },
-        onToolResult: (data: { tool_call_id: string; result: string | { content: string; status: string; toolCallId: string } }) => {
-          const resultText = typeof data.result === 'string' ? data.result : data.result.content;
-          const resultStatus = typeof data.result === 'object' && data.result.status === 'error' ? 'error' as const : 'done' as const;
-          useAppStore.getState().updateLastMessageToolResult(conversationId, data.tool_call_id, resultText, resultStatus);
-        },
-        onRateLimit: (data: { error: string; retryAfter?: number | null }) => {
-          if (rafId !== null) cancelAnimationFrame(rafId);
-          const retryMsg = data.retryAfter ? ` (retry in ${data.retryAfter}s)` : "";
-          useAppStore.getState().updateLastMessage(
-            conversationId,
-            `*Rate limit reached${retryMsg}. ${data.error}*`
-          );
-        },
-        onFallback: (data: { from: string; reason: string; retryAfter?: number | null }) => {
-          const notice = data.reason === "rate_limit"
-            ? `Remote model rate limited — falling back to local model`
-            : `Remote model unavailable — falling back to local model`;
-          accumulated = `*${notice}*\n\n`;
-          contentDirty = true;
-          scheduleFlush();
-        },
-        onUsage: (usage: { prompt_tokens: number; completion_tokens: number; total_tokens: number }) => {
-          const elapsed = (Date.now() - streamStart) / 1000;
-          const speed = elapsed > 0 ? usage.completion_tokens / elapsed : 0;
-          useAppStore.getState().setStreamingStats({
-            tokens: usage.completion_tokens,
-            speed,
-            contextUsed: usage.prompt_tokens,
-          });
-          // Save per-message token stats
-          useAppStore.getState().updateLastMessageTokenStats(conversationId, {
-            totalTokens: usage.completion_tokens,
-            tokensPerSecond: Math.round(speed * 10) / 10,
-          });
-        },
-        onDone: () => {
-          // Flush any buffered content before finalizing
-          if (rafId !== null) cancelAnimationFrame(rafId);
-          if (contentDirty) useAppStore.getState().updateLastMessage(conversationId, accumulated);
-          if (thinkingDirty) useAppStore.getState().updateLastMessageThinking(conversationId, accumulatedThinking);
-
-          // Extract source citations from web tool calls
-          const store = useAppStore.getState();
-          const conv = store.conversations.get(conversationId);
-          if (conv && conv.messages.length > 0) {
-            const lastMsg = conv.messages[conv.messages.length - 1];
-            const sources = extractSources(lastMsg.inlineToolCalls);
-            if (sources.length > 0) {
-              store.updateLastMessageSources(conversationId, sources);
-            }
-          }
-
-          store.setStreaming(conversationId, false);
-          // Persist the finalized assistant message
-          const finalConv = store.conversations.get(conversationId);
-          if (finalConv && finalConv.messages.length > 0) {
-            const lastMsg = finalConv.messages[finalConv.messages.length - 1];
-            if (lastMsg.role === "assistant") {
-              storageService.saveMessage(conversationId, lastMsg);
-            }
-          }
-        },
-        onError: (error: Error) => {
-          if (rafId !== null) cancelAnimationFrame(rafId);
-          console.error("Chat streaming error:", error);
-          if (!accumulated) {
-            useAppStore.getState().updateLastMessage(
-              conversationId,
-              `*Error: ${error.message}*`
-            );
-          }
-          useAppStore.getState().setStreaming(conversationId, false);
-          // Persist the partial assistant message so it survives refresh
-          const finalConv = useAppStore.getState().conversations.get(conversationId);
-          if (finalConv && finalConv.messages.length > 0) {
-            const lastMsg = finalConv.messages[finalConv.messages.length - 1];
-            if (lastMsg.role === "assistant") {
-              storageService.saveMessage(conversationId, lastMsg);
-            }
-          }
-        },
+      // Mutable state for RAF-buffered updates — passed to callback factory
+      const streamState: StreamState = {
+        accumulated: "",
+        accumulatedThinking: "",
+        contentDirty: false,
+        thinkingDirty: false,
+        rafId: null,
       };
+
+      const callbacks = createStreamCallbacks({
+        conversationId,
+        streamStart,
+        state: streamState,
+        abortControllers,
+      });
 
       const historyForWire = [...conv.messages];
 
@@ -214,8 +112,8 @@ export function useChat() {
           );
         }
       } catch (err) {
-        console.error("Chat error:", err);
-        useAppStore.getState().setStreaming(conversationId, false);
+        // Delegate to onError for proper RAF cleanup, content flush, and persistence
+        callbacks.onError(err instanceof Error ? err : new Error(String(err)));
       }
     },
     []

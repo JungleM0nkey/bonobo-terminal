@@ -9,6 +9,7 @@
 import { streamChatCompletion, LLMError } from "./llmService.js";
 import { buildSystemPrompt } from "./systemPrompt.js";
 import type { ToolSelectionMeta } from "./toolRouter.js";
+import { needsApproval } from "./toolRouter.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
 import { createLogger } from "../utils/logger.js";
 import {
@@ -24,7 +25,7 @@ import {
   computePromptBudget,
 } from "./contextManager.js";
 import { llamaManager } from "./llamaManager.js";
-import { getCliToolContext } from "./cliToolLayer.js";
+import { getCliToolContext, shouldInjectCliContext } from "./cliToolLayer.js";
 import type { ModelPreset } from "../config/modelPresets.js";
 import type { ChatMessage, ToolDefinition } from "../types/index.js";
 import {
@@ -38,6 +39,8 @@ import {
 } from "./telemetryCollector.js";
 import type { RoundTelemetry } from "./telemetryCollector.js";
 import { StuckDetector } from "./stuckDetector.js";
+import { ageToolResults } from "./toolResultAger.js";
+import { compactIfNeeded } from "./conversationCompactor.js";
 import {
   isConnectionError,
   finalizeStream,
@@ -76,15 +79,33 @@ const DISCOVERY_TOOLS = new Set([
   "mcp_airis_airis_exec",
 ]);
 
+/** Check if an exec_command invocation is a CLI discovery command (ocli/mcp2cli). */
+function isCliDiscoveryCommand(command?: string): boolean {
+  if (!command) return false;
+  return (
+    /^\s*ocli\s+commands(\s|$)/.test(command) ||
+    /^\s*ocli\s+\w+\s+--help\s*$/.test(command) ||
+    /^\s*mcp2cli\s+--mcp\s+\S+\s+--list(\s|$)/.test(command) ||
+    /^\s*mcp2cli\s+--mcp\s+\S+\s+--transport\s+\S+\s+--list(\s|$)/.test(command) ||
+    /^\s*mcp2cli\s+--mcp\s+\S+\s+[a-zA-Z0-9_-]+\s+--help\s*$/.test(command)
+  );
+}
+
 /** Max completion tokens requested from the LLM. */
 const MAX_COMPLETION_TOKENS = 2048;
 
 /** Stall timeout: abort if no SSE chunk received within this window (local models only). */
 const LOCAL_STALL_TIMEOUT_MS = 60_000;
 
+/** Stall timeout for remote APIs — longer since remote models may be slow but shouldn't hang forever. */
+const REMOTE_STALL_TIMEOUT_MS = 120_000;
+
 /** Overall round timeout: abort if a single LLM round exceeds this duration (local models only).
  *  Catches cases where the model keeps sending data (e.g. thinking tokens) but never finishes. */
 const LOCAL_ROUND_TIMEOUT_MS = 120_000;
+
+/** Overall round timeout for remote APIs. */
+const REMOTE_ROUND_TIMEOUT_MS = 300_000;
 
 // Helpers extracted to orchestrationPrep.ts:
 // isConnectionError, estimateFallbackUsage, finalizeStream, waitForModelReady,
@@ -132,6 +153,8 @@ export interface ChatOrchestrationParams {
   logTag: string;
   /** Tool selection metadata for telemetry. */
   toolSelectionMeta?: ToolSelectionMeta;
+  /** Length of CLI tool context injected into system prompt (0 when gated out). */
+  cliToolContextLength?: number;
 }
 
 /**
@@ -163,7 +186,12 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
     memoryContext,
     logTag,
     toolSelectionMeta,
+    cliToolContextLength,
   } = params;
+
+  const softBudget = (preset && !preset.remote)
+    ? (preset.softContextBudget ?? Math.floor(preset.contextSize / 2))
+    : 0;
 
   let currentMessages = [...params.messages];
   let maxRounds = 10; // prevent infinite loops
@@ -185,6 +213,7 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
     nativeToolCalling: nativeTools,
     modelId: remoteConfig?.modelId ?? model ?? "local",
     systemPromptLength: typeof currentMessages[0]?.content === "string" ? currentMessages[0].content.length : 0,
+    cliToolContextLength: cliToolContextLength ?? 0,
     toolsSelected: tools.map((t) => t.name),
     toolTriggersFired: toolSelectionMeta?.triggersFired ?? [],
     mcpToolsCount: toolSelectionMeta?.mcpToolsCount ?? 0,
@@ -225,6 +254,35 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
     // room so the model can think AND produce a visible answer.
     const effectiveMaxTokens = isFollowUpRound ? 4096 : MAX_COMPLETION_TOKENS;
 
+    // --- Layers 1 + 2: progressive compression before trim ---
+    const roundStartIndex = currentMessages.length;
+    let toolResultsAged = 0;
+    let compactionFired = false;
+    if (isLocalRequest) {
+      const compressedBefore = currentMessages.filter(m =>
+        m.role === "tool" && typeof m.content === "string" && m.content.startsWith("[Compressed]")
+      ).length;
+      llamaManager.setCompactionMode(true);
+      try {
+        currentMessages = await ageToolResults(currentMessages, roundStartIndex);
+        toolResultsAged = currentMessages.filter(m =>
+          m.role === "tool" && typeof m.content === "string" && m.content.startsWith("[Compressed]")
+        ).length - compressedBefore;
+        if (softBudget > 0) {
+          const beforeCompact = currentMessages;
+          currentMessages = await compactIfNeeded(currentMessages, softBudget);
+          compactionFired = currentMessages !== beforeCompact;
+        }
+      } catch (compactErr) {
+        log.warn(`compaction failed, proceeding without: ${getErrorMessage(compactErr)}`, conversationId);
+      } finally {
+        llamaManager.setCompactionMode(false);
+        // Compaction counts as progress — prevent stall detector false positives
+        // when summarizer timeouts consume 15-30s between rounds.
+        llamaManager.markChunkReceived();
+      }
+    }
+
     // Smart trim: embedding-based relevance scoring + optional summarization.
     // Falls back to basic oldest-first trimming if melmbox is unreachable.
     // Use the effective max tokens so the prompt budget matches what we actually request.
@@ -249,6 +307,8 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
           messagesKept: msgCountAfter,
           messagesDropped: msgCountBefore - msgCountAfter,
           summarizationUsed: false,
+          toolResultsAged,
+          compactionFired,
         });
       }
     } catch (trimErr) {
@@ -271,10 +331,18 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
     const disableThinking = !!(isFollowUpRound && !remoteConfig);
     // AbortController for this round — used to actively close fetch on timeout, user disconnect, or error
     const roundAbortCtrl = new AbortController();
+    const roundTimeoutMs = remoteConfig ? REMOTE_ROUND_TIMEOUT_MS : LOCAL_ROUND_TIMEOUT_MS;
+    const roundTimer = setTimeout(() => roundAbortCtrl.abort(new Error("Round timeout")), roundTimeoutMs);
+    roundAbortCtrl.signal.addEventListener("abort", () => clearTimeout(roundTimer), { once: true });
+
     if (!remoteConfig) {
-      // Auto-abort after LOCAL_ROUND_TIMEOUT_MS (120s) for local models
-      const timer = setTimeout(() => roundAbortCtrl.abort(new Error("Round timeout")), LOCAL_ROUND_TIMEOUT_MS);
-      roundAbortCtrl.signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
+      // Fast-fail: if the local model process has crashed between rounds, don't
+      // send a request to a dead port and hang for 120s. Check process liveness.
+      if (llamaManager.status !== "running") {
+        const errMsg = `Model is ${llamaManager.status}${llamaManager.error ? `: ${llamaManager.error}` : ""} — cannot continue inference`;
+        clearTimeout(roundTimer);
+        throw new Error(errMsg);
+      }
     }
     try {
       llmResponse = await streamChatCompletion({
@@ -311,7 +379,7 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
         );
         const localNativeTools = await llamaManager.supportsNativeTools();
         // Rebuild system prompt for local model's tool calling mode
-        const fallbackCliContext = getCliToolContext();
+        const fallbackCliContext = shouldInjectCliContext(userMessage) ? getCliToolContext() : "";
         const fallbackPrompt = buildSystemPrompt({
           cwd,
           tools,
@@ -331,6 +399,7 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
             model,
             tools,
             nativeToolCalling: localNativeTools,
+            signal: roundAbortCtrl.signal,
             ...samplingParams,
           });
         } catch (localErr) {
@@ -342,6 +411,7 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
           await writeSSE(JSON.stringify({ type: "error", error: localMsg }));
           await writeSSE("[DONE]");
           if (currentRound) endRound(currentRound, null, "error");
+          endRequest(reqTelemetry);
           return;
         }
       } else {
@@ -365,6 +435,7 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
                 disableThinking,
                 baseUrl: remoteConfig?.baseUrl,
                 authHeader: remoteConfig?.authHeader,
+                signal: roundAbortCtrl.signal,
                 ...samplingParams,
               });
               // Success — fall through to response body processing below
@@ -374,12 +445,14 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
               await writeSSE(JSON.stringify({ type: "error", error: `Model restarted but request still failed: ${retryMsg}` }));
               await writeSSE("[DONE]");
               if (currentRound) endRound(currentRound, null, "error");
+              endRequest(reqTelemetry);
               return;
             }
           } else {
             await writeSSE(JSON.stringify({ type: "error", error: "Model crashed and auto-restart failed. Try restarting from Settings." }));
             await writeSSE("[DONE]");
             if (currentRound) endRound(currentRound, null, "error");
+            endRequest(reqTelemetry);
             return;
           }
         } else {
@@ -400,6 +473,7 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
           }
           await writeSSE("[DONE]");
           if (currentRound) endRound(currentRound, null, "error");
+          endRequest(reqTelemetry);
           return;
         }
       }
@@ -414,6 +488,7 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
       );
       await writeSSE("[DONE]");
       if (currentRound) endRound(currentRound, null, "error");
+      endRequest(reqTelemetry);
       return;
     }
 
@@ -425,26 +500,24 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
     let hasToolCalls = false;
     roundUsage = null;
 
-    // Stall timeout: abort if no chunk received within LOCAL_STALL_TIMEOUT_MS (local models only).
-    // Remote APIs have their own timeouts and may legitimately take longer (e.g. large models).
-    const stallTimeoutMs = remoteConfig ? 0 : LOCAL_STALL_TIMEOUT_MS;
+    // Stall timeout: abort if no chunk received within the timeout window.
+    // Remote APIs get a longer timeout but still need one to prevent permanent hangs.
+    const stallTimeoutMs = remoteConfig ? REMOTE_STALL_TIMEOUT_MS : LOCAL_STALL_TIMEOUT_MS;
 
     try {
       while (true) {
         let done: boolean;
         let value: Uint8Array | undefined;
-        if (stallTimeoutMs > 0) {
+        {
           let stallTimer: ReturnType<typeof setTimeout> | undefined;
           const timeout = new Promise<never>((_, reject) => {
-            stallTimer = setTimeout(() => reject(new Error("LLM stream stalled — no data received for 60s")), stallTimeoutMs);
+            stallTimer = setTimeout(() => reject(new Error(`LLM stream stalled — no data received for ${stallTimeoutMs / 1000}s`)), stallTimeoutMs);
           });
           try {
             ({ done, value } = await Promise.race([reader.read(), timeout]));
           } finally {
             clearTimeout(stallTimer);
           }
-        } else {
-          ({ done, value } = await reader.read());
         }
 
         // Get complete SSE data lines (buffering partial lines across chunks)
@@ -527,6 +600,12 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
               })),
             });
 
+            // Pre-compute approval batch info before the tool loop
+            const approvalRequired = toolCalls.filter((tc) =>
+              needsApproval(tc.name, tc.arguments)
+            );
+            let approvalsSeen = 0;
+
             // Execute each tool call and append results (truncated to save tokens)
             for (const tc of toolCalls) {
               usedToolNames.add(tc.name);
@@ -540,7 +619,16 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
               );
 
               const toolStartMs = Date.now();
-              const toolResult = await executeTool(conversationId, tc);
+              const isApprovalTool = approvalRequired.includes(tc);
+              if (isApprovalTool) approvalsSeen++;
+              const toolResult = await executeTool(
+                conversationId,
+                tc,
+                isApprovalTool ? { index: approvalsSeen, total: approvalRequired.length } : undefined,
+              );
+              // Tool completion counts as inference progress — reset stall detector
+              // so multi-tool rounds don't trigger false-positive "inference stuck" restarts.
+              if (isLocalRequest) llamaManager.markChunkReceived();
 
               // Record tool call telemetry
               if (currentRound) {
@@ -555,7 +643,9 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
                 });
               }
 
-              const charLimit = DISCOVERY_TOOLS.has(tc.name)
+              const isDiscovery = DISCOVERY_TOOLS.has(tc.name) ||
+                (tc.name === "exec_command" && isCliDiscoveryCommand(tc.arguments?.command as string));
+              const charLimit = isDiscovery
                 ? MAX_DISCOVERY_RESULT_CHARS
                 : MAX_TOOL_RESULT_CHARS;
               currentMessages.push({
@@ -752,3 +842,6 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
 
 // prepareOrchestration and related types/interfaces have been extracted to
 // orchestrationPrep.ts and are re-exported from the top of this file.
+
+// For testing
+export { isCliDiscoveryCommand as _isCliDiscoveryCommand };

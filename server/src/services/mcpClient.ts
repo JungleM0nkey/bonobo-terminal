@@ -100,8 +100,12 @@ export class McpClientService {
     );
 
     // Wire up error / close handlers before connecting so we never miss events.
+    // SSE transport fires onerror with SseError whose message may be "SSE error: undefined"
+    // when the EventSource onerror event lacks .message (browser-spec Event, not ErrorEvent).
+    // Log at debug level to avoid noisy startup spam during reconnect cycles.
     transport.onerror = (err) => {
-      log.error(`transport error on "${config.name}": ${err.message}`);
+      const msg = err?.message || String(err) || "unknown error";
+      log.debug(`transport error on "${config.name}": ${msg}`);
     };
 
     transport.onclose = () => {
@@ -213,6 +217,10 @@ export class McpClientService {
   // Tool execution
   // -----------------------------------------------------------------------
 
+  /** Default timeout for MCP tool calls (60s). Prevents indefinite hangs
+   *  when an MCP server (e.g. Crawl4AI scraping a slow page) never responds. */
+  private static TOOL_CALL_TIMEOUT_MS = 60_000;
+
   /**
    * Call a tool on a specific server.
    */
@@ -224,10 +232,18 @@ export class McpClientService {
     const entry = this.getEntry(serverName);
 
     try {
-      const result = await entry.client.callTool({
-        name: toolName,
-        arguments: args,
-      });
+      const result = await Promise.race([
+        entry.client.callTool({
+          name: toolName,
+          arguments: args,
+        }),
+        new Promise<never>((_, reject) =>
+          setTimeout(
+            () => reject(new Error(`MCP tool call timed out after ${McpClientService.TOOL_CALL_TIMEOUT_MS / 1000}s`)),
+            McpClientService.TOOL_CALL_TIMEOUT_MS,
+          ),
+        ),
+      ]);
 
       // Normalize the SDK's union return type into our simplified shape.
       if ("content" in result && Array.isArray(result.content)) {
@@ -272,6 +288,24 @@ export class McpClientService {
    */
   isConnected(serverName: string): boolean {
     return this.servers.has(serverName);
+  }
+
+  /**
+   * Return the config for a connected server, or all connected servers.
+   * Safe to expose: strips internal fields, returns only name/transport/url.
+   */
+  getServerConfigs(serverName?: string): Array<Pick<McpServerConfig, "name" | "transport" | "url">> {
+    if (serverName !== undefined) {
+      const entry = this.servers.get(serverName);
+      if (!entry) return [];
+      const { name, transport, url } = entry.config;
+      return [{ name, transport, url }];
+    }
+    return [...this.servers.values()].map(({ config }) => ({
+      name: config.name,
+      transport: config.transport,
+      url: config.url,
+    }));
   }
 
   /**

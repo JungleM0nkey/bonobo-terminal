@@ -17,6 +17,7 @@ import {
   setActiveProfile,
   getActiveProfile,
   isOcliReadOnlyActive,
+  shouldInjectCliContext,
 } from "./cliToolLayer.js";
 
 // ---------------------------------------------------------------------------
@@ -254,5 +255,43 @@ describe("suggestProfiles", () => {
     for (const s of suggestions) {
       expect(s.name).toMatch(/^[a-z0-9-]+$/);
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// shouldInjectCliContext
+// ---------------------------------------------------------------------------
+
+describe("shouldInjectCliContext", () => {
+  it("matches API-related keywords", () => {
+    expect(shouldInjectCliContext("Use the gitea API to list repos")).toBe(true);
+    expect(shouldInjectCliContext("Call the ocli tool")).toBe(true);
+    expect(shouldInjectCliContext("Set up mcp2cli for crawl4ai")).toBe(true);
+    expect(shouldInjectCliContext("What swagger endpoints exist?")).toBe(true);
+    expect(shouldInjectCliContext("Configure the openapi spec")).toBe(true);
+    expect(shouldInjectCliContext("Check the rest api status")).toBe(true);
+    expect(shouldInjectCliContext("Switch to the bearer profile")).toBe(true);
+    expect(shouldInjectCliContext("Query the meilisearch index")).toBe(true);
+    expect(shouldInjectCliContext("Create a webhook for notifications")).toBe(true);
+    expect(shouldInjectCliContext("Check crawl4ai status")).toBe(true);
+  });
+
+  it("is case insensitive", () => {
+    expect(shouldInjectCliContext("GITEA repos")).toBe(true);
+    expect(shouldInjectCliContext("Swagger UI")).toBe(true);
+    expect(shouldInjectCliContext("REST API docs")).toBe(true);
+  });
+
+  it("rejects non-API messages", () => {
+    expect(shouldInjectCliContext("What is the weather?")).toBe(false);
+    expect(shouldInjectCliContext("Help me write a function")).toBe(false);
+    expect(shouldInjectCliContext("Explain Docker")).toBe(false);
+    expect(shouldInjectCliContext("What's 2 + 2?")).toBe(false);
+    expect(shouldInjectCliContext("List files in /home")).toBe(false);
+    expect(shouldInjectCliContext("Show me the git log")).toBe(false);
+  });
+
+  it("handles empty string", () => {
+    expect(shouldInjectCliContext("")).toBe(false);
   });
 });

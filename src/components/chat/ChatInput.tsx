@@ -1,11 +1,15 @@
-import { useRef, useCallback, useState, forwardRef, useImperativeHandle } from "react";
-import { Textarea, ActionIcon, Group, Image, Box, Text, Tooltip, CopyButton } from "@mantine/core";
-import { IconSend2, IconPaperclip, IconPlayerStop, IconX, IconFile, IconCopy, IconCheck, IconDownload, IconRefresh } from "@tabler/icons-react";
+import { useCallback, useState, forwardRef, useImperativeHandle } from "react";
+import { Textarea, ActionIcon, Group, Box, Text, Tooltip, CopyButton, Button } from "@mantine/core";
+import { IconSend2, IconPaperclip, IconPlayerStop, IconCopy, IconCheck, IconDownload, IconRefresh, IconPlayerPlay } from "@tabler/icons-react";
 import { SlashCommandMenu } from "./SlashCommandMenu";
+import { FileAttachmentChip } from "./FileAttachmentChip";
 import { isSlashCommand } from "../../services/slashCommands";
-import { isImageFile, validateFile, getAcceptTypes } from "../../utils/fileValidation";
+import { isImageFile, getAcceptTypes } from "../../utils/fileValidation";
 import { exportMessageAsMarkdown } from "../../services/exportService";
 import { useAppStore } from "../../stores/appStore";
+import { apiFetch } from "../../services/api";
+import { useInputHistory } from "../../hooks/useInputHistory";
+import { useFileAttachment } from "../../hooks/useFileAttachment";
 import classes from "./ChatInput.module.css";
 
 interface ChatInputProps {
@@ -29,79 +33,52 @@ export interface ChatInputHandle {
 
 export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
   function ChatInput({ onSend, onStop, disabled = false, isStreaming = false, history = [], lastAssistantText, lastAssistantTimestamp, onRegenerate }, ref) {
-    const fileInputRef = useRef<HTMLInputElement>(null);
-    const presetLabel = useAppStore((s) => s.presetLabel);
     const speed = useAppStore((s) => s.streamingSpeed);
+    const llamaStatus = useAppStore((s) => s.llamaStatus);
+    const llamaError = useAppStore((s) => s.llamaError);
+    const presetIsRemote = useAppStore((s) => s.presetIsRemote);
+    const modelReady = presetIsRemote || llamaStatus === "running";
     const [value, setValue] = useState("");
-    const [attachedFile, setAttachedFile] = useState<File | null>(null);
-    const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-    const [fileError, setFileError] = useState<string | null>(null);
     const [showSlashMenu, setShowSlashMenu] = useState(false);
+    const [startingModel, setStartingModel] = useState(false);
+    const [bannerFlash, setBannerFlash] = useState(false);
 
-    // --- Input history (shell-style up/down) ---
-    const historyIndex = useRef(-1); // -1 = not browsing
-    const draft = useRef(""); // saves in-progress text when entering history
+    // --- Extracted hooks ---
+    const {
+      attachedFile, previewUrl, fileError, fileInputRef,
+      clearFile, doAttachFile, handleFileSelect, handlePaste,
+    } = useFileAttachment();
 
-    const clearFile = useCallback(() => {
-      setAttachedFile(null);
-      setFileError(null);
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
-      setPreviewUrl(null);
-      if (fileInputRef.current) fileInputRef.current.value = "";
-    }, [previewUrl]);
+    const { handleHistoryKey, resetHistory } = useInputHistory({
+      history, value, setValue, showSlashMenu,
+    });
 
-    const doAttachFile = useCallback(
-      (file: File) => {
-        const error = validateFile(file);
-        if (error) {
-          setFileError(error);
-          return;
+    // Show the "model not ready" banner when there's content to send but model is down
+    const showModelBanner = !modelReady && !isSlashCommand(value) && llamaStatus !== "starting";
+
+    const handleStartModel = useCallback(async () => {
+      setStartingModel(true);
+      try {
+        const res = await apiFetch("/api/llama/start", { method: "POST" });
+        if (res.ok) {
+          const data = await res.json();
+          useAppStore.getState().setLlamaStatus(data.status);
         }
+      } catch {
+        // Status will update via SSE stream
+      } finally {
+        setStartingModel(false);
+      }
+    }, []);
 
-        setFileError(null);
-        setAttachedFile(file);
-        if (previewUrl) URL.revokeObjectURL(previewUrl);
-
-        if (isImageFile(file)) {
-          setPreviewUrl(URL.createObjectURL(file));
-        } else {
-          setPreviewUrl(null); // text files get icon-only chip
-        }
-      },
-      [previewUrl]
-    );
+    // Flash the banner when user tries to send with model not ready
+    const flashBanner = useCallback(() => {
+      setBannerFlash(true);
+      setTimeout(() => setBannerFlash(false), 600);
+    }, []);
 
     // Expose attachFile for parent (drag-and-drop from ChatPanel)
     useImperativeHandle(ref, () => ({ attachFile: doAttachFile }), [doAttachFile]);
-
-    const handleFileSelect = useCallback(
-      (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        doAttachFile(file);
-      },
-      [doAttachFile]
-    );
-
-    const handlePaste = useCallback(
-      (e: React.ClipboardEvent) => {
-        const items = e.clipboardData?.items;
-        if (!items) return;
-
-        for (const item of items) {
-          if (item.kind === "file") {
-            const file = item.getAsFile();
-            if (file) {
-              e.preventDefault();
-              doAttachFile(file);
-              return;
-            }
-          }
-        }
-        // If no files found, let normal text paste proceed
-      },
-      [doAttachFile]
-    );
 
     const handleExportLastMessage = useCallback(() => {
       if (lastAssistantText && lastAssistantTimestamp) {
@@ -134,21 +111,21 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
         }
       }
 
-      if (!finalMessage) return;
+      if (!finalMessage && !fileToSend) return;
       onSend(finalMessage, fileToSend);
       setValue("");
       clearFile();
-      historyIndex.current = -1;
-      draft.current = "";
-    }, [onSend, value, attachedFile, clearFile]);
+      resetHistory();
+    }, [onSend, value, attachedFile, clearFile, resetHistory]);
 
     const handleChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
       const newValue = e.currentTarget.value;
       setValue(newValue);
-      historyIndex.current = -1; // reset history browsing on manual input
-      // Show slash menu when input starts with "/" and is on the first line
-      setShowSlashMenu(isSlashCommand(newValue) && !newValue.includes("\n"));
-    }, []);
+      resetHistory();
+      // Show slash menu when input starts with "/" (even just "/" alone) and is on the first line
+      const startsWithSlash = newValue.trimStart().startsWith("/");
+      setShowSlashMenu(startsWithSlash && !newValue.includes("\n"));
+    }, [resetHistory]);
 
     const handleSlashSelect = useCallback((selected: string) => {
       if (!selected) {
@@ -160,12 +137,11 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       const hasSpace = selected.includes(" ");
       setValue(selected + (hasSpace ? "" : " "));
       // If it's a complete command with no args needed, or has args already, auto-send
-      const noArgCommands = ["/models", "/clear", "/help", "/screenshot"];
+      const noArgCommands = ["/models", "/clear", "/help", "/screenshot", "/resources", "/dump"];
       if (noArgCommands.includes(selected) || hasSpace) {
         // Defer to next tick so state updates first
         setTimeout(() => {
-          const finalValue = hasSpace ? selected : selected;
-          onSend(finalValue);
+          onSend(selected);
           setValue("");
           setShowSlashMenu(false);
         }, 0);
@@ -184,45 +160,27 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
         }
 
         // Shell-style history: up/down cycle through previous messages
-        if (history.length > 0 && !showSlashMenu && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
-          const isMultiline = value.includes("\n");
-          if (!isMultiline) {
-            if (e.key === "ArrowUp") {
-              e.preventDefault();
-              if (historyIndex.current === -1) {
-                draft.current = value; // save current input
-                historyIndex.current = history.length - 1;
-              } else if (historyIndex.current > 0) {
-                historyIndex.current--;
-              }
-              setValue(history[historyIndex.current]);
-            } else {
-              e.preventDefault();
-              if (historyIndex.current === -1) return; // nothing to do
-              if (historyIndex.current < history.length - 1) {
-                historyIndex.current++;
-                setValue(history[historyIndex.current]);
-              } else {
-                // Past newest — restore draft
-                historyIndex.current = -1;
-                setValue(draft.current);
-              }
-            }
-            return;
-          }
-        }
+        if (handleHistoryKey(e)) return;
 
         if (e.key === "Enter" && !e.shiftKey) {
           e.preventDefault();
-          // Allow slash commands (like /screenshot) even while streaming
-          if (isStreaming && !isSlashCommand(value)) return;
+          const slash = isSlashCommand(value);
+          // Allow slash commands even while streaming or when model isn't ready
+          if (isStreaming && !slash) return;
+          if (!modelReady && !slash) {
+            if (value.trim()) flashBanner();
+            return;
+          }
           handleSend();
         }
       },
-      [handleSend, isStreaming, showSlashMenu, history, value]
+      [handleSend, isStreaming, modelReady, showSlashMenu, handleHistoryKey, value, flashBanner]
     );
 
-    const canSend = (value.trim().length > 0 || attachedFile !== null) && !disabled && !isStreaming;
+    const hasContent = value.trim().length > 0 || attachedFile !== null;
+    const isSlash = isSlashCommand(value);
+    // Allow sending slash commands even when model isn't ready (they don't need the LLM)
+    const canSend = hasContent && !disabled && !isStreaming && (modelReady || isSlash);
 
     // Build the accept attribute for the file input
     const acceptTypes = getAcceptTypes();
@@ -239,30 +197,11 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
         <Box className={classes.container}>
           {/* Inline attachment preview */}
           {attachedFile && (
-            <Box className={classes.attachmentRow}>
-              <Box className={classes.attachmentChip}>
-                {previewUrl ? (
-                  <Image
-                    src={previewUrl}
-                    alt="Attachment"
-                    h={40}
-                    w={40}
-                    radius={2}
-                    fit="cover"
-                  />
-                ) : (
-                  <Box className={classes.fileIcon}>
-                    <IconFile size={20} stroke={1.5} />
-                  </Box>
-                )}
-                <Text size="xs" c="dimmed" truncate style={{ maxWidth: 160 }}>
-                  {attachedFile.name}
-                </Text>
-                <ActionIcon size="xs" variant="subtle" onClick={clearFile} aria-label="Remove attachment">
-                  <IconX size={12} />
-                </ActionIcon>
-              </Box>
-            </Box>
+            <FileAttachmentChip
+              file={attachedFile}
+              previewUrl={previewUrl}
+              onRemove={clearFile}
+            />
           )}
           {fileError && (
             <Text size="xs" c="red" px="sm" pt={4}>
@@ -270,15 +209,42 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
             </Text>
           )}
 
+          {/* Model not ready banner */}
+          {showModelBanner && (
+            <div className={`${classes.modelBanner} ${bannerFlash ? classes.modelBannerFlash : ""}`}>
+              <Text size="xs" c="dimmed" span>
+                {llamaStatus === "error"
+                  ? `Model error${llamaError ? `: ${llamaError.length > 80 ? llamaError.slice(0, 80) + "..." : llamaError}` : ""}`
+                  : "No model loaded"}
+              </Text>
+              <Button
+                size="compact-xs"
+                variant="light"
+                color="green"
+                leftSection={<IconPlayerPlay size={11} />}
+                onClick={handleStartModel}
+                loading={startingModel}
+                className={classes.startBtn}
+              >
+                Start
+              </Button>
+            </div>
+          )}
+          {llamaStatus === "starting" && (
+            <div className={classes.modelBanner}>
+              <Text size="xs" c="dimmed" span>Starting model<span className={classes.loadingDots} /></Text>
+            </div>
+          )}
+
           {/* Input row */}
-          <Group gap={0} align="flex-end" wrap="nowrap" className={classes.inputRow}>
+          <Group gap={0} align="flex-end" wrap="nowrap" className={classes.inputRow} data-muted={llamaStatus === "starting" || undefined}>
             <Tooltip label="Attach file" position="top">
               <ActionIcon
                 size="lg"
                 variant="subtle"
                 color="gray"
                 onClick={() => fileInputRef.current?.click()}
-                disabled={disabled || isStreaming}
+                disabled={disabled || isStreaming || llamaStatus === "starting"}
                 aria-label="Attach file"
                 className={classes.iconBtn}
               >
@@ -299,7 +265,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
               autosize
               minRows={1}
               maxRows={8}
-              disabled={disabled}
+              disabled={disabled || llamaStatus === "starting"}
               value={value}
               onChange={handleChange}
               onKeyDown={handleKeyDown}
@@ -320,15 +286,28 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
                 </ActionIcon>
               </Tooltip>
             ) : (
-              <Tooltip label="Send message" position="top">
+              <Tooltip
+                label={
+                  !modelReady && !isSlash && hasContent
+                    ? `Model is ${llamaStatus} — start it first`
+                    : "Send message"
+                }
+                position="top"
+              >
                 <ActionIcon
                   size="lg"
                   variant="subtle"
-                  onClick={handleSend}
-                  disabled={!canSend}
+                  onClick={() => {
+                    if (!modelReady && !isSlash && hasContent) {
+                      flashBanner();
+                    } else {
+                      handleSend();
+                    }
+                  }}
+                  disabled={!canSend && !(hasContent && !isSlash && !modelReady)}
                   aria-label="Send message"
                   className={classes.sendBtn}
-                  data-visible={canSend || undefined}
+                  data-visible={canSend || (hasContent && !isSlash && !modelReady) || undefined}
                 >
                   <IconSend2 size={16} stroke={1.5} />
                 </ActionIcon>
@@ -368,7 +347,6 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
             <span className={classes.statusText} data-warn={value.length > 4000 || undefined}>
               {[
                 ...(value.length > 0 ? [`${value.length.toLocaleString()} chars`] : []),
-                ...(presetLabel ? [presetLabel] : []),
                 ...(speed > 0 ? [`${speed.toFixed(1)} t/s`] : []),
               ].join(" \u00b7 ")}
             </span>

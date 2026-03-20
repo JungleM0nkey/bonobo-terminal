@@ -119,7 +119,8 @@ export function handleApprovalClose(
 export async function requestApproval(
   convId: string,
   toolCall: ToolCall,
-  riskTier: string
+  riskTier: string,
+  batchInfo?: { index: number; total: number }
 ): Promise<boolean> {
   const connections = approvalConnections.get(convId);
   if (!connections || connections.size === 0) {
@@ -141,6 +142,10 @@ export async function requestApproval(
       arguments: sanitizedArgs,
       riskTier,
     },
+    ...(batchInfo && batchInfo.total > 1 && {
+      approvalIndex: batchInfo.index,
+      approvalTotal: batchInfo.total,
+    }),
   });
 
   for (const ws of connections) {
@@ -151,14 +156,14 @@ export async function requestApproval(
     }
   }
 
-  // Wait for approval/denial
+  // Wait for approval/denial (60s timeout, auto-deny if no response)
   return new Promise<boolean>((resolvePromise) => {
     const timer = setTimeout(() => {
       if (pendingApprovals.has(toolCall.id)) {
         pendingApprovals.delete(toolCall.id);
         resolvePromise(false);
       }
-    }, 300_000);
+    }, 60_000);
 
     pendingApprovals.set(toolCall.id, {
       resolve: (approved: boolean) => {

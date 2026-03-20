@@ -29,10 +29,31 @@ import {
   type ModelPreset,
 } from "../config/modelPresets.js";
 import { writeFileSync, mkdirSync } from "node:fs";
-import { ensurePortFree, killByPort } from "./portGuard.js";
+import { ensurePortFree, killByPort, findPidsOnPort } from "./portGuard.js";
 import { HealthMonitor } from "./llamaHealthMonitor.js";
 
 export type LlamaStatus = "stopped" | "starting" | "running" | "stopping" | "error";
+
+export interface CrashRecord {
+  timestamp: number;
+  exitCode: number | null;
+  signal: string;
+  uptimeMs: number;
+  autoRestarted: boolean;
+  presetId: string | null;
+}
+
+/** Map common exit codes to human-readable signal names. */
+const EXIT_CODE_SIGNALS: Record<number, string> = {
+  0: "clean exit",
+  134: "SIGABRT",
+  137: "SIGKILL",
+  139: "SIGSEGV",
+  143: "SIGTERM",
+};
+
+/** Max number of crash records retained. */
+const CRASH_HISTORY_MAX = 10;
 
 export interface LlamaConfig {
   binary: string;
@@ -71,11 +92,33 @@ class LlamaManagerImpl extends EventEmitter {
   /** True when an auto-restart is scheduled but hasn't fired yet. */
   private _autoRestartPending = false;
 
+  /** Ring buffer of recent crash records (max CRASH_HISTORY_MAX). */
+  private _crashHistory: CrashRecord[] = [];
+
   /** Async mutex — serialises start/stop/swap/restart to prevent races. */
   private _opLock: Promise<void> = Promise.resolve();
 
   /** When true, chatOrchestrator should reject new requests (503 + Retry-After). */
   private _draining = false;
+
+  /** PID of an adopted (externally spawned) process discovered via probe().
+   *  When set, a polling loop monitors /proc/<pid> for liveness. */
+  private _adoptedPid: number | null = null;
+  private _adoptedPollTimer: ReturnType<typeof setInterval> | null = null;
+
+  /** Count of active compaction operations (Layers 1+2).
+   *  During this window the LLM slot is free for a short summarization call.
+   *  A counter (not boolean) handles concurrent requests safely. */
+  private _compactionCount = 0;
+
+  setCompactionMode(active: boolean): void {
+    this._compactionCount += active ? 1 : -1;
+    if (this._compactionCount < 0) this._compactionCount = 0;
+  }
+
+  get isCompactionMode(): boolean {
+    return this._compactionCount > 0;
+  }
 
   /** Extracted health-check lifecycle (interval, backoff, frozen-process detection). */
   private readonly healthMonitor: HealthMonitor;
@@ -138,7 +181,13 @@ class LlamaManagerImpl extends EventEmitter {
       },
       getStatus: () => this._status as "starting" | "running" | "error" | "stopped",
       getStartedAt: () => this.startedAt,
-      hasProcessExited: () => !!(this.proc && this.proc.exitCode !== null),
+      hasProcessExited: () => {
+        if (this.proc) return this.proc.exitCode !== null;
+        if (this._adoptedPid) {
+          try { process.kill(this._adoptedPid, 0); return false; } catch { return true; }
+        }
+        return false; // no process to check
+      },
       getProcessExitCode: () => this.proc?.exitCode ?? null,
     });
   }
@@ -148,7 +197,7 @@ class LlamaManagerImpl extends EventEmitter {
   }
 
   get pid(): number | null {
-    return this.proc?.pid ?? null;
+    return this.proc?.pid ?? this._adoptedPid;
   }
 
   get error(): string | null {
@@ -171,6 +220,11 @@ class LlamaManagerImpl extends EventEmitter {
   /** True when an auto-restart has been scheduled and hasn't completed yet. */
   get autoRestartPending(): boolean {
     return this._autoRestartPending;
+  }
+
+  /** Recent crash history (newest last, max 10 entries). */
+  get crashHistory(): CrashRecord[] {
+    return [...this._crashHistory];
   }
 
   // --- Request activity tracking (delegated to HealthMonitor) ---
@@ -424,7 +478,10 @@ class LlamaManagerImpl extends EventEmitter {
       throw new Error(`Cannot start: currently ${this._status}`);
     }
 
-    // Clean up any leftover managed process
+    // Clean up any leftover managed or adopted process
+    this._compactionCount = 0;
+    this._stopAdoptedPollLoop();
+    this._adoptedPid = null;
     if (this.proc) {
       try { this.proc.kill(); } catch { /* expected: process already dead */ }
       this.proc = null;
@@ -491,13 +548,37 @@ class LlamaManagerImpl extends EventEmitter {
       this.proc.exited.then((code) => {
         if (this._status !== "stopping" && this._status !== "stopped") {
           const uptime = Date.now() - this.startedAt;
+          const signal = code != null ? (EXIT_CODE_SIGNALS[code] ?? `unknown(${code})`) : "unknown";
+          const willRestart = uptime >= AUTO_RESTART_MIN_UPTIME_MS;
+
+          // Structured crash log
+          log.error(
+            `llama-server crashed: exit_code=${code ?? "null"} signal=${signal} ` +
+            `uptime=${(uptime / 1000).toFixed(1)}s auto_restart=${willRestart} ` +
+            `preset=${this.config.activePresetId ?? "none"}`,
+          );
+
+          // Record crash in ring buffer
+          const record: CrashRecord = {
+            timestamp: Date.now(),
+            exitCode: code ?? null,
+            signal,
+            uptimeMs: uptime,
+            autoRestarted: willRestart,
+            presetId: this.config.activePresetId,
+          };
+          this._crashHistory.push(record);
+          if (this._crashHistory.length > CRASH_HISTORY_MAX) {
+            this._crashHistory.shift();
+          }
+
           this._error = `Process exited with code ${code}`;
           this.setStatus("error");
 
           // Auto-restart if the server ran for a reasonable time (not a startup crash loop)
-          if (uptime >= AUTO_RESTART_MIN_UPTIME_MS) {
+          if (willRestart) {
             this._autoRestartPending = true;
-            log.info(`crashed after ${(uptime / 1000).toFixed(1)}s — auto-restarting in ${AUTO_RESTART_COOLDOWN_MS / 1000}s`);
+            log.info(`auto-restarting in ${AUTO_RESTART_COOLDOWN_MS / 1000}s`);
             setTimeout(() => {
               this._autoRestartPending = false;
               if (this._status === "error") {
@@ -573,6 +654,8 @@ class LlamaManagerImpl extends EventEmitter {
 
   destroy(): void {
     this.healthMonitor.stop();
+    this._stopAdoptedPollLoop();
+    this._adoptedPid = null;
     if (this.proc) {
       try { this.proc.kill(); } catch { /* expected: process already dead */ }
       this.proc = null;
@@ -584,6 +667,8 @@ class LlamaManagerImpl extends EventEmitter {
    *  the already-running llama-server instead of restarting it. */
   detach(): void {
     this.healthMonitor.stop();
+    this._stopAdoptedPollLoop();
+    this._adoptedPid = null;
     this.proc = null;
     this._autoRestartPending = false;
   }
@@ -591,6 +676,7 @@ class LlamaManagerImpl extends EventEmitter {
   /**
    * Probe the LLM server health endpoint.
    * Retries up to 3 times with 2s intervals to handle slow-starting servers.
+   * If a running server is found, adopts its PID and monitors liveness.
    */
   async probe(): Promise<void> {
     const maxAttempts = 3;
@@ -605,9 +691,20 @@ class LlamaManagerImpl extends EventEmitter {
           this._error = null;
           this._supportsNativeTools = null;
           this._nativeToolsCheck = null;
+
+          // Adopt the orphaned process: find its PID so we can detect crashes.
+          const pids = await findPidsOnPort(this.config.port);
+          if (pids.length > 0) {
+            this._adoptedPid = pids[0];
+            this.startedAt = Date.now(); // Track adoption time for uptime guard
+            this._startAdoptedPollLoop();
+            log.info(`probe succeeded on attempt ${attempt} — adopted PID ${pids[0]}`);
+          } else {
+            log.info(`probe succeeded on attempt ${attempt} (PID not discoverable)`);
+          }
+
           this.setStatus("running");
           this.healthMonitor.start();
-          log.info(`probe succeeded on attempt ${attempt}`);
           return;
         }
       } catch {
@@ -621,6 +718,52 @@ class LlamaManagerImpl extends EventEmitter {
     }
     // All attempts failed — status stays "stopped"
     log.info("probe: no server detected after 3 attempts");
+  }
+
+  /** Poll /proc/<pid> every 2s to detect when an adopted process dies.
+   *  Triggers the same crash handling as a native subprocess exit. */
+  private _startAdoptedPollLoop(): void {
+    this._stopAdoptedPollLoop();
+    const pid = this._adoptedPid;
+    if (!pid) return;
+
+    this._adoptedPollTimer = setInterval(() => {
+      try {
+        process.kill(pid, 0); // throws if process is dead
+      } catch {
+        const uptime = Date.now() - this.startedAt;
+        const willRestart = uptime >= AUTO_RESTART_MIN_UPTIME_MS;
+        log.error(
+          `adopted process ${pid} is dead — uptime=${(uptime / 1000).toFixed(1)}s auto_restart=${willRestart}`,
+        );
+        this._stopAdoptedPollLoop();
+        this._adoptedPid = null;
+        this._error = `Adopted process ${pid} exited unexpectedly`;
+        this.setStatus("error");
+        this.healthMonitor.stop();
+
+        // Auto-restart only if the process ran long enough (prevents crash loop)
+        if (willRestart) {
+          this._autoRestartPending = true;
+          log.info(`auto-restarting in ${AUTO_RESTART_COOLDOWN_MS / 1000}s`);
+          setTimeout(() => {
+            this._autoRestartPending = false;
+            if (this._status === "error") {
+              this.start().catch((err) =>
+                log.error(`auto-restart failed: ${getErrorMessage(err)}`),
+              );
+            }
+          }, AUTO_RESTART_COOLDOWN_MS);
+        }
+      }
+    }, 2000);
+  }
+
+  private _stopAdoptedPollLoop(): void {
+    if (this._adoptedPollTimer) {
+      clearInterval(this._adoptedPollTimer);
+      this._adoptedPollTimer = null;
+    }
   }
 
   private setStatus(status: LlamaStatus): void {
@@ -641,6 +784,10 @@ class LlamaManagerImpl extends EventEmitter {
    * If the child produces more than MAX_LINES_PER_SEC lines/sec, excess
    * lines are dropped and a periodic summary is logged instead.
    */
+  /** Pattern matching crash-indicator lines on stderr that should be promoted to warn. */
+  private static readonly STDERR_CRASH_PATTERN =
+    /\b(error|fatal|abort|segfault|assert|CUDA error|illegal memory)\b/i;
+
   private async pipeOutput(
     stream: ReadableStream<Uint8Array> | null,
     label: string
@@ -674,7 +821,12 @@ class LlamaManagerImpl extends EventEmitter {
 
           lineCount++;
           if (lineCount <= MAX_LINES_PER_SEC) {
-            log.debug(`[${label}] ${line}`);
+            // Promote stderr lines containing crash indicators to warn level
+            if (label === "stderr" && LlamaManagerImpl.STDERR_CRASH_PATTERN.test(line)) {
+              log.warn(`[${label}] ${line}`);
+            } else {
+              log.debug(`[${label}] ${line}`);
+            }
           } else {
             droppedCount++;
           }

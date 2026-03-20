@@ -1,0 +1,220 @@
+/**
+ * telemetryCollector.ts
+ *
+ * Per-conversation ring buffer that accumulates debug telemetry during
+ * chat orchestration. Data is stored in process memory and lost on restart.
+ * The `/dump` command reads this data via `getTelemetry()`.
+ */
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
+
+export interface ToolCallTelemetry {
+  id: string;
+  name: string;
+  riskTier: string;
+  approved: boolean;
+  durationMs: number;
+  resultStatus: "success" | "error" | "denied";
+  resultLength: number;
+}
+
+export interface RoundTelemetry {
+  roundNumber: number;
+  startMs: number;
+  durationMs: number;
+  ttftMs: number | null;
+  promptTokens: number;
+  completionTokens: number;
+  toolCallsMade: ToolCallTelemetry[];
+  finishReason: string;
+}
+
+export interface TrimTelemetry {
+  method: "smart" | "basic" | "none";
+  tokensBefore: number;
+  tokensAfter: number;
+  budget: number;
+  messagesTotal: number;
+  messagesKept: number;
+  messagesDropped: number;
+  relevanceScores?: Array<{
+    groupIndex: number;
+    score: number;
+    kept: boolean;
+    tokenCount: number;
+  }>;
+  summarizationUsed: boolean;
+  toolResultsAged: number;
+  compactionFired: boolean;
+}
+
+export interface RequestTelemetry {
+  requestId: string;
+  timestamp: number;
+
+  // Timing
+  requestStartMs: number;
+  ttftMs: number | null;
+  totalDurationMs: number;
+
+  // Model
+  presetId: string;
+  presetLabel: string;
+  remote: boolean;
+  nativeToolCalling: boolean;
+  modelId: string;
+
+  // System prompt
+  systemPromptLength: number;
+  /** Length of CLI tool context injected (0 when keyword-gated out). */
+  cliToolContextLength: number;
+
+  // Tool selection
+  toolsSelected: string[];
+  toolTriggersFired: string[];
+  toolCap: number;
+  mcpToolsCount: number;
+
+  // Context trimming
+  trim: TrimTelemetry | null;
+
+  // Per-round
+  rounds: RoundTelemetry[];
+
+  // Totals
+  totalPromptTokens: number;
+  totalCompletionTokens: number;
+  totalTokens: number;
+}
+
+// ---------------------------------------------------------------------------
+// Ring buffer
+// ---------------------------------------------------------------------------
+
+const MAX_REQUESTS_PER_CONVERSATION = 10;
+
+const store = new Map<string, RequestTelemetry[]>();
+
+// ---------------------------------------------------------------------------
+// Public API
+// ---------------------------------------------------------------------------
+
+/** Start tracking a new request. Returns a mutable RequestTelemetry object. */
+export function startRequest(
+  conversationId: string,
+  init: {
+    presetId: string;
+    presetLabel: string;
+    remote: boolean;
+    nativeToolCalling: boolean;
+    modelId: string;
+    systemPromptLength: number;
+    cliToolContextLength: number;
+    toolsSelected: string[];
+    toolTriggersFired: string[];
+    mcpToolsCount: number;
+    toolCap: number;
+  },
+): RequestTelemetry {
+  const req: RequestTelemetry = {
+    requestId: crypto.randomUUID(),
+    timestamp: Date.now(),
+    requestStartMs: Date.now(),
+    ttftMs: null,
+    totalDurationMs: 0,
+    ...init,
+    trim: null,
+    rounds: [],
+    totalPromptTokens: 0,
+    totalCompletionTokens: 0,
+    totalTokens: 0,
+  };
+
+  let list = store.get(conversationId);
+  if (!list) {
+    list = [];
+    store.set(conversationId, list);
+  }
+  list.push(req);
+
+  // Enforce ring buffer limit
+  if (list.length > MAX_REQUESTS_PER_CONVERSATION) {
+    list.shift();
+  }
+
+  return req;
+}
+
+/** Record first-token timing for the current round. */
+export function recordTTFT(req: RequestTelemetry, roundStartMs: number): void {
+  const ttft = Date.now() - roundStartMs;
+  if (req.rounds.length > 0) {
+    const round = req.rounds[req.rounds.length - 1];
+    if (round.ttftMs === null) round.ttftMs = ttft;
+  }
+  // Also set request-level TTFT (first round only)
+  if (req.ttftMs === null) req.ttftMs = ttft;
+}
+
+/** Start a new round in the request. */
+export function startRound(req: RequestTelemetry, roundNumber: number): RoundTelemetry {
+  const round: RoundTelemetry = {
+    roundNumber,
+    startMs: Date.now(),
+    durationMs: 0,
+    ttftMs: null,
+    promptTokens: 0,
+    completionTokens: 0,
+    toolCallsMade: [],
+    finishReason: "unknown",
+  };
+  req.rounds.push(round);
+  return round;
+}
+
+/** Finalize a round with usage and finish reason. */
+export function endRound(
+  round: RoundTelemetry,
+  usage: { prompt_tokens: number; completion_tokens: number } | null,
+  finishReason: string,
+): void {
+  round.durationMs = Date.now() - round.startMs;
+  if (usage) {
+    round.promptTokens = usage.prompt_tokens;
+    round.completionTokens = usage.completion_tokens;
+  }
+  round.finishReason = finishReason;
+}
+
+/** Finalize the entire request. */
+export function endRequest(req: RequestTelemetry): void {
+  req.totalDurationMs = Date.now() - req.requestStartMs;
+  // Sum round-level tokens
+  for (const round of req.rounds) {
+    req.totalPromptTokens += round.promptTokens;
+    req.totalCompletionTokens += round.completionTokens;
+  }
+  req.totalTokens = req.totalPromptTokens + req.totalCompletionTokens;
+}
+
+/** Record context trimming info. */
+export function recordTrim(req: RequestTelemetry, trim: TrimTelemetry): void {
+  req.trim = trim;
+}
+
+/** Record a tool call execution within the current round. */
+export function recordToolCall(round: RoundTelemetry, tc: ToolCallTelemetry): void {
+  round.toolCallsMade.push(tc);
+}
+
+/** Get all telemetry for a conversation. */
+export function getTelemetry(conversationId: string): RequestTelemetry[] {
+  return store.get(conversationId) ?? [];
+}
+
+/** Clear telemetry for a conversation (e.g., on /clear). */
+export function clearTelemetry(conversationId: string): void {
+  store.delete(conversationId);
+}

@@ -60,6 +60,12 @@ screenshotRoutes.get("/screenshots/:id/thumb", async (c) => {
   });
 });
 
+// DELETE /screenshots — delete all screenshots
+screenshotRoutes.delete("/screenshots", async (c) => {
+  const count = await screenshotManager.deleteAll();
+  return c.json({ deleted: count });
+});
+
 // DELETE /screenshots/:id
 screenshotRoutes.delete("/screenshots/:id", async (c) => {
   const id = decodeURIComponent(c.req.param("id"));

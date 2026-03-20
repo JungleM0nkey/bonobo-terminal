@@ -1,0 +1,92 @@
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.card {
+  border-left: 2px solid var(--mantine-color-teal-5);
+  border-radius: 0 var(--mantine-radius-sm) var(--mantine-radius-sm) 0;
+  background: light-dark(
+    var(--mantine-color-dark-0),
+    var(--mantine-color-dark-6)
+  );
+  padding: 10px 12px;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+  animation: cardSlideIn 200ms ease-out;
+
+  &:hover {
+    background: light-dark(
+      var(--mantine-color-teal-0),
+      var(--mantine-color-dark-5)
+    );
+  }
+}
+
+.card[data-status="registered"] {
+  border-left-color: var(--mantine-color-dimmed);
+  opacity: 0.6;
+  cursor: default;
+
+  &:hover {
+    background: light-dark(
+      var(--mantine-color-dark-0),
+      var(--mantine-color-dark-6)
+    );
+  }
+}
+
+.card[data-status="adding"] {
+  border-left-color: var(--mantine-color-cyan-5);
+  animation: pulse 1.5s ease-in-out infinite;
+}
+
+.card[data-status="added"] {
+  border-left-color: var(--mantine-color-green-5);
+  cursor: default;
+
+  &:hover {
+    background: light-dark(
+      var(--mantine-color-dark-0),
+      var(--mantine-color-dark-6)
+    );
+  }
+}
+
+.card[data-status="error"] {
+  border-left-color: var(--mantine-color-red-5);
+
+  &:hover {
+    background: light-dark(
+      var(--mantine-color-red-0),
+      color-mix(in srgb, var(--mantine-color-dark-6) 90%, var(--mantine-color-red-9))
+    );
+  }
+}
+
+@keyframes cardSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.7; }
+}
+
+.spin {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}

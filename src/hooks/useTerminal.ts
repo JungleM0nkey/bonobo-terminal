@@ -87,6 +87,8 @@ export function useTerminal({ conversationId }: UseTerminalOptions) {
     const resizeObserver = new ResizeObserver(() => {
       cancelAnimationFrame(rafId);
       rafId = requestAnimationFrame(() => {
+        // Skip fit when container is hidden (e.g. tab switch → display:none)
+        if (container.offsetWidth === 0 || container.offsetHeight === 0) return;
         fitAddon.fit();
         ws.resize(term.cols, term.rows);
       });

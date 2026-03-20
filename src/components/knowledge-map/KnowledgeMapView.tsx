@@ -31,7 +31,7 @@ const POLL_INTERVAL = KMAP_POLL_MS;
 const FIT_VIEW_OPTS = { padding: 0.25, duration: 400 };
 
 /* ── Main knowledge map ── */
-function KnowledgeMapInner() {
+function KnowledgeMapInner({ legendOpen }: { legendOpen: boolean }) {
   const [nodes, setNodes, onNodesChange] = useNodesState([] as Node[]);
   const [edges, setEdges, onEdgesChange] = useEdgesState([] as Edge[]);
   const [loading, setLoading] = useState(true);
@@ -161,8 +161,8 @@ function KnowledgeMapInner() {
           return {
             ...e,
             style: isConnected
-              ? { stroke: highlightColor, strokeWidth: 2.5, opacity: 0.85 }
-              : { stroke: "rgba(100,116,139,0.08)", strokeWidth: 1 },
+              ? { stroke: highlightColor, strokeWidth: 2, opacity: 0.9 }
+              : { stroke: "rgba(100,116,139,0.06)", strokeWidth: 1 },
           };
         }),
       );
@@ -185,7 +185,7 @@ function KnowledgeMapInner() {
           const base = baseMap.get(e.id);
           return base
             ? { ...e, style: base.style, animated: base.animated }
-            : { ...e, style: { stroke: "rgba(100,116,139,0.4)", strokeWidth: 1.5 } };
+            : { ...e, style: { stroke: "rgba(100,116,139,0.35)", strokeWidth: 1 } };
         }),
       );
       setNodes((nds) =>
@@ -207,10 +207,10 @@ function KnowledgeMapInner() {
 
   const defaultEdgeOptions = useMemo(
     () => ({
-      type: "default",
+      type: "smoothstep",
       style: {
-        stroke: "rgba(100,116,139,0.45)",
-        strokeWidth: 1.5,
+        stroke: "rgba(100,116,139,0.35)",
+        strokeWidth: 1,
       },
     }),
     [],
@@ -253,36 +253,36 @@ function KnowledgeMapInner() {
         onInit={onInit}
         nodeTypes={nodeTypes}
         defaultEdgeOptions={defaultEdgeOptions}
-        connectionLineType={ConnectionLineType.Bezier}
+        connectionLineType={ConnectionLineType.SmoothStep}
         colorMode="dark"
         nodesDraggable={false}
         nodesConnectable={false}
         proOptions={{ hideAttribution: true }}
         minZoom={0.3}
         maxZoom={2}
-        style={{ background: "#0B0D17" }}
+        style={{ background: "var(--mantine-color-dark-7)" }}
       >
         <Background
-          id="dots"
-          variant={BackgroundVariant.Dots}
+          id="grid"
+          variant={BackgroundVariant.Lines}
           gap={24}
-          size={0.8}
-          color="rgba(255,255,255,0.035)"
+          size={1}
+          color="rgba(255,255,255,0.04)"
         />
         <Controls
           showInteractive={false}
-          style={{ background: "#1e1e2e", borderColor: "rgba(255,255,255,0.08)" }}
+          style={{ background: "var(--mantine-color-dark-7)", borderColor: "var(--mantine-color-default-border)" }}
         />
         <MiniMap
           pannable
           zoomable
           nodeColor={minimapNodeColor}
-          maskColor="rgba(11,13,23,0.8)"
-          style={{ background: "#1e1e2e" }}
+          maskColor="rgba(0,0,0,0.75)"
+          style={{ background: "var(--mantine-color-dark-7)", borderRadius: "2px" }}
         />
       </ReactFlow>
 
-      <KMapLegend />
+      {legendOpen && <KMapLegend />}
 
       {selectedNodeData && (
         <KMapDetailPanel nodeData={selectedNodeData} onClose={closeDetail} />
@@ -291,10 +291,10 @@ function KnowledgeMapInner() {
   );
 }
 
-export function KnowledgeMapView() {
+export function KnowledgeMapView({ legendOpen = false }: { legendOpen?: boolean }) {
   return (
     <ReactFlowProvider>
-      <KnowledgeMapInner />
+      <KnowledgeMapInner legendOpen={legendOpen} />
     </ReactFlowProvider>
   );
 }

@@ -5,7 +5,7 @@ import type { ChatMessage as ChatMessageType, InlineToolCall } from "../../types
 import type { RiskTier } from "../../types/tools";
 
 interface PendingApprovalEntry {
-  toolCall: InlineToolCall & { riskTier?: RiskTier };
+  toolCall: InlineToolCall & { riskTier?: RiskTier; approvalIndex?: number; approvalTotal?: number };
   onApprove: (id: string) => void;
   onDeny: (id: string) => void;
 }
@@ -30,11 +30,18 @@ export function ChatMessages({ messages, streamingMessageId, model, pendingAppro
     userScrolledUp.current = distanceFromBottom > 100;
   }, []);
 
+  const approvalCount = pendingApprovals?.length ?? 0;
+
   useEffect(() => {
     const vp = viewportRef.current;
-    if (!vp || userScrolledUp.current) return;
+    if (!vp) return;
+    // Force-scroll when new approvals arrive (user needs to see them)
+    if (approvalCount > 0) {
+      userScrolledUp.current = false;
+    }
+    if (userScrolledUp.current) return;
     vp.scrollTo({ top: vp.scrollHeight, behavior: streamingMessageId ? "instant" : "smooth" });
-  }, [messages.length, messages[messages.length - 1]?.content, messages[messages.length - 1]?.inlineToolCalls, streamingMessageId]);
+  }, [messages.length, messages[messages.length - 1]?.content, messages[messages.length - 1]?.inlineToolCalls, streamingMessageId, approvalCount]);
 
   // Listen for scroll-to-message events from the 3D memory graph
   useEffect(() => {

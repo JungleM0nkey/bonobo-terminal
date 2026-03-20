@@ -18,7 +18,7 @@ const EMBEDDING_BASE_URL =
   process.env.EMBEDDING_BASE_URL ?? "http://192.168.30.50:11434";
 const EMBEDDING_MODEL = process.env.EMBEDDING_MODEL ?? "qwen3-embedding:0.6b";
 const EMBEDDING_TIMEOUT_MS = Number(process.env.EMBEDDING_TIMEOUT_MS) || 5000;
-const MAX_BATCH_TIMEOUT_MS = 30000;
+const MAX_BATCH_TIMEOUT_MS = 10000;
 
 /** Simple LRU cache for embedding vectors. */
 class EmbeddingCache {

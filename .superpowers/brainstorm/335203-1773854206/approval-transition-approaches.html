@@ -1,0 +1,73 @@
+<h2>Tool Approval Transitions: Proposed Approaches</h2>
+<p class="subtitle">How should consecutive approval prompts transition between each other?</p>
+
+<div class="section">
+  <h3>The Problem (Current Behavior)</h3>
+  <p>When you approve a tool call, the yellow pending block vanishes from the DOM instantly, and the next one appears instantly. There is no entry animation, no exit animation, and no indication of sequence position. It looks like the same block flickering rather than a new prompt replacing the old one.</p>
+</div>
+
+<h3 style="margin-top: 32px;">Proposed Approaches</h3>
+<p class="subtitle">Click to select the approach you prefer</p>
+
+<div class="options">
+  <div class="option" data-choice="a" onclick="toggleSelect(this)">
+    <div class="letter">A</div>
+    <div class="content">
+      <h3>CSS Entry Animation Only</h3>
+      <p><strong>Scope:</strong> CSS-only change to ToolCallInline.module.css</p>
+      <p>Add a <code>slideIn</code> keyframe on <code>.root[data-status="pending"]</code> &mdash; new approval blocks fade+slide in from the left over ~200ms. The old block still disappears instantly on approve, but the entry animation on the new one creates enough distinction to signal "this is a new prompt."</p>
+      <div class="pros-cons">
+        <div class="pros"><h4>Pros</h4><ul>
+          <li>Zero JS changes &mdash; CSS only</li>
+          <li>Minimal risk, easy to revert</li>
+          <li>Matches the linkFadeIn pattern already in StreamingMarkdown</li>
+        </ul></div>
+        <div class="cons"><h4>Cons</h4><ul>
+          <li>No exit animation (block still vanishes instantly on approve)</li>
+          <li>No sequence counter ("1 of 3")</li>
+        </ul></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="option" data-choice="b" onclick="toggleSelect(this)">
+    <div class="letter">B</div>
+    <div class="content">
+      <h3>CSS Animation + Sequence Counter</h3>
+      <p><strong>Scope:</strong> CSS changes + small JSX addition to ToolCallInline.tsx</p>
+      <p>Same entry animation as (A), plus a counter badge like <strong>"2 of 3"</strong> showing position in the current batch. The batch size comes from the <code>tool_calls</code> SSE event (which already sends all calls before execution starts). Requires passing batch info through props.</p>
+      <div class="pros-cons">
+        <div class="pros"><h4>Pros</h4><ul>
+          <li>Clear visual signal that a new prompt replaced the old one</li>
+          <li>User knows how many approvals remain</li>
+          <li>Small JS change &mdash; just a badge in the header row</li>
+        </ul></div>
+        <div class="cons"><h4>Cons</h4><ul>
+          <li>Requires threading batch size from ChatMessage to ToolCallInline</li>
+          <li>No exit animation (still vanishes on approve)</li>
+        </ul></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="option" data-choice="c" onclick="toggleSelect(this)">
+    <div class="letter">C</div>
+    <div class="content">
+      <h3>Full Transition: Entry + Exit + Counter</h3>
+      <p><strong>Scope:</strong> CSS + ToolCallInline.tsx + delayed unmount logic</p>
+      <p>Entry animation (fade+slide in), exit animation (fade out ~150ms before unmounting), and the sequence counter. Exit requires a brief delay before removing the component &mdash; either via a <code>setTimeout</code> in the approve handler or local "exiting" state.</p>
+      <div class="pros-cons">
+        <div class="pros"><h4>Pros</h4><ul>
+          <li>Smoothest experience &mdash; clear visual lifecycle</li>
+          <li>User sees old prompt fade out before new one slides in</li>
+          <li>Sequence counter completes the picture</li>
+        </ul></div>
+        <div class="cons"><h4>Cons</h4><ul>
+          <li>Most complex &mdash; delayed unmount adds state management</li>
+          <li>Risk of stale state during exit delay window</li>
+          <li>Adds ~150ms latency to the approval-to-execution path</li>
+        </ul></div>
+      </div>
+    </div>
+  </div>
+</div>

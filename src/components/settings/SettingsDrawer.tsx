@@ -5,10 +5,12 @@ import {
   IconKey,
   IconPlug,
   IconTerminal2,
+  IconCode,
 } from "@tabler/icons-react";
 import { ModelPanel } from "./ModelPanel";
 import { McpServerSettings } from "./McpServerSettings";
 import { SshSettings } from "./SshSettings";
+import { CliToolSettings } from "./CliToolSettings";
 import { useAppStore } from "../../stores/appStore";
 
 export function SettingsDrawer() {
@@ -46,7 +48,7 @@ export function SettingsDrawer() {
       >
         <Accordion.Item value="model">
           <Accordion.Control icon={<IconCpu size={18} />}>
-            Model
+            LLM Inference
           </Accordion.Control>
           <Accordion.Panel>
             <ModelPanel />
@@ -83,6 +85,15 @@ export function SettingsDrawer() {
           </Accordion.Control>
           <Accordion.Panel>
             <SshSettings />
+          </Accordion.Panel>
+        </Accordion.Item>
+
+        <Accordion.Item value="cli-tools">
+          <Accordion.Control icon={<IconCode size={18} />}>
+            CLI Tools
+          </Accordion.Control>
+          <Accordion.Panel>
+            <CliToolSettings />
           </Accordion.Panel>
         </Accordion.Item>
       </Accordion>

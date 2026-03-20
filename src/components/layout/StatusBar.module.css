@@ -36,7 +36,40 @@
 .dot[data-color="cyan"] { background: var(--mantine-color-cyan-5); }
 .dot[data-color="orange"] { background: var(--mantine-color-orange-5); }
 .dot[data-color="grape"] { background: var(--mantine-color-grape-5); }
+.dot[data-color="yellow"] { background: var(--mantine-color-yellow-5); }
+.dot[data-color="red"] { background: var(--mantine-color-red-5); }
+
+.modelActions {
+  margin-left: -8px;
+}
 
 .sep {
   flex: 1;
+}
+
+.vramBar {
+  width: 32px;
+  height: 4px;
+  background: var(--mantine-color-dark-5);
+  border-radius: 1px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.vramFill {
+  display: block;
+  height: 100%;
+  transition: width 300ms ease;
+}
+
+.vramFill[data-level="ok"] {
+  background: var(--mantine-color-teal-5);
+}
+
+.vramFill[data-level="warn"] {
+  background: var(--mantine-color-yellow-5);
+}
+
+.vramFill[data-level="critical"] {
+  background: var(--mantine-color-red-5);
 }

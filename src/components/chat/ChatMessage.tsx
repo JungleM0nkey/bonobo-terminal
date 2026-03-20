@@ -6,6 +6,8 @@ import { ToolCallInline } from "./ToolCallInline";
 import { ToolCallGroup } from "./ToolCallGroup";
 import { SourcesBlock } from "./SourcesBlock";
 import { MessageSkeleton } from "./MessageSkeleton";
+import { ErrorBlock } from "./ErrorBlock";
+import { McpServerPicker } from "./McpServerPicker";
 import type { ChatMessage as ChatMessageType, InlineToolCall } from "../../types/chat";
 import type { RiskTier } from "../../types/tools";
 import { extractTextContent } from "../../utils/content";
@@ -25,7 +27,7 @@ function ModelIcon({ size = 14 }: { size?: number }) {
 }
 
 interface PendingApprovalInfo {
-  toolCall: InlineToolCall & { riskTier?: RiskTier };
+  toolCall: InlineToolCall & { riskTier?: RiskTier; approvalIndex?: number; approvalTotal?: number };
   onApprove: (id: string) => void;
   onDeny: (id: string) => void;
 }
@@ -44,6 +46,23 @@ function formatTime(timestamp: number): string {
   });
 }
 
+/** Extract error message from content, supporting both new and legacy formats */
+const ERROR_RE = /\n?\n?<!--ERROR:(.+?)-->/;
+const LEGACY_ERROR_RE = /\n?\n?\*Error:\s*(.+?)\*$/;
+
+function extractError(text: string | null): { cleanText: string | null; errorMsg: string | null } {
+  if (!text) return { cleanText: null, errorMsg: null };
+  let match = text.match(ERROR_RE);
+  if (match) {
+    return { cleanText: text.replace(ERROR_RE, "").trim() || null, errorMsg: match[1] };
+  }
+  match = text.match(LEGACY_ERROR_RE);
+  if (match) {
+    return { cleanText: text.replace(LEGACY_ERROR_RE, "").trim() || null, errorMsg: match[1] };
+  }
+  return { cleanText: text, errorMsg: null };
+}
+
 /** Extract text and image URLs from content (string or ContentPart[]) */
 function extractContent(content: ChatMessageType["content"]) {
   if (content === null) return { text: null, images: [] as string[] };
@@ -60,17 +79,21 @@ function extractContent(content: ChatMessageType["content"]) {
 export function ChatMessage({ message, isStreaming = false, model, pendingApprovals }: ChatMessageProps) {
   const isUser = message.role === "user";
   const isSystem = message.role === "system";
-  const { text, images } = extractContent(message.content);
+  const { text: rawText, images } = extractContent(message.content);
+  const { cleanText: text, errorMsg } = extractError(rawText);
   const hasToolCalls = (message.inlineToolCalls?.length ?? 0) > 0;
   const hasPendingApprovals = (pendingApprovals?.length ?? 0) > 0;
-  const hasAnyContent = !!text || !!message.thinking || hasToolCalls || hasPendingApprovals;
+  const hasAnyContent = !!rawText || !!message.thinking || hasToolCalls || hasPendingApprovals;
 
   // System messages get a compact, distinct rendering
-  if (isSystem && text) {
+  if (isSystem && (text || message.widget)) {
     return (
       <Paper className={classes.root} data-role="system" radius={0} px="md" py="xs">
         <Box className={classes.systemContent}>
-          <StreamingMarkdown content={text} isStreaming={false} />
+          {text && <StreamingMarkdown content={text} isStreaming={false} />}
+          {message.widget?.type === "mcp-picker" && (
+            <McpServerPicker servers={message.widget.servers} />
+          )}
         </Box>
       </Paper>
     );
@@ -127,6 +150,8 @@ export function ChatMessage({ message, isStreaming = false, model, pendingApprov
                   key={pa.toolCall.id}
                   toolCall={pa.toolCall}
                   riskTier={pa.toolCall.riskTier}
+                  approvalIndex={pa.toolCall.approvalIndex}
+                  approvalTotal={pa.toolCall.approvalTotal}
                   onApprove={pa.onApprove}
                   onDeny={pa.onDeny}
                 />
@@ -155,11 +180,17 @@ export function ChatMessage({ message, isStreaming = false, model, pendingApprov
             />
           ) : isStreaming && !hasAnyContent ? (
             <MessageSkeleton />
-          ) : !hasAnyContent ? (
+          ) : !hasAnyContent && !errorMsg ? (
             <Text c="dimmed" size="sm" fs="italic">
               (no content)
             </Text>
           ) : null}
+          {errorMsg && <ErrorBlock message={errorMsg} />}
+          {isStreaming && !isUser && hasAnyContent && (
+            <Box mt={4}>
+              <MessageSkeleton />
+            </Box>
+          )}
           {!isUser && message.sources && message.sources.length > 0 && (
             <SourcesBlock sources={message.sources} />
           )}

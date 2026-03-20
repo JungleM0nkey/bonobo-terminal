@@ -1,9 +1,8 @@
-import { Tooltip } from "@mantine/core";
+import { Select, type ComboboxItem } from "@mantine/core";
 import type { ModelPreset } from "./modelPanelTypes";
-import { chipLabel } from "./modelPanelTypes";
 import classes from "./ModelPanel.module.css";
 
-interface PresetGridProps {
+interface PresetSelectProps {
   presets: ModelPreset[];
   activePresetId: string | null;
   disabled: boolean;
@@ -18,28 +17,39 @@ export function PresetGrid({
   disabled,
   isPresetDisabled,
   onSelect,
-}: PresetGridProps) {
+}: PresetSelectProps) {
+  const data: ComboboxItem[] = presets.map((p) => {
+    const isActive = p.id === activePresetId;
+    return {
+      value: p.id,
+      label: p.label,
+      disabled: isPresetDisabled?.(p, isActive) ?? false,
+    };
+  });
+
   return (
-    <div className={classes.presetGrid}>
-      {presets.map((p) => {
-        const chip = chipLabel(p);
-        const isActive = p.id === activePresetId;
-        const isDisabled = disabled || (isPresetDisabled?.(p, isActive) ?? false);
+    <Select
+      data={data}
+      value={activePresetId}
+      onChange={(val) => val && onSelect(val)}
+      disabled={disabled}
+      allowDeselect={false}
+      classNames={{
+        input: classes.selectInput,
+        dropdown: classes.selectDropdown,
+        option: classes.selectOption,
+      }}
+      renderOption={({ option, checked }) => {
+        const preset = presets.find((p) => p.id === option.value);
         return (
-          <Tooltip key={p.id} label={p.description} position="bottom" withArrow>
-            <button
-              type="button"
-              className={classes.presetChip}
-              data-active={isActive || undefined}
-              data-disabled={isDisabled || undefined}
-              onClick={() => !isDisabled && onSelect(p.id)}
-            >
-              <span className={classes.presetName}>{chip.name}</span>
-              {chip.detail && <span className={classes.presetDetail}>{chip.detail}</span>}
-            </button>
-          </Tooltip>
+          <div className={classes.selectOptionInner} data-active={checked || undefined}>
+            <span className={classes.selectOptionLabel}>{option.label}</span>
+            {preset && (
+              <span className={classes.selectOptionDesc}>{preset.description}</span>
+            )}
+          </div>
         );
-      })}
-    </div>
+      }}
+    />
   );
 }

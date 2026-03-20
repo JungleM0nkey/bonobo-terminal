@@ -32,10 +32,28 @@ async function readSSEStream(
 ): Promise<void> {
   const decoder = new TextDecoder();
   let buffer = "";
+  /** Client-side stale detection: if no chunk arrives in 90s, treat as dead stream. */
+  const STALE_TIMEOUT_MS = 90_000;
 
   try {
     while (true) {
-      const { done, value } = await reader.read();
+      let readResult: ReadableStreamReadResult<Uint8Array>;
+      let staleTimerId: ReturnType<typeof setTimeout>;
+      const staleTimer = new Promise<never>((_, reject) => {
+        staleTimerId = setTimeout(
+          () => reject(new Error("No data from server for 90s — stream may be dead")),
+          STALE_TIMEOUT_MS
+        );
+      });
+      try {
+        readResult = await Promise.race([reader.read(), staleTimer]);
+      } catch (staleErr) {
+        callbacks.onError(staleErr instanceof Error ? staleErr : new Error(String(staleErr)));
+        return;
+      } finally {
+        clearTimeout(staleTimerId!);
+      }
+      const { done, value } = readResult;
       if (done) break;
 
       buffer += decoder.decode(value, { stream: true });
@@ -115,7 +133,7 @@ async function readSSEStream(
 
           if (parsed.type === "error") {
             callbacks.onError(new Error(parsed.error ?? "Unknown LLM error"));
-            continue;
+            return;
           }
         } catch (e) {
           console.debug("[chatService] malformed SSE JSON:", e);
@@ -130,6 +148,11 @@ async function readSSEStream(
       return;
     }
     callbacks.onError(err instanceof Error ? err : new Error(String(err)));
+  } finally {
+    // Always release the reader to free the underlying HTTP connection.
+    // Without this, aborted streams leak TCP connections and the browser
+    // hits its per-origin connection limit after ~6 leaked streams.
+    reader.cancel().catch(() => {});
   }
 }
 

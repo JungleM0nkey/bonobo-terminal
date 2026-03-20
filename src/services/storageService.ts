@@ -1,7 +1,18 @@
 import Dexie, { type EntityTable } from "dexie";
 import { serializeContent, deserializeContent } from "../types/chat";
-import type { ChatMessage } from "../types/chat";
+import type { ChatMessage, InlineToolCall } from "../types/chat";
 import { extractSources } from "../utils/sourceExtractor";
+
+/** Truncate tool result strings before saving to IndexedDB.
+ *  Full results are ephemeral — the LLM already consumed them.
+ *  Keep enough for display in the collapsed tool call detail view. */
+const MAX_RESULT_CHARS = 500;
+function truncateToolResults(calls: InlineToolCall[]): InlineToolCall[] {
+  return calls.map((tc) => {
+    if (!tc.result || tc.result.length <= MAX_RESULT_CHARS) return tc;
+    return { ...tc, result: tc.result.slice(0, MAX_RESULT_CHARS) + "\n... [truncated for storage]" };
+  });
+}
 
 interface StoredConversation {
   id: string;
@@ -38,6 +49,15 @@ class BonoboTerminalDB extends Dexie {
 }
 
 const db = new BonoboTerminalDB();
+
+// Emergency escape hatch: ?reset-db in URL clears IndexedDB and reloads.
+// Prevents permanent freeze from corrupted conversation data.
+if (typeof window !== "undefined" && window.location.search.includes("reset-db")) {
+  db.delete().then(() => {
+    window.history.replaceState(null, "", window.location.pathname);
+    window.location.reload();
+  });
+}
 
 export const storageService = {
   async listConversations(): Promise<StoredConversation[]> {
@@ -96,7 +116,7 @@ export const storageService = {
       content: serializeContent(message.content),
       toolCalls: message.tool_calls ? JSON.stringify(message.tool_calls) : undefined,
       toolCallId: message.tool_call_id,
-      inlineToolCalls: message.inlineToolCalls ? JSON.stringify(message.inlineToolCalls) : undefined,
+      inlineToolCalls: message.inlineToolCalls ? JSON.stringify(truncateToolResults(message.inlineToolCalls)) : undefined,
       timestamp: message.timestamp,
     });
 

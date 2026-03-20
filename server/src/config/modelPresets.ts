@@ -30,6 +30,17 @@ export interface ModelPreset {
   /** Use native tool calling via OpenAI tools API instead of XML injection in system prompt.
    *  Requires --jinja and a model with tool-use chat template support. */
   nativeToolCalling?: boolean;
+  /** Soft context budget for compaction. Compaction triggers at 60% of this.
+   *  Default: contextSize / 2. Omit for remote presets to disable compaction. */
+  softContextBudget?: number;
+
+  // --- Sampling parameter defaults (Unsloth-recommended for Qwen3.5) ---
+  temperature?: number;
+  topK?: number;
+  topP?: number;
+  minP?: number;
+  presencePenalty?: number;
+  repeatPenalty?: number;
 
   // --- Remote provider fields (for Synthetic, OpenRouter, etc.) ---
   /** When true, requests go to an external OpenAI-compatible API instead of local llama-server. */
@@ -51,40 +62,54 @@ export const MODEL_PRESETS: ModelPreset[] = [
     label: "Qwen3.5-9B Q4_K_M",
     description: "Fastest — 120 t/s, thinking tokens",
     modelPath: `${HOME}/models/Qwen3.5-9B-Q4_K_M.gguf`,
-    contextSize: 65536,
+    contextSize: 40960,
     flashAttention: true,
     jinja: true,
     reasoningFormat: "deepseek",
     noContextShift: false,
-    cacheTypeK: "q4_0",
-    cacheTypeV: "q4_0",
+    cacheTypeK: "q8_0",
+    cacheTypeV: "q8_0",
     parallelSlots: 1,
     threads: 8,
     specType: "ngram-mod",
     draftMax: 24,
     thinkingBudget: 8192,
-    gpuLayers: 999,
+    gpuLayers: 40,
     nativeToolCalling: true,
+    softContextBudget: 20480,
+    temperature: 0.7,
+    topK: 20,
+    topP: 0.8,
+    minP: 0.0,
+    presencePenalty: 1.5,
+    repeatPenalty: 1.0,
   },
   {
     id: "qwen3.5-9b-q6k",
     label: "Qwen3.5-9B Q6_K",
     description: "Balanced quality/speed — 99 t/s",
     modelPath: `${HOME}/models/Qwen3.5-9B-Q6_K.gguf`,
-    contextSize: 65536,
+    contextSize: 32768,
     flashAttention: true,
     jinja: true,
     reasoningFormat: "deepseek",
     noContextShift: false,
-    cacheTypeK: "q4_0",
-    cacheTypeV: "q4_0",
+    cacheTypeK: "q8_0",
+    cacheTypeV: "q8_0",
     parallelSlots: 1,
     threads: 8,
     specType: "ngram-mod",
     draftMax: 24,
     thinkingBudget: 8192,
-    gpuLayers: 999,
+    gpuLayers: 40,
     nativeToolCalling: true,
+    softContextBudget: 16384,
+    temperature: 0.7,
+    topK: 20,
+    topP: 0.8,
+    minP: 0.0,
+    presencePenalty: 1.5,
+    repeatPenalty: 1.0,
   },
   {
     id: "qwen3.5-9b-q8",
@@ -96,15 +121,24 @@ export const MODEL_PRESETS: ModelPreset[] = [
     jinja: true,
     reasoningFormat: "deepseek",
     noContextShift: false,
-    cacheTypeK: "q4_0",
-    cacheTypeV: "q4_0",
+    cacheTypeK: "q8_0",
+    cacheTypeV: "q8_0",
     parallelSlots: 1,
     threads: 8,
     specType: "ngram-mod",
     draftMax: 24,
     thinkingBudget: 8192,
-    gpuLayers: 999,
+    // 33 of 40 layers on GPU, 7 on CPU RAM (~1.5 GB freed for KV cache headroom).
+    // Prevents CUDA OOM when KV cache fills at 65K context on a 16 GB GPU.
+    gpuLayers: 33,
     nativeToolCalling: true,
+    softContextBudget: 32768,
+    temperature: 0.7,
+    topK: 20,
+    topP: 0.8,
+    minP: 0.0,
+    presencePenalty: 1.5,
+    repeatPenalty: 1.0,
   },
   {
     id: "qwen3.5-9b-uncensored-q8",
@@ -116,15 +150,22 @@ export const MODEL_PRESETS: ModelPreset[] = [
     jinja: true,
     reasoningFormat: "deepseek",
     noContextShift: false,
-    cacheTypeK: "q4_0",
-    cacheTypeV: "q4_0",
+    cacheTypeK: "q8_0",
+    cacheTypeV: "q8_0",
     parallelSlots: 1,
     threads: 8,
     specType: "ngram-mod",
     draftMax: 24,
     thinkingBudget: 8192,
-    gpuLayers: 999,
+    gpuLayers: 33,
     nativeToolCalling: true,
+    softContextBudget: 32768,
+    temperature: 0.7,
+    topK: 20,
+    topP: 0.8,
+    minP: 0.0,
+    presencePenalty: 1.5,
+    repeatPenalty: 1.0,
   },
   {
     id: "omnicoder-9b-q8",
@@ -136,15 +177,22 @@ export const MODEL_PRESETS: ModelPreset[] = [
     jinja: true,
     reasoningFormat: "deepseek",
     noContextShift: false,
-    cacheTypeK: "q4_0",
-    cacheTypeV: "q4_0",
+    cacheTypeK: "q8_0",
+    cacheTypeV: "q8_0",
     parallelSlots: 1,
     threads: 8,
     specType: "ngram-mod",
     draftMax: 24,
     thinkingBudget: 8192,
-    gpuLayers: 999,
+    gpuLayers: 33,
     nativeToolCalling: true,
+    softContextBudget: 32768,
+    temperature: 0.6,
+    topK: 20,
+    topP: 0.95,
+    minP: 0.0,
+    presencePenalty: 0.0,
+    repeatPenalty: 1.0,
   },
 ];
 
@@ -275,6 +323,10 @@ export function presetToArgs(preset: ModelPreset): string[] {
   if (preset.threads != null) args.push("-t", String(preset.threads));
   if (preset.thinkingBudget != null) args.push("--reasoning-budget", String(preset.thinkingBudget));
   args.push("-ngl", String(preset.gpuLayers ?? 999));
+  // KNOWN BUG: CUDA fusion causes illegal memory access on Blackwell GPUs
+  // (RTX 5060 Ti, 5070 Ti, 5090 — sm_120). Disable fusion for stability.
+  // See: ik_llama.cpp issues #895, #1334
+  args.push("-cuda", "fusion=0");
   return args;
 }
 

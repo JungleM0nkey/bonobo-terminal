@@ -74,6 +74,15 @@ export function SlashCommandMenu({ input, onSelect, visible }: SlashCommandMenuP
     }
   }, [input, visible]);
 
+  // Scroll selected item into view when navigating with keyboard
+  useEffect(() => {
+    if (!menuRef.current) return;
+    const selected = menuRef.current.querySelector("[data-selected]");
+    if (selected) {
+      (selected as HTMLElement).scrollIntoView({ block: "nearest" });
+    }
+  }, [selectedIndex]);
+
   // Keyboard navigation — exposed via data attribute for parent to call
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {

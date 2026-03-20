@@ -31,13 +31,28 @@ describe("SearchService", () => {
       );
     });
 
-    it("includes Bearer auth header with configured key", () => {
-      process.env.MEILISEARCH_KEY = "test-key";
-      const svc = new SearchService();
-      const headers = svc.buildHeaders();
-      expect(headers.Authorization).toBe("Bearer test-key");
-      delete process.env.MEILISEARCH_KEY;
-      expect(headers["Content-Type"]).toBe("application/json");
+    it("includes Bearer auth header with configured key", async () => {
+      let receivedAuth = "";
+      const server = Bun.serve({
+        port: 0,
+        fetch(req) {
+          receivedAuth = req.headers.get("Authorization") ?? "";
+          return new Response(JSON.stringify({ hits: [] }), {
+            headers: { "Content-Type": "application/json" },
+          });
+        },
+      });
+      try {
+        process.env.MEILISEARCH_URL = `http://localhost:${server.port}`;
+        process.env.MEILISEARCH_KEY = "test-key";
+        const svc = new SearchService();
+        await svc.search("test");
+        expect(receivedAuth).toBe("Bearer test-key");
+      } finally {
+        server.stop();
+        delete process.env.MEILISEARCH_URL;
+        delete process.env.MEILISEARCH_KEY;
+      }
     });
   });
 

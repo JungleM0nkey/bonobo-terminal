@@ -1,78 +1,14 @@
-import { useEffect, useMemo, useRef } from "react";
-import { Group, Tooltip } from "@mantine/core";
+import { useEffect, useMemo } from "react";
+import { ActionIcon, Group, Tooltip } from "@mantine/core";
+import { IconPlayerPlay, IconPlayerStop, IconRefresh } from "@tabler/icons-react";
 import { notifications } from "@mantine/notifications";
 import { useAppStore } from "../../stores/appStore";
 import { apiFetch } from "../../services/api";
-import { HEALTH_POLL_MS } from "../../config/timing";
+import { useVram } from "../../hooks/useVram";
+import { useMelmboxStatus } from "../../hooks/useMelmboxStatus";
+import { useLlamaActions } from "../../hooks/useLlamaActions";
+import { getActiveGroups } from "../../utils/toolGroups";
 import classes from "./StatusBar.module.css";
-
-const CORE_TOOLS = new Set([
-  "exec_command", "read_terminal", "read_file", "write_file", "get_working_directory",
-]);
-
-const TOOL_GROUPS: Record<string, { label: string; color: string; tools: string[] }> = {
-  search: {
-    label: "search",
-    color: "blue",
-    tools: ["search_code", "find_files", "search_code_structural", "list_symbols"],
-  },
-  memory: {
-    label: "memory",
-    color: "violet",
-    tools: ["save_memory", "search_memory", "search_web_index"],
-  },
-  web: {
-    label: "web",
-    color: "cyan",
-    tools: ["web_scrape", "web_search", "web_crawl", "discover_tools"],
-  },
-  browser: {
-    label: "browser",
-    color: "orange",
-    tools: ["browse_web"],
-  },
-  ssh: {
-    label: "ssh",
-    color: "teal",
-    tools: ["ssh_connect", "ssh_run", "ssh_read_file", "ssh_write_file", "ssh_tunnel", "ssh_list_connections", "ssh_disconnect"],
-  },
-};
-
-function getActiveGroups(tools: string[]): { label: string; color: string; count: number }[] {
-  const active: { label: string; color: string; count: number }[] = [];
-  for (const group of Object.values(TOOL_GROUPS)) {
-    const count = tools.filter((t) => group.tools.includes(t)).length;
-    if (count > 0) active.push({ label: group.label, color: group.color, count });
-  }
-  const knownTools = new Set([...CORE_TOOLS, ...Object.values(TOOL_GROUPS).flatMap((g) => g.tools)]);
-  const mcpCount = tools.filter((t) => !knownTools.has(t)).length;
-  if (mcpCount > 0) active.push({ label: "mcp", color: "grape", count: mcpCount });
-  return active;
-}
-
-/** Poll melmbox service health every 30s. */
-function useMelmboxStatus() {
-  const setMelmboxOnline = useAppStore((s) => s.setMelmboxOnline);
-  const authToken = useAppStore((s) => s.authToken);
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  useEffect(() => {
-    if (!authToken) return;
-
-    const check = () => {
-      apiFetch("/api/system/services")
-        .then((r) => (r.ok ? r.json() : null))
-        .then((data) => {
-          if (data) setMelmboxOnline(data.embedding || data.summarizer);
-        })
-        .catch(() => setMelmboxOnline(false));
-    };
-
-    check();
-    intervalRef.current = setInterval(check, HEALTH_POLL_MS);
-    return () => { if (intervalRef.current) clearInterval(intervalRef.current); };
-  }, [authToken, setMelmboxOnline]);
-}
 
 const LLAMA_STATUS_COLOR: Record<string, string> = {
   running: "green",
@@ -92,6 +28,8 @@ const LLAMA_STATUS_LABEL: Record<string, string> = {
 
 export function StatusBar() {
   useMelmboxStatus();
+  const vram = useVram();
+  const { handleAction: handleLlamaAction, actionLoading } = useLlamaActions();
 
   useEffect(() => {
     apiFetch("/api/llama/updates/check")
@@ -133,6 +71,10 @@ export function StatusBar() {
       ? `${statusLabel}: ${llamaError}`
       : `${statusLabel}${presetLabel ? ` (${presetLabel})` : ""}`;
 
+  const isStopped = llamaStatus === "stopped" || llamaStatus === "error";
+  const isRunning = llamaStatus === "running";
+  const isTransitioning = llamaStatus === "starting" || llamaStatus === "stopping";
+
   return (
     <Group gap="md" className={classes.root}>
       <Tooltip label={statusTooltip} withArrow>
@@ -141,6 +83,31 @@ export function StatusBar() {
           {presetIsRemote ? presetLabel || "remote" : presetLabel || statusLabel}
         </span>
       </Tooltip>
+      {!presetIsRemote && (
+        <Group gap={0} className={classes.modelActions}>
+          {isStopped && (
+            <Tooltip label="Start model" withArrow>
+              <ActionIcon size={16} variant="subtle" color="green" onClick={() => handleLlamaAction("start")} loading={actionLoading === "start"} disabled={isTransitioning || actionLoading !== null}>
+                <IconPlayerPlay size={10} />
+              </ActionIcon>
+            </Tooltip>
+          )}
+          {isRunning && (
+            <>
+              <Tooltip label="Restart model" withArrow>
+                <ActionIcon size={16} variant="subtle" color="gray" onClick={() => handleLlamaAction("restart")} loading={actionLoading === "restart"} disabled={isTransitioning || actionLoading !== null}>
+                  <IconRefresh size={10} />
+                </ActionIcon>
+              </Tooltip>
+              <Tooltip label="Stop model" withArrow>
+                <ActionIcon size={16} variant="subtle" color="red" onClick={() => handleLlamaAction("stop")} loading={actionLoading === "stop"} disabled={isTransitioning || actionLoading !== null}>
+                  <IconPlayerStop size={10} />
+                </ActionIcon>
+              </Tooltip>
+            </>
+          )}
+        </Group>
+      )}
       {isStreaming && (
         <span className={classes.tag}>
           <span className={classes.dot} data-color="green" />
@@ -174,9 +141,28 @@ export function StatusBar() {
       <span className={classes.label}>
         {tokens.toLocaleString()} tok
       </span>
-      <span className={classes.label}>
-        {contextUsed.toLocaleString()}/{contextMax.toLocaleString()} ctx
-      </span>
+      {contextMax > 0 && (
+        <span className={classes.label}>
+          {contextUsed.toLocaleString()}/{contextMax.toLocaleString()} ctx
+        </span>
+      )}
+      {vram && (
+        <Tooltip
+          label={`GPU VRAM: ${((vram.usedMB / 1024)).toFixed(1)} / ${((vram.totalMB / 1024)).toFixed(1)} GB (${Math.round((vram.usedMB / vram.totalMB) * 100)}%)`}
+          withArrow
+        >
+          <span className={classes.tag}>
+            <span className={classes.vramBar}>
+              <span
+                className={classes.vramFill}
+                data-level={vram.usedMB / vram.totalMB > 0.9 ? "critical" : vram.usedMB / vram.totalMB > 0.7 ? "warn" : "ok"}
+                style={{ width: `${Math.round((vram.usedMB / vram.totalMB) * 100)}%` }}
+              />
+            </span>
+            {(vram.usedMB / 1024).toFixed(1)}/{(vram.totalMB / 1024).toFixed(0)}G
+          </span>
+        </Tooltip>
+      )}
     </Group>
   );
 }

@@ -61,6 +61,8 @@ interface ChatCompletionRequest {
   top_p?: number;
   min_p?: number;
   repeat_penalty?: number;
+  top_k?: number;
+  presence_penalty?: number;
   seed?: number;
   tools?: OpenAITool[];
   grammar?: string;
@@ -75,6 +77,8 @@ interface ChatCompletionOptions {
   topP?: number;
   minP?: number;
   repeatPenalty?: number;
+  topK?: number;
+  presencePenalty?: number;
   seed?: number;
   tools?: ToolDefinition[];
   grammar?: string;
@@ -127,6 +131,8 @@ export async function streamChatCompletion(
   if (opts.minP != null) body.min_p = opts.minP;
   if (opts.repeatPenalty != null) body.repeat_penalty = opts.repeatPenalty;
   if (opts.seed != null) body.seed = opts.seed;
+  if (opts.topK != null) body.top_k = opts.topK;
+  if (opts.presencePenalty != null) body.presence_penalty = opts.presencePenalty;
 
   // When nativeToolCalling is enabled, pass tools via the OpenAI API body.
   // The auto-parser in llama-server (activated by --jinja) will handle format

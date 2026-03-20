@@ -3,6 +3,7 @@ import type { ScreenshotEntry } from "../services/screenshotService";
 import {
   fetchScreenshots,
   deleteScreenshot,
+  deleteAllScreenshots,
   fetchThumbBlobUrl,
 } from "../services/screenshotService";
 
@@ -55,5 +56,16 @@ export function useScreenshots() {
     [thumbUrls],
   );
 
-  return { screenshots, thumbUrls, loading, refresh, remove };
+  const removeAll = useCallback(async () => {
+    await deleteAllScreenshots();
+    for (const url of blobUrlsRef.current) URL.revokeObjectURL(url);
+    blobUrlsRef.current = [];
+    setScreenshots([]);
+    setThumbUrls({});
+  }, []);
+
+  /** Total size of all screenshots in bytes. */
+  const totalSize = screenshots.reduce((sum, s) => sum + s.size, 0);
+
+  return { screenshots, thumbUrls, loading, refresh, remove, removeAll, totalSize };
 }

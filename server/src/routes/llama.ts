@@ -12,6 +12,7 @@ llamaRoutes.get("/llama/status", (c) => {
     pid: llamaManager.pid,
     error: llamaManager.error,
     config: llamaManager.getConfig(),
+    crashHistory: llamaManager.crashHistory,
   });
 });
 

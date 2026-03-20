@@ -1,0 +1,83 @@
+flowchart TB
+    subgraph EXTERNAL["External Network"]
+        INTERNET["Internet"]
+        RAIDBOX["RAIDBOX<br/>192.168.20.2"]
+        MELMBOX["MELMBOX<br/>192.168.30.50"]
+    end
+
+    subgraph LOCAL_NETWORK["Local Network - 192.168.100.0/24"]
+        BIGBOX["BIGBOX<br/>192.168.100.200<br/>eth1 (9c:6b:00:aa:e2:de)"]
+    end
+
+    subgraph CONTAINERS["Docker Containers"]
+        subgraph DOCKER_BRIDGE["docker0 - 172.17.0.0/16"]
+            DOCKER_GW["172.17.0.1"]
+        end
+        subgraph BRIDGE_20["br-768c07e0a3da - 172.20.0.0/16"]
+            CONTAINER_1["Container 1"]
+        end
+        subgraph BRIDGE_18["br-83e6bc5103d8 - 172.18.0.0/16"]
+            CONTAINER_2["Container 2"]
+        end
+    end
+
+    subgraph HOST_SERVICES["Host Services"]
+        POSTGRES["PostgreSQL<br/>5432"]
+        NFS["NFS<br/>2049"]
+        DOCKER["Docker<br/>2375"]
+        NTP["chrony<br/>123"]
+        MDNS["Avahi/mDNS<br/>5353"]
+    end
+
+    subgraph APPLICATIONS["Applications"]
+        VS_CODE["VS Code<br/>Node.js/Python"]
+        BRAVE["Brave Browser"]
+        ELEMENT["Element<br/>Matrix"]
+        UNATTENDED["unattended-upgrades"]
+    end
+
+    subgraph SYSTEM_SERVICES["System Services"]
+        NETWORKD["NetworkManager"]
+        CUPS["CUPS/Printing"]
+        BLUETOOTH["Bluetooth"]
+        MODEM["ModemManager"]
+        NFS_SERVICES["NFS Services<br/>fsidd/nfs-idmapd"]
+        CONTAINERD["containerd"]
+    end
+
+    INTERNET --> RAIBOX
+    INTERNET --> MELMBOX
+
+    BIGBOX -->|"eth1: 192.168.100.200/24"| RAIDBOX
+    BIGBOX -->|"eth1: 192.168.100.200/24"| MELMBOX
+
+    BIGBOX --> CONTAINERS
+    DOCKER_GW --> DOCKER_BRIDGE
+    BRIDGE_20 --> CONTAINER_1
+    BRIDGE_18 --> CONTAINER_2
+
+    BIGBOX --> HOST_SERVICES
+    POSTGRES -->|"5432"| VS_CODE
+    NFS -->|"2049"| BRAVE
+    DOCKER -->|"2375"| CONTAINERD
+    NTP -->|"123"| ELEMENT
+    MDNS -->|"5353"| BRAVE
+
+    BIGBOX --> SYSTEM_SERVICES
+    NETWORKD --> BIGBOX
+    CUPS --> BIGBOX
+    BLUETOOTH --> BIGBOX
+    MODEM --> BIGBOX
+    NFS_SERVICES --> RAIDBOX
+    CONTAINERD --> DOCKER
+
+    VS_CODE --> BRAVE
+    VS_CODE --> ELEMENT
+    BRAVE --> INTERNET
+    ELEMENT --> INTERNET
+
+    style BIGBOX fill:#3b82f6,stroke:#1e40af,color:#fff
+    style POSTGRES fill:#10b981,stroke:#065f46,color:#fff
+    style NFS fill:#f59e0b,stroke:#92400e,color:#fff
+    style DOCKER fill:#ef4444,stroke:#991b1b,color:#fff
+    style INTERNET fill:#6366f1,stroke:#3730a3,color:#fff

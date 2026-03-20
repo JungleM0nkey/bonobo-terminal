@@ -162,11 +162,11 @@ export function buildGraph(data: KnowledgeMapResponse): {
       id: `${source}-${target}`,
       source,
       target,
-      type: "default",
+      type: "smoothstep",
       animated: isOnline,
       style: isOnline
-        ? { stroke: "rgba(20,184,166,0.55)", strokeWidth: 1.5 }
-        : { stroke: "rgba(100,116,139,0.4)", strokeWidth: 1.5 },
+        ? { stroke: "rgba(20,184,166,0.45)", strokeWidth: 1 }
+        : { stroke: "rgba(100,116,139,0.35)", strokeWidth: 1 },
     });
   };
 

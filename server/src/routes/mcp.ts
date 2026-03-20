@@ -37,15 +37,22 @@ const mcpServerSchema = z.discriminatedUnion("transport", [
 mcpRoutes.get("/mcp/servers", (c) => {
   const connected = mcpClient.getConnectedServers();
   const tools = mcpClient.getCachedTools();
+  const configs = mcpClient.getServerConfigs();
+  const configMap = new Map(configs.map((cfg) => [cfg.name, cfg]));
 
-  const servers = connected.map((name) => ({
-    name,
-    connected: true,
-    tools: tools.filter((t) => t.serverName === name).map((t) => ({
-      name: t.name,
-      description: t.description,
-    })),
-  }));
+  const servers = connected.map((name) => {
+    const cfg = configMap.get(name);
+    return {
+      name,
+      connected: true,
+      transport: cfg?.transport,
+      url: cfg?.url,
+      tools: tools.filter((t) => t.serverName === name).map((t) => ({
+        name: t.name,
+        description: t.description,
+      })),
+    };
+  });
 
   return c.json(servers);
 });

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { UnstyledButton, Collapse, Text, Group, Box, Code, Loader, Button, Badge } from "@mantine/core";
 import {
   IconChevronRight,
@@ -112,17 +112,32 @@ const riskColors: Record<string, string> = {
 interface ToolCallInlineProps {
   toolCall: InlineToolCall;
   riskTier?: RiskTier;
+  approvalIndex?: number;
+  approvalTotal?: number;
   onApprove?: (id: string) => void;
   onDeny?: (id: string) => void;
 }
 
-export function ToolCallInline({ toolCall, riskTier, onApprove, onDeny }: ToolCallInlineProps) {
-  const [opened, setOpened] = useState(toolCall.status === "pending");
+const EXEC_TOOLS = new Set(["exec_command", "run_command", "bash", "execute_command"]);
+
+export function ToolCallInline({ toolCall, riskTier, approvalIndex, approvalTotal, onApprove, onDeny }: ToolCallInlineProps) {
+  const isExecCommand = EXEC_TOOLS.has(toolCall.name);
   const Icon = getToolIcon(toolCall.name);
   const isPending = toolCall.status === "pending";
   const isRunning = toolCall.status === "running";
   const isDone = toolCall.status === "done";
   const isError = toolCall.status === "error";
+
+  // Auto-expand exec_command results when they complete
+  const [opened, setOpened] = useState(
+    isPending || (isExecCommand && (isDone || isError))
+  );
+
+  useEffect(() => {
+    if (isExecCommand && (isDone || isError)) {
+      setOpened(true);
+    }
+  }, [toolCall.status, isExecCommand, isDone, isError]);
 
   const resultText = toolCall.result ?? toolCall.error ?? "";
 
@@ -158,6 +173,11 @@ export function ToolCallInline({ toolCall, riskTier, onApprove, onDeny }: ToolCa
               leftSection={riskTier === "destructive" ? <IconShieldExclamation size={10} /> : <IconShieldCheck size={10} />}
             >
               {riskTier}
+            </Badge>
+          )}
+          {isPending && approvalIndex != null && approvalTotal != null && approvalTotal > 1 && (
+            <Badge size="xs" color="gray" variant="light">
+              {approvalIndex} of {approvalTotal}
             </Badge>
           )}
           <IconChevronRight

@@ -207,7 +207,7 @@ export function parseRelease(release: GitHubRelease): {
   tag: string;
   assets: GitHubAsset[];
 } {
-  const match = release.tag_name.match(/ik_llama-main-b(\d+)-([a-f0-9]+)/);
+  const match = release.tag_name.match(/(?:ik_llama-)?[\w._-]+-b(\d+)-([a-f0-9]+)/);
   if (!match) {
     throw new Error(`Cannot parse release tag: "${release.tag_name}"`);
   }

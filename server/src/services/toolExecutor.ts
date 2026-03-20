@@ -8,6 +8,7 @@ import { getErrorMessage } from "../utils/errorMessage.js";
 import { setActiveProfile } from "./cliToolLayer.js";
 import { DIM, CYAN, YELLOW, RED, RESET } from "../utils/ansi.js";
 import { extractMcpText } from "../utils/mcpHelpers.js";
+import { llamaManager } from "./llamaManager.js";
 
 // Tool implementation registry
 type ToolHandler = (
@@ -46,7 +47,8 @@ export function getRegisteredToolNames(): string[] {
  */
 export async function executeTool(
   convId: string,
-  toolCall: ToolCall
+  toolCall: ToolCall,
+  batchInfo?: { index: number; total: number }
 ): Promise<ToolResult> {
   const handler = toolHandlers.get(toolCall.name);
 
@@ -78,7 +80,16 @@ export async function executeTool(
       ptyManager.writeOutput(convId, preview);
     }
 
-    const approved = await requestApproval(convId, toolCall, riskTier);
+    // Send health monitor heartbeats during the approval wait to prevent
+    // false-positive "inference stuck" restarts. The stall detector fires
+    // after 30s of silence; approval timeout is 60s.
+    const heartbeat = setInterval(() => llamaManager.markChunkReceived(), 10_000);
+    let approved: boolean;
+    try {
+      approved = await requestApproval(convId, toolCall, riskTier, batchInfo);
+    } finally {
+      clearInterval(heartbeat);
+    }
 
     if (!approved) {
       // Update terminal preview to show denial

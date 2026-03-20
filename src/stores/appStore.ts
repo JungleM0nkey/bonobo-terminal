@@ -44,6 +44,15 @@ interface UISlice {
   terminalHasNewOutput: boolean;
   resourcesOpen: boolean;
   activeRightTab: string;
+  /** Current llama-server status (from SSE stream). */
+  llamaStatus: "stopped" | "starting" | "running" | "stopping" | "error";
+  llamaError: string | null;
+  /** Whether the active preset is a remote API (llama status doesn't matter). */
+  presetIsRemote: boolean;
+  /** SVG string for the diagram currently open in the right panel. */
+  diagramPanelSvg: string | null;
+  openDiagramPanel: (svg: string) => void;
+  closeDiagramPanel: () => void;
   toggleSidebar: () => void;
   toggleSettings: () => void;
   toggleResources: () => void;
@@ -53,6 +62,8 @@ interface UISlice {
   setMelmboxOnline: (online: boolean | null) => void;
   setTerminalHasNewOutput: (has: boolean) => void;
   setActiveRightTab: (tab: string) => void;
+  setLlamaStatus: (status: "stopped" | "starting" | "running" | "stopping" | "error", error?: string | null) => void;
+  setPresetIsRemote: (remote: boolean) => void;
 }
 
 interface PendingToolCall {
@@ -85,6 +96,35 @@ interface ToolSlice {
 }
 
 export type AppStore = SettingsSlice & ConversationSlice & UISlice & ToolSlice & DownloadSlice;
+
+/* ── Conversation mutation helpers (DRY) ───────────────────────────── */
+
+function updateConv(
+  state: AppStore,
+  conversationId: string,
+  updater: (conv: Conversation) => { messages: ChatMessage[] } | null,
+): Partial<AppStore> | typeof state {
+  const conv = state.conversations.get(conversationId);
+  if (!conv) return state;
+  const result = updater(conv);
+  if (!result) return state;
+  const next = new Map(state.conversations);
+  next.set(conversationId, { ...conv, ...result, updatedAt: Date.now() });
+  return { conversations: next };
+}
+
+function updateLastMsg(
+  state: AppStore,
+  conversationId: string,
+  updater: (msg: ChatMessage) => ChatMessage,
+): Partial<AppStore> | typeof state {
+  return updateConv(state, conversationId, (conv) => {
+    if (conv.messages.length === 0) return null;
+    const messages = [...conv.messages];
+    messages[messages.length - 1] = updater(messages[messages.length - 1]);
+    return { messages };
+  });
+}
 
 export const useAppStore = create<AppStore>()(
   persist(
@@ -130,102 +170,35 @@ export const useAppStore = create<AppStore>()(
       clearAllConversations: () =>
         set({ conversations: new Map(), activeConversationId: null }),
       addMessage: (conversationId, message) =>
-        set((state) => {
-          const conv = state.conversations.get(conversationId);
-          if (!conv) return state;
-          const next = new Map(state.conversations);
-          next.set(conversationId, {
-            ...conv,
-            messages: [...conv.messages, message],
-            updatedAt: Date.now(),
-          });
-          return { conversations: next };
-        }),
+        set((s) => updateConv(s, conversationId, (conv) => ({ messages: [...conv.messages, message] }))),
       updateLastMessage: (conversationId, content) =>
-        set((state) => {
-          const conv = state.conversations.get(conversationId);
-          if (!conv || conv.messages.length === 0) return state;
-          const messages = [...conv.messages];
-          const last = messages[messages.length - 1];
-          messages[messages.length - 1] = { ...last, content };
-          const next = new Map(state.conversations);
-          next.set(conversationId, { ...conv, messages, updatedAt: Date.now() });
-          return { conversations: next };
-        }),
+        set((s) => updateLastMsg(s, conversationId, (m) => ({ ...m, content }))),
       updateLastMessageThinking: (conversationId, thinking) =>
-        set((state) => {
-          const conv = state.conversations.get(conversationId);
-          if (!conv || conv.messages.length === 0) return state;
-          const messages = [...conv.messages];
-          const last = messages[messages.length - 1];
-          messages[messages.length - 1] = { ...last, thinking };
-          const next = new Map(state.conversations);
-          next.set(conversationId, { ...conv, messages, updatedAt: Date.now() });
-          return { conversations: next };
-        }),
+        set((s) => updateLastMsg(s, conversationId, (m) => ({ ...m, thinking }))),
       removeLastMessage: (conversationId) =>
-        set((state) => {
-          const conv = state.conversations.get(conversationId);
-          if (!conv || conv.messages.length === 0) return state;
-          const messages = conv.messages.slice(0, -1);
-          const next = new Map(state.conversations);
-          next.set(conversationId, { ...conv, messages, updatedAt: Date.now() });
-          return { conversations: next };
-        }),
+        set((s) => updateConv(s, conversationId, (conv) =>
+          conv.messages.length === 0 ? null : { messages: conv.messages.slice(0, -1) }
+        )),
       addLastMessageToolCalls: (conversationId, toolCalls) =>
-        set((state) => {
-          const conv = state.conversations.get(conversationId);
-          if (!conv || conv.messages.length === 0) return state;
-          const messages = [...conv.messages];
-          const last = messages[messages.length - 1];
-          messages[messages.length - 1] = {
-            ...last,
-            inlineToolCalls: [...(last.inlineToolCalls ?? []), ...toolCalls],
-          };
-          const next = new Map(state.conversations);
-          next.set(conversationId, { ...conv, messages, updatedAt: Date.now() });
-          return { conversations: next };
-        }),
+        set((s) => updateLastMsg(s, conversationId, (m) => ({
+          ...m,
+          inlineToolCalls: [...(m.inlineToolCalls ?? []), ...toolCalls],
+        }))),
       updateLastMessageToolResult: (conversationId, toolCallId, result, status) =>
-        set((state) => {
-          const conv = state.conversations.get(conversationId);
-          if (!conv || conv.messages.length === 0) return state;
-          const messages = [...conv.messages];
-          const last = messages[messages.length - 1];
-          const inlineToolCalls = (last.inlineToolCalls ?? []).map((tc) =>
+        set((s) => updateLastMsg(s, conversationId, (m) => ({
+          ...m,
+          inlineToolCalls: (m.inlineToolCalls ?? []).map((tc) =>
             tc.id === toolCallId
               ? { ...tc, status, ...(status === "error" ? { error: result } : { result }) }
               : tc
-          );
-          messages[messages.length - 1] = { ...last, inlineToolCalls };
-          const next = new Map(state.conversations);
-          next.set(conversationId, { ...conv, messages, updatedAt: Date.now() });
-          return { conversations: next };
-        }),
+          ),
+        }))),
 
       updateLastMessageTokenStats: (conversationId, stats) =>
-        set((state) => {
-          const conv = state.conversations.get(conversationId);
-          if (!conv || conv.messages.length === 0) return state;
-          const messages = [...conv.messages];
-          const last = messages[messages.length - 1];
-          messages[messages.length - 1] = { ...last, tokenStats: stats };
-          const next = new Map(state.conversations);
-          next.set(conversationId, { ...conv, messages, updatedAt: Date.now() });
-          return { conversations: next };
-        }),
+        set((s) => updateLastMsg(s, conversationId, (m) => ({ ...m, tokenStats: stats }))),
 
       updateLastMessageSources: (conversationId, sources) =>
-        set((state) => {
-          const conv = state.conversations.get(conversationId);
-          if (!conv || conv.messages.length === 0) return state;
-          const messages = [...conv.messages];
-          const last = messages[messages.length - 1];
-          messages[messages.length - 1] = { ...last, sources };
-          const next = new Map(state.conversations);
-          next.set(conversationId, { ...conv, messages, updatedAt: Date.now() });
-          return { conversations: next };
-        }),
+        set((s) => updateLastMsg(s, conversationId, (m) => ({ ...m, sources }))),
 
       // UI
       sidebarOpen: false,
@@ -235,11 +208,14 @@ export const useAppStore = create<AppStore>()(
       streamingTokens: 0,
       streamingSpeed: 0,
       contextUsed: 0,
-      contextMax: 131072,
+      contextMax: 0,
       melmboxOnline: null,
       terminalHasNewOutput: false,
       resourcesOpen: false,
       activeRightTab: "terminal",
+      llamaStatus: "stopped",
+      llamaError: null,
+      presetIsRemote: false,
       toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
       toggleSettings: () => set((s) => ({ settingsOpen: !s.settingsOpen })),
       toggleResources: () => set((s) => ({ resourcesOpen: !s.resourcesOpen })),
@@ -264,6 +240,14 @@ export const useAppStore = create<AppStore>()(
           contextUsed: stats.contextUsed ?? s.contextUsed,
           contextMax: stats.contextMax ?? s.contextMax,
         })),
+      setLlamaStatus: (status, error) => set({ llamaStatus: status, llamaError: error ?? null }),
+      setPresetIsRemote: (remote) => set({ presetIsRemote: remote }),
+      diagramPanelSvg: null,
+      openDiagramPanel: (svg) => set({ diagramPanelSvg: svg, activeRightTab: "diagram" }),
+      closeDiagramPanel: () => set((s) => ({
+        diagramPanelSvg: null,
+        activeRightTab: s.activeRightTab === "diagram" ? "terminal" : s.activeRightTab,
+      })),
 
       // Tool approvals
       pendingApprovals: new Map(),
@@ -315,6 +299,7 @@ export const useAppStore = create<AppStore>()(
         model: state.model,
         presetLabel: state.presetLabel,
         authToken: state.authToken,
+        activeConversationId: state.activeConversationId,
       }),
       onRehydrateStorage: () => (state) => {
         // Sync persisted auth token to the key api.ts reads

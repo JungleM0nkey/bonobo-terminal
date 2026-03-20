@@ -37,12 +37,16 @@ export function ScreenshotItemRow({ entry, thumbUrl, onCopyPath, onDelete, onOpe
       tabIndex={0}
       onKeyDown={(e) => e.key === "Enter" && onOpen(entry)}
     >
-      <img
-        src={thumbUrl}
-        alt={entry.filename}
-        className={classes.thumb}
-        loading="lazy"
-      />
+      {thumbUrl ? (
+        <img
+          src={thumbUrl}
+          alt={entry.filename}
+          className={classes.thumb}
+          loading="lazy"
+        />
+      ) : (
+        <div className={classes.thumb} />
+      )}
 
       <div className={classes.info}>
         <Text size="sm" fw={500} truncate>

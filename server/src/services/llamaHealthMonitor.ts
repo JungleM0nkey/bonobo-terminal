@@ -157,11 +157,22 @@ export class HealthMonitor {
       });
       if (res.ok) {
         this._onHealthOk(status);
+      } else if (res.status === 503 && this._activeRequests > 0) {
+        // 503 "slots busy" during active inference is expected behaviour
+        // for a single-slot server — treat as healthy, not failed.
+        this._onHealthOk(status);
       } else {
         this._onHealthFail(status);
       }
     } catch {
-      this._onHealthFail(status);
+      // Timeout or connection refused — if we're mid-inference the server
+      // may simply be under heavy GPU load, use a softer failure threshold.
+      if (this._activeRequests > 0 && this._failCount < HEALTH_FAIL_THRESHOLD) {
+        this._failCount++;
+        log.debug(`health check timeout during inference (${this._failCount}/${HEALTH_FAIL_THRESHOLD})`);
+      } else {
+        this._onHealthFail(status);
+      }
     }
   }
 
