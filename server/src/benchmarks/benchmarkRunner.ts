@@ -622,7 +622,7 @@ const TOOL_MODE_CASES: ToolModeBenchmarkCase[] = [
     name: "Complex parameters (write multi-line file)",
     category: "tool_calling",
     userMessage:
-      'Create a file at /tmp/hello.py with a Python script that prints "Hello, World!" and the current date',
+      "Write a bash script that prints the first 10 Fibonacci numbers to /tmp/fib.sh",
     tools: TOOL_DEFS,
     temperature: 0,
     maxTokens: 1024,
@@ -631,18 +631,18 @@ const TOOL_MODE_CASES: ToolModeBenchmarkCase[] = [
       const hasWriteFile = r.toolCalls.some((tc) => tc.name === "write_file");
       const hasPath = r.toolCalls.some((tc) => {
         const path = (tc.arguments as { path?: string }).path ?? "";
-        return path.includes("/tmp/hello.py");
+        return path.includes("/tmp/fib.sh");
       });
       const hasContent = r.toolCalls.some((tc) => {
         const c = (tc.arguments as { content?: string }).content ?? "";
-        return c.includes("print") || c.includes("Hello");
+        return c.length > 20; // Multi-line script content expected
       });
       return {
         passed: hasWriteFile && hasPath && hasContent,
         notes: [
           ...(!hasWriteFile ? ["Expected write_file tool call"] : []),
-          ...(!hasPath ? ["Expected path /tmp/hello.py"] : []),
-          ...(!hasContent ? ["Expected content with print statement"] : []),
+          ...(!hasPath ? ["Expected path /tmp/fib.sh"] : []),
+          ...(!hasContent ? ["Expected content with script logic"] : []),
         ],
       };
     },
@@ -1036,9 +1036,10 @@ export async function runToolModeBenchmark(
               result.completionTokens > 0 && result.totalMs > 0
                 ? result.completionTokens / (result.totalMs / 1000)
                 : 0;
+            const outputTokens = Math.max(0, result.completionTokens - result.thinkingTokens);
             const outputTokensPerSecond =
-              result.completionTokens > 0 && result.totalMs > result.ttftMs
-                ? result.completionTokens / ((result.totalMs - result.ttftMs) / 1000)
+              outputTokens > 0 && result.totalMs > 0
+                ? outputTokens / (result.totalMs / 1000)
                 : 0;
 
             runResults.push({
