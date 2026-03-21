@@ -625,6 +625,17 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
                 conversationId,
                 tc,
                 isApprovalTool ? { index: approvalsSeen, total: approvalRequired.length } : undefined,
+                {
+                  onProgress: (status: string) => {
+                    writeSSE(JSON.stringify({
+                      type: "tool_executing",
+                      tool_call_id: tc.id,
+                      name: tc.name,
+                      status,
+                    })).catch(() => {});
+                  },
+                  signal: roundAbortCtrl.signal,
+                },
               );
               // Tool completion counts as inference progress — reset stall detector
               // so multi-tool rounds don't trigger false-positive "inference stuck" restarts.

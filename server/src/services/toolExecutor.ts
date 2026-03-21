@@ -19,6 +19,10 @@ type ToolHandler = (
 interface ToolContext {
   convId: string;
   cwd: string;
+  /** Optional callback for long-running tools to report progress via SSE. */
+  onProgress?: (status: string) => void;
+  /** Optional AbortSignal for cancellation of long-running tools. */
+  signal?: AbortSignal;
 }
 
 const toolHandlers = new Map<string, ToolHandler>();
@@ -48,7 +52,8 @@ export function getRegisteredToolNames(): string[] {
 export async function executeTool(
   convId: string,
   toolCall: ToolCall,
-  batchInfo?: { index: number; total: number }
+  batchInfo?: { index: number; total: number },
+  options?: { onProgress?: (status: string) => void; signal?: AbortSignal },
 ): Promise<ToolResult> {
   const handler = toolHandlers.get(toolCall.name);
 
@@ -126,6 +131,8 @@ export async function executeTool(
   const context: ToolContext = {
     convId,
     cwd: session.cwd,
+    onProgress: options?.onProgress,
+    signal: options?.signal,
   };
 
   try {
