@@ -19,7 +19,7 @@ function isMarkdown(filename: string): boolean {
 }
 
 function extractHeaderTitle(line: string): string {
-  const match = line.match(/^#{1,3}\s+(.+)/);
+  const match = line.match(/^#{1,6}\s+(.+)/);
   return match ? match[1].trim() : "";
 }
 
@@ -29,6 +29,7 @@ export function chunkDocument(
   options?: ChunkOptions,
 ): DocumentChunk[] {
   const maxChunk = options?.maxChunkChars ?? DEFAULT_MAX_CHUNK;
+  if (maxChunk <= 0) throw new Error("maxChunkChars must be > 0");
   let overlap = options?.overlapChars ?? DEFAULT_OVERLAP;
 
   // Safety: clamp overlap
@@ -125,7 +126,7 @@ function splitLongParagraph(para: string, maxChunk: number, overlap: number): st
 }
 
 function splitOnHeaders(text: string): Array<{ title: string; body: string }> {
-  const parts = text.split(/\n(?=#{1,3}\s)/);
+  const parts = text.split(/\n(?=#{1,6}\s)/);
   const sections: Array<{ title: string; body: string }> = [];
 
   for (const part of parts) {

@@ -25,6 +25,9 @@ registerTool("search_knowledge", async (args, _context) => {
   }
 
   if (filtered.length === 0) {
+    if (sourceFilter && results.length > 0) {
+      return `No results matching source='${sourceFilter}' in top ${fetchLimit} results. Try without the source filter.`;
+    }
     return "No matching knowledge found.";
   }
 

@@ -151,6 +151,12 @@ export async function ingestDocument(
   const chunkCount = memoryIds.length;
   const partial = failCount > 0;
 
+  if (chunkCount === 0) {
+    throw new Error(
+      `Failed to save any chunks for "${filename}" — MindBase may be unavailable (${failCount} failures).`,
+    );
+  }
+
   // Record in SQLite index
   indexDocument({
     documentId,
@@ -214,6 +220,10 @@ export async function ingestChatExport(
 ): Promise<IngestResult> {
   const msgsToExport = lastN != null ? messages.slice(-lastN) : messages;
   const markdown = formatMessagesAsMarkdown(msgsToExport);
+
+  if (!markdown.trim()) {
+    throw new Error("Chat export produced no text content — all messages may be empty or system-only.");
+  }
 
   const date = new Date().toLocaleDateString("en-US", {
     month: "short",

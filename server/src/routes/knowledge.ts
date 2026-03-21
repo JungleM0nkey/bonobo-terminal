@@ -96,15 +96,21 @@ knowledgeRoutes.post("/knowledge/ingest-chat", async (c) => {
 
 // GET /knowledge/documents — list ingested documents
 knowledgeRoutes.get("/knowledge/documents", (c) => {
-  return c.json(listDocuments());
+  try {
+    return c.json(listDocuments());
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    log.error(`listDocuments failed: ${msg}`);
+    return c.json({ error: msg }, 500);
+  }
 });
 
 // DELETE /knowledge/documents/:documentId — delete document and all chunks
 knowledgeRoutes.delete("/knowledge/documents/:documentId", async (c) => {
   const documentId = c.req.param("documentId");
   try {
-    const deleted = await deleteDocument(documentId);
-    return c.json({ deleted });
+    await deleteDocument(documentId);
+    return c.json({ ok: true });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     return c.json({ error: msg }, 500);

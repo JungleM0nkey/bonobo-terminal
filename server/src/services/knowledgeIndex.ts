@@ -1,5 +1,6 @@
 import { Database } from "bun:sqlite";
 import { join, dirname } from "path";
+import { mkdirSync } from "fs";
 
 function getDbPath(): string {
   return process.env.KNOWLEDGE_INDEX_PATH
@@ -21,7 +22,7 @@ function getDb(): Database {
 
   const DB_PATH = getDbPath();
   const dir = dirname(DB_PATH);
-  try { Bun.spawnSync({ cmd: ["mkdir", "-p", dir] }); } catch {}
+  try { mkdirSync(dir, { recursive: true }); } catch {}
 
   db = new Database(DB_PATH);
   db.run("PRAGMA journal_mode=WAL");

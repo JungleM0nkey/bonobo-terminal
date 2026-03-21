@@ -754,7 +754,7 @@ export const KNOWLEDGE_TOOLS: ToolDefinition[] = [
         },
         source: {
           type: "string",
-          enum: ["document", "chat-export", "auto-extract"],
+          enum: ["document", "chat-export", "auto-extract", "conversation", "user-request"],
           description: "Optional: only search specific knowledge sources",
         },
       },
