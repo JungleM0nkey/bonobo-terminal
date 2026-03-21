@@ -1,14 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  Badge,
-  Button,
-  Paper,
-  Progress,
-  SegmentedControl,
-  Table,
-  Text,
-} from "@mantine/core";
-import { IconPlayerPlay, IconPlayerStop } from "@tabler/icons-react";
+import { Text } from "@mantine/core";
+import { IconGauge, IconPlayerPlay, IconPlayerStop } from "@tabler/icons-react";
 import type {
   BenchmarkMode,
   BenchmarkEvent,
@@ -27,6 +19,12 @@ interface ProgressState {
   total: number;
   name: string;
 }
+
+const MODES: { value: BenchmarkMode; label: string }[] = [
+  { value: "native", label: "Native" },
+  { value: "xml", label: "XML" },
+  { value: "compare", label: "Compare" },
+];
 
 export function BenchmarkView() {
   const [mode, setMode] = useState<BenchmarkMode>("compare");
@@ -49,7 +47,7 @@ export function BenchmarkView() {
   useEffect(() => {
     fetchBenchmarkResults()
       .then(setHistory)
-      .catch((err) => console.warn("[BenchmarkView] failed to load history:", err));
+      .catch(() => {});
   }, []);
 
   const handleEvent = useCallback((event: BenchmarkEvent) => {
@@ -64,7 +62,6 @@ export function BenchmarkView() {
         setSummaries((prev) => [...prev, event]);
         break;
       case "done":
-        // Refresh history to include new result
         fetchBenchmarkResults()
           .then(setHistory)
           .catch(() => {});
@@ -79,7 +76,6 @@ export function BenchmarkView() {
     const ctrl = new AbortController();
     abortRef.current = ctrl;
 
-    // Clear previous state
     setResults([]);
     setSummaries([]);
     setProgress(null);
@@ -103,235 +99,171 @@ export function BenchmarkView() {
     abortRef.current?.abort();
   }, []);
 
-  // Group results by test name for compare mode display
   const isCompare = mode === "compare";
-  const testNames = isCompare
-    ? [...new Set(results.map((r) => r.name))]
-    : [];
+  const testNames = isCompare ? [...new Set(results.map((r) => r.name))] : [];
+
+  const noResults = results.length === 0 && !running && !error;
 
   return (
     <div className={classes.container}>
-      {/* Run Controls */}
-      <div className={classes.controls}>
-        <SegmentedControl
-          value={mode}
-          onChange={(v) => setMode(v as BenchmarkMode)}
-          data={[
-            { label: "Native", value: "native" },
-            { label: "XML", value: "xml" },
-            { label: "Compare", value: "compare" },
-          ]}
-          disabled={running}
-          size="xs"
-        />
-        {running ? (
-          <Button
-            size="xs"
-            color="red"
-            variant="light"
-            leftSection={<IconPlayerStop size={14} />}
-            onClick={handleCancel}
+      {/* ── Controls bar ── */}
+      <div className={classes.controlsBar}>
+        {MODES.map((m) => (
+          <button
+            key={m.value}
+            className={`${classes.modeBtn} ${mode === m.value ? classes.modeBtnActive : ""} ${running ? classes.modeBtnDisabled : ""}`}
+            onClick={() => !running && setMode(m.value)}
           >
-            Cancel
-          </Button>
+            {m.label}
+          </button>
+        ))}
+        <button
+          className={`${classes.runBtn} ${running ? classes.runBtnCancel : ""}`}
+          onClick={running ? handleCancel : handleRun}
+        >
+          {running ? (
+            <><IconPlayerStop size={11} /> Stop</>
+          ) : (
+            <><IconPlayerPlay size={11} /> Run</>
+          )}
+        </button>
+      </div>
+
+      {/* ── Progress ── */}
+      {progress && (
+        <div className={classes.progressBar}>
+          <div className={classes.progressLabel}>
+            {progress.name} ({progress.index}/{progress.total})
+          </div>
+          <div className={classes.progressTrack}>
+            <div
+              className={classes.progressFill}
+              style={{ width: `${((progress.index - 1) / progress.total) * 100}%` }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* ── Error ── */}
+      {error && (
+        <div className={classes.errorBar}>{error}</div>
+      )}
+
+      {/* ── Summary lines ── */}
+      {summaries.map((s) => (
+        <div key={s.mode} className={classes.summaryBar}>
+          <span className={classes.summaryLabel}>{s.mode}</span>
+          <span>{s.passed}/{s.total} passed</span>
+          <span>&middot;</span>
+          <span>{s.avgTtftMs.toFixed(0)}ms ttft</span>
+          <span>&middot;</span>
+          <span>{s.avgTokensPerSecond.toFixed(1)} t/s</span>
+        </div>
+      ))}
+
+      {/* ── Results ── */}
+      <div className={classes.resultsList}>
+        {noResults ? (
+          <div className={classes.empty}>
+            <IconGauge size={28} color="var(--mantine-color-gray-6)" />
+            <Text size="sm" c="dimmed">No benchmark results</Text>
+            <Text size="xs" c="dimmed">Select a mode and click Run</Text>
+          </div>
+        ) : isCompare ? (
+          <>
+            {testNames.length > 0 && (
+              <div className={classes.compareHeader}>
+                <span style={{ flex: 1 }}>Test</span>
+                <span style={{ width: 48 }}>TTFT</span>
+                <span style={{ width: 48 }}>t/s</span>
+              </div>
+            )}
+            {testNames.map((name) => {
+              const native = results.find((r) => r.name === name && r.mode === "native");
+              const xml = results.find((r) => r.name === name && r.mode === "xml");
+              const ttftDelta = native && xml ? native.ttftMs - xml.ttftMs : null;
+              const tpsDelta = native && xml ? native.tokensPerSecond - xml.tokensPerSecond : null;
+
+              return (
+                <div key={name} className={classes.compareRow}>
+                  <div className={classes.compareTestName}>{name}</div>
+                  <div className={classes.compareModes}>
+                    {/* Native */}
+                    <div className={classes.compareModeCol}>
+                      <span className={classes.resultDot} data-status={native ? (native.passed ? "pass" : "fail") : "pending"} />
+                      <span className={classes.resultMode} data-mode="native">NAT</span>
+                      {native && (
+                        <span className={classes.resultTag}>{native.ttftMs.toFixed(0)}ms</span>
+                      )}
+                      {native && (
+                        <span className={classes.resultTag}>{native.tokensPerSecond.toFixed(1)}t/s</span>
+                      )}
+                      {native && (
+                        <span className={classes.resultTag}>{native.promptTokens}tok</span>
+                      )}
+                    </div>
+                    {/* XML */}
+                    <div className={classes.compareModeCol}>
+                      <span className={classes.resultDot} data-status={xml ? (xml.passed ? "pass" : "fail") : "pending"} />
+                      <span className={classes.resultMode} data-mode="xml">XML</span>
+                      {xml && (
+                        <span className={classes.resultTag}>{xml.ttftMs.toFixed(0)}ms</span>
+                      )}
+                      {xml && (
+                        <span className={classes.resultTag}>{xml.tokensPerSecond.toFixed(1)}t/s</span>
+                      )}
+                      {xml && (
+                        <span className={classes.resultTag}>{xml.promptTokens}tok</span>
+                      )}
+                    </div>
+                    {/* Deltas */}
+                    {ttftDelta !== null && (
+                      <span className={`${classes.delta} ${ttftDelta < -10 ? classes.deltaPositive : ttftDelta > 10 ? classes.deltaNegative : classes.deltaNeutral}`}>
+                        {ttftDelta > 0 ? "+" : ""}{ttftDelta.toFixed(0)}ms
+                      </span>
+                    )}
+                    {tpsDelta !== null && (
+                      <span className={`${classes.delta} ${tpsDelta > 0.5 ? classes.deltaPositive : tpsDelta < -0.5 ? classes.deltaNegative : classes.deltaNeutral}`}>
+                        {tpsDelta > 0 ? "+" : ""}{tpsDelta.toFixed(1)}t/s
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </>
         ) : (
-          <Button
-            size="xs"
-            variant="light"
-            leftSection={<IconPlayerPlay size={14} />}
-            onClick={handleRun}
-          >
-            Run Benchmark
-          </Button>
+          results.map((r) => (
+            <div key={`${r.name}-${r.mode}`} className={classes.resultRow}>
+              <span className={classes.resultDot} data-status={r.passed ? "pass" : "fail"} />
+              <span className={classes.resultMode} data-mode={r.mode}>
+                {r.mode === "native" ? "NAT" : "XML"}
+              </span>
+              <span className={classes.resultName}>{r.name}</span>
+              <span className={classes.resultTag}>{r.promptTokens}tok</span>
+              <span className={classes.resultTag}>{r.ttftMs.toFixed(0)}ms</span>
+              <span className={classes.resultTag}>{r.tokensPerSecond.toFixed(1)}t/s</span>
+            </div>
+          ))
         )}
       </div>
 
-      {progress && (
-        <div>
-          <Text size="xs" c="dimmed" mb={4}>
-            {progress.name} ({progress.index}/{progress.total})
-          </Text>
-          <Progress
-            value={(progress.index / progress.total) * 100}
-            size="sm"
-            animated={running}
-          />
-        </div>
-      )}
-
-      {error && (
-        <Text size="sm" c="red">
-          {error}
-        </Text>
-      )}
-
-      {/* Summaries */}
-      {summaries.length > 0 && (
-        <div>
-          {summaries.map((s, i) => (
-            <Text key={i} size="xs" c="dimmed">
-              {s.mode.toUpperCase()}: {s.passed}/{s.total} passed, avg TTFT {s.avgTtftMs.toFixed(0)}ms, avg {s.avgTokensPerSecond.toFixed(1)} t/s
-            </Text>
-          ))}
-        </div>
-      )}
-
-      {/* Live Results Table */}
-      {results.length > 0 && (
-        <div className={classes.resultsTable}>
-          {isCompare ? (
-            <Table striped highlightOnHover withTableBorder withColumnBorders>
-              <Table.Thead>
-                <Table.Tr>
-                  <Table.Th>Test</Table.Th>
-                  <Table.Th>Native</Table.Th>
-                  <Table.Th>XML</Table.Th>
-                  <Table.Th>TTFT Delta</Table.Th>
-                  <Table.Th>t/s Delta</Table.Th>
-                </Table.Tr>
-              </Table.Thead>
-              <Table.Tbody>
-                {testNames.map((name) => {
-                  const native = results.find((r) => r.name === name && r.mode === "native");
-                  const xml = results.find((r) => r.name === name && r.mode === "xml");
-
-                  const ttftDelta = native && xml ? native.ttftMs - xml.ttftMs : null;
-                  const tpsDelta = native && xml ? native.tokensPerSecond - xml.tokensPerSecond : null;
-
-                  return (
-                    <Table.Tr key={name}>
-                      <Table.Td>
-                        <Text size="xs">{name}</Text>
-                      </Table.Td>
-                      <Table.Td>
-                        {native ? (
-                          <Badge size="xs" color={native.passed ? "green" : "red"}>
-                            {native.passed ? "PASS" : "FAIL"}
-                          </Badge>
-                        ) : (
-                          <Text size="xs" c="dimmed">--</Text>
-                        )}
-                      </Table.Td>
-                      <Table.Td>
-                        {xml ? (
-                          <Badge size="xs" color={xml.passed ? "green" : "red"}>
-                            {xml.passed ? "PASS" : "FAIL"}
-                          </Badge>
-                        ) : (
-                          <Text size="xs" c="dimmed">--</Text>
-                        )}
-                      </Table.Td>
-                      <Table.Td>
-                        {ttftDelta !== null ? (
-                          <Text
-                            size="xs"
-                            className={
-                              ttftDelta < -10
-                                ? classes.deltaPositive
-                                : ttftDelta > 10
-                                  ? classes.deltaNegative
-                                  : classes.deltaNeutral
-                            }
-                          >
-                            {ttftDelta > 0 ? "+" : ""}{ttftDelta.toFixed(0)}ms
-                          </Text>
-                        ) : (
-                          <Text size="xs" c="dimmed">--</Text>
-                        )}
-                      </Table.Td>
-                      <Table.Td>
-                        {tpsDelta !== null ? (
-                          <Text
-                            size="xs"
-                            className={
-                              tpsDelta > 0.5
-                                ? classes.deltaPositive
-                                : tpsDelta < -0.5
-                                  ? classes.deltaNegative
-                                  : classes.deltaNeutral
-                            }
-                          >
-                            {tpsDelta > 0 ? "+" : ""}{tpsDelta.toFixed(1)} t/s
-                          </Text>
-                        ) : (
-                          <Text size="xs" c="dimmed">--</Text>
-                        )}
-                      </Table.Td>
-                    </Table.Tr>
-                  );
-                })}
-              </Table.Tbody>
-            </Table>
-          ) : (
-            <Table striped highlightOnHover withTableBorder>
-              <Table.Thead>
-                <Table.Tr>
-                  <Table.Th>Test</Table.Th>
-                  <Table.Th>Result</Table.Th>
-                  <Table.Th>Prompt</Table.Th>
-                  <Table.Th>Completion</Table.Th>
-                  <Table.Th>TTFT</Table.Th>
-                  <Table.Th>t/s</Table.Th>
-                </Table.Tr>
-              </Table.Thead>
-              <Table.Tbody>
-                {results.map((r, i) => (
-                  <Table.Tr key={i}>
-                    <Table.Td>
-                      <Text size="xs">{r.name}</Text>
-                    </Table.Td>
-                    <Table.Td>
-                      <Badge size="xs" color={r.passed ? "green" : "red"}>
-                        {r.passed ? "PASS" : "FAIL"}
-                      </Badge>
-                    </Table.Td>
-                    <Table.Td>
-                      <Text size="xs">{r.promptTokens}</Text>
-                    </Table.Td>
-                    <Table.Td>
-                      <Text size="xs">{r.completionTokens}</Text>
-                    </Table.Td>
-                    <Table.Td>
-                      <Text size="xs">{r.ttftMs.toFixed(0)}ms</Text>
-                    </Table.Td>
-                    <Table.Td>
-                      <Text size="xs">{r.tokensPerSecond.toFixed(1)}</Text>
-                    </Table.Td>
-                  </Table.Tr>
-                ))}
-              </Table.Tbody>
-            </Table>
-          )}
-        </div>
-      )}
-
-      {/* History */}
+      {/* ── History ── */}
       {history.length > 0 && (
         <div className={classes.historySection}>
-          <Text size="xs" fw={600} mb={4}>
-            Previous Runs
-          </Text>
-          {history.map((h) => {
-            const nativeSummary = h.summary.native;
-            const xmlSummary = h.summary.xml;
-            const passRate = nativeSummary
-              ? `${nativeSummary.passed}/${nativeSummary.total}`
-              : xmlSummary
-                ? `${xmlSummary.passed}/${xmlSummary.total}`
-                : `${h.completedTests} tests`;
-
-            return (
-              <Paper key={h.filename} p="xs" mb={4} withBorder>
-                <Text size="xs" fw={500}>{h.model}</Text>
-                <Text size="xs" c="dimmed">
-                  {h.timestamp ? new Date(h.timestamp).toLocaleString() : "Unknown date"}
-                  {" -- "}
-                  {h.mode} -- {passRate}
-                  {h.partial ? " (partial)" : ""}
-                </Text>
-              </Paper>
-            );
-          })}
+          <div className={classes.historyHeader}>Previous Runs</div>
+          {history.map((h) => (
+            <div key={h.filename} className={classes.historyItem}>
+              <span className={classes.resultDot} data-status={h.partial ? "pending" : "pass"} />
+              <span className={classes.historyModel}>{h.model ?? "unknown"}</span>
+              <span className={classes.historyMeta}>
+                {h.mode}{h.partial ? " partial" : ""}
+              </span>
+              <span className={classes.historyMeta}>
+                {h.timestamp ? new Date(h.timestamp).toLocaleDateString() : ""}
+              </span>
+            </div>
+          ))}
         </div>
       )}
     </div>
