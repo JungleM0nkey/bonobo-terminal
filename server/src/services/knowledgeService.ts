@@ -1,0 +1,284 @@
+/**
+ * Knowledge Service — orchestrates document ingestion, listing, and deletion.
+ *
+ * Responsibilities:
+ *  - SHA-256 dedup check before ingesting
+ *  - Chunk documents via documentChunker
+ *  - Save chunks to MindBase in parallel batches
+ *  - Record in SQLite index (knowledgeIndex)
+ *  - Chat export formatting
+ *  - Deletion cascades: MindBase + SQLite
+ */
+
+import { chunkDocument } from "./documentChunker.js";
+import {
+  indexDocument,
+  listIndexedDocuments,
+  getChunkMemoryIds,
+  removeDocument,
+  findByContentHash,
+} from "./knowledgeIndex.js";
+import { memoryService } from "./memoryService.js";
+import type { DocumentSummary } from "./knowledgeIndex.js";
+import type { MemoryEntry } from "./memoryService.js";
+import { createLogger } from "../utils/logger.js";
+
+const log = createLogger("knowledge");
+
+const MAX_CHUNKS_PER_DOC = 200;
+const SAVE_BATCH_SIZE = 5;
+const DELETE_BATCH_SIZE = 5;
+
+export interface IngestResult {
+  documentId: string;
+  chunkCount: number;
+  totalExpected: number;
+  filename: string;
+  partial: boolean;
+  duplicate: boolean;
+}
+
+export interface ChatMessage {
+  role: "user" | "assistant" | "system";
+  content: string | Array<{ type: string; text?: string }>;
+}
+
+// ---------------------------------------------------------------------------
+// SHA-256 content hash
+// ---------------------------------------------------------------------------
+
+async function sha256Hex(text: string): Promise<string> {
+  const encoded = new TextEncoder().encode(text);
+  const hashBuffer = await crypto.subtle.digest("SHA-256", encoded);
+  const hashArray = Array.from(new Uint8Array(hashBuffer));
+  return hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// ---------------------------------------------------------------------------
+// Batch helpers
+// ---------------------------------------------------------------------------
+
+async function runInBatches<T, R>(
+  items: T[],
+  batchSize: number,
+  fn: (item: T) => Promise<R>,
+): Promise<Array<PromiseSettledResult<R>>> {
+  const results: Array<PromiseSettledResult<R>> = [];
+  for (let i = 0; i < items.length; i += batchSize) {
+    const batch = items.slice(i, i + batchSize);
+    const settled = await Promise.allSettled(batch.map(fn));
+    results.push(...settled);
+  }
+  return results;
+}
+
+// ---------------------------------------------------------------------------
+// Core ingestion
+// ---------------------------------------------------------------------------
+
+/**
+ * Ingest a document into the knowledge base.
+ *
+ * @param filename   Original filename (used for chunk prefixes)
+ * @param content    Full text content
+ * @param source     Source label (e.g. "document", "chat-export")
+ * @param conversationId  Optional conversation ID for tagging
+ */
+export async function ingestDocument(
+  filename: string,
+  content: string,
+  source: string,
+  conversationId?: string,
+): Promise<IngestResult> {
+  const contentHash = await sha256Hex(content);
+
+  // Dedup check
+  const existing = findByContentHash(contentHash);
+  if (existing) {
+    log.info(`Duplicate document detected: ${filename} (matches ${existing.documentName})`);
+    return {
+      documentId: existing.documentId,
+      chunkCount: 0,
+      totalExpected: 0,
+      filename,
+      partial: false,
+      duplicate: true,
+    };
+  }
+
+  // Chunk
+  const chunks = chunkDocument(content, filename);
+
+  if (chunks.length > MAX_CHUNKS_PER_DOC) {
+    throw new Error(
+      `Document "${filename}" produces ${chunks.length} chunks, exceeding the limit of ${MAX_CHUNKS_PER_DOC}. Split the document into smaller parts.`,
+    );
+  }
+
+  const documentId = crypto.randomUUID();
+  const totalExpected = chunks.length;
+
+  // Save chunks to MindBase in parallel batches
+  const saveResults = await runInBatches(chunks, SAVE_BATCH_SIZE, (chunk) => {
+    const entry: MemoryEntry = {
+      content: chunk.content,
+      metadata: {
+        source,
+        conversationId,
+        tags: ["knowledge-base"],
+        documentId,
+        documentName: filename,
+        chunkIndex: chunk.chunkIndex,
+        totalChunks: totalExpected,
+        sectionTitle: chunk.sectionTitle,
+      },
+    };
+    return memoryService.save(entry);
+  });
+
+  // Collect successful memory IDs
+  const memoryIds: string[] = [];
+  let failCount = 0;
+  for (const result of saveResults) {
+    if (result.status === "fulfilled") {
+      memoryIds.push(result.value);
+    } else {
+      failCount++;
+      log.error(`Failed to save chunk: ${result.reason}`);
+    }
+  }
+
+  const chunkCount = memoryIds.length;
+  const partial = failCount > 0;
+
+  // Record in SQLite index
+  indexDocument({
+    documentId,
+    documentName: filename,
+    source,
+    chunkCount,
+    contentHash,
+    memoryIds,
+  });
+
+  log.info(
+    `Ingested "${filename}" → ${chunkCount}/${totalExpected} chunks (partial=${partial})`,
+  );
+
+  return {
+    documentId,
+    chunkCount,
+    totalExpected,
+    filename,
+    partial,
+    duplicate: false,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Chat export
+// ---------------------------------------------------------------------------
+
+function extractMessageText(
+  content: string | Array<{ type: string; text?: string }>,
+): string {
+  if (typeof content === "string") return content;
+  return content
+    .filter((c) => c.type === "text" && c.text)
+    .map((c) => c.text!)
+    .join("\n");
+}
+
+function formatMessagesAsMarkdown(messages: ChatMessage[]): string {
+  const lines: string[] = [];
+  for (const msg of messages) {
+    if (msg.role === "system") continue;
+    const header = msg.role === "user" ? "## User" : "## Assistant";
+    const text = extractMessageText(msg.content);
+    if (text.trim()) {
+      lines.push(header);
+      lines.push(text.trim());
+      lines.push("");
+    }
+  }
+  return lines.join("\n");
+}
+
+/**
+ * Ingest the last N messages from a conversation as a document.
+ */
+export async function ingestChatExport(
+  conversationId: string,
+  messages: ChatMessage[],
+  lastN?: number,
+): Promise<IngestResult> {
+  const msgsToExport = lastN != null ? messages.slice(-lastN) : messages;
+  const markdown = formatMessagesAsMarkdown(msgsToExport);
+
+  const date = new Date().toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+  });
+  const filename = `Chat export \u2014 ${date}`;
+
+  return ingestDocument(filename, markdown, "chat-export", conversationId);
+}
+
+// ---------------------------------------------------------------------------
+// List
+// ---------------------------------------------------------------------------
+
+export function listDocuments(): DocumentSummary[] {
+  return listIndexedDocuments();
+}
+
+// ---------------------------------------------------------------------------
+// Delete document
+// ---------------------------------------------------------------------------
+
+export async function deleteDocument(documentId: string): Promise<void> {
+  const memoryIds = getChunkMemoryIds(documentId);
+
+  if (memoryIds.length > 0) {
+    const deleteResults = await runInBatches(
+      memoryIds,
+      DELETE_BATCH_SIZE,
+      (id) => memoryService.delete(id),
+    );
+
+    for (const result of deleteResults) {
+      if (result.status === "rejected") {
+        log.error(`Failed to delete memory chunk: ${result.reason}`);
+      }
+    }
+  }
+
+  removeDocument(documentId);
+  log.info(`Deleted document ${documentId} (${memoryIds.length} chunks)`);
+}
+
+// ---------------------------------------------------------------------------
+// Memory management (pass-through to memoryService with filtering)
+// ---------------------------------------------------------------------------
+
+const KNOWLEDGE_SOURCES = new Set([
+  "auto-extract",
+  "conversation",
+  "user-request",
+]);
+const EXCLUDED_TAGS = new Set(["session-archive"]);
+
+export async function listMemories(): Promise<MemoryEntry[]> {
+  const all = await memoryService.listRecent(100);
+  return all.filter((m) => {
+    const source = m.metadata?.source as string | undefined;
+    const tags = (m.metadata?.tags as string[] | undefined) ?? [];
+    if (source && !KNOWLEDGE_SOURCES.has(source)) return false;
+    if (tags.some((t) => EXCLUDED_TAGS.has(t))) return false;
+    return true;
+  });
+}
+
+export async function deleteMemory(id: string): Promise<void> {
+  return memoryService.delete(id);
+}

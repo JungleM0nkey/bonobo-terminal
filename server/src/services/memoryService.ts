@@ -22,6 +22,7 @@ export interface MemoryEntry {
     conversationId?: string;
     tags?: string[];
     timestamp?: string;
+    [key: string]: unknown;
   };
 }
 
@@ -48,10 +49,10 @@ class MemoryService extends RemoteServiceClient {
     const body = {
       content: entry.content,
       metadata: {
-        source: entry.metadata?.source ?? "conversation",
-        conversationId: entry.metadata?.conversationId,
-        tags: entry.metadata?.tags ?? [],
-        timestamp: entry.metadata?.timestamp ?? new Date().toISOString(),
+        source: "conversation",
+        tags: [] as string[],
+        timestamp: new Date().toISOString(),
+        ...entry.metadata,
       },
     };
 
