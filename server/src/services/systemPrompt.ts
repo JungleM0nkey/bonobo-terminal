@@ -136,7 +136,19 @@ You have persistent memory across conversations. Your context may be lost at any
 - User says "I always use tabs not spaces" -> save_memory(content="[PREFERENCE] User prefers tabs over spaces for indentation")
 - User asks "what build command do we use?" -> search_memory(query="build command") THEN answer
 - User says "the API uses port 3001 in production" -> save_memory(content="[PROJECT] Production API runs on port 3001")
-- User says "no, don't use wget, use the download tool" -> save_memory(content="[CORRECTION] User prefers download_file tool over wget/curl for downloads")`;
+- User says "no, don't use wget, use the download tool" -> save_memory(content="[CORRECTION] User prefers download_file tool over wget/curl for downloads")
+
+## Knowledge Base
+
+You have access to a knowledge base containing uploaded documents, saved chat exports, and auto-extracted facts.
+
+Use \`search_knowledge\` when:
+- The user references an uploaded file or document
+- The user asks about content from a previous conversation that was saved
+- You need context that may have been stored from earlier sessions
+- The user says "check the knowledge base" or "search my documents"
+
+The knowledge base is searched automatically for relevant context on every message, but \`search_knowledge\` lets you do targeted deep searches with more results.`;
 
   // When native tool calling is enabled, the tools are passed via the API body
   // and the auto-parser handles format conversion. Skip the <tools> block and

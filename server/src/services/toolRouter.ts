@@ -14,6 +14,7 @@ import {
   SYSTEM_INFO_TOOLS,
   LLAMA_UPDATE_TOOLS,
   VIDEO_TOOLS,
+  KNOWLEDGE_TOOLS,
 } from "../config/toolDefinitions.js";
 
 // Re-export everything for backward compatibility
@@ -28,6 +29,7 @@ export {
   SYSTEM_INFO_TOOLS,
   LLAMA_UPDATE_TOOLS,
   VIDEO_TOOLS,
+  KNOWLEDGE_TOOLS,
 } from "../config/toolDefinitions.js";
 
 // Memory tools are always available (not gated behind keywords).
@@ -116,6 +118,12 @@ const TOOL_TRIGGERS: Array<{
     pattern:
       /\b(generate.*video|make.*video|create.*video|image.?to.?video|ltx|animate.*(?:image|photo|picture|screenshot)|video.*from.*(?:image|photo)|turn.*(?:into|to).*video)\b/i,
     tools: VIDEO_TOOLS,
+  },
+  {
+    label: "knowledge",
+    pattern:
+      /knowledge|document|uploaded|saved|knowledge base|check my files|my documents|what I uploaded|from the file|from my notes/i,
+    tools: KNOWLEDGE_TOOLS,
   },
 ];
 

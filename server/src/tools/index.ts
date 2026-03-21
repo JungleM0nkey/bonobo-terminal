@@ -39,3 +39,5 @@ import "./systemInfo.js";
 import "./checkLlamaUpdates.js";
 // Phase 7: Video generation tool
 import "./generateVideo.js";
+// Phase 8: Knowledge base tool
+import "./searchKnowledge.js";

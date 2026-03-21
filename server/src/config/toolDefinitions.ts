@@ -734,3 +734,32 @@ export const VIDEO_TOOLS: ToolDefinition[] = [
     riskTier: "execute",
   },
 ];
+
+// Knowledge base tools — loaded when message mentions documents/uploaded files/knowledge base
+export const KNOWLEDGE_TOOLS: ToolDefinition[] = [
+  {
+    name: "search_knowledge",
+    description:
+      "Search the knowledge base for information from uploaded documents, saved chat exports, and extracted memories. Use when the user references previously uploaded files, asks about saved content, or needs context from past conversations that were exported.",
+    parameters: {
+      type: "object",
+      properties: {
+        query: {
+          type: "string",
+          description: "The search query — describe what information you're looking for",
+        },
+        limit: {
+          type: "integer",
+          description: "Max results (default: 10)",
+        },
+        source: {
+          type: "string",
+          enum: ["document", "chat-export", "auto-extract"],
+          description: "Optional: only search specific knowledge sources",
+        },
+      },
+      required: ["query"],
+    },
+    riskTier: "read",
+  },
+];
