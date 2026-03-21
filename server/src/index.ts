@@ -18,6 +18,7 @@ import { cliToolRoutes } from "./routes/cliTools.js";
 import { downloadRoutes } from "./routes/downloads.js";
 import { screenshotRoutes } from "./routes/screenshots.js";
 import { llamaUpdateRoutes } from "./routes/llamaUpdate.js";
+import { benchmarkRoutes } from "./routes/benchmarks.js";
 import { llamaManager } from "./services/llamaManager.js";
 import { ikLlamaUpdater } from "./services/ikLlamaUpdater.js";
 import { downloadManager } from "./services/downloadManager.js";
@@ -135,6 +136,7 @@ app.route("/api", cliToolRoutes);
 app.route("/api", downloadRoutes);
 app.route("/api", screenshotRoutes);
 app.route("/api", llamaUpdateRoutes);
+app.route("/api", benchmarkRoutes);
 
 // Serve frontend static files in production (Docker build copies dist → server/public)
 app.use("/*", serveStatic({ root: "./public" }));
