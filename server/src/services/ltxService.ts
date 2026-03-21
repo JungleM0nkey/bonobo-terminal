@@ -1,0 +1,409 @@
+import { createLogger } from "../utils/logger.js";
+import { getErrorMessage } from "../utils/errorMessage.js";
+import { llamaManager } from "./llamaManager.js";
+
+const log = createLogger("ltx-service");
+
+// ---------------------------------------------------------------------------
+// Constants
+// ---------------------------------------------------------------------------
+
+const LTX_HOST = "192.168.30.50";
+const LTX_PORT = 8190;
+const LTX_BASE_URL = `http://${LTX_HOST}:${LTX_PORT}`;
+const MELMBOX_SSH = "melmbox";
+const LTX_DIR = "/mnt/fast/ltx-video-server";
+const IDLE_TIMEOUT_MS = 5 * 60 * 1000;
+const HEALTH_POLL_INTERVAL_MS = 3000;
+const HEALTH_POLL_TIMEOUT_MS = 120_000;
+const SSH_CONNECT_TIMEOUT = 10;
+const SSH_PROCESS_TIMEOUT_MS = 30_000;
+const MAX_FAILURES = 3;
+const FAILURE_WINDOW_MS = 5 * 60 * 1000;
+const VRAM_THRESHOLD_MB = 4096;
+const VRAM_MAX_AFTER_UNLOAD_MB = 6144;
+const OLLAMA_PORT = 11434;
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
+
+export type LtxState = "idle" | "starting" | "ready" | "busy" | "stopping" | "error";
+
+interface SshResult {
+  stdout: string;
+  stderr: string;
+  exitCode: number;
+}
+
+interface LtxHealth {
+  status: string;
+  [key: string]: unknown;
+}
+
+// ---------------------------------------------------------------------------
+// Service
+// ---------------------------------------------------------------------------
+
+class LtxService {
+  private _state: LtxState = "idle";
+  private _opLock: Promise<void> = Promise.resolve();
+  private _idleTimer: ReturnType<typeof setTimeout> | null = null;
+  private _failures: number[] = [];
+  private _errorCooldownUntil = 0;
+
+  // ---- Public getters -----------------------------------------------------
+
+  get state(): LtxState {
+    return this._state;
+  }
+
+  get baseUrl(): string {
+    return LTX_BASE_URL;
+  }
+
+  // ---- State management ---------------------------------------------------
+
+  private setState(next: LtxState): void {
+    if (this._state !== next) {
+      log.info(`state: ${this._state} -> ${next}`);
+      this._state = next;
+    }
+  }
+
+  // ---- Async operation lock -----------------------------------------------
+
+  /**
+   * Run `fn` under the operation lock with a timeout.
+   * Only one lifecycle operation can execute at a time. Concurrent callers
+   * queue behind the current one.
+   */
+  private withLock<T>(label: string, fn: () => Promise<T>, timeoutMs = SSH_PROCESS_TIMEOUT_MS): Promise<T> {
+    const prev = this._opLock;
+    let resolve!: () => void;
+    this._opLock = new Promise<void>((r) => { resolve = r; });
+
+    return prev.catch(() => {}).then(async () => {
+      log.info(`lock acquired: ${label}`);
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const result = await Promise.race([
+          fn(),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(
+              () => reject(new Error(`Operation "${label}" timed out after ${timeoutMs}ms`)),
+              timeoutMs,
+            );
+          }),
+        ]);
+        clearTimeout(timer);
+        return result;
+      } catch (err) {
+        clearTimeout(timer);
+        const msg = getErrorMessage(err);
+        if (msg.includes("timed out")) {
+          log.error(`${msg} -- force-cleaning up`);
+          this.setState("error");
+        }
+        throw err;
+      } finally {
+        log.info(`lock released: ${label}`);
+        resolve();
+      }
+    });
+  }
+
+  // ---- SSH helper ---------------------------------------------------------
+
+  /**
+   * Execute a command on melmbox via SSH using Bun.spawn.
+   * Returns stdout, stderr and exit code.
+   */
+  private async sshExec(command: string): Promise<SshResult> {
+    const proc = Bun.spawn(
+      [
+        "ssh",
+        "-o", `ConnectTimeout=${SSH_CONNECT_TIMEOUT}`,
+        "-o", "BatchMode=yes",
+        MELMBOX_SSH,
+        command,
+      ],
+      { stdout: "pipe", stderr: "pipe" },
+    );
+
+    const [stdout, stderr, exitCode] = await Promise.all([
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+      proc.exited,
+    ]);
+
+    return { stdout: stdout.trim(), stderr: stderr.trim(), exitCode };
+  }
+
+  // ---- VRAM pre-flight ----------------------------------------------------
+
+  /**
+   * Check GPU VRAM on melmbox. If usage exceeds the threshold, attempt to
+   * unload Ollama models. Throws if VRAM remains above the hard limit.
+   */
+  private async checkVram(): Promise<void> {
+    const parseVramMb = (raw: string): number => {
+      // nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits
+      // returns e.g. "1234" (MiB)
+      const val = parseInt(raw, 10);
+      return Number.isNaN(val) ? 0 : val;
+    };
+
+    const queryVram = async (): Promise<number> => {
+      const { stdout, exitCode } = await this.sshExec(
+        "nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits",
+      );
+      if (exitCode !== 0) {
+        log.warn("nvidia-smi query failed, skipping VRAM check");
+        return 0;
+      }
+      return parseVramMb(stdout);
+    };
+
+    const vram = await queryVram();
+    log.info(`VRAM usage: ${vram} MB (threshold: ${VRAM_THRESHOLD_MB} MB)`);
+
+    if (vram <= VRAM_THRESHOLD_MB) return;
+
+    // Attempt to unload Ollama models
+    log.info("VRAM above threshold, requesting Ollama model unload");
+    try {
+      await fetch(`http://${LTX_HOST}:${OLLAMA_PORT}/api/generate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ model: "", keep_alive: 0 }),
+        signal: AbortSignal.timeout(5000),
+      });
+    } catch {
+      log.warn("Ollama unload request failed (service may be down)");
+    }
+
+    // Re-check after unload attempt
+    const vramAfter = await queryVram();
+    log.info(`VRAM after unload: ${vramAfter} MB (hard limit: ${VRAM_MAX_AFTER_UNLOAD_MB} MB)`);
+
+    if (vramAfter > VRAM_MAX_AFTER_UNLOAD_MB) {
+      throw new Error(
+        `VRAM still at ${vramAfter} MB after Ollama unload (limit: ${VRAM_MAX_AFTER_UNLOAD_MB} MB). ` +
+        `Free GPU memory on melmbox before starting LTX.`,
+      );
+    }
+  }
+
+  // ---- Failure tracking ---------------------------------------------------
+
+  private recordFailure(): void {
+    const now = Date.now();
+    this._failures.push(now);
+    // Trim to window
+    this._failures = this._failures.filter((t) => now - t < FAILURE_WINDOW_MS);
+
+    if (this._failures.length >= MAX_FAILURES) {
+      log.error(`${MAX_FAILURES} failures in ${FAILURE_WINDOW_MS / 1000}s -- entering error state`);
+      this._errorCooldownUntil = now + FAILURE_WINDOW_MS;
+      this.setState("error");
+    }
+  }
+
+  // ---- Health check -------------------------------------------------------
+
+  /**
+   * Probe the LTX /health endpoint. Returns the parsed JSON body or null
+   * if the service is unreachable.
+   */
+  async checkHealth(): Promise<LtxHealth | null> {
+    try {
+      const res = await fetch(`${LTX_BASE_URL}/health`, {
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!res.ok) return null;
+      return (await res.json()) as LtxHealth;
+    } catch {
+      return null;
+    }
+  }
+
+  // ---- Lifecycle: ensure running ------------------------------------------
+
+  /**
+   * Ensure the LTX container is running and healthy. Starts the container
+   * via SSH if needed, then polls /health until ready.
+   */
+  async ensureRunning(signal?: AbortSignal): Promise<void> {
+    return this.withLock("ensureRunning", async () => {
+      // Already running
+      if (this._state === "ready" || this._state === "busy") {
+        return;
+      }
+
+      // Error cooldown
+      if (this._state === "error") {
+        const remaining = this._errorCooldownUntil - Date.now();
+        if (remaining > 0) {
+          throw new Error(
+            `LTX service in error state, cooldown expires in ${Math.ceil(remaining / 1000)}s`,
+          );
+        }
+        // Cooldown expired, allow retry
+        log.info("Error cooldown expired, allowing retry");
+      }
+
+      // Wait for stop to finish
+      if (this._state === "stopping") {
+        log.info("Waiting for stop to complete...");
+        const stopDeadline = Date.now() + 10_000;
+        while (this._state === "stopping" && Date.now() < stopDeadline) {
+          await new Promise((r) => setTimeout(r, 500));
+        }
+        if (this._state === "stopping") {
+          throw new Error("Timed out waiting for stop to complete");
+        }
+      }
+
+      // Cancel idle shutdown timer
+      if (this._idleTimer) {
+        clearTimeout(this._idleTimer);
+        this._idleTimer = null;
+      }
+
+      this.setState("starting");
+
+      try {
+        // VRAM pre-flight
+        await this.checkVram();
+
+        // Start container
+        const { exitCode, stderr } = await this.sshExec(
+          `cd ${LTX_DIR} && docker compose up -d`,
+        );
+
+        if (exitCode === 255) {
+          throw new Error("SSH authentication failure (exit 255) -- check SSH keys for melmbox");
+        }
+        if (exitCode !== 0) {
+          throw new Error(`docker compose up failed (exit ${exitCode}): ${stderr}`);
+        }
+
+        log.info("Container started, polling /health...");
+
+        // Poll health
+        const deadline = Date.now() + HEALTH_POLL_TIMEOUT_MS;
+        while (Date.now() < deadline) {
+          if (signal?.aborted) {
+            throw new Error("ensureRunning aborted by caller");
+          }
+
+          // Heartbeat to prevent health monitor false-positive on llama side
+          llamaManager.markChunkReceived();
+
+          const health = await this.checkHealth();
+
+          if (health?.status === "error") {
+            throw new Error(
+              `LTX container reported error status: ${JSON.stringify(health)}`,
+            );
+          }
+
+          if (health?.status === "ready") {
+            this.setState("ready");
+            log.info("LTX container is ready");
+            return;
+          }
+
+          await new Promise((r) => setTimeout(r, HEALTH_POLL_INTERVAL_MS));
+        }
+
+        throw new Error(
+          `LTX container did not become ready within ${HEALTH_POLL_TIMEOUT_MS / 1000}s`,
+        );
+      } catch (err) {
+        this.setState("idle");
+        this.recordFailure();
+        throw err;
+      }
+    }, HEALTH_POLL_TIMEOUT_MS + SSH_PROCESS_TIMEOUT_MS);
+  }
+
+  // ---- Lifecycle: schedule shutdown ---------------------------------------
+
+  /**
+   * Start or reset the idle shutdown timer. After IDLE_TIMEOUT_MS with no
+   * activity, the container is shut down.
+   */
+  scheduleShutdown(): void {
+    if (this._idleTimer) {
+      clearTimeout(this._idleTimer);
+    }
+    log.info(`Idle shutdown scheduled in ${IDLE_TIMEOUT_MS / 1000}s`);
+    this._idleTimer = setTimeout(() => {
+      this._idleTimer = null;
+      log.info("Idle timeout reached, shutting down LTX container");
+      this.shutdown().catch((err) => {
+        log.error(`Idle shutdown failed: ${getErrorMessage(err)}`);
+      });
+    }, IDLE_TIMEOUT_MS);
+  }
+
+  // ---- Lifecycle: shutdown ------------------------------------------------
+
+  /**
+   * Stop the LTX container via SSH docker compose down.
+   */
+  async shutdown(): Promise<void> {
+    return this.withLock("shutdown", async () => {
+      if (this._state === "idle" || this._state === "stopping") {
+        return;
+      }
+
+      this.setState("stopping");
+
+      if (this._idleTimer) {
+        clearTimeout(this._idleTimer);
+        this._idleTimer = null;
+      }
+
+      try {
+        const { exitCode, stderr } = await this.sshExec(
+          `cd ${LTX_DIR} && docker compose down`,
+        );
+
+        if (exitCode !== 0 && exitCode !== 255) {
+          log.warn(`docker compose down exited with ${exitCode}: ${stderr}`);
+        }
+      } catch (err) {
+        log.error(`Shutdown SSH error: ${getErrorMessage(err)}`);
+      }
+
+      this.setState("idle");
+      log.info("LTX container stopped");
+    });
+  }
+
+  // ---- Adoption -----------------------------------------------------------
+
+  /**
+   * Adopt a running container discovered during startup probe.
+   */
+  adopt(state: "ready" | "busy"): void {
+    this.setState(state);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Singleton & startup probe
+// ---------------------------------------------------------------------------
+
+export const ltxService = new LtxService();
+
+// Startup probe: check if container is already running
+ltxService.checkHealth().then((health) => {
+  if (health?.status === "ready" || health?.status === "busy") {
+    log.info("Adopted running LTX container");
+    ltxService.adopt(health.status === "busy" ? "busy" : "ready");
+  }
+}).catch(() => {});
