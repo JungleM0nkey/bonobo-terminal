@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Tabs, Loader, Text, ActionIcon, Tooltip, Group } from "@mantine/core";
-import { IconTerminal, IconTopologyStar3, IconSettings, IconDownload, IconCamera, IconRefresh, IconFileDownload, IconChartDots3, IconBrain, IconMap, IconTrash } from "@tabler/icons-react";
+import { IconTerminal, IconTopologyStar3, IconSettings, IconDownload, IconCamera, IconRefresh, IconFileDownload, IconChartDots3, IconBrain, IconMap, IconTrash, IconGauge } from "@tabler/icons-react";
 import type { ScreenshotsRefHandle } from "../screenshots/ScreenshotsView";
 import { useAppStore } from "../../stores/appStore";
 import { apiFetch } from "../../services/api";
@@ -30,6 +30,11 @@ const MemoryGraphView = lazy(() =>
 const ScreenshotsView = lazy(() =>
   import("../screenshots/ScreenshotsView").then((m) => ({
     default: m.ScreenshotsView,
+  })),
+);
+const BenchmarkView = lazy(() =>
+  import("../benchmarks/BenchmarkView").then((m) => ({
+    default: m.BenchmarkView,
   })),
 );
 
@@ -94,6 +99,9 @@ export function RightPanel() {
         </Tabs.Tab>
         <Tabs.Tab value="screenshots" leftSection={<IconCamera size={14} />} className={classes.tab}>
           Screenshots
+        </Tabs.Tab>
+        <Tabs.Tab value="benchmarks" leftSection={<IconGauge size={14} />} className={classes.tab}>
+          Benchmarks
         </Tabs.Tab>
         {diagramPanelSvg && (
           <Tabs.Tab value="diagram" leftSection={<IconChartDots3 size={14} />} className={classes.tab}>
@@ -195,6 +203,12 @@ export function RightPanel() {
       <Tabs.Panel value="screenshots">
         <Suspense fallback={loader}>
           <ScreenshotsView onRefreshRef={screenshotsRefreshRef} onHandleRef={screenshotsHandleRef} onCountChange={setScreenshotCount} />
+        </Suspense>
+      </Tabs.Panel>
+
+      <Tabs.Panel value="benchmarks">
+        <Suspense fallback={loader}>
+          <BenchmarkView />
         </Suspense>
       </Tabs.Panel>
 
