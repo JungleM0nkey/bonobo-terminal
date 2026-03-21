@@ -9,7 +9,7 @@ const log = createLogger("ltx-service");
 // ---------------------------------------------------------------------------
 
 const LTX_HOST = "192.168.30.50";
-const LTX_PORT = 8190;
+const LTX_PORT = 8188;
 const LTX_BASE_URL = `http://${LTX_HOST}:${LTX_PORT}`;
 const MELMBOX_SSH = "melmbox";
 const LTX_DIR = "/mnt/fast/comfyui";
