@@ -212,6 +212,7 @@ async function streamChat(opts: {
   // XML tool call buffering state
   let inToolCall = false;
   let pendingXml = "";
+  let pendingPartial = ""; // partial <tool_call> tag bytes across chunks
 
   try {
     while (true) {
@@ -270,7 +271,9 @@ async function streamChat(opts: {
           } else {
             // Parse XML <tool_call> tags from content — handle tags split across SSE chunks.
             // Buffer content in pendingXml, only parse when complete </tool_call> is found.
-            let remaining = tokenContent;
+            // Prepend any partial tag bytes buffered from the previous chunk.
+            let remaining = pendingPartial + tokenContent;
+            pendingPartial = "";
             while (remaining.length > 0) {
               if (inToolCall) {
                 const endIdx = remaining.indexOf("</tool_call>");
@@ -302,9 +305,8 @@ async function streamChat(opts: {
                   const partialLen = checkPartialTag(remaining, "<tool_call>");
                   if (partialLen > 0) {
                     content += remaining.slice(0, remaining.length - partialLen);
-                    // Partial tag may complete on next chunk — add to content
-                    // and let the next iteration's indexOf find the full tag
-                    content += remaining.slice(remaining.length - partialLen);
+                    // Store partial bytes to prepend to the next chunk
+                    pendingPartial = remaining.slice(remaining.length - partialLen);
                     remaining = "";
                   } else {
                     content += remaining;
@@ -349,6 +351,12 @@ async function streamChat(opts: {
     }
   } finally {
     reader.cancel().catch(() => {});
+  }
+
+  // Flush any remaining partial tag bytes that never completed a <tool_call>
+  if (pendingPartial) {
+    content += pendingPartial;
+    pendingPartial = "";
   }
 
   const endTime = performance.now();
@@ -752,8 +760,7 @@ async function getServerConfig(
     const data = (await res.json()) as Record<string, unknown>;
 
     const speculativeDecoding = Boolean(
-      data.chat_template_tool_use ||
-        (typeof data.speculative === "object" && data.speculative !== null),
+      typeof data.speculative === "object" && data.speculative !== null,
     );
     const jinjaEnabled = Boolean(data.chat_template_tool_use);
 
@@ -810,9 +817,11 @@ function saveReport(report: ToolModeReport, _baseUrl: string): string {
 
 /**
  * Combine a caller's AbortSignal with a per-test timeout.
- * Returns a signal that aborts on whichever triggers first.
+ * Returns a signal that aborts on whichever triggers first, plus a cleanup
+ * function that MUST be called in a finally block to clear the timer on
+ * successful completion (prevents 42 x 90s timer leaks).
  */
-function combinedSignal(callerSignal?: AbortSignal): AbortSignal {
+function combinedSignal(callerSignal?: AbortSignal): { signal: AbortSignal; cleanup: () => void } {
   const ctrl = new AbortController();
 
   const timeout = setTimeout(() => ctrl.abort(new Error("per-test timeout")), PER_TEST_TIMEOUT_MS);
@@ -842,7 +851,11 @@ function combinedSignal(callerSignal?: AbortSignal): AbortSignal {
     { once: true },
   );
 
-  return ctrl.signal;
+  const cleanup = () => {
+    clearTimeout(timeout);
+  };
+
+  return { signal: ctrl.signal, cleanup };
 }
 
 // ---------------------------------------------------------------------------
@@ -1008,8 +1021,8 @@ export async function runToolModeBenchmark(
               }
             }
 
+            const { signal: sig, cleanup: cleanupSignal } = combinedSignal(opts.signal);
             try {
-              const sig = combinedSignal(opts.signal);
               result = await streamChat({
                 baseUrl,
                 messages: payload.messages,
@@ -1027,6 +1040,8 @@ export async function runToolModeBenchmark(
               }
               // Non-503 error — don't retry
               break;
+            } finally {
+              cleanupSignal();
             }
           }
 

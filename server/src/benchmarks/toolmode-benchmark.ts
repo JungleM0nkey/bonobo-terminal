@@ -256,12 +256,17 @@ async function main(): Promise<void> {
   );
   console.log();
 
+  const abortCtrl = new AbortController();
+  process.on("SIGINT", () => { abortCtrl.abort(); });
+  process.on("SIGTERM", () => { abortCtrl.abort(); });
+
   await runToolModeBenchmark(
     {
       baseUrl,
       mode,
       runCount,
       skipMcp,
+      signal: abortCtrl.signal,
       source: "cli",
     },
     onEvent,

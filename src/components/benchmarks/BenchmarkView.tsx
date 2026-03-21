@@ -38,6 +38,13 @@ export function BenchmarkView() {
   const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
+  // Abort in-flight benchmark on unmount
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
+
   // Load history on mount
   useEffect(() => {
     fetchBenchmarkResults()

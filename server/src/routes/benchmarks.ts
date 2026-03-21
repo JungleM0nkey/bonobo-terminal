@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
-import { join } from "path";
+import { join, resolve } from "path";
 import { readdirSync, readFileSync, existsSync } from "fs";
 import { runToolModeBenchmark } from "../benchmarks/benchmarkRunner.js";
 import { createLogger } from "../utils/logger.js";
@@ -39,34 +39,39 @@ benchmarkRoutes.post("/benchmarks/run", async (c) => {
 
   isRunning = true;
 
-  return streamSSE(c, async (stream) => {
-    const abortCtrl = new AbortController();
-    stream.onAbort(() => abortCtrl.abort());
+  try {
+    return streamSSE(c, async (stream) => {
+      const abortCtrl = new AbortController();
+      stream.onAbort(() => abortCtrl.abort());
 
-    try {
-      await runToolModeBenchmark(
-        {
-          baseUrl,
-          mode,
-          runCount,
-          skipMcp,
-          signal: abortCtrl.signal,
-          source: "api",
-        },
-        (event) => {
-          stream.writeSSE({ data: JSON.stringify(event) });
-        },
-      );
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      log.error(`Benchmark error: ${message}`);
-      stream.writeSSE({
-        data: JSON.stringify({ type: "error", message }),
-      });
-    } finally {
-      isRunning = false;
-    }
-  });
+      try {
+        await runToolModeBenchmark(
+          {
+            baseUrl,
+            mode,
+            runCount,
+            skipMcp,
+            signal: abortCtrl.signal,
+            source: "api",
+          },
+          (event) => {
+            stream.writeSSE({ data: JSON.stringify(event) });
+          },
+        );
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        log.error(`Benchmark error: ${message}`);
+        stream.writeSSE({
+          data: JSON.stringify({ type: "error", message }),
+        });
+      } finally {
+        isRunning = false;
+      }
+    });
+  } catch (err) {
+    isRunning = false;
+    throw err;
+  }
 });
 
 // GET /benchmarks/results — list result files with summary metadata
@@ -132,6 +137,9 @@ benchmarkRoutes.get("/benchmarks/results/:filename", (c) => {
   }
 
   const filePath = join(RESULTS_DIR, filename);
+  if (!resolve(filePath).startsWith(resolve(RESULTS_DIR) + "/")) {
+    return c.json({ error: "Invalid filename" }, 400);
+  }
   if (!existsSync(filePath)) {
     return c.json({ error: "File not found" }, 404);
   }
