@@ -40,7 +40,7 @@ export const NETWORK_HOSTS: NetworkHost[] = [
     hardware: "AMD Ryzen 7 5700X, 32GB RAM, RTX 4070 Ti SUPER 16GB",
     services: [
       { name: "Ollama", port: 11434, healthPath: "/api/tags" },
-      { name: "MindBase", port: 18003, healthPath: "/health" },
+      { name: "Qdrant", port: 6333, healthPath: "/healthz" },
       { name: "Meilisearch", port: 7700, healthPath: "/health", apiSpecPath: "/openapi.json", apiLabel: "Meilisearch Search API" },
       { name: "Crawl4AI", port: 11235, healthPath: "/health" },
       { name: "ComfyUI (LTX-Video)", port: 8188, healthPath: "/system_stats" },

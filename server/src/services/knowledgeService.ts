@@ -153,7 +153,7 @@ export async function ingestDocument(
 
   if (chunkCount === 0) {
     throw new Error(
-      `Failed to save any chunks for "${filename}" — MindBase may be unavailable (${failCount} failures).`,
+      `Failed to save any chunks for "${filename}" — Qdrant or embedding service may be unavailable (${failCount} failures).`,
     );
   }
 

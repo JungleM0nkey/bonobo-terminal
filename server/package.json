@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.27.1",
+    "@qdrant/js-client-rest": "^1.17.0",
     "easydl": "^1.2.0",
     "hono": "^4.7.0",
     "ssh-config": "^5.1.0",

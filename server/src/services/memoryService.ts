@@ -1,24 +1,30 @@
 /**
- * Memory Service -- MindBase client for semantic memory storage and retrieval.
+ * Memory Service — Qdrant-backed semantic memory storage and retrieval.
  *
- * Stores conversation fragments, terminal observations, and user-requested
- * knowledge in MindBase for later semantic search.
+ * Stores conversation fragments, terminal observations, user-requested
+ * knowledge, and RAG document chunks in Qdrant for semantic search.
+ * Uses Ollama embeddings (via embeddingService) to vectorize content.
  *
- * Degrades gracefully: all methods return empty results when MindBase is
- * unreachable rather than crashing the server.
+ * Degrades gracefully: all methods return empty results when Qdrant or
+ * the embedding service is unreachable rather than crashing the server.
  */
 
-import { RemoteServiceClient } from "../utils/RemoteServiceClient.js";
+import { QdrantClient } from "@qdrant/js-client-rest";
+import { embedText } from "./embeddingService.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
 import { createLogger } from "../utils/logger.js";
 
 const log = createLogger("memory");
 
+const QDRANT_URL = process.env.QDRANT_URL ?? "http://192.168.30.50:6333";
+const COLLECTION_NAME = process.env.QDRANT_COLLECTION ?? "memories";
+const VECTOR_SIZE = 1024; // qwen3-embedding:0.6b output dimensions
+
 export interface MemoryEntry {
   id?: string;
   content: string;
   metadata?: {
-    source?: string; // "conversation", "terminal", "user-request"
+    source?: string;
     conversationId?: string;
     tags?: string[];
     timestamp?: string;
@@ -33,135 +39,179 @@ export interface MemorySearchResult {
   metadata?: Record<string, unknown>;
 }
 
-class MemoryService extends RemoteServiceClient {
-  constructor() {
-    super({
-      name: "MindBase",
-      baseUrl: process.env.MINDBASE_URL ?? "http://192.168.30.50:18003",
-      timeoutMs: Number(process.env.MINDBASE_TIMEOUT_MS) || 5000,
-    });
+let collectionReady = false;
+
+const qdrant = new QdrantClient({ url: QDRANT_URL, timeout: 5000 });
+
+/**
+ * Ensure the Qdrant collection exists with the correct vector config.
+ * Called lazily on first operation. Idempotent.
+ */
+async function ensureCollection(): Promise<void> {
+  if (collectionReady) return;
+  try {
+    const collections = await qdrant.getCollections();
+    const exists = collections.collections.some((c) => c.name === COLLECTION_NAME);
+    if (!exists) {
+      await qdrant.createCollection(COLLECTION_NAME, {
+        vectors: { size: VECTOR_SIZE, distance: "Cosine" },
+      });
+      // Create payload indexes for filtering
+      await qdrant.createPayloadIndex(COLLECTION_NAME, {
+        field_name: "source",
+        field_schema: "keyword",
+      });
+      log.info(`Created Qdrant collection "${COLLECTION_NAME}" (${VECTOR_SIZE}-dim cosine)`);
+    }
+    collectionReady = true;
+  } catch (err) {
+    log.error(`Failed to ensure Qdrant collection: ${getErrorMessage(err)}`);
+    throw err;
+  }
+}
+
+class MemoryService {
+  readonly name = "Qdrant";
+
+  /**
+   * Check if Qdrant is reachable.
+   */
+  async isAvailable(): Promise<boolean> {
+    try {
+      await qdrant.getCollections();
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   /**
    * Save a memory entry. Returns the ID of the stored entry.
    */
   async save(entry: MemoryEntry): Promise<string> {
-    const body = {
-      content: entry.content,
-      metadata: {
-        source: "conversation",
-        tags: [] as string[],
-        timestamp: new Date().toISOString(),
-        ...entry.metadata,
-      },
+    await ensureCollection();
+
+    // Compute embedding via Ollama
+    const vector = await embedText(entry.content);
+    if (!vector) {
+      throw new Error("Embedding service unavailable — cannot save memory");
+    }
+
+    const id = entry.id ?? crypto.randomUUID();
+    const metadata = {
+      source: "conversation",
+      tags: [] as string[],
+      timestamp: new Date().toISOString(),
+      ...entry.metadata,
     };
 
-    const res = await this.fetch("/memories", {
-      method: "POST",
-      body: JSON.stringify(body),
+    await qdrant.upsert(COLLECTION_NAME, {
+      wait: true,
+      points: [
+        {
+          id,
+          vector,
+          payload: {
+            content: entry.content,
+            ...metadata,
+          },
+        },
+      ],
     });
 
-    if (!res.ok) {
-      const text = await this.errorText(res);
-      throw new Error(
-        `MindBase save failed (${res.status}): ${text}`
-      );
-    }
-
-    const data = (await res.json()) as { id?: string };
-    if (!data.id) {
-      throw new Error("MindBase save returned no ID");
-    }
-    return data.id;
+    return id;
   }
 
   /**
    * Semantic search over stored memories.
    */
   async search(query: string, limit: number = 10): Promise<MemorySearchResult[]> {
-    let res: Response;
     try {
-      res = await this.fetch("/memories/search", {
-        method: "POST",
-        body: JSON.stringify({ query, limit }),
+      await ensureCollection();
+
+      const vector = await embedText(query);
+      if (!vector) {
+        log.error("Embedding service unavailable — cannot search");
+        return [];
+      }
+
+      const results = await qdrant.search(COLLECTION_NAME, {
+        vector,
+        limit,
+        with_payload: true,
+      });
+
+      return results.map((r) => {
+        const payload = (r.payload ?? {}) as Record<string, unknown>;
+        const { content, ...metadata } = payload;
+        return {
+          id: String(r.id),
+          content: String(content ?? ""),
+          score: r.score,
+          metadata,
+        };
       });
     } catch (err) {
-      log.error(`MindBase search error: ${getErrorMessage(err)}`);
+      log.error(`Qdrant search error: ${getErrorMessage(err)}`);
       return [];
     }
-
-    if (!res.ok) {
-      log.error(
-        `MindBase search failed (${res.status}): ${await this.errorText(res)}`,
-      );
-      return [];
-    }
-
-    const data = (await res.json()) as {
-      results?: Array<{
-        id: string;
-        content: string;
-        score: number;
-        metadata?: Record<string, unknown>;
-      }>;
-    };
-
-    return (data.results ?? []).map((r) => ({
-      id: r.id,
-      content: r.content,
-      score: r.score,
-      metadata: r.metadata,
-    }));
   }
 
   /**
    * Delete a memory by ID.
    */
   async delete(id: string): Promise<void> {
-    const res = await this.fetch(`/memories/${encodeURIComponent(id)}`, {
-      method: "DELETE",
-    });
-
-    if (!res.ok && res.status !== 404) {
-      const text = await this.errorText(res);
-      throw new Error(
-        `MindBase delete failed (${res.status}): ${text}`
-      );
+    try {
+      await ensureCollection();
+      await qdrant.delete(COLLECTION_NAME, {
+        wait: true,
+        points: [id],
+      });
+    } catch (err) {
+      // Treat as success if point doesn't exist
+      const msg = getErrorMessage(err);
+      if (msg.includes("not found")) return;
+      throw new Error(`Qdrant delete failed: ${msg}`);
     }
   }
 
   /**
    * List the N most recent memory entries.
+   * Scrolls all points and sorts by timestamp client-side.
+   * Fine for datasets under ~10K points — for larger sets, use search instead.
    */
   async listRecent(limit: number = 20): Promise<MemoryEntry[]> {
-    let res: Response;
     try {
-      res = await this.fetch(`/memories?limit=${limit}&sort=recent`);
+      await ensureCollection();
+
+      // Scroll to get points (Qdrant scroll doesn't guarantee order)
+      const result = await qdrant.scroll(COLLECTION_NAME, {
+        limit: Math.min(limit * 2, 500), // overfetch to account for sort
+        with_payload: true,
+      });
+
+      const entries = (result.points ?? []).map((p) => {
+        const payload = (p.payload ?? {}) as Record<string, unknown>;
+        const { content, ...metadata } = payload;
+        return {
+          id: String(p.id),
+          content: String(content ?? ""),
+          metadata: metadata as MemoryEntry["metadata"],
+        };
+      });
+
+      // Sort by timestamp descending, take top N
+      entries.sort((a, b) => {
+        const ta = a.metadata?.timestamp ?? "";
+        const tb = b.metadata?.timestamp ?? "";
+        return tb.localeCompare(ta);
+      });
+
+      return entries.slice(0, limit);
     } catch (err) {
-      log.error(`MindBase listRecent error: ${getErrorMessage(err)}`);
+      log.error(`Qdrant listRecent error: ${getErrorMessage(err)}`);
       return [];
     }
-
-    if (!res.ok) {
-      log.error(
-        `MindBase listRecent failed (${res.status}): ${await this.errorText(res)}`,
-      );
-      return [];
-    }
-
-    const data = (await res.json()) as {
-      memories?: Array<{
-        id: string;
-        content: string;
-        metadata?: Record<string, unknown>;
-      }>;
-    };
-
-    return (data.memories ?? []).map((m) => ({
-      id: m.id,
-      content: m.content,
-      metadata: m.metadata as MemoryEntry["metadata"],
-    }));
   }
 }
 
