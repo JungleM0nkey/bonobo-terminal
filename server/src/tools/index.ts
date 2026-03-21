@@ -37,3 +37,5 @@ import "./sshDisconnect.js";
 import "./systemInfo.js";
 // Phase 6: LLM binary update tool
 import "./checkLlamaUpdates.js";
+// Phase 7: Video generation tool
+import "./generateVideo.js";
