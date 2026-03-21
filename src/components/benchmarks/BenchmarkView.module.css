@@ -92,6 +92,17 @@
   pointer-events: none;
 }
 
+/* ── Mode description ─────────────────────────────────────── */
+
+.modeDesc {
+  padding: 2px 12px 4px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  color: var(--mantine-color-dimmed);
+  border-bottom: 1px solid var(--mantine-color-default-border);
+  flex-shrink: 0;
+}
+
 /* ── Progress bar ─────────────────────────────────────────── */
 
 .progressBar {
@@ -352,6 +363,31 @@
   font-size: 10px;
   color: var(--mantine-color-dimmed);
   flex-shrink: 0;
+}
+
+.historyDelete {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: none;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--mantine-color-dimmed);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 40ms ease, color 40ms ease;
+  flex-shrink: 0;
+}
+
+.historyItem:hover .historyDelete {
+  opacity: 0.6;
+}
+
+.historyDelete:hover {
+  opacity: 1 !important;
+  color: var(--mantine-color-red-5);
 }
 
 /* ── Empty state ──────────────────────────────────────────── */

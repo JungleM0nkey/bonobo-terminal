@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Text } from "@mantine/core";
-import { IconGauge, IconPlayerPlay, IconPlayerStop } from "@tabler/icons-react";
+import { IconGauge, IconPlayerPlay, IconPlayerStop, IconX } from "@tabler/icons-react";
 import type {
   BenchmarkMode,
   BenchmarkEvent,
@@ -9,6 +9,7 @@ import type {
   TestResultEvent,
 } from "../../services/benchmarkService";
 import {
+  deleteBenchmarkResult,
   fetchBenchmarkResults,
   streamBenchmarkRun,
 } from "../../services/benchmarkService";
@@ -20,10 +21,10 @@ interface ProgressState {
   name: string;
 }
 
-const MODES: { value: BenchmarkMode; label: string }[] = [
-  { value: "native", label: "Native" },
-  { value: "xml", label: "XML" },
-  { value: "compare", label: "Compare" },
+const MODES: { value: BenchmarkMode; label: string; desc: string }[] = [
+  { value: "native", label: "Native", desc: "Tools via OpenAI API body (grammar-constrained)" },
+  { value: "xml", label: "XML", desc: "Tools injected into system prompt as XML" },
+  { value: "compare", label: "Compare", desc: "Run both modes and show side-by-side deltas" },
 ];
 
 export function BenchmarkView() {
@@ -99,6 +100,15 @@ export function BenchmarkView() {
     abortRef.current?.abort();
   }, []);
 
+  const handleDelete = useCallback(async (filename: string) => {
+    try {
+      await deleteBenchmarkResult(filename);
+      setHistory((prev) => prev.filter((h) => h.filename !== filename));
+    } catch {
+      // silently fail — the file may already be gone
+    }
+  }, []);
+
   const isCompare = mode === "compare";
   const testNames = isCompare ? [...new Set(results.map((r) => r.name))] : [];
 
@@ -127,6 +137,11 @@ export function BenchmarkView() {
             <><IconPlayerPlay size={11} /> Run</>
           )}
         </button>
+      </div>
+
+      {/* ── Mode description ── */}
+      <div className={classes.modeDesc}>
+        {MODES.find((m) => m.value === mode)?.desc}
       </div>
 
       {/* ── Progress ── */}
@@ -252,18 +267,31 @@ export function BenchmarkView() {
       {history.length > 0 && (
         <div className={classes.historySection}>
           <div className={classes.historyHeader}>Previous Runs</div>
-          {history.map((h) => (
-            <div key={h.filename} className={classes.historyItem}>
-              <span className={classes.resultDot} data-status={h.partial ? "pending" : "pass"} />
-              <span className={classes.historyModel}>{h.model ?? "unknown"}</span>
-              <span className={classes.historyMeta}>
-                {h.mode}{h.partial ? " partial" : ""}
-              </span>
-              <span className={classes.historyMeta}>
-                {h.timestamp ? new Date(h.timestamp).toLocaleDateString() : ""}
-              </span>
-            </div>
-          ))}
+          {history.map((h) => {
+            // Extract short model name from full path (e.g. "/home/.../Qwen3.5-9B-Q8_0.gguf" -> "Qwen3.5-9B-Q8_0")
+            const modelName = (h.model ?? "unknown")
+              .replace(/^.*\//, "")
+              .replace(/\.gguf$/, "");
+            return (
+              <div key={h.filename} className={classes.historyItem}>
+                <span className={classes.resultDot} data-status={h.partial ? "pending" : "pass"} />
+                <span className={classes.historyModel}>{modelName}</span>
+                <span className={classes.historyMeta}>
+                  {h.mode}{h.partial ? " partial" : ""}
+                </span>
+                <span className={classes.historyMeta}>
+                  {h.timestamp ? new Date(h.timestamp).toLocaleDateString() : ""}
+                </span>
+                <button
+                  className={classes.historyDelete}
+                  onClick={(e) => { e.stopPropagation(); handleDelete(h.filename); }}
+                  title="Delete run"
+                >
+                  <IconX size={10} />
+                </button>
+              </div>
+            );
+          })}
         </div>
       )}
     </div>

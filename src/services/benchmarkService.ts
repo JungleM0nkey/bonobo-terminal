@@ -172,6 +172,15 @@ export async function fetchBenchmarkResults(): Promise<BenchmarkResultSummary[]>
   return response.json();
 }
 
+export async function deleteBenchmarkResult(filename: string): Promise<void> {
+  const response = await apiFetch(`/api/benchmarks/results/${encodeURIComponent(filename)}`, {
+    method: "DELETE",
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to delete benchmark result: ${response.status}`);
+  }
+}
+
 export async function fetchBenchmarkDetail(filename: string): Promise<unknown> {
   const response = await apiFetch(`/api/benchmarks/results/${encodeURIComponent(filename)}`);
   if (!response.ok) {

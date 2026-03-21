@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { join, resolve } from "path";
-import { readdirSync, readFileSync, existsSync } from "fs";
+import { readdirSync, readFileSync, unlinkSync, existsSync } from "fs";
 import { runToolModeBenchmark } from "../benchmarks/benchmarkRunner.js";
 import { createLogger } from "../utils/logger.js";
 import type { BenchmarkMode } from "../benchmarks/benchmarkTypes.js";
@@ -81,7 +81,7 @@ benchmarkRoutes.get("/benchmarks/results", (c) => {
   }
 
   const files = readdirSync(RESULTS_DIR)
-    .filter((f) => f.endsWith(".json"))
+    .filter((f) => f.startsWith("toolmode_") && f.endsWith(".json"))
     .sort()
     .reverse();
 
@@ -150,6 +150,31 @@ benchmarkRoutes.get("/benchmarks/results/:filename", (c) => {
     return c.json(data);
   } catch {
     return c.json({ error: "Failed to read result file" }, 500);
+  }
+});
+
+// DELETE /benchmarks/results/:filename — remove a result file
+benchmarkRoutes.delete("/benchmarks/results/:filename", (c) => {
+  const filename = c.req.param("filename");
+
+  if (filename.includes("..") || !filename.endsWith(".json")) {
+    return c.json({ error: "Invalid filename" }, 400);
+  }
+
+  const filePath = join(RESULTS_DIR, filename);
+  if (!resolve(filePath).startsWith(resolve(RESULTS_DIR) + "/")) {
+    return c.json({ error: "Invalid filename" }, 400);
+  }
+  if (!existsSync(filePath)) {
+    return c.json({ error: "File not found" }, 404);
+  }
+
+  try {
+    unlinkSync(filePath);
+    log.info(`Deleted benchmark result: ${filename}`);
+    return c.json({ ok: true });
+  } catch {
+    return c.json({ error: "Failed to delete" }, 500);
   }
 });
 
