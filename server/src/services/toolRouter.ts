@@ -13,6 +13,7 @@ import {
   SSH_TOOLS,
   SYSTEM_INFO_TOOLS,
   LLAMA_UPDATE_TOOLS,
+  VIDEO_TOOLS,
 } from "../config/toolDefinitions.js";
 
 // Re-export everything for backward compatibility
@@ -26,6 +27,7 @@ export {
   SSH_TOOLS,
   SYSTEM_INFO_TOOLS,
   LLAMA_UPDATE_TOOLS,
+  VIDEO_TOOLS,
 } from "../config/toolDefinitions.js";
 
 // Memory tools are always available (not gated behind keywords).
@@ -108,6 +110,12 @@ const TOOL_TRIGGERS: Array<{
     pattern:
       /\b(update llama|latest llama version|ik_llama update|binary update|upgrade llama|llama version|update ik_llama|new llama build)\b/i,
     tools: LLAMA_UPDATE_TOOLS,
+  },
+  {
+    label: "video",
+    pattern:
+      /\b(generate.*video|make.*video|create.*video|image.?to.?video|ltx|animate.*(?:image|photo|picture|screenshot)|video.*from.*(?:image|photo)|turn.*(?:into|to).*video)\b/i,
+    tools: VIDEO_TOOLS,
   },
 ];
 

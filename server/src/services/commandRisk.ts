@@ -37,6 +37,7 @@ export const RISK_TIERS: Record<string, RiskTier> = {
   ssh_tunnel: "execute",
   download_file: "execute",
   batch_commands: "execute",
+  generate_video: "execute",
 };
 
 // Read-only commands that are safe to auto-approve (no approval prompt)

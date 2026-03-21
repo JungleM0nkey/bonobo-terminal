@@ -687,3 +687,50 @@ export const LLAMA_UPDATE_TOOLS: ToolDefinition[] = [
     riskTier: "read",
   },
 ];
+
+// Video generation tools — loaded when message mentions video/animate/ltx
+export const VIDEO_TOOLS: ToolDefinition[] = [
+  {
+    name: "generate_video",
+    description:
+      "Generate a video from a local image file using LTX-2.3. " +
+      "Cold start takes 30-60s on first call. Generation takes 1-3 minutes depending on resolution. " +
+      "The tool blocks until the video is downloaded locally. " +
+      "Requires an absolute local file path to a source image (png, jpg, webp). " +
+      "If the user provides a URL, download the image first with exec_command.",
+    parameters: {
+      type: "object",
+      properties: {
+        image_path: {
+          type: "string",
+          description: "Absolute local file path to source image (png, jpg, webp)",
+        },
+        prompt: {
+          type: "string",
+          description: "Text prompt describing desired motion and action",
+        },
+        resolution: {
+          type: "string",
+          enum: ["sd", "sd-portrait", "hd", "hd-portrait", "fullhd", "square"],
+          description:
+            "Resolution preset (default: hd). sd=512x288, hd=960x544, fullhd=1280x720, square=544x544. Portrait variants swap width/height.",
+        },
+        duration: {
+          type: "string",
+          enum: ["short", "medium", "long"],
+          description: "Duration preset (default: medium). short=3s, medium=5s, long=8s.",
+        },
+        seed: {
+          type: "integer",
+          description: "Random seed for reproducibility (omit for random)",
+        },
+        audio: {
+          type: "boolean",
+          description: "Generate synchronized audio (default: true)",
+        },
+      },
+      required: ["image_path", "prompt"],
+    },
+    riskTier: "execute",
+  },
+];

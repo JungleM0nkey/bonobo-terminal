@@ -43,6 +43,7 @@ export const NETWORK_HOSTS: NetworkHost[] = [
       { name: "MindBase", port: 18003, healthPath: "/health" },
       { name: "Meilisearch", port: 7700, healthPath: "/health", apiSpecPath: "/openapi.json", apiLabel: "Meilisearch Search API" },
       { name: "Crawl4AI", port: 11235, healthPath: "/health" },
+      { name: "LTX-Video", port: 8190, healthPath: "/health" },
     ],
   },
   {
