@@ -1,0 +1,258 @@
+.container {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* ── Controls bar ─────────────────────────────────────────── */
+
+.controlsBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+  flex-shrink: 0;
+}
+
+.modeBtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 52px;
+  padding: 4px 10px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: 2px;
+  background: var(--mantine-color-dark-7);
+  color: var(--mantine-color-dimmed);
+  cursor: pointer;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  transition: color 40ms ease, background 40ms ease;
+  user-select: none;
+}
+
+.modeBtn:hover {
+  color: var(--mantine-color-text);
+  background: var(--mantine-color-dark-6);
+}
+
+.modeBtnActive {
+  color: var(--mantine-color-text);
+  background: var(--mantine-color-dark-5);
+  border-color: color-mix(in srgb, var(--mantine-primary-color-filled) 40%, var(--mantine-color-default-border));
+}
+
+/* ── Upload button ────────────────────────────────────────── */
+
+.uploadBtn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: 2px;
+  background: var(--mantine-color-dark-7);
+  color: var(--mantine-color-teal-4);
+  cursor: pointer;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  transition: color 40ms ease, background 40ms ease;
+  user-select: none;
+  margin-left: auto;
+}
+
+.uploadBtn:hover {
+  background: var(--mantine-color-dark-6);
+  color: var(--mantine-color-teal-3);
+}
+
+.uploadBtnDisabled {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+/* ── Stats text ───────────────────────────────────────────── */
+
+.statsText {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  color: var(--mantine-color-dimmed);
+  flex-shrink: 0;
+}
+
+/* ── Results list ─────────────────────────────────────────── */
+
+.resultsList {
+  flex: 1;
+  overflow-y: auto;
+}
+
+@keyframes resultFadeIn {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.resultRow {
+  animation: resultFadeIn 150ms ease-out;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  color: var(--mantine-color-text);
+  transition: background 40ms ease;
+
+  &:last-child {
+    border-bottom: none;
+  }
+
+  &:hover {
+    background: light-dark(
+      var(--mantine-color-gray-0),
+      var(--mantine-color-dark-5)
+    );
+  }
+}
+
+/* ── Status dot ───────────────────────────────────────────── */
+
+.resultDot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.resultDot[data-source="document"] {
+  background: var(--mantine-color-cyan-5);
+}
+
+.resultDot[data-source="chat-export"] {
+  background: var(--mantine-color-violet-5);
+}
+
+.resultDot[data-source="auto-extract"] {
+  background: var(--mantine-color-teal-5);
+}
+
+/* ── Source badge ─────────────────────────────────────────── */
+
+.resultBadge {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  padding: 1px 5px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.resultBadge[data-source="document"] {
+  color: var(--mantine-color-cyan-4);
+  background: color-mix(in srgb, var(--mantine-color-cyan-9) 20%, transparent);
+}
+
+.resultBadge[data-source="chat-export"] {
+  color: var(--mantine-color-violet-4);
+  background: color-mix(in srgb, var(--mantine-color-violet-9) 20%, transparent);
+}
+
+.resultBadge[data-source="auto-extract"] {
+  color: var(--mantine-color-teal-4);
+  background: color-mix(in srgb, var(--mantine-color-teal-9) 20%, transparent);
+}
+
+/* ── Result name ──────────────────────────────────────────── */
+
+.resultName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--mantine-color-text);
+}
+
+/* ── Result meta ──────────────────────────────────────────── */
+
+.resultMeta {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  color: var(--mantine-color-dimmed);
+  flex-shrink: 0;
+}
+
+/* ── Delete button ────────────────────────────────────────── */
+
+.deleteBtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: none;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--mantine-color-dimmed);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 40ms ease, color 40ms ease;
+  flex-shrink: 0;
+}
+
+.resultRow:hover .deleteBtn {
+  opacity: 0.6;
+}
+
+.deleteBtn:hover {
+  opacity: 1 !important;
+  color: var(--mantine-color-red-5);
+}
+
+/* ── Empty state ──────────────────────────────────────────── */
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  gap: 8px;
+}
+
+/* ── Search input ─────────────────────────────────────────── */
+
+.searchInput {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 8px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: 2px;
+  background: var(--mantine-color-dark-7);
+  color: var(--mantine-color-text);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  outline: none;
+  transition: border-color 40ms ease;
+
+  &::placeholder {
+    color: var(--mantine-color-dimmed);
+  }
+
+  &:focus {
+    border-color: color-mix(in srgb, var(--mantine-primary-color-filled) 60%, var(--mantine-color-default-border));
+  }
+}
