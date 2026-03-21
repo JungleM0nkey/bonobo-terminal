@@ -213,16 +213,17 @@ class LtxService {
   // ---- Health check -------------------------------------------------------
 
   /**
-   * Probe the LTX /health endpoint. Returns the parsed JSON body or null
-   * if the service is unreachable.
+   * Probe the ComfyUI service. Returns a health-like object or null
+   * if unreachable. ComfyUI returns 200 on root when ready.
    */
   async checkHealth(): Promise<LtxHealth | null> {
     try {
-      const res = await fetch(`${LTX_BASE_URL}/health`, {
+      const res = await fetch(`${LTX_BASE_URL}/system_stats`, {
         signal: AbortSignal.timeout(5000),
       });
       if (!res.ok) return null;
-      return (await res.json()) as LtxHealth;
+      // ComfyUI /system_stats returns GPU info etc. — treat any 200 as "ready"
+      return { status: "ready" };
     } catch {
       return null;
     }
