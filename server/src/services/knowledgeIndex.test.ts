@@ -1,4 +1,5 @@
 import { describe, test, expect, beforeEach } from "bun:test";
+import { unlinkSync } from "fs";
 import {
   indexDocument,
   listIndexedDocuments,
@@ -13,7 +14,7 @@ process.env.KNOWLEDGE_INDEX_PATH = "/tmp/test-knowledge-index.db";
 
 beforeEach(() => {
   closeKnowledgeIndex();
-  try { require("fs").unlinkSync("/tmp/test-knowledge-index.db"); } catch {}
+  try { unlinkSync("/tmp/test-knowledge-index.db"); } catch {}
 });
 
 describe("knowledgeIndex", () => {

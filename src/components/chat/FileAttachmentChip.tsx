@@ -37,6 +37,8 @@ export function FileAttachmentChip({ file, previewUrl, onRemove, isTextFile, kno
             className={classes.kbToggle}
             onClick={(e) => { e.stopPropagation(); onToggleKnowledgeMode?.(); }}
             title={knowledgeMode ? "Will save to Knowledge Base" : "Will send to LLM"}
+            data-active={knowledgeMode || undefined}
+            aria-label={knowledgeMode ? "Mode: save to Knowledge Base" : "Mode: send to LLM"}
           >
             {knowledgeMode ? "KB" : "LLM"}
           </button>

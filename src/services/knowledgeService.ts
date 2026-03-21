@@ -67,9 +67,13 @@ export async function fetchDocuments(): Promise<DocumentSummary[]> {
 }
 
 export async function deleteDocument(documentId: string): Promise<void> {
-  await apiFetch(`/api/knowledge/documents/${encodeURIComponent(documentId)}`, {
+  const response = await apiFetch(`/api/knowledge/documents/${encodeURIComponent(documentId)}`, {
     method: "DELETE",
   });
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({ error: response.statusText }));
+    throw new Error(data.error ?? `Delete failed: ${response.status}`);
+  }
 }
 
 export async function fetchMemories(): Promise<MemorySummary[]> {
@@ -79,7 +83,11 @@ export async function fetchMemories(): Promise<MemorySummary[]> {
 }
 
 export async function deleteMemory(id: string): Promise<void> {
-  await apiFetch(`/api/knowledge/memories/${encodeURIComponent(id)}`, {
+  const response = await apiFetch(`/api/knowledge/memories/${encodeURIComponent(id)}`, {
     method: "DELETE",
   });
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({ error: response.statusText }));
+    throw new Error(data.error ?? `Delete failed: ${response.status}`);
+  }
 }

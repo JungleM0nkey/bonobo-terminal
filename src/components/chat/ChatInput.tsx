@@ -119,6 +119,9 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
               color: "red",
               autoClose: 5000,
             });
+            clearFile();
+            resetHistory();
+            return;
           }
           // Send message text only (no file content inlined)
           finalMessage = trimmed;

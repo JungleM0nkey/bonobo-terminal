@@ -14,12 +14,13 @@ describe("chunkDocument", () => {
     const longSection = "## Big Section\n" + "A".repeat(1200);
     const chunks = chunkDocument(longSection, "big.md", { maxChunkChars: 500, overlapChars: 100 });
     expect(chunks.length).toBeGreaterThanOrEqual(2);
-    // Verify overlap exists by checking second chunk contains tail of first
+    // Verify the full overlap region (last 100 chars of chunk 0) appears at the
+    // start of chunk 1's raw content (after stripping the metadata prefix).
     const stripPrefix = (c: string) => c.replace(/^\[Source:.*?\]\n\n/, "");
     const first = stripPrefix(chunks[0].content);
     const second = stripPrefix(chunks[1].content);
-    const tailOfFirst = first.slice(-100);
-    expect(second).toContain(tailOfFirst.slice(0, 50));
+    const overlapRegion = first.slice(-100);
+    expect(second.startsWith(overlapRegion)).toBe(true);
   });
 
   test("merges tiny chunks (<50 chars) with next", () => {
@@ -51,5 +52,15 @@ describe("chunkDocument", () => {
     const text = "## Installation\nRun npm install";
     const chunks = chunkDocument(text, "readme.md");
     expect(chunks[0].content).toStartWith("[Source: readme.md | Installation]");
+  });
+
+  test("text before first header gets sectionTitle 'intro'", () => {
+    const text =
+      "This is a preamble paragraph with enough content to be a valid chunk.\n\n# First Header\n\nSection body content here.";
+    const chunks = chunkDocument(text, "preamble.md");
+    // At least the preamble and the header section should produce chunks
+    expect(chunks.length).toBeGreaterThanOrEqual(1);
+    // The first chunk should carry the "intro" section title
+    expect(chunks[0].sectionTitle).toBe("intro");
   });
 });

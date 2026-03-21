@@ -13,16 +13,26 @@ process.env.KNOWLEDGE_INDEX_PATH = "/tmp/test-ks-index.db";
 let savedEntries: Array<{ content: string; metadata: Record<string, unknown> }> = [];
 let deletedIds: string[] = [];
 let idCounter = 0;
+// Set to a call index (1-based) to make that specific save call reject
+let failSaveOnCall: number | null = null;
+// Set to a memory id to make delete reject for that id
+let failDeleteForId: string | null = null;
 
 mock.module("./memoryService.js", () => ({
   memoryService: {
     save: async (entry: { content: string; metadata?: Record<string, unknown> }) => {
       idCounter++;
+      if (failSaveOnCall !== null && idCounter === failSaveOnCall) {
+        throw new Error(`Mock save failure on call ${idCounter}`);
+      }
       const id = `mock-mem-${idCounter}`;
       savedEntries.push({ content: entry.content, metadata: entry.metadata ?? {} });
       return id;
     },
     delete: async (id: string) => {
+      if (failDeleteForId !== null && id === failDeleteForId) {
+        throw new Error(`Mock delete failure for ${id}`);
+      }
       deletedIds.push(id);
     },
     listRecent: async (limit: number) => {
@@ -71,6 +81,8 @@ beforeEach(() => {
   savedEntries = [];
   deletedIds = [];
   idCounter = 0;
+  failSaveOnCall = null;
+  failDeleteForId = null;
   closeKnowledgeIndex();
   try {
     unlinkSync("/tmp/test-ks-index.db");
@@ -164,6 +176,28 @@ This is the second paragraph with sufficient content to form another distinct ch
       expect(savedEntries.length).toBeGreaterThan(0);
       expect(savedEntries[0].metadata.conversationId).toBe("conv-abc-123");
     });
+
+    test("partial ingestion: partial=true when some saves fail", async () => {
+      // Two-section doc → should produce ≥2 chunks; make the first save fail
+      const content = `# Section Alpha
+
+This is the first section with enough content to form a valid standalone chunk.
+
+# Section Beta
+
+This is the second section with enough content to form another valid standalone chunk.`;
+
+      // Make the first save call reject — remaining calls succeed
+      failSaveOnCall = 1;
+
+      const result = await ingestDocument("partial.md", content, "document");
+
+      expect(result.partial).toBe(true);
+      // At least one chunk saved successfully
+      expect(result.chunkCount).toBeGreaterThan(0);
+      // totalExpected reflects the full chunk count
+      expect(result.totalExpected).toBeGreaterThan(result.chunkCount);
+    });
   });
 
   describe("ingestChatExport", () => {
@@ -218,6 +252,18 @@ This is the second paragraph with sufficient content to form another distinct ch
       // e.g. "Chat export — Mar 20"
       expect(result.filename).toMatch(/^Chat export — \w{3} \d{1,2}$/);
     });
+
+    test("throws when all messages produce empty content", async () => {
+      const messages = [
+        { role: "system" as const, content: "System prompt only" },
+        { role: "user" as const, content: "   " },
+        { role: "assistant" as const, content: "" },
+      ];
+
+      await expect(ingestChatExport("conv-empty", messages)).rejects.toThrow(
+        /no text content/,
+      );
+    });
   });
 
   describe("listDocuments", () => {
@@ -263,6 +309,24 @@ This is the second paragraph with sufficient content to form another distinct ch
       // Deleting a nonexistent documentId should not throw
       await expect(deleteDocument("nonexistent-doc-id")).resolves.toBeUndefined();
       expect(deletedIds).toHaveLength(0);
+    });
+
+    test("partial delete failure: document still removed from index", async () => {
+      const content =
+        "Content to partially delete. This paragraph is long enough to form a valid chunk in the document chunker.";
+
+      const result = await ingestDocument("partial-delete.txt", content, "document");
+      expect(listDocuments()).toHaveLength(1);
+
+      // Retrieve the memory id that will be targeted for deletion failure
+      const savedId = `mock-mem-1`;
+      failDeleteForId = savedId;
+
+      // Should not throw even though one delete fails
+      await expect(deleteDocument(result.documentId)).resolves.toBeUndefined();
+
+      // Document is still removed from the index despite the failed chunk delete
+      expect(listDocuments()).toHaveLength(0);
     });
   });
 

@@ -190,3 +190,9 @@
   color: var(--mantine-color-text);
   background: var(--mantine-color-dark-6);
 }
+
+.kbToggle[data-active] {
+  color: var(--mantine-color-teal-4);
+  background: color-mix(in srgb, var(--mantine-color-teal-9) 20%, transparent);
+  border-color: color-mix(in srgb, var(--mantine-primary-color-filled) 40%, var(--mantine-color-default-border));
+}

@@ -415,7 +415,14 @@ async function handleSaveKnowledgeCommand(args: string, conversationId: string |
     .filter((m) => m.role === "user" || m.role === "assistant")
     .map((m) => ({
       role: m.role,
-      content: typeof m.content === "string" ? m.content : "[non-text content]",
+      content: typeof m.content === "string"
+        ? m.content
+        : (Array.isArray(m.content)
+            ? (m.content as Array<{ type: string; text?: string }>)
+                .filter((p) => p.type === "text" && p.text)
+                .map((p) => p.text!)
+                .join("\n") || "[non-text content]"
+            : "[non-text content]"),
     }));
 
   if (messages.length === 0) {

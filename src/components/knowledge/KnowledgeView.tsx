@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Text } from "@mantine/core";
+import { Loader, Text } from "@mantine/core";
 import { IconDatabase, IconUpload, IconX } from "@tabler/icons-react";
 import {
   fetchDocuments,
@@ -43,15 +43,26 @@ export function KnowledgeView() {
   const [documents, setDocuments] = useState<DocumentSummary[]>([]);
   const [memories, setMemories] = useState<MemorySummary[]>([]);
   const [uploading, setUploading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    setLoading(true);
+    setLoadError(false);
     Promise.all([
-      fetchDocuments().catch(() => [] as DocumentSummary[]),
-      fetchMemories().catch(() => [] as MemorySummary[]),
+      fetchDocuments().catch(() => null as DocumentSummary[] | null),
+      fetchMemories().catch(() => null as MemorySummary[] | null),
     ]).then(([docs, mems]) => {
-      setDocuments(docs);
-      setMemories(mems);
+      const bothFailed = docs === null && mems === null;
+      if (bothFailed) {
+        setLoadError(true);
+      } else {
+        if (docs !== null) setDocuments(docs);
+        if (mems !== null) setMemories(mems);
+      }
+    }).finally(() => {
+      setLoading(false);
     });
   }, []);
 
@@ -85,13 +96,19 @@ export function KnowledgeView() {
   const handleDeleteDocument = useCallback((documentId: string) => {
     // Optimistic remove
     setDocuments((prev) => prev.filter((d) => d.documentId !== documentId));
-    deleteDocument(documentId).catch(() => {});
+    deleteDocument(documentId).catch(() => {
+      // Rollback: re-fetch to restore accurate state
+      fetchDocuments().then(setDocuments).catch(() => {});
+    });
   }, []);
 
   const handleDeleteMemory = useCallback((id: string) => {
     // Optimistic remove
     setMemories((prev) => prev.filter((m) => m.id !== id));
-    deleteMemory(id).catch(() => {});
+    deleteMemory(id).catch(() => {
+      // Rollback: re-fetch to restore accurate state
+      fetchMemories().then(setMemories).catch(() => {});
+    });
   }, []);
 
   const count = view === "docs" ? documents.length : memories.length;
@@ -136,7 +153,17 @@ export function KnowledgeView() {
 
       {/* ── List ── */}
       <div className={classes.resultsList}>
-        {view === "docs" ? (
+        {loading ? (
+          <div className={classes.empty}>
+            <Loader size="sm" />
+          </div>
+        ) : loadError ? (
+          <div className={classes.empty}>
+            <IconDatabase size={28} color="var(--mantine-color-gray-6)" />
+            <Text size="sm" c="dimmed">Could not load knowledge base</Text>
+            <Text size="xs" c="dimmed">Check that the backend is reachable</Text>
+          </div>
+        ) : view === "docs" ? (
           documents.length === 0 ? (
             <div className={classes.empty}>
               <IconDatabase size={28} color="var(--mantine-color-gray-6)" />

@@ -233,26 +233,3 @@
   gap: 8px;
 }
 
-/* ── Search input ─────────────────────────────────────────── */
-
-.searchInput {
-  flex: 1;
-  min-width: 0;
-  padding: 3px 8px;
-  border: 1px solid var(--mantine-color-default-border);
-  border-radius: 2px;
-  background: var(--mantine-color-dark-7);
-  color: var(--mantine-color-text);
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 10px;
-  outline: none;
-  transition: border-color 40ms ease;
-
-  &::placeholder {
-    color: var(--mantine-color-dimmed);
-  }
-
-  &:focus {
-    border-color: color-mix(in srgb, var(--mantine-primary-color-filled) 60%, var(--mantine-color-default-border));
-  }
-}

@@ -218,7 +218,7 @@ export function RightPanel() {
         </Suspense>
       </Tabs.Panel>
 
-      <Tabs.Panel value="kb" className={classes.tabPanel}>
+      <Tabs.Panel value="kb">
         <Suspense fallback={loader}>
           <KnowledgeBaseView />
         </Suspense>
