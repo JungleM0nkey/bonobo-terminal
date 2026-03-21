@@ -19,6 +19,7 @@ import { downloadRoutes } from "./routes/downloads.js";
 import { screenshotRoutes } from "./routes/screenshots.js";
 import { llamaUpdateRoutes } from "./routes/llamaUpdate.js";
 import { benchmarkRoutes } from "./routes/benchmarks.js";
+import { knowledgeRoutes } from "./routes/knowledge.js";
 import { llamaManager } from "./services/llamaManager.js";
 import { ikLlamaUpdater } from "./services/ikLlamaUpdater.js";
 import { downloadManager } from "./services/downloadManager.js";
@@ -44,6 +45,7 @@ import { sshManager } from "./services/sshManager.js";
 import { mcpClient, DEFAULT_MCP_SERVERS } from "./services/mcpClient.js";
 import { init as initCliToolLayer } from "./services/cliToolLayer.js";
 import { closeToolResultStore } from "./services/toolResultStore.js";
+import { closeKnowledgeIndex } from "./services/knowledgeIndex.js";
 import { destroyResourceCollector } from "./services/resourceCollector.js";
 import { sudoCache } from "./services/sudoCache.js";
 import { repomapService } from "./services/repomapService.js";
@@ -137,6 +139,7 @@ app.route("/api", downloadRoutes);
 app.route("/api", screenshotRoutes);
 app.route("/api", llamaUpdateRoutes);
 app.route("/api", benchmarkRoutes);
+app.route("/api", knowledgeRoutes);
 
 // Serve frontend static files in production (Docker build copies dist → server/public)
 app.use("/*", serveStatic({ root: "./public" }));
@@ -258,6 +261,7 @@ async function shutdown() {
     ptyManager.destroyAll();
     downloadManager.destroy();
     closeToolResultStore();
+    closeKnowledgeIndex();
     destroyResourceCollector();
 
     // Singleton cache cleanup (hot-reload safe)
