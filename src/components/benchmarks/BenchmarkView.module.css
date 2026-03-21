@@ -1,0 +1,31 @@
+.container {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: var(--mantine-spacing-sm);
+  gap: var(--mantine-spacing-sm);
+  overflow-y: auto;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-sm);
+  flex-shrink: 0;
+}
+
+.resultsTable {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.historySection {
+  flex-shrink: 0;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.deltaPositive { color: var(--mantine-color-green-6); }
+.deltaNegative { color: var(--mantine-color-red-6); }
+.deltaNeutral { color: var(--mantine-color-dimmed); }
