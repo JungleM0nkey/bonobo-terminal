@@ -12,7 +12,7 @@ const LTX_HOST = "192.168.30.50";
 const LTX_PORT = 8190;
 const LTX_BASE_URL = `http://${LTX_HOST}:${LTX_PORT}`;
 const MELMBOX_SSH = "melmbox";
-const LTX_DIR = "/mnt/fast/ltx-video-server";
+const LTX_DIR = "/mnt/fast/comfyui";
 const IDLE_TIMEOUT_MS = 5 * 60 * 1000;
 const HEALTH_POLL_INTERVAL_MS = 3000;
 const HEALTH_POLL_TIMEOUT_MS = 120_000;
@@ -278,19 +278,19 @@ class LtxService {
         // VRAM pre-flight
         await this.checkVram();
 
-        // Start container
+        // Start ComfyUI process via startup script (nohup + background)
         const { exitCode, stderr } = await this.sshExec(
-          `cd ${LTX_DIR} && docker compose up -d`,
+          `nohup ${LTX_DIR}/start.sh > /tmp/comfyui.log 2>&1 &`,
         );
 
         if (exitCode === 255) {
           throw new Error("SSH authentication failure (exit 255) -- check SSH keys for melmbox");
         }
         if (exitCode !== 0) {
-          throw new Error(`docker compose up failed (exit ${exitCode}): ${stderr}`);
+          throw new Error(`ComfyUI start failed (exit ${exitCode}): ${stderr}`);
         }
 
-        log.info("Container started, polling /health...");
+        log.info("ComfyUI process started, polling /system_stats...");
 
         // Poll health
         const deadline = Date.now() + HEALTH_POLL_TIMEOUT_MS;
@@ -369,12 +369,13 @@ class LtxService {
       }
 
       try {
+        // Kill ComfyUI process via stop script
         const { exitCode, stderr } = await this.sshExec(
-          `cd ${LTX_DIR} && docker compose down`,
+          `${LTX_DIR}/stop.sh`,
         );
 
         if (exitCode !== 0 && exitCode !== 255) {
-          log.warn(`docker compose down exited with ${exitCode}: ${stderr}`);
+          log.warn(`ComfyUI kill exited with ${exitCode}: ${stderr}`);
         }
       } catch (err) {
         log.error(`Shutdown SSH error: ${getErrorMessage(err)}`);
