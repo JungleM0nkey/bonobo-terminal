@@ -169,3 +169,24 @@
   75%  { content: '...'; }
   100% { content: ''; }
 }
+
+.kbToggle {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: 2px;
+  background: var(--mantine-color-dark-7);
+  color: var(--mantine-color-dimmed);
+  cursor: pointer;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  transition: color 40ms ease, background 40ms ease;
+  user-select: none;
+}
+
+.kbToggle:hover {
+  color: var(--mantine-color-text);
+  background: var(--mantine-color-dark-6);
+}

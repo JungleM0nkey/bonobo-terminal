@@ -6,9 +6,12 @@ interface FileAttachmentChipProps {
   file: File;
   previewUrl: string | null;
   onRemove: () => void;
+  isTextFile?: boolean;
+  knowledgeMode?: boolean;
+  onToggleKnowledgeMode?: () => void;
 }
 
-export function FileAttachmentChip({ file, previewUrl, onRemove }: FileAttachmentChipProps) {
+export function FileAttachmentChip({ file, previewUrl, onRemove, isTextFile, knowledgeMode, onToggleKnowledgeMode }: FileAttachmentChipProps) {
   return (
     <Box className={classes.attachmentRow}>
       <Box className={classes.attachmentChip}>
@@ -29,6 +32,15 @@ export function FileAttachmentChip({ file, previewUrl, onRemove }: FileAttachmen
         <Text size="xs" c="dimmed" truncate style={{ maxWidth: 160 }}>
           {file.name}
         </Text>
+        {isTextFile && (
+          <button
+            className={classes.kbToggle}
+            onClick={(e) => { e.stopPropagation(); onToggleKnowledgeMode?.(); }}
+            title={knowledgeMode ? "Will save to Knowledge Base" : "Will send to LLM"}
+          >
+            {knowledgeMode ? "KB" : "LLM"}
+          </button>
+        )}
         <ActionIcon size="xs" variant="subtle" onClick={onRemove} aria-label="Remove attachment">
           <IconX size={12} />
         </ActionIcon>

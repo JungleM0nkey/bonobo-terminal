@@ -1,11 +1,13 @@
 import { useCallback, useState, forwardRef, useImperativeHandle } from "react";
 import { Textarea, ActionIcon, Group, Box, Text, Tooltip, CopyButton, Button } from "@mantine/core";
+import { notifications } from "@mantine/notifications";
 import { IconSend2, IconPaperclip, IconPlayerStop, IconCopy, IconCheck, IconDownload, IconRefresh, IconPlayerPlay } from "@tabler/icons-react";
 import { SlashCommandMenu } from "./SlashCommandMenu";
 import { FileAttachmentChip } from "./FileAttachmentChip";
 import { isSlashCommand } from "../../services/slashCommands";
 import { isImageFile, getAcceptTypes } from "../../utils/fileValidation";
 import { exportMessageAsMarkdown } from "../../services/exportService";
+import { uploadDocument } from "../../services/knowledgeService";
 import { useAppStore } from "../../stores/appStore";
 import { apiFetch } from "../../services/api";
 import { useInputHistory } from "../../hooks/useInputHistory";
@@ -46,6 +48,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
     // --- Extracted hooks ---
     const {
       attachedFile, previewUrl, fileError, fileInputRef,
+      knowledgeMode, setKnowledgeMode,
       clearFile, doAttachFile, handleFileSelect, handlePaste,
     } = useFileAttachment();
 
@@ -99,6 +102,31 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       if (attachedFile) {
         if (isImageFile(attachedFile)) {
           fileToSend = attachedFile;
+        } else if (knowledgeMode) {
+          // KB mode — upload to knowledge base, don't inline file content
+          try {
+            const result = await uploadDocument(attachedFile);
+            notifications.show({
+              title: "Saved to Knowledge Base",
+              message: `${result.filename} — ${result.chunkCount} chunks indexed`,
+              color: "teal",
+              autoClose: 4000,
+            });
+          } catch (err) {
+            notifications.show({
+              title: "KB upload failed",
+              message: err instanceof Error ? err.message : "Unknown error",
+              color: "red",
+              autoClose: 5000,
+            });
+          }
+          // Send message text only (no file content inlined)
+          finalMessage = trimmed;
+          clearFile();
+          if (!finalMessage) {
+            resetHistory();
+            return;
+          }
         } else {
           // Text/code file — read content and inject into message
           const text = await attachedFile.text();
@@ -116,7 +144,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       setValue("");
       clearFile();
       resetHistory();
-    }, [onSend, value, attachedFile, clearFile, resetHistory]);
+    }, [onSend, value, attachedFile, knowledgeMode, clearFile, resetHistory]);
 
     const handleChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
       const newValue = e.currentTarget.value;
@@ -201,6 +229,9 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
               file={attachedFile}
               previewUrl={previewUrl}
               onRemove={clearFile}
+              isTextFile={!isImageFile(attachedFile)}
+              knowledgeMode={knowledgeMode}
+              onToggleKnowledgeMode={() => setKnowledgeMode(!knowledgeMode)}
             />
           )}
           {fileError && (

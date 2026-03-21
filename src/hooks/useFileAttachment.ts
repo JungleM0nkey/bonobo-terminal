@@ -10,11 +10,13 @@ export function useFileAttachment() {
   const [attachedFile, setAttachedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
+  const [knowledgeMode, setKnowledgeMode] = useState(false);
   const previewUrlRef = useRef<string | null>(null);
 
   const clearFile = useCallback(() => {
     setAttachedFile(null);
     setFileError(null);
+    setKnowledgeMode(false);
     if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
     previewUrlRef.current = null;
     setPreviewUrl(null);
@@ -77,6 +79,8 @@ export function useFileAttachment() {
     attachedFile,
     previewUrl,
     fileError,
+    knowledgeMode,
+    setKnowledgeMode,
     fileInputRef,
     clearFile,
     doAttachFile,
