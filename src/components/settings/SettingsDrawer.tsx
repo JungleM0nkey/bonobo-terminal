@@ -1,27 +1,42 @@
-import { useEffect } from "react";
-import { Accordion, Drawer, PasswordInput } from "@mantine/core";
+import { useEffect, useState } from "react";
+import { Drawer, PasswordInput, Switch, useMantineColorScheme, useComputedColorScheme } from "@mantine/core";
 import {
   IconCpu,
   IconKey,
   IconPlug,
   IconTerminal2,
   IconCode,
+  IconSun,
+  IconMoon,
+  IconPlugConnected,
+  IconSettings,
 } from "@tabler/icons-react";
 import { ModelPanel } from "./ModelPanel";
 import { McpServerSettings } from "./McpServerSettings";
 import { SshSettings } from "./SshSettings";
 import { CliToolSettings } from "./CliToolSettings";
 import { useAppStore } from "../../stores/appStore";
+import classes from "./SettingsDrawer.module.css";
+
+type SettingsTab = "inference" | "connections" | "general";
+
+const TABS: { id: SettingsTab; label: string; icon: React.ReactNode }[] = [
+  { id: "inference", label: "Inference", icon: <IconCpu size={14} /> },
+  { id: "connections", label: "Connections", icon: <IconPlugConnected size={14} /> },
+  { id: "general", label: "General", icon: <IconSettings size={14} /> },
+];
 
 export function SettingsDrawer() {
   const settingsOpen = useAppStore((s) => s.settingsOpen);
   const toggleSettings = useAppStore((s) => s.toggleSettings);
   const authToken = useAppStore((s) => s.authToken);
   const setAuthToken = useAppStore((s) => s.setAuthToken);
+  const { setColorScheme } = useMantineColorScheme();
+  const computedColorScheme = useComputedColorScheme("dark", { getInitialValueInEffect: true });
+  const isDark = computedColorScheme === "dark";
+  const [activeTab, setActiveTab] = useState<SettingsTab>("inference");
 
   // Open settings drawer when auth is required (401 from any API call)
-  // Guard: only open, never close — prevents toggling closed when
-  // child components trigger 401s on mount
   useEffect(() => {
     const handler = () => {
       if (!useAppStore.getState().settingsOpen) {
@@ -36,67 +51,106 @@ export function SettingsDrawer() {
     <Drawer
       opened={settingsOpen}
       onClose={toggleSettings}
-      title="Settings"
+      withCloseButton={false}
       position="right"
-      size="md"
+      size={520}
+      styles={{
+        header: { display: "none" },
+        body: {
+          display: "flex",
+          flexDirection: "column",
+          flex: 1,
+          minHeight: 0,
+          overflow: "hidden",
+          padding: 0,
+        },
+      }}
     >
-      <Accordion
-        multiple
-        defaultValue={["model"]}
-        variant="separated"
-        radius="sm"
-      >
-        <Accordion.Item value="model">
-          <Accordion.Control icon={<IconCpu size={18} />}>
-            LLM Inference
-          </Accordion.Control>
-          <Accordion.Panel>
-            <ModelPanel />
-          </Accordion.Panel>
-        </Accordion.Item>
+      {/* ── Tab bar ──────────────────────────────────────── */}
+      <div className={classes.tabBar}>
+        {TABS.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            className={classes.tab}
+            data-active={activeTab === tab.id || undefined}
+            onClick={() => setActiveTab(tab.id)}
+          >
+            <span className={classes.tabIcon}>{tab.icon}</span>
+            {tab.label}
+          </button>
+        ))}
+      </div>
 
-        <Accordion.Item value="auth">
-          <Accordion.Control icon={<IconKey size={18} />}>
-            Auth
-          </Accordion.Control>
-          <Accordion.Panel>
+      {/* ── Tab content ──────────────────────────────────── */}
+      <div className={classes.content}>
+        {activeTab === "inference" && <ModelPanel />}
+
+        {activeTab === "connections" && (
+          <>
+            <div className={classes.sectionLabel}>
+              <span className={classes.sectionLabelIcon}><IconPlug size={13} /></span>
+              MCP Servers
+            </div>
+            <McpServerSettings />
+
+            <div className={classes.sectionDivider} />
+
+            <div className={classes.sectionLabel}>
+              <span className={classes.sectionLabelIcon}><IconTerminal2 size={13} /></span>
+              SSH
+            </div>
+            <SshSettings />
+
+            <div className={classes.sectionDivider} />
+
+            <div className={classes.sectionLabel}>
+              <span className={classes.sectionLabelIcon}><IconCode size={13} /></span>
+              CLI Tools
+            </div>
+            <CliToolSettings />
+          </>
+        )}
+
+        {activeTab === "general" && (
+          <>
+            <div className={classes.sectionLabel}>
+              <span className={classes.sectionLabelIcon}>
+                {isDark ? <IconMoon size={13} /> : <IconSun size={13} />}
+              </span>
+              Appearance
+            </div>
+            <div className={classes.settingRow}>
+              <span className={classes.settingLabel}>Dark mode</span>
+              <Switch
+                checked={isDark}
+                onChange={() => setColorScheme(isDark ? "light" : "dark")}
+                size="sm"
+              />
+            </div>
+
+            <div className={classes.sectionDivider} />
+
+            <div className={classes.sectionLabel}>
+              <span className={classes.sectionLabelIcon}><IconKey size={13} /></span>
+              Authentication
+            </div>
             <PasswordInput
-              label="Auth Token"
               description="Bearer token from server console or .auth-token file"
               value={authToken}
               onChange={(e) => setAuthToken(e.currentTarget.value)}
               placeholder="Paste token here"
+              size="sm"
+              styles={{
+                input: {
+                  fontFamily: "'JetBrains Mono', monospace",
+                  fontSize: "12px",
+                },
+              }}
             />
-          </Accordion.Panel>
-        </Accordion.Item>
-
-        <Accordion.Item value="mcp">
-          <Accordion.Control icon={<IconPlug size={18} />}>
-            MCP Servers
-          </Accordion.Control>
-          <Accordion.Panel>
-            <McpServerSettings />
-          </Accordion.Panel>
-        </Accordion.Item>
-
-        <Accordion.Item value="ssh">
-          <Accordion.Control icon={<IconTerminal2 size={18} />}>
-            SSH
-          </Accordion.Control>
-          <Accordion.Panel>
-            <SshSettings />
-          </Accordion.Panel>
-        </Accordion.Item>
-
-        <Accordion.Item value="cli-tools">
-          <Accordion.Control icon={<IconCode size={18} />}>
-            CLI Tools
-          </Accordion.Control>
-          <Accordion.Panel>
-            <CliToolSettings />
-          </Accordion.Panel>
-        </Accordion.Item>
-      </Accordion>
+          </>
+        )}
+      </div>
     </Drawer>
   );
 }

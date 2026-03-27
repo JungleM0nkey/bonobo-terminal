@@ -1,10 +1,8 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { Button, Tooltip, Loader, SegmentedControl } from "@mantine/core";
+import { Button, Tooltip, Loader } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { FEEDBACK_RESET_MS } from "../../config/timing";
 import {
-  IconServer,
-  IconCloud,
   IconPlayerPlay,
   IconPlayerStop,
   IconRefresh,
@@ -16,7 +14,6 @@ import { useAppStore } from "../../stores/appStore";
 import { useLlamaActions } from "../../hooks/useLlamaActions";
 import type { ModelPreset, LlamaConfig, SyntheticStatusData } from "./modelPanelTypes";
 import { basename, formatQuotaRenewal } from "./modelPanelTypes";
-import { PresetGrid } from "./PresetGrid";
 import { CollapsibleSection } from "./shared";
 import classes from "./ModelPanel.module.css";
 
@@ -27,9 +24,6 @@ export function ModelPanel() {
   const [presets, setPresets] = useState<ModelPreset[]>([]);
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
   const [swapping, setSwapping] = useState(false);
-
-  // Inference mode toggle — derived from active preset once loaded
-  const [mode, setMode] = useState<"local" | "remote">("local");
 
   // Inference config
   const [config, setConfig] = useState<LlamaConfig | null>(null);
@@ -49,18 +43,7 @@ export function ModelPanel() {
   const llamaStatus = useAppStore((s) => s.llamaStatus);
   const llamaError = useAppStore((s) => s.llamaError);
 
-  const localPresets = presets.filter((p) => !p.remote);
-  const remotePresets = presets.filter((p) => p.remote);
   const activePreset = presets.find((p) => p.id === activePresetId);
-
-  // Set initial mode from active preset (once on load, not continuously)
-  const modeInitRef = useRef(false);
-  useEffect(() => {
-    if (activePreset && !modeInitRef.current) {
-      setMode(activePreset.remote ? "remote" : "local");
-      modeInitRef.current = true;
-    }
-  }, [activePreset]);
 
   /* ── Data fetching ─────────────────────────────────────────── */
 
@@ -143,12 +126,6 @@ export function ModelPanel() {
 
   const { handleAction, actionLoading } = useLlamaActions();
 
-  // Toggle only switches the visible section — no auto-swap, no auto-stop
-  const handleModeChange = useCallback(
-    (value: string) => setMode(value as "local" | "remote"),
-    [],
-  );
-
   const handleCopyToken = useCallback(() => {
     if (!config?.authToken) return;
     setAuthToken(config.authToken);
@@ -167,6 +144,7 @@ export function ModelPanel() {
 
   const isRunning = llamaStatus === "running" || llamaStatus === "starting";
   const isStopped = llamaStatus === "stopped" || llamaStatus === "error";
+  const isActiveRemote = activePreset?.remote === true;
 
   /* ── Render ────────────────────────────────────────────────── */
 
@@ -178,52 +156,78 @@ export function ModelPanel() {
     );
   }
 
-  const hasLocal = localPresets.length > 0;
-  const hasRemote = remotePresets.length > 0;
+  const localPresets = presets.filter((p) => !p.remote);
+  const remotePresets = presets.filter((p) => p.remote);
 
   return (
     <div className={classes.root}>
-      {/* ── Mode toggle ── */}
-      {hasLocal && hasRemote && (
-        <SegmentedControl
-          value={mode}
-          onChange={handleModeChange}
-          size="xs"
-          fullWidth
-          data={[
-            { value: "local", label: "Local" },
-            { value: "remote", label: "Remote" },
-          ]}
-        />
-      )}
+      {/* ── Status row ── */}
+      <div className={classes.sectionRow}>
+        <div className={classes.sectionMeta}>
+          <div
+            className={classes.statusPulse}
+            data-status={isActiveRemote
+              ? (syntheticStatus?.connected ? "connected" : "offline")
+              : llamaStatus
+            }
+          />
+          <span className={classes.statusText}>
+            {isActiveRemote
+              ? (syntheticStatus?.connected ? "connected" : "offline")
+              : llamaStatus
+            }
+          </span>
+          {!isActiveRemote && config && (
+            <span className={classes.statusTextMuted}>:{config.port}</span>
+          )}
+        </div>
+      </div>
 
-      {/* ── Local section ── */}
-      {mode === "local" && hasLocal && (
-        <div className={classes.section}>
-          <div className={classes.sectionRow}>
-            <div className={classes.sectionLabel}>
-              <IconServer size={13} />
-              Local
-            </div>
-            <div className={classes.sectionMeta}>
-              {config && <span className={classes.statusText}>:{config.port}</span>}
-              <div
-                className={classes.statusPulse}
-                data-status={llamaStatus}
-                title={llamaStatus}
-              />
-              <span className={classes.statusText}>{llamaStatus}</span>
-            </div>
-          </div>
+      {/* ── Preset list ── */}
+      <div className={classes.presetList}>
+        {localPresets.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            className={classes.presetItem}
+            data-active={p.id === activePresetId || undefined}
+            disabled={swapping}
+            onClick={() => handleSwap(p.id)}
+          >
+            <span className={classes.presetRadio} />
+            <span className={classes.presetInfo}>
+              <span className={classes.presetName}>{p.label}</span>
+              <span className={classes.presetDesc}>{p.description}</span>
+            </span>
+            <span className={classes.presetBadgeLocal}>local</span>
+          </button>
+        ))}
+        {remotePresets.map((p) => {
+          const isActive = p.id === activePresetId;
+          const isDisabled = swapping || (!syntheticStatus?.connected && !isActive);
+          return (
+            <button
+              key={p.id}
+              type="button"
+              className={classes.presetItem}
+              data-active={isActive || undefined}
+              disabled={isDisabled}
+              onClick={() => handleSwap(p.id)}
+            >
+              <span className={classes.presetRadio} />
+              <span className={classes.presetInfo}>
+                <span className={classes.presetName}>{p.label}</span>
+                <span className={classes.presetDesc}>{p.description}</span>
+              </span>
+              <span className={classes.presetBadgeRemote}>remote</span>
+            </button>
+          );
+        })}
+      </div>
 
-            <PresetGrid
-              presets={localPresets}
-              activePresetId={activePresetId}
-              disabled={swapping}
-              onSelect={handleSwap}
-            />
-
-          {/* Process controls */}
+      {/* ── Local controls (only when local preset active) ── */}
+      {!isActiveRemote && (
+        <>
           <div className={classes.controls}>
             <Button
               className={classes.controlBtn}
@@ -285,72 +289,35 @@ export function ModelPanel() {
           )}
 
           {config && (
-            <div>
-              <CollapsibleSection title="Startup config">
-                <div className={classes.configDetails}>
-                  <div className={classes.configRow}>
-                    <span className={classes.configKey}>bin</span>
-                    <Tooltip label={config.binary}>
-                      <span className={classes.configVal}>{basename(config.binary)}</span>
-                    </Tooltip>
-                  </div>
-                  <div className={classes.configRow}>
-                    <span className={classes.configKey}>model</span>
-                    <Tooltip label={config.model}>
-                      <span className={classes.configVal}>{basename(config.model)}</span>
-                    </Tooltip>
-                  </div>
-                  {config.extraArgs.length > 0 && (
-                    <div className={classes.configRow}>
-                      <span className={classes.configKey}>flags</span>
-                      <span className={classes.configVal}>{config.extraArgs.join(" ")}</span>
-                    </div>
-                  )}
+            <CollapsibleSection title="Startup config">
+              <div className={classes.configDetails}>
+                <div className={classes.configRow}>
+                  <span className={classes.configKey}>bin</span>
+                  <Tooltip label={config.binary}>
+                    <span className={classes.configVal}>{basename(config.binary)}</span>
+                  </Tooltip>
                 </div>
-              </CollapsibleSection>
-            </div>
+                <div className={classes.configRow}>
+                  <span className={classes.configKey}>model</span>
+                  <Tooltip label={config.model}>
+                    <span className={classes.configVal}>{basename(config.model)}</span>
+                  </Tooltip>
+                </div>
+                {config.extraArgs.length > 0 && (
+                  <div className={classes.configRow}>
+                    <span className={classes.configKey}>flags</span>
+                    <span className={classes.configVal}>{config.extraArgs.join(" ")}</span>
+                  </div>
+                )}
+              </div>
+            </CollapsibleSection>
           )}
-
-          {swapping && (
-            <div className={classes.swapIndicator}>
-              <IconLoader2 size={12} className={classes.spinIcon} />
-              Swapping model...
-            </div>
-          )}
-        </div>
+        </>
       )}
 
-      {/* ── Remote section ── */}
-      {mode === "remote" && hasRemote && (
-        <div className={classes.section}>
-          <div className={classes.sectionRow}>
-            <div className={classes.sectionLabel}>
-              <IconCloud size={13} />
-              Remote
-            </div>
-            <div className={classes.sectionMeta}>
-              <div
-                className={classes.statusPulse}
-                data-status={syntheticStatus?.connected ? "connected" : "offline"}
-                title={syntheticStatus?.connected ? "connected" : "offline"}
-              />
-              <span className={classes.statusText}>
-                {syntheticStatus?.connected ? "connected" : "offline"}
-              </span>
-            </div>
-          </div>
-
-            <PresetGrid
-              presets={remotePresets}
-              activePresetId={activePresetId}
-              disabled={swapping}
-              isPresetDisabled={(_, isActive) =>
-                !syntheticStatus?.connected && !isActive
-              }
-              onSelect={handleSwap}
-            />
-
-          {/* Quota bar */}
+      {/* ── Remote controls (only when remote preset active) ── */}
+      {isActiveRemote && (
+        <>
           {syntheticStatus?.quota && (
             <div className={classes.quotaRow}>
               <div className={classes.quotaBar}>
@@ -372,13 +339,13 @@ export function ModelPanel() {
           {syntheticStatus && !syntheticStatus.connected && syntheticStatus.error && (
             <div className={classes.errorText}>{syntheticStatus.error}</div>
           )}
+        </>
+      )}
 
-          {swapping && (
-            <div className={classes.swapIndicator}>
-              <IconLoader2 size={12} className={classes.spinIcon} />
-              Swapping model...
-            </div>
-          )}
+      {swapping && (
+        <div className={classes.swapIndicator}>
+          <IconLoader2 size={12} className={classes.spinIcon} />
+          Swapping model...
         </div>
       )}
     </div>
