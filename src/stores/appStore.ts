@@ -9,8 +9,10 @@ interface SettingsSlice {
   model: string;
   presetLabel: string;
   authToken: string;
+  username: string;
   setModel: (model: string, label?: string) => void;
   setAuthToken: (token: string) => void;
+  setUsername: (name: string) => void;
 }
 
 interface ConversationSlice {
@@ -20,6 +22,7 @@ interface ConversationSlice {
   addConversation: (conv: Conversation) => void;
   bulkAddConversations: (convs: Conversation[]) => void;
   removeConversation: (id: string) => void;
+  renameConversation: (id: string, title: string) => void;
   clearAllConversations: () => void;
   addMessage: (conversationId: string, message: ChatMessage) => void;
   updateLastMessage: (conversationId: string, content: string) => void;
@@ -27,6 +30,7 @@ interface ConversationSlice {
   removeLastMessage: (conversationId: string) => void;
   addLastMessageToolCalls: (conversationId: string, toolCalls: InlineToolCall[]) => void;
   updateLastMessageToolResult: (conversationId: string, toolCallId: string, result: string, status: "done" | "error") => void;
+  updateToolCallProgress: (conversationId: string, toolCallId: string, progress: string) => void;
   updateLastMessageTokenStats: (conversationId: string, stats: TokenStats) => void;
   updateLastMessageSources: (conversationId: string, sources: SourceCitation[]) => void;
 }
@@ -35,6 +39,8 @@ interface UISlice {
   sidebarOpen: boolean;
   settingsOpen: boolean;
   streamingConversations: Set<string>;
+  /** Global toast message shown in the chat window. */
+  toastMessage: string | null;
   activeTools: string[];
   streamingTokens: number;
   streamingSpeed: number;
@@ -43,12 +49,15 @@ interface UISlice {
   melmboxOnline: boolean | null; // null = unknown/not checked yet
   terminalHasNewOutput: boolean;
   resourcesOpen: boolean;
+  recording: boolean;
   activeRightTab: string;
   /** Current llama-server status (from SSE stream). */
   llamaStatus: "stopped" | "starting" | "running" | "stopping" | "error";
   llamaError: string | null;
   /** Whether the active preset is a remote API (llama status doesn't matter). */
   presetIsRemote: boolean;
+  /** Remote API quota (set by ModelPanel when synthetic status is fetched). */
+  syntheticQuota: { limit: number; requests: number; renewsAt: string } | null;
   /** SVG string for the diagram currently open in the right panel. */
   diagramPanelSvg: string | null;
   openDiagramPanel: (svg: string) => void;
@@ -64,6 +73,10 @@ interface UISlice {
   setActiveRightTab: (tab: string) => void;
   setLlamaStatus: (status: "stopped" | "starting" | "running" | "stopping" | "error", error?: string | null) => void;
   setPresetIsRemote: (remote: boolean) => void;
+  setSyntheticQuota: (quota: { limit: number; requests: number; renewsAt: string } | null) => void;
+  setRecording: (active: boolean) => void;
+  showToast: (message: string) => void;
+  clearToast: () => void;
 }
 
 interface PendingToolCall {
@@ -133,11 +146,13 @@ export const useAppStore = create<AppStore>()(
       model: "",
       presetLabel: "",
       authToken: "",
+      username: "",
       setModel: (model, label?) => set({ model, presetLabel: label ?? model }),
       setAuthToken: (token) => {
         setStoredToken(token);
         set({ authToken: token });
       },
+      setUsername: (name) => set({ username: name }),
 
       // Conversations
       activeConversationId: null,
@@ -167,6 +182,14 @@ export const useAppStore = create<AppStore>()(
               state.activeConversationId === id ? null : state.activeConversationId,
           };
         }),
+      renameConversation: (id, title) =>
+        set((state) => {
+          const conv = state.conversations.get(id);
+          if (!conv) return state;
+          const next = new Map(state.conversations);
+          next.set(id, { ...conv, title, updatedAt: Date.now() });
+          return { conversations: next };
+        }),
       clearAllConversations: () =>
         set({ conversations: new Map(), activeConversationId: null }),
       addMessage: (conversationId, message) =>
@@ -194,6 +217,14 @@ export const useAppStore = create<AppStore>()(
           ),
         }))),
 
+      updateToolCallProgress: (conversationId, toolCallId, progress) =>
+        set((s) => updateLastMsg(s, conversationId, (m) => ({
+          ...m,
+          inlineToolCalls: (m.inlineToolCalls ?? []).map((tc) =>
+            tc.id === toolCallId ? { ...tc, progress } : tc
+          ),
+        }))),
+
       updateLastMessageTokenStats: (conversationId, stats) =>
         set((s) => updateLastMsg(s, conversationId, (m) => ({ ...m, tokenStats: stats }))),
 
@@ -203,6 +234,7 @@ export const useAppStore = create<AppStore>()(
       // UI
       sidebarOpen: false,
       settingsOpen: false,
+      toastMessage: null,
       streamingConversations: new Set<string>(),
       activeTools: [],
       streamingTokens: 0,
@@ -212,10 +244,12 @@ export const useAppStore = create<AppStore>()(
       melmboxOnline: null,
       terminalHasNewOutput: false,
       resourcesOpen: false,
+      recording: false,
       activeRightTab: "terminal",
       llamaStatus: "stopped",
       llamaError: null,
       presetIsRemote: false,
+      syntheticQuota: null,
       toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
       toggleSettings: () => set((s) => ({ settingsOpen: !s.settingsOpen })),
       toggleResources: () => set((s) => ({ resourcesOpen: !s.resourcesOpen })),
@@ -242,6 +276,10 @@ export const useAppStore = create<AppStore>()(
         })),
       setLlamaStatus: (status, error) => set({ llamaStatus: status, llamaError: error ?? null }),
       setPresetIsRemote: (remote) => set({ presetIsRemote: remote }),
+      setSyntheticQuota: (quota) => set({ syntheticQuota: quota }),
+      setRecording: (active) => set({ recording: active }),
+      showToast: (message) => set({ toastMessage: message }),
+      clearToast: () => set({ toastMessage: null }),
       diagramPanelSvg: null,
       openDiagramPanel: (svg) => set({ diagramPanelSvg: svg, activeRightTab: "diagram" }),
       closeDiagramPanel: () => set((s) => ({

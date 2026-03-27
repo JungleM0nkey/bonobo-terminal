@@ -4,9 +4,12 @@ import {
   ingestDocument,
   ingestChatExport,
   listDocuments,
+  getDocumentContent,
   deleteDocument,
   listMemories,
   deleteMemory,
+  isQdrantAvailable,
+  getEmbeddingInfo,
   type ChatMessage,
 } from "../services/knowledgeService.js";
 
@@ -31,6 +34,11 @@ function getExtension(filename: string): string {
   return filename.slice(dot).toLowerCase();
 }
 
+const ALLOWED_NO_EXT = new Set([
+  "Makefile", "Dockerfile", "Procfile", "Justfile",
+  "Vagrantfile", "Gemfile", "Rakefile",
+]);
+
 const knowledgeRoutes = new Hono();
 
 // POST /knowledge/ingest — upload and ingest a file
@@ -47,7 +55,11 @@ knowledgeRoutes.post("/knowledge/ingest", async (c) => {
   }
 
   const ext = getExtension(file.name);
-  if (!ALLOWED_EXTENSIONS.has(ext) && ext !== "") {
+  if (ext === "") {
+    if (!ALLOWED_NO_EXT.has(file.name)) {
+      return c.json({ error: "Files without extensions are not supported. Rename with a text extension (.txt, .md)." }, 400);
+    }
+  } else if (!ALLOWED_EXTENSIONS.has(ext)) {
     return c.json({ error: `Unsupported file type: ${ext}` }, 400);
   }
 
@@ -64,7 +76,8 @@ knowledgeRoutes.post("/knowledge/ingest", async (c) => {
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     log.error(`Ingest failed: ${msg}`);
-    return c.json({ error: msg }, 400);
+    const isServerError = /unavailable|qdrant|timeout|embedding|ECONNREFUSED|fetch failed/i.test(msg);
+    return c.json({ error: msg }, isServerError ? 503 : 400);
   }
 });
 
@@ -90,7 +103,8 @@ knowledgeRoutes.post("/knowledge/ingest-chat", async (c) => {
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     log.error(`Chat export failed: ${msg}`);
-    return c.json({ error: msg }, 400);
+    const isServerError = /unavailable|qdrant|timeout|embedding|ECONNREFUSED|fetch failed/i.test(msg);
+    return c.json({ error: msg }, isServerError ? 503 : 400);
   }
 });
 
@@ -101,6 +115,20 @@ knowledgeRoutes.get("/knowledge/documents", (c) => {
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     log.error(`listDocuments failed: ${msg}`);
+    return c.json({ error: msg }, 500);
+  }
+});
+
+// GET /knowledge/documents/:documentId/content — retrieve document content
+knowledgeRoutes.get("/knowledge/documents/:documentId/content", async (c) => {
+  const documentId = c.req.param("documentId");
+  try {
+    const result = await getDocumentContent(documentId);
+    if (!result) return c.json({ error: "Document not found" }, 404);
+    return c.json(result);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    log.error(`getDocumentContent failed: ${msg}`);
     return c.json({ error: msg }, 500);
   }
 });
@@ -119,8 +147,14 @@ knowledgeRoutes.delete("/knowledge/documents/:documentId", async (c) => {
 
 // GET /knowledge/memories — list auto-extracted memories
 knowledgeRoutes.get("/knowledge/memories", async (c) => {
-  const memories = await listMemories();
-  return c.json(memories);
+  try {
+    const memories = await listMemories();
+    return c.json(memories);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    log.error(`listMemories failed: ${msg}`);
+    return c.json({ error: msg }, 500);
+  }
 });
 
 // DELETE /knowledge/memories/:id — delete single memory
@@ -133,6 +167,15 @@ knowledgeRoutes.delete("/knowledge/memories/:id", async (c) => {
     const msg = err instanceof Error ? err.message : String(err);
     return c.json({ error: msg }, 500);
   }
+});
+
+// GET /knowledge/status — Qdrant + embedding connectivity check
+knowledgeRoutes.get("/knowledge/status", async (c) => {
+  const [qdrant, embedding] = await Promise.all([
+    isQdrantAvailable(),
+    getEmbeddingInfo(),
+  ]);
+  return c.json({ qdrant, embedding });
 });
 
 export { knowledgeRoutes };

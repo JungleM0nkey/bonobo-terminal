@@ -8,14 +8,24 @@ import {
   IconRefresh,
   IconCopy,
   IconLoader2,
+  IconChevronRight,
 } from "@tabler/icons-react";
 import { apiFetch } from "../../services/api";
 import { useAppStore } from "../../stores/appStore";
 import { useLlamaActions } from "../../hooks/useLlamaActions";
-import type { ModelPreset, LlamaConfig, SyntheticStatusData } from "./modelPanelTypes";
-import { basename, formatQuotaRenewal } from "./modelPanelTypes";
-import { CollapsibleSection } from "./shared";
+import type { ModelPreset, LlamaConfig, SyntheticStatusData, PresetTag } from "./modelPanelTypes";
+import { basename, formatQuotaRenewal, extractTags, formatContext, extractSpeed, formatFileSize } from "./modelPanelTypes";
 import classes from "./ModelPanel.module.css";
+
+const TAG_CLASS: Record<PresetTag, string> = {
+  thinking: classes.tagThinking,
+  coding: classes.tagCoding,
+  reasoning: classes.tagReasoning,
+  "tool use": classes.tagToolUse,
+  agentic: classes.tagAgentic,
+  uncensored: classes.tagUncensored,
+  moe: classes.tagMoe,
+};
 
 /* ── ModelPanel ─────────────────────────────────────────────────── */
 
@@ -24,6 +34,8 @@ export function ModelPanel() {
   const [presets, setPresets] = useState<ModelPreset[]>([]);
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
   const [swapping, setSwapping] = useState(false);
+  const [localOpen, setLocalOpen] = useState(true);
+  const [remoteOpen, setRemoteOpen] = useState(false);
 
   // Inference config
   const [config, setConfig] = useState<LlamaConfig | null>(null);
@@ -71,15 +83,22 @@ export function ModelPanel() {
   }, [fetchState, debouncedToken]);
 
   // Synthetic status
+  const setSyntheticQuota = useAppStore((s) => s.setSyntheticQuota);
   useEffect(() => {
     apiFetch("/api/synthetic/status")
       .then((r) => {
         if (r.ok) return r.json();
         throw new Error();
       })
-      .then((data) => setSyntheticStatus(data))
-      .catch(() => setSyntheticStatus({ connected: false, error: "Unreachable" }));
-  }, [debouncedToken]);
+      .then((data) => {
+        setSyntheticStatus(data);
+        setSyntheticQuota(data.quota ?? null);
+      })
+      .catch(() => {
+        setSyntheticStatus({ connected: false, error: "Unreachable" });
+        setSyntheticQuota(null);
+      });
+  }, [debouncedToken, setSyntheticQuota]);
 
   // Sync model identity + remote flag + context size to appStore
   const setPresetIsRemote = useAppStore((s) => s.setPresetIsRemote);
@@ -185,44 +204,102 @@ export function ModelPanel() {
 
       {/* ── Preset list ── */}
       <div className={classes.presetList}>
-        {localPresets.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            className={classes.presetItem}
-            data-active={p.id === activePresetId || undefined}
-            disabled={swapping}
-            onClick={() => handleSwap(p.id)}
-          >
-            <span className={classes.presetRadio} />
-            <span className={classes.presetInfo}>
-              <span className={classes.presetName}>{p.label}</span>
-              <span className={classes.presetDesc}>{p.description}</span>
-            </span>
-            <span className={classes.presetBadgeLocal}>local</span>
-          </button>
-        ))}
-        {remotePresets.map((p) => {
-          const isActive = p.id === activePresetId;
-          const isDisabled = swapping || (!syntheticStatus?.connected && !isActive);
-          return (
+        {localPresets.length > 0 && (
+          <>
             <button
-              key={p.id}
               type="button"
-              className={classes.presetItem}
-              data-active={isActive || undefined}
-              disabled={isDisabled}
-              onClick={() => handleSwap(p.id)}
+              className={classes.presetGroupLabel}
+              onClick={() => setLocalOpen((o) => !o)}
             >
-              <span className={classes.presetRadio} />
-              <span className={classes.presetInfo}>
-                <span className={classes.presetName}>{p.label}</span>
-                <span className={classes.presetDesc}>{p.description}</span>
+              <span>Local</span>
+              <span className={classes.groupChevron} data-open={localOpen || undefined}>
+                <IconChevronRight size={11} />
               </span>
-              <span className={classes.presetBadgeRemote}>remote</span>
             </button>
-          );
-        })}
+            {localOpen && localPresets.map((p) => {
+              const tags = extractTags(p);
+              const ctx = formatContext(p.contextSize);
+              const speed = extractSpeed(p.description);
+              const fileSize = formatFileSize(p.modelFileSize);
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  className={classes.presetItem}
+                  data-active={p.id === activePresetId || undefined}
+                  disabled={swapping}
+                  onClick={() => handleSwap(p.id)}
+                >
+                  <span className={classes.presetRadio} />
+                  <span className={classes.presetInfo}>
+                    <span className={classes.presetHeader}>
+                      <span className={classes.presetName}>{p.label}</span>
+                      <span className={classes.presetMeta}>
+                        {speed && <span className={classes.presetSpeed}>{speed}</span>}
+                        {fileSize && <span className={classes.presetFileSize}>{fileSize}</span>}
+                        {ctx && <span className={classes.presetCtx}>{ctx}</span>}
+                      </span>
+                    </span>
+                    {tags.length > 0 && (
+                      <span className={classes.presetTags}>
+                        {tags.map((t) => (
+                          <span key={t} className={TAG_CLASS[t]}>{t}</span>
+                        ))}
+                      </span>
+                    )}
+                  </span>
+                </button>
+              );
+            })}
+          </>
+        )}
+        {remotePresets.length > 0 && (
+          <>
+            <button
+              type="button"
+              className={classes.presetGroupLabel}
+              onClick={() => setRemoteOpen((o) => !o)}
+            >
+              <span>Remote</span>
+              <span className={classes.groupChevron} data-open={remoteOpen || undefined}>
+                <IconChevronRight size={11} />
+              </span>
+            </button>
+            {remoteOpen && remotePresets.map((p) => {
+              const isActive = p.id === activePresetId;
+              const isDisabled = swapping || (!syntheticStatus?.connected && !isActive);
+              const tags = extractTags(p);
+              const ctx = formatContext(p.contextSize);
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  className={classes.presetItem}
+                  data-active={isActive || undefined}
+                  disabled={isDisabled}
+                  onClick={() => handleSwap(p.id)}
+                >
+                  <span className={classes.presetRadio} />
+                  <span className={classes.presetInfo}>
+                    <span className={classes.presetHeader}>
+                      <span className={classes.presetName}>{p.label}</span>
+                      <span className={classes.presetMeta}>
+                        {ctx && <span className={classes.presetCtx}>{ctx}</span>}
+                      </span>
+                    </span>
+                    {tags.length > 0 && (
+                      <span className={classes.presetTags}>
+                        {tags.map((t) => (
+                          <span key={t} className={TAG_CLASS[t]}>{t}</span>
+                        ))}
+                      </span>
+                    )}
+                  </span>
+                </button>
+              );
+            })}
+          </>
+        )}
       </div>
 
       {/* ── Local controls (only when local preset active) ── */}
@@ -289,28 +366,28 @@ export function ModelPanel() {
           )}
 
           {config && (
-            <CollapsibleSection title="Startup config">
-              <div className={classes.configDetails}>
-                <div className={classes.configRow}>
-                  <span className={classes.configKey}>bin</span>
-                  <Tooltip label={config.binary}>
-                    <span className={classes.configVal}>{basename(config.binary)}</span>
-                  </Tooltip>
-                </div>
-                <div className={classes.configRow}>
-                  <span className={classes.configKey}>model</span>
-                  <Tooltip label={config.model}>
-                    <span className={classes.configVal}>{basename(config.model)}</span>
-                  </Tooltip>
-                </div>
-                {config.extraArgs.length > 0 && (
-                  <div className={classes.configRow}>
-                    <span className={classes.configKey}>flags</span>
+            <div className={classes.configStrip}>
+              <span className={classes.configPair}>
+                <span className={classes.configKey}>bin</span>
+                <Tooltip label={config.binary}>
+                  <span className={classes.configVal}>{basename(config.binary)}</span>
+                </Tooltip>
+              </span>
+              <span className={classes.configPair}>
+                <span className={classes.configKey}>model</span>
+                <Tooltip label={config.model}>
+                  <span className={classes.configVal}>{basename(config.model)}</span>
+                </Tooltip>
+              </span>
+              {config.extraArgs.length > 0 && (
+                <span className={classes.configPair}>
+                  <span className={classes.configKey}>flags</span>
+                  <Tooltip label={config.extraArgs.join(" ")}>
                     <span className={classes.configVal}>{config.extraArgs.join(" ")}</span>
-                  </div>
-                )}
-              </div>
-            </CollapsibleSection>
+                  </Tooltip>
+                </span>
+              )}
+            </div>
           )}
         </>
       )}

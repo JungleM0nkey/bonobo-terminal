@@ -33,6 +33,7 @@ export function ScreenshotsView({ onRefreshRef, onHandleRef, onCountChange }: Pr
   const [viewerOpen, setViewerOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [toastVisible, setToastVisible] = useState(false);
+  const [deletingSet, setDeletingSet] = useState<Set<string>>(new Set());
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const showToast = useCallback((text: string) => {
@@ -103,6 +104,17 @@ export function ScreenshotsView({ onRefreshRef, onHandleRef, onCountChange }: Pr
     }
   }, [viewerOpen]);
 
+  /** Start delete animation for a screenshot in the list */
+  const handleAnimatedDelete = useCallback((id: string) => {
+    setDeletingSet((prev) => new Set(prev).add(id));
+    remove(id);
+  }, [remove]);
+
+  /** Called when delete animation finishes — clean up the set */
+  const handleDeleteAnimationDone = useCallback((id: string) => {
+    setDeletingSet((prev) => { const next = new Set(prev); next.delete(id); return next; });
+  }, []);
+
   const handleViewerDelete = useCallback(async () => {
     if (!viewerEntry) return;
     await remove(viewerEntry.id);
@@ -150,8 +162,10 @@ export function ScreenshotsView({ onRefreshRef, onHandleRef, onCountChange }: Pr
               entry={entry}
               thumbUrl={thumbUrls[entry.id] ?? ""}
               onCopyPath={handleCopyPath}
-              onDelete={remove}
+              onDelete={handleAnimatedDelete}
               onOpen={handleOpen}
+              deleting={deletingSet.has(entry.id)}
+              onAnimationEnd={() => handleDeleteAnimationDone(entry.id)}
             />
           ))
         )}

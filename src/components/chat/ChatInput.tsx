@@ -12,6 +12,7 @@ import { useAppStore } from "../../stores/appStore";
 import { apiFetch } from "../../services/api";
 import { useInputHistory } from "../../hooks/useInputHistory";
 import { useFileAttachment } from "../../hooks/useFileAttachment";
+import { formatQuotaRenewal } from "../settings/modelPanelTypes";
 import classes from "./ChatInput.module.css";
 
 interface ChatInputProps {
@@ -39,6 +40,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
     const llamaStatus = useAppStore((s) => s.llamaStatus);
     const llamaError = useAppStore((s) => s.llamaError);
     const presetIsRemote = useAppStore((s) => s.presetIsRemote);
+    const syntheticQuota = useAppStore((s) => s.syntheticQuota);
     const modelReady = presetIsRemote || llamaStatus === "running";
     const [value, setValue] = useState("");
     const [showSlashMenu, setShowSlashMenu] = useState(false);
@@ -168,7 +170,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       const hasSpace = selected.includes(" ");
       setValue(selected + (hasSpace ? "" : " "));
       // If it's a complete command with no args needed, or has args already, auto-send
-      const noArgCommands = ["/models", "/clear", "/help", "/screenshot", "/resources", "/dump"];
+      const noArgCommands = ["/models", "/clear", "/help", "/screenshot", "/resources", "/dump", "/record", "/stop-record"];
       if (noArgCommands.includes(selected) || hasSpace) {
         // Defer to next tick so state updates first
         setTimeout(() => {
@@ -226,6 +228,9 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
         />
 
         <Box className={classes.container}>
+          {/* Model loading progress bar */}
+          {llamaStatus === "starting" && <div className={classes.loadingBar} />}
+
           {/* Inline attachment preview */}
           {attachedFile && (
             <FileAttachmentChip
@@ -378,12 +383,30 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
                 </>
               )}
             </div>
-            <span className={classes.statusText} data-warn={value.length > 4000 || undefined}>
-              {[
-                ...(value.length > 0 ? [`${value.length.toLocaleString()} chars`] : []),
-                ...(speed > 0 ? [`${speed.toFixed(1)} t/s`] : []),
-              ].join(" \u00b7 ")}
-            </span>
+            <div className={classes.statusRight}>
+              {presetIsRemote && syntheticQuota && (
+                <span className={classes.quotaChip}>
+                  <span
+                    className={classes.quotaMiniBar}
+                    style={{ "--quota-pct": `${Math.min(100, (syntheticQuota.requests / syntheticQuota.limit) * 100)}%` } as React.CSSProperties}
+                    data-warn={syntheticQuota.requests / syntheticQuota.limit > 0.7 || undefined}
+                    data-critical={syntheticQuota.requests / syntheticQuota.limit > 0.9 || undefined}
+                  />
+                  <span className={classes.quotaLabel}>
+                    {syntheticQuota.requests}/{syntheticQuota.limit}
+                  </span>
+                  <span className={classes.quotaRenewal}>
+                    {formatQuotaRenewal(syntheticQuota.renewsAt)}
+                  </span>
+                </span>
+              )}
+              <span className={classes.statusText} data-warn={value.length > 4000 || undefined}>
+                {[
+                  ...(value.length > 0 ? [`${value.length.toLocaleString()} chars`] : []),
+                  ...(speed > 0 ? [`${speed.toFixed(1)} t/s`] : []),
+                ].join(" \u00b7 ")}
+              </span>
+            </div>
           </div>
         </Box>
       </Box>

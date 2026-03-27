@@ -14,15 +14,19 @@ export interface DocumentSummary {
   documentName: string;
   source: string;
   chunkCount: number;
+  fileSize: number;
   timestamp: string;
 }
 
 export interface MemorySummary {
   id: string;
   content: string;
-  source: string;
-  tags: string[];
-  timestamp: string;
+  metadata?: {
+    source?: string;
+    tags?: string[];
+    timestamp?: string;
+    [key: string]: unknown;
+  };
 }
 
 export async function uploadDocument(file: File): Promise<IngestResult> {
@@ -62,7 +66,16 @@ export async function exportChat(
 
 export async function fetchDocuments(): Promise<DocumentSummary[]> {
   const response = await apiFetch("/api/knowledge/documents");
-  if (!response.ok) return [];
+  if (!response.ok) throw new Error(`Failed to load documents: ${response.status}`);
+  return response.json();
+}
+
+export async function fetchDocumentContent(documentId: string): Promise<{ content: string; documentName: string }> {
+  const response = await apiFetch(`/api/knowledge/documents/${encodeURIComponent(documentId)}/content`);
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({ error: response.statusText }));
+    throw new Error(data.error ?? `Failed to load content: ${response.status}`);
+  }
   return response.json();
 }
 
@@ -78,7 +91,7 @@ export async function deleteDocument(documentId: string): Promise<void> {
 
 export async function fetchMemories(): Promise<MemorySummary[]> {
   const response = await apiFetch("/api/knowledge/memories");
-  if (!response.ok) return [];
+  if (!response.ok) throw new Error(`Failed to load memories: ${response.status}`);
   return response.json();
 }
 
@@ -90,4 +103,15 @@ export async function deleteMemory(id: string): Promise<void> {
     const data = await response.json().catch(() => ({ error: response.statusText }));
     throw new Error(data.error ?? `Delete failed: ${response.status}`);
   }
+}
+
+export interface KbStatus {
+  qdrant: boolean;
+  embedding: { online: boolean; model: string };
+}
+
+export async function fetchKbStatus(): Promise<KbStatus> {
+  const response = await apiFetch("/api/knowledge/status");
+  if (!response.ok) return { qdrant: false, embedding: { online: false, model: "" } };
+  return response.json();
 }

@@ -10,6 +10,10 @@ export interface ModelPreset {
   remote?: boolean;
   remoteModelId?: string;
   contextSize?: number;
+  reasoningFormat?: string;
+  thinkingBudget?: number;
+  nativeToolCalling?: boolean;
+  modelFileSize?: number;
 }
 
 export interface LlamaConfig {
@@ -61,4 +65,42 @@ export function chipLabel(preset: ModelPreset): { name: string; detail?: string 
     name: isUncensored ? `${quant} UC` : quant,
     detail,
   };
+}
+
+/** Derive capability tags from preset metadata + description text. */
+export type PresetTag = "thinking" | "coding" | "reasoning" | "tool use" | "uncensored" | "moe" | "agentic";
+
+export function extractTags(p: ModelPreset): PresetTag[] {
+  const tags: PresetTag[] = [];
+  const desc = (p.description + " " + p.label).toLowerCase();
+  if (p.reasoningFormat || desc.includes("thinking")) tags.push("thinking");
+  if (desc.includes("cod")) tags.push("coding");
+  if (desc.includes("reason")) tags.push("reasoning");
+  if (desc.includes("tool use") || p.nativeToolCalling) tags.push("tool use");
+  if (desc.includes("agentic")) tags.push("agentic");
+  if (p.id.includes("uncensored")) tags.push("uncensored");
+  if (desc.includes("moe")) tags.push("moe");
+  return tags;
+}
+
+/** Format context size as a human-readable string (e.g. 32768 → "32K", 262144 → "256K"). */
+export function formatContext(ctx: number | undefined): string {
+  if (!ctx) return "";
+  if (ctx >= 1_000_000) return `${(ctx / 1_000_000).toFixed(1)}M`;
+  return `${Math.round(ctx / 1024)}K`;
+}
+
+/** Extract speed (t/s) from description if present. */
+export function extractSpeed(desc: string): string | null {
+  const m = desc.match(/(\d+)\s*t\/s/);
+  return m ? `${m[1]} t/s` : null;
+}
+
+/** Format file size in bytes to human-readable (e.g. 5368709120 → "5.0 GB"). */
+export function formatFileSize(bytes: number | undefined): string {
+  if (!bytes) return "";
+  const gb = bytes / (1024 * 1024 * 1024);
+  if (gb >= 1) return `${gb.toFixed(1)} GB`;
+  const mb = bytes / (1024 * 1024);
+  return `${mb.toFixed(0)} MB`;
 }

@@ -4,10 +4,10 @@
  * Responsibilities:
  *  - SHA-256 dedup check before ingesting
  *  - Chunk documents via documentChunker
- *  - Save chunks to MindBase in parallel batches
+ *  - Save chunks to Qdrant in parallel batches
  *  - Record in SQLite index (knowledgeIndex)
  *  - Chat export formatting
- *  - Deletion cascades: MindBase + SQLite
+ *  - Deletion cascades: Qdrant + SQLite
  */
 
 import { chunkDocument } from "./documentChunker.js";
@@ -17,11 +17,13 @@ import {
   getChunkMemoryIds,
   removeDocument,
   findByContentHash,
+  getDocumentContent as getDocumentContentFromIndex,
 } from "./knowledgeIndex.js";
 import { memoryService } from "./memoryService.js";
 import type { DocumentSummary } from "./knowledgeIndex.js";
 import type { MemoryEntry } from "./memoryService.js";
 import { createLogger } from "../utils/logger.js";
+import { getErrorMessage } from "../utils/errorMessage.js";
 
 const log = createLogger("knowledge");
 
@@ -118,7 +120,7 @@ export async function ingestDocument(
   const documentId = crypto.randomUUID();
   const totalExpected = chunks.length;
 
-  // Save chunks to MindBase in parallel batches
+  // Save chunks to Qdrant in parallel batches
   const saveResults = await runInBatches(chunks, SAVE_BATCH_SIZE, (chunk) => {
     const entry: MemoryEntry = {
       content: chunk.content,
@@ -165,6 +167,8 @@ export async function ingestDocument(
     chunkCount,
     contentHash,
     memoryIds,
+    content,
+    fileSize: Buffer.byteLength(content, "utf8"),
   });
 
   log.info(
@@ -243,12 +247,45 @@ export function listDocuments(): DocumentSummary[] {
 }
 
 // ---------------------------------------------------------------------------
+// Get document content
+// ---------------------------------------------------------------------------
+
+export async function getDocumentContent(documentId: string): Promise<{ content: string; documentName: string } | null> {
+  const result = getDocumentContentFromIndex(documentId);
+  if (!result) return null;
+
+  // Pre-migration documents have empty content in SQLite.
+  // Fall back to reassembling from Qdrant chunks.
+  if (!result.content) {
+    const chunkIds = getChunkMemoryIds(documentId);
+    if (chunkIds.length === 0) return result;
+
+    try {
+      const points = await memoryService.retrieveByIds(chunkIds);
+      const chunks = points
+        .map((p) => ({
+          index: typeof p.chunkIndex === "number" ? p.chunkIndex : 0,
+          text: p.content,
+        }))
+        .sort((a, b) => a.index - b.index);
+
+      result.content = chunks.map((c) => c.text).join("\n\n");
+    } catch (err) {
+      log.warn(`Failed to reassemble chunks for ${documentId}: ${getErrorMessage(err)}`);
+    }
+  }
+
+  return result;
+}
+
+// ---------------------------------------------------------------------------
 // Delete document
 // ---------------------------------------------------------------------------
 
 export async function deleteDocument(documentId: string): Promise<void> {
   const memoryIds = getChunkMemoryIds(documentId);
 
+  let qdrantFailCount = 0;
   if (memoryIds.length > 0) {
     const deleteResults = await runInBatches(
       memoryIds,
@@ -258,37 +295,54 @@ export async function deleteDocument(documentId: string): Promise<void> {
 
     for (const result of deleteResults) {
       if (result.status === "rejected") {
+        qdrantFailCount++;
         log.error(`Failed to delete memory chunk: ${result.reason}`);
       }
     }
   }
 
+  // Always clean up SQLite so the document disappears from the UI.
+  // Orphaned Qdrant vectors (if any) are harmless text chunks.
   removeDocument(documentId);
-  log.info(`Deleted document ${documentId} (${memoryIds.length} chunks)`);
+
+  if (qdrantFailCount > 0) {
+    log.warn(
+      `Deleted document ${documentId} from index but ${qdrantFailCount}/${memoryIds.length} ` +
+      `Qdrant chunks could not be removed (orphaned).`
+    );
+  } else {
+    log.info(`Deleted document ${documentId} (${memoryIds.length} chunks)`);
+  }
 }
 
 // ---------------------------------------------------------------------------
 // Memory management (pass-through to memoryService with filtering)
 // ---------------------------------------------------------------------------
 
-const KNOWLEDGE_SOURCES = new Set([
-  "auto-extract",
-  "conversation",
-  "user-request",
-]);
-const EXCLUDED_TAGS = new Set(["session-archive"]);
-
 export async function listMemories(): Promise<MemoryEntry[]> {
-  const all = await memoryService.listRecent(100);
-  return all.filter((m) => {
-    const source = m.metadata?.source as string | undefined;
-    const tags = (m.metadata?.tags as string[] | undefined) ?? [];
-    if (source && !KNOWLEDGE_SOURCES.has(source)) return false;
-    if (tags.some((t) => EXCLUDED_TAGS.has(t))) return false;
-    return true;
-  });
+  // Uses Qdrant-level filter to exclude knowledge-base chunks and session archives.
+  // This avoids the old bug where doc chunks filled the 100-slot limit,
+  // leaving zero actual memory entries after post-filtering.
+  return memoryService.listMemoriesOnly(100);
 }
 
 export async function deleteMemory(id: string): Promise<void> {
   return memoryService.delete(id);
+}
+
+// ---------------------------------------------------------------------------
+// Health
+// ---------------------------------------------------------------------------
+
+export async function isQdrantAvailable(): Promise<boolean> {
+  return memoryService.isAvailable();
+}
+
+export async function getEmbeddingInfo(): Promise<{ online: boolean; model: string }> {
+  const { isEmbeddingAvailable } = await import("./embeddingService.js");
+  const online = await isEmbeddingAvailable();
+  const model = process.env.EMBEDDING_MODEL ?? "argus-ai/pplx-embed-v1-0.6b:q8_0";
+  // Return just the short model name (strip registry prefix)
+  const shortName = model.includes("/") ? model.split("/").pop()! : model;
+  return { online, model: shortName };
 }

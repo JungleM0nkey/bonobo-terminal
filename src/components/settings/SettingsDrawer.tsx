@@ -4,16 +4,17 @@ import {
   IconCpu,
   IconKey,
   IconPlug,
-  IconTerminal2,
+  IconServer,
   IconCode,
   IconSun,
   IconMoon,
   IconPlugConnected,
   IconSettings,
+  IconPlus,
 } from "@tabler/icons-react";
 import { ModelPanel } from "./ModelPanel";
 import { McpServerSettings } from "./McpServerSettings";
-import { SshSettings } from "./SshSettings";
+import { EnvironmentSettings } from "./EnvironmentSettings";
 import { CliToolSettings } from "./CliToolSettings";
 import { useAppStore } from "../../stores/appStore";
 import classes from "./SettingsDrawer.module.css";
@@ -35,6 +36,8 @@ export function SettingsDrawer() {
   const computedColorScheme = useComputedColorScheme("dark", { getInitialValueInEffect: true });
   const isDark = computedColorScheme === "dark";
   const [activeTab, setActiveTab] = useState<SettingsTab>("inference");
+  const [mcpModalOpen, setMcpModalOpen] = useState(false);
+  const [envModalOpen, setEnvModalOpen] = useState(false);
 
   // Open settings drawer when auth is required (401 from any API call)
   useEffect(() => {
@@ -88,19 +91,45 @@ export function SettingsDrawer() {
 
         {activeTab === "connections" && (
           <>
-            <div className={classes.sectionLabel}>
-              <span className={classes.sectionLabelIcon}><IconPlug size={13} /></span>
-              MCP Servers
+            <div className={classes.sectionRow}>
+              <div className={classes.sectionLabel}>
+                <span className={classes.sectionLabelIcon}><IconPlug size={13} /></span>
+                MCP Servers
+              </div>
+              <button
+                type="button"
+                className={classes.addIconBtn}
+                onClick={() => setMcpModalOpen(true)}
+                title="Add MCP server"
+              >
+                <IconPlus size={12} />
+              </button>
             </div>
-            <McpServerSettings />
+            <McpServerSettings
+              addModalOpen={mcpModalOpen}
+              onCloseAddModal={() => setMcpModalOpen(false)}
+            />
 
             <div className={classes.sectionDivider} />
 
-            <div className={classes.sectionLabel}>
-              <span className={classes.sectionLabelIcon}><IconTerminal2 size={13} /></span>
-              SSH
+            <div className={classes.sectionRow}>
+              <div className={classes.sectionLabel}>
+                <span className={classes.sectionLabelIcon}><IconServer size={13} /></span>
+                Environment
+              </div>
+              <button
+                type="button"
+                className={classes.addIconBtn}
+                onClick={() => setEnvModalOpen(true)}
+                title="Add server"
+              >
+                <IconPlus size={12} />
+              </button>
             </div>
-            <SshSettings />
+            <EnvironmentSettings
+              addModalOpen={envModalOpen}
+              onCloseAddModal={() => setEnvModalOpen(false)}
+            />
 
             <div className={classes.sectionDivider} />
 

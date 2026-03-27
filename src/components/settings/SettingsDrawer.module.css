@@ -70,6 +70,12 @@
   margin: 4px 0;
 }
 
+.sectionRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
 .sectionLabel {
   font-family: 'JetBrains Mono', monospace;
   font-size: 10px;
@@ -86,6 +92,28 @@
   display: flex;
   align-items: center;
   opacity: 0.6;
+}
+
+.addIconBtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 0;
+  background: none;
+  cursor: pointer;
+  color: var(--mantine-color-dimmed);
+  transition: background 40ms ease, color 40ms ease;
+
+  &:hover {
+    background: light-dark(
+      var(--mantine-color-gray-2),
+      rgba(255, 255, 255, 0.06)
+    );
+    color: var(--mantine-color-text);
+  }
 }
 
 /* ── General tab layout ──────────────────────────────────── */

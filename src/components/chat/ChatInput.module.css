@@ -17,6 +17,29 @@
   }
 }
 
+/* ── Indeterminate loading bar (model starting) ──────── */
+
+.loadingBar {
+  height: 2px;
+  background: color-mix(in srgb, var(--mantine-primary-color-filled) 25%, transparent);
+  position: relative;
+  overflow: hidden;
+}
+
+.loadingBar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  background: var(--mantine-primary-color-filled);
+  animation: loadingSlide 1.2s ease-in-out infinite;
+}
+
+@keyframes loadingSlide {
+  0%   { left: -40%; }
+  100% { left: 100%; }
+}
+
 .attachmentRow {
   padding: 8px 8px 0;
 }
@@ -114,6 +137,13 @@
   gap: 0;
 }
 
+.statusRight {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+
 .statusText {
   font-family: 'JetBrains Mono', monospace;
   font-size: 11px;
@@ -122,11 +152,60 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  margin-left: auto;
 }
 
 .statusText[data-warn] {
   color: light-dark(var(--mantine-color-red-7), var(--mantine-color-red-5));
+}
+
+/* ── Quota chip (remote model footer) ────────────────── */
+
+.quotaChip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  color: var(--mantine-color-dimmed);
+  user-select: none;
+  white-space: nowrap;
+  padding: 1px 0;
+}
+
+.quotaMiniBar {
+  width: 32px;
+  height: 3px;
+  background: var(--mantine-color-default-border);
+  position: relative;
+  flex-shrink: 0;
+}
+
+.quotaMiniBar::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 100%;
+  width: var(--quota-pct, 0%);
+  background: var(--mantine-primary-color-filled);
+  transition: width 300ms ease;
+}
+
+.quotaMiniBar[data-warn]::after {
+  background: var(--mantine-color-yellow-5);
+}
+
+.quotaMiniBar[data-critical]::after {
+  background: var(--mantine-color-red-5);
+}
+
+.quotaLabel {
+  color: var(--mantine-color-dimmed);
+}
+
+.quotaRenewal {
+  color: color-mix(in srgb, var(--mantine-color-dimmed) 60%, transparent);
+  font-size: 9px;
 }
 
 /* ── Model not ready banner ──────────────────────────── */

@@ -9,6 +9,8 @@ interface Props {
   onCopyPath: (path: string) => void;
   onDelete: (id: string) => void;
   onOpen: (entry: ScreenshotEntry) => void;
+  deleting?: boolean;
+  onAnimationEnd?: () => void;
 }
 
 function formatBytes(bytes: number): string {
@@ -28,10 +30,12 @@ function formatDate(ms: number): string {
   });
 }
 
-export function ScreenshotItemRow({ entry, thumbUrl, onCopyPath, onDelete, onOpen }: Props) {
+export function ScreenshotItemRow({ entry, thumbUrl, onCopyPath, onDelete, onOpen, deleting, onAnimationEnd }: Props) {
   return (
     <div
       className={classes.screenshotItem}
+      data-deleting={deleting || undefined}
+      onAnimationEnd={deleting ? onAnimationEnd : undefined}
       onClick={() => onOpen(entry)}
       role="button"
       tabIndex={0}
