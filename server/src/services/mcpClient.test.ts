@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeEach } from "bun:test";
 import {
   McpClientService,
-  DEFAULT_MCP_SERVERS,
   type McpServerConfig,
 } from "./mcpClient.js";
+import { DEFAULT_MCP_SERVERS } from "../config/mcpServers.js";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -160,6 +160,14 @@ describe("DEFAULT_MCP_SERVERS", () => {
     expect(searxng!.transport).toBe("streamable-http");
     expect(searxng!.url).toContain("3000/mcp");
     expect(searxng!.enabled).toBe(true);
+  });
+
+  it("contains metube as a stdio server", () => {
+    const metube = DEFAULT_MCP_SERVERS.find((s) => s.name === "metube");
+    expect(metube).toBeDefined();
+    expect(metube!.transport).toBe("stdio");
+    expect(metube!.command).toBe("uvx");
+    expect(metube!.enabled).toBe(true);
   });
 
   it("all configs have valid structure", () => {

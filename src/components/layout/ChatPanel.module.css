@@ -3,26 +3,23 @@
   flex-direction: column;
   position: relative;
   height: 100%;
-  background:
-    radial-gradient(circle, var(--mantine-color-default-border) 0.5px, transparent 0.5px)
-    0 0 / 20px 20px,
-    var(--mantine-color-body);
+  background: var(--mantine-color-body);
 }
 
 .backdrop {
   position: absolute;
-  top: 16px;
+  top: 12px;
   left: 20px;
   display: flex;
-  align-items: flex-start;
-  gap: 12px;
+  align-items: center;
+  gap: 14px;
   pointer-events: none;
   z-index: 0;
-  opacity: 0.12;
+  opacity: 0.10;
 }
 
 .backdropLogo {
-  height: 64px;
+  height: 110px;
   width: auto;
   flex-shrink: 0;
 }
@@ -30,11 +27,13 @@
 .backdropTitle {
   display: flex;
   flex-direction: column;
-  font-family: 'JetBrains Mono', monospace;
-  font-weight: 700;
-  font-size: 22px;
-  line-height: 1.15;
-  letter-spacing: -0.02em;
+  gap: 0;
+  font-family: 'Rajdhani', sans-serif;
+  font-weight: 600;
+  font-size: 28px;
+  line-height: 0.85;
+  letter-spacing: 0.12em;
+  text-transform: lowercase;
   color: var(--mantine-color-text);
   white-space: nowrap;
 }
@@ -49,6 +48,9 @@
   transition: border-color 40ms ease;
   position: relative;
   z-index: 1;
+  background:
+    radial-gradient(circle, var(--mantine-color-default-border) 0.5px, transparent 0.5px)
+    0 0 / 20px 20px;
 
   &[data-dragging] {
     border-color: var(--mantine-primary-color-filled);
@@ -69,7 +71,7 @@
   top: 12px;
   right: 16px;
   z-index: 100;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
   padding: 6px 14px;
   border-radius: 4px;
@@ -81,7 +83,7 @@
     var(--mantine-color-white),
     var(--mantine-color-gray-3)
   );
-  border: 1px solid var(--mantine-color-default-border);
+  border: var(--border-default);
   pointer-events: none;
   opacity: 0;
   transform: translateY(-4px);

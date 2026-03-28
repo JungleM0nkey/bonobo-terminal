@@ -3,6 +3,7 @@ import { useAppStore } from "../stores/appStore";
 import { useChat } from "./useChat";
 import { parseSlashCommand, executeSlashCommand } from "../services/slashCommands";
 import { captureScreenshot } from "../services/screenshotService";
+import { startRecording, stopRecording, isRecording } from "../services/recordingService";
 import { storageService } from "../services/storageService";
 import { apiFetch } from "../services/api";
 import type { ChatMessage, WidgetData } from "../types/chat";
@@ -147,6 +148,41 @@ export function useChatActions({
 
         if (parsed.command === "/resources") {
           state.toggleResources();
+          return;
+        }
+
+        if (parsed.command === "/record") {
+          if (isRecording()) {
+            showToast("Already recording — use /stop-record to stop");
+            return;
+          }
+          try {
+            await startRecording(() => {
+              useAppStore.getState().setRecording(false);
+            });
+            useAppStore.getState().setRecording(true);
+            showToast("Recording started");
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : "Failed to start";
+            showToast(`Recording failed: ${msg}`);
+          }
+          return;
+        }
+
+        if (parsed.command === "/stop-record") {
+          if (!isRecording()) {
+            showToast("Not recording — use /record to start");
+            return;
+          }
+          try {
+            const filename = await stopRecording();
+            useAppStore.getState().setRecording(false);
+            showToast(`Recording saved: ${filename}`);
+          } catch (err) {
+            useAppStore.getState().setRecording(false);
+            const msg = err instanceof Error ? err.message : "Failed to stop";
+            showToast(`Stop failed: ${msg}`);
+          }
           return;
         }
 

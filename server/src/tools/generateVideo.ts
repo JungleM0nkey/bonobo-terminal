@@ -3,17 +3,41 @@ import { resolve, extname } from "path";
 import { registerTool } from "../services/toolExecutor.js";
 import { ltxService } from "../services/ltxService.js";
 import { llamaManager } from "../services/llamaManager.js";
+import { getErrorMessage } from "../utils/errorMessage.js";
 import { createLogger } from "../utils/logger.js";
+import { DOWNLOADS_DIR } from "../config/paths.js";
 
 const log = createLogger("generate-video");
 
-const DOWNLOADS_DIR = process.env.DOWNLOAD_DIR ?? resolve(process.env.HOME ?? "/tmp", "Downloads");
 if (!existsSync(DOWNLOADS_DIR)) mkdirSync(DOWNLOADS_DIR, { recursive: true });
 
 const MAX_IMAGE_SIZE = 10 * 1024 * 1024;
 const VALID_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".webp"]);
-const GENERATION_TIMEOUT_MS = 300_000;
+const GENERATION_TIMEOUT_MS = 600_000;
 const POLL_INTERVAL_MS = 3000;
+
+// ---------------------------------------------------------------------------
+// Node ID → human-readable stage name (matches buildWorkflow node numbering)
+// ---------------------------------------------------------------------------
+
+const NODE_STAGES: Record<string, string> = {
+  "1": "Loading image",
+  "2": "Loading model (GGUF)",
+  "3": "Loading text encoder",
+  "4": "Loading VAE",
+  "5": "Encoding prompt",
+  "6": "Encoding negative prompt",
+  "7": "Preparing image-to-video",
+  "8": "Conditioning",
+  "9": "Building schedule",
+  "10": "Generating noise",
+  "11": "Building guider",
+  "12": "Configuring sampler",
+  "13": "Sampling",
+  "14": "Decoding video (VAE)",
+  "15": "Assembling frames",
+  "16": "Saving video",
+};
 
 // ---------------------------------------------------------------------------
 // Resolution & duration presets
@@ -55,20 +79,17 @@ function resolveDuration(input: string): number {
 // ---------------------------------------------------------------------------
 
 /**
- * Build a ComfyUI workflow JSON for LTX-2.3 image-to-video generation.
- * This produces an API-format workflow (node IDs as keys).
+ * Build a ComfyUI API-format workflow for LTX-2.3 distilled image-to-video.
  *
- * The workflow uses the ComfyUI-LTXVideo custom nodes:
- * - LTXVLoader (loads GGUF model + text encoder)
- * - LTXVConditioning (text conditioning)
- * - LTXVScheduler (noise schedule)
- * - LTXVSampler (denoising)
- * - LTXVDecode (VAE decode to video)
- * - VHS_VideoCombine (save video)
+ * Pipeline: LoadImage → UnetLoaderGGUF + LTXAVTextEncoderLoader + VAELoader
+ *   → CLIPTextEncode → LTXVImgToVideo → LTXVConditioning → LTXVScheduler
+ *   → SamplerCustomAdvanced → VAEDecodeTiled → CreateVideo → SaveVideo
  *
- * TODO: This workflow template needs to be validated against actual ComfyUI
- * with LTXVideo nodes installed. Export a working workflow from the ComfyUI UI
- * via "Save (API Format)" and replace this template.
+ * Model files (on melmbox /mnt/fast/comfyui/models/):
+ *   unet/ltx-2.3-22b-distilled-UD-Q2_K.gguf
+ *   text_encoders/gemma_3_12B_it_fp4_mixed.safetensors
+ *   text_encoders/ltx-2.3-22b-distilled_embeddings_connectors.safetensors (also in checkpoints/)
+ *   vae/LTX23_video_vae_bf16.safetensors
  */
 function buildWorkflow(opts: {
   imageFilename: string;
@@ -79,77 +100,48 @@ function buildWorkflow(opts: {
   seed: number;
   audio: boolean;
 }): Record<string, unknown> {
-  // This is a placeholder workflow structure.
-  // After setting up ComfyUI with the LTXVideo nodes, export a real workflow
-  // and adapt it here with parameterized values.
   return {
-    "1": {
-      class_type: "LoadImage",
-      inputs: { image: opts.imageFilename },
-    },
-    "2": {
-      class_type: "LTXVLoader",
-      inputs: {
-        // GGUF model file in models/unet/
-        ckpt_name: "ltx-2.3-22b-dev-UD-Q4_K_M.gguf",
-        dtype: "auto",
-      },
-    },
+    "1": { class_type: "LoadImage", inputs: { image: opts.imageFilename } },
+    "2": { class_type: "UnetLoaderGGUF", inputs: { unet_name: "ltx-2.3-22b-distilled-UD-Q2_K.gguf" } },
     "3": {
-      class_type: "LTXVConditioning",
+      class_type: "LTXAVTextEncoderLoader",
       inputs: {
-        positive_prompt: opts.prompt,
-        negative_prompt: "",
-        model: ["2", 0],
-        clip: ["2", 1],
+        text_encoder: "gemma_3_12B_it_fp4_mixed.safetensors",
+        ckpt_name: "ltx-2.3-22b-distilled_embeddings_connectors.safetensors",
+        device: "cpu",
       },
     },
-    "4": {
-      class_type: "LTXVScheduler",
-      inputs: {
-        steps: 20,
-        max_shift: 2.36,
-        base_shift: 0.95,
-        model: ["2", 0],
-        latent_image: ["5", 0],
-      },
-    },
-    "5": {
-      class_type: "LTXVImageEncode",
-      inputs: {
-        image: ["1", 0],
-        vae: ["2", 2],
-        width: opts.width,
-        height: opts.height,
-        length: opts.numFrames,
-      },
-    },
-    "6": {
-      class_type: "LTXVSampler",
-      inputs: {
-        seed: opts.seed,
-        model: ["2", 0],
-        positive: ["3", 0],
-        negative: ["3", 1],
-        sigmas: ["4", 0],
-        latent_image: ["5", 0],
-      },
-    },
+    "4": { class_type: "VAELoader", inputs: { vae_name: "LTX23_video_vae_bf16.safetensors" } },
+    "5": { class_type: "CLIPTextEncode", inputs: { text: opts.prompt, clip: ["3", 0] } },
+    "6": { class_type: "CLIPTextEncode", inputs: { text: "", clip: ["3", 0] } },
     "7": {
-      class_type: "LTXVDecode",
+      class_type: "LTXVImgToVideo",
       inputs: {
-        samples: ["6", 0],
-        vae: ["2", 2],
+        positive: ["5", 0], negative: ["6", 0], vae: ["4", 0], image: ["1", 0],
+        width: opts.width, height: opts.height, length: opts.numFrames,
+        batch_size: 1, strength: 1.0,
       },
     },
-    "8": {
-      class_type: "VHS_VideoCombine",
-      inputs: {
-        images: ["7", 0],
-        frame_rate: 24,
-        format: "video/h264-mp4",
-        filename_prefix: "ltx_video",
-      },
+    "8": { class_type: "LTXVConditioning", inputs: { positive: ["7", 0], negative: ["7", 1], frame_rate: 24.0 } },
+    "9": {
+      class_type: "LTXVScheduler",
+      inputs: { steps: 8, max_shift: 2.05, base_shift: 0.95, stretch: true, terminal: 0.1, latent: ["7", 2] },
+    },
+    "10": { class_type: "RandomNoise", inputs: { noise_seed: opts.seed } },
+    "11": { class_type: "BasicGuider", inputs: { model: ["2", 0], conditioning: ["8", 0] } },
+    "12": { class_type: "KSamplerSelect", inputs: { sampler_name: "euler" } },
+    "13": {
+      class_type: "SamplerCustomAdvanced",
+      inputs: { noise: ["10", 0], guider: ["11", 0], sampler: ["12", 0], sigmas: ["9", 0], latent_image: ["7", 2] },
+    },
+    "14": {
+      class_type: "VAEDecodeTiled",
+      inputs: { samples: ["13", 0], vae: ["4", 0], tile_size: 512, overlap: 64, temporal_size: 512, temporal_overlap: 64 },
+    },
+    "15": { class_type: "CreateVideo", inputs: { images: ["14", 0], fps: 24.0 } },
+    "16": {
+      class_type: "SaveVideo",
+      inputs: { video: ["15", 0], filename_prefix: "ltx_video", format: "auto", codec: "auto" },
     },
   };
 }
@@ -161,8 +153,11 @@ function buildWorkflow(opts: {
 registerTool("generate_video", async (args, context) => {
   const signal = context.signal;
 
-  // Resolve image path — handle base64 data URIs
+  // Resolve image path — prefer uploaded image from context, then explicit path
   let imagePath = String(args.image_path ?? "");
+  if ((!imagePath || imagePath === "uploaded" || imagePath === "attached") && context.uploadedImagePath) {
+    imagePath = context.uploadedImagePath;
+  }
   if (!imagePath) return "Error: image_path is required";
 
   if (imagePath.startsWith("data:image/")) {
@@ -199,7 +194,9 @@ registerTool("generate_video", async (args, context) => {
   const durationInput = String(args.duration ?? "medium");
   const durationSec = resolveDuration(durationInput);
   const fps = 24;
-  const numFrames = Math.round(durationSec * fps);
+  // LTX requires frame count as (N*8 + 1): 9, 17, 25, 33, 41, 49, ...
+  const rawFrames = Math.round(durationSec * fps);
+  const numFrames = Math.round((rawFrames - 1) / 8) * 8 + 1;
   const seed = typeof args.seed === "number" ? args.seed : Math.floor(Math.random() * 2 ** 32);
 
   // Ensure container is running
@@ -207,7 +204,7 @@ registerTool("generate_video", async (args, context) => {
   try {
     await ltxService.ensureRunning(signal);
   } catch (err) {
-    return `Error: ${(err as Error).message}`;
+    return `Error: ${getErrorMessage(err)}`;
   }
 
   const baseUrl = ltxService.baseUrl;
@@ -232,7 +229,7 @@ registerTool("generate_video", async (args, context) => {
       return `Error: Image upload failed (${uploadResp.status}): ${detail}`;
     }
   } catch (err) {
-    return `Error: Image upload failed: ${(err as Error).message}`;
+    return `Error: Image upload failed: ${getErrorMessage(err)}`;
   }
 
   // Build and submit ComfyUI workflow
@@ -264,52 +261,115 @@ registerTool("generate_video", async (args, context) => {
     promptId = promptData.prompt_id;
     log.info(`ComfyUI prompt submitted: ${promptId}`);
   } catch (err) {
-    return `Error: ComfyUI prompt submission failed: ${(err as Error).message}`;
+    return `Error: ComfyUI prompt submission failed: ${getErrorMessage(err)}`;
   }
 
-  // Poll /history/{prompt_id} for completion
+  // Connect ComfyUI WebSocket for real-time per-node progress
+  const wsUrl = baseUrl.replace(/^http/, "ws") + `/ws?clientId=${clientId}`;
+  let currentStage = "Queued";
+  let samplingStep = "";
+  let wsError: string | null = null;
+
+  const ws = new WebSocket(wsUrl);
+
+  ws.addEventListener("message", (event) => {
+    try {
+      const msg = JSON.parse(String(event.data)) as {
+        type: string;
+        data: Record<string, unknown>;
+      };
+
+      if (msg.type === "executing") {
+        const nodeId = msg.data.node as string | null;
+        if (nodeId !== null) {
+          currentStage = NODE_STAGES[nodeId] ?? `Node ${nodeId}`;
+          samplingStep = "";
+        }
+      } else if (msg.type === "progress") {
+        const value = msg.data.value as number;
+        const max = msg.data.max as number;
+        samplingStep = ` (step ${value}/${max})`;
+      } else if (msg.type === "execution_error") {
+        const errMsg = msg.data.exception_message as string | undefined;
+        wsError = errMsg ?? "Workflow execution failed";
+      }
+    } catch {
+      // Ignore unparseable messages
+    }
+  });
+
+  ws.addEventListener("error", () => {
+    log.warn("ComfyUI WebSocket error — falling back to poll-only progress");
+  });
+
+  // Poll /history for completion + report WebSocket-driven progress
   const deadline = Date.now() + GENERATION_TIMEOUT_MS;
   const startTime = Date.now();
 
   while (Date.now() < deadline) {
     if (signal?.aborted) {
-      // Try to cancel via /interrupt
+      ws.close();
       fetch(`${baseUrl}/interrupt`, { method: "POST" }).catch(() => {});
       ltxService.scheduleShutdown();
       return "Error: Video generation was cancelled";
     }
 
+    if (wsError) {
+      ws.close();
+      ltxService.scheduleShutdown();
+      return `Error: ${wsError}`;
+    }
+
     llamaManager.markChunkReceived();
 
+    // Report progress from WebSocket state
+    const elapsed = Math.round((Date.now() - startTime) / 1000);
+    context.onProgress?.(`${currentStage}${samplingStep} (${elapsed}s)`);
+
+    // Poll history for output files (WebSocket doesn't provide filenames)
     try {
-      const histResp = await fetch(`${baseUrl}/history/${promptId}`);
+      const histResp = await fetch(`${baseUrl}/history/${promptId}`, {
+        signal: AbortSignal.timeout(10_000),
+      });
       if (histResp.ok) {
         const histData = await histResp.json() as Record<string, {
-          outputs?: Record<string, { images?: Array<{ filename: string; subfolder: string; type: string }> }>;
+          outputs?: Record<string, {
+            images?: Array<{ filename: string; subfolder: string; type: string }>;
+            videos?: Array<{ filename: string; subfolder: string; type: string }>;
+          }>;
           status?: { completed?: boolean; status_str?: string };
         }>;
 
         const entry = histData[promptId];
         if (entry) {
-          // Check for output files in the history
+          const statusStr = entry.status?.status_str;
+          if (statusStr === "error") {
+            ws.close();
+            ltxService.scheduleShutdown();
+            return "Error: ComfyUI workflow execution failed. Check ComfyUI logs on melmbox.";
+          }
+
           const outputs = entry.outputs ?? {};
           let outputFilename: string | null = null;
 
-          // Find the video output — look for .mp4 or .gif in any output node
           for (const nodeOutput of Object.values(outputs)) {
-            const images = nodeOutput.images ?? [];
-            for (const img of images) {
-              if (img.filename.endsWith(".mp4") || img.filename.endsWith(".gif")) {
-                outputFilename = img.filename;
-                break;
+            for (const arr of [nodeOutput.images ?? [], nodeOutput.videos ?? []]) {
+              for (const item of arr) {
+                if (item.filename.endsWith(".mp4") || item.filename.endsWith(".gif") || item.filename.endsWith(".webm")) {
+                  outputFilename = item.filename;
+                  break;
+                }
               }
+              if (outputFilename) break;
             }
             if (outputFilename) break;
           }
 
           if (outputFilename) {
+            ws.close();
+
             // Download the video
-            context.onProgress?.("Downloading video...");
+            context.onProgress?.(`Downloading video... (${elapsed}s)`);
             const outputUrl = `${baseUrl}/view?filename=${encodeURIComponent(outputFilename)}&type=output`;
 
             const tempPath = resolve(DOWNLOADS_DIR, `${outputFilename}.partial`);
@@ -341,7 +401,7 @@ registerTool("generate_video", async (args, context) => {
               renameSync(tempPath, destPath);
             } catch (err) {
               try { unlinkSync(tempPath); } catch {}
-              return `Error: Download failed: ${(err as Error).message}`;
+              return `Error: Download failed: ${getErrorMessage(err)}`;
             }
 
             ltxService.scheduleShutdown();
@@ -361,29 +421,15 @@ registerTool("generate_video", async (args, context) => {
         }
       }
     } catch (err) {
-      log.warn(`History poll error: ${(err as Error).message}`);
+      log.warn(`History poll error: ${getErrorMessage(err)}`);
     }
-
-    // Check queue position for progress feedback
-    try {
-      const queueResp = await fetch(`${baseUrl}/queue`);
-      if (queueResp.ok) {
-        const queueData = await queueResp.json() as {
-          queue_running: unknown[];
-          queue_pending: unknown[];
-        };
-        if (queueData.queue_running.length > 0) {
-          const elapsed = Math.round((Date.now() - startTime) / 1000);
-          context.onProgress?.(`Generating video... (${elapsed}s elapsed)`);
-        }
-      }
-    } catch {}
 
     await new Promise((r) => setTimeout(r, POLL_INTERVAL_MS));
   }
 
   // Timeout
+  ws.close();
   ltxService.scheduleShutdown();
   fetch(`${baseUrl}/interrupt`, { method: "POST" }).catch(() => {});
-  return "Error: Video generation timed out after 5 minutes";
+  return "Error: Video generation timed out after 10 minutes";
 });

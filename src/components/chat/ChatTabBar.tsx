@@ -6,8 +6,10 @@ import {
   IconCamera,
   IconDownload,
   IconFileText,
+  IconPencil,
   IconPlus,
   IconTrash,
+  IconTrashX,
   IconX,
 } from "@tabler/icons-react";
 import { useConversations } from "../../hooks/useConversations";
@@ -60,6 +62,7 @@ function ConversationTab({
   onSelect,
   onClose,
   onDelete,
+  onRename,
   onScreenshot,
   onDump,
 }: {
@@ -70,10 +73,14 @@ function ConversationTab({
   onSelect: (id: string) => void;
   onClose: (e: React.MouseEvent, id: string) => void;
   onDelete: (id: string) => void;
+  onRename: (id: string, title: string) => void;
   onScreenshot?: (id: string) => void;
   onDump?: (id: string) => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [editValue, setEditValue] = useState("");
+  const editInputRef = useRef<HTMLInputElement>(null);
   const tabRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [menuPos, setMenuPos] = useState({ top: 0, left: 0 });
@@ -119,6 +126,25 @@ function ConversationTab({
     }
   }, [isActive, activeTabRef]);
 
+  const startRename = useCallback(() => {
+    setEditValue(conv.title);
+    setEditing(true);
+    // Focus after React renders the input
+    requestAnimationFrame(() => editInputRef.current?.select());
+  }, [conv.title]);
+
+  const commitRename = useCallback(() => {
+    const trimmed = editValue.trim();
+    if (trimmed && trimmed !== conv.title) {
+      onRename(conv.id, trimmed);
+    }
+    setEditing(false);
+  }, [editValue, conv.id, conv.title, onRename]);
+
+  const cancelRename = useCallback(() => {
+    setEditing(false);
+  }, []);
+
   return (
     <div className={classes.tabWrapper} data-menu-open={menuOpen || undefined}>
       <button
@@ -134,7 +160,23 @@ function ConversationTab({
         title={conv.title}
       >
         {isStreaming && <span className={classes.streamDot} />}
-        <span className={classes.tabTitle}>{conv.title}</span>
+        {editing ? (
+          <input
+            ref={editInputRef}
+            className={classes.renameInput}
+            value={editValue}
+            onChange={(e) => setEditValue(e.target.value)}
+            onBlur={commitRename}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") commitRename();
+              if (e.key === "Escape") cancelRename();
+              e.stopPropagation();
+            }}
+            onClick={(e) => e.stopPropagation()}
+          />
+        ) : (
+          <span className={classes.tabTitle}>{conv.title}</span>
+        )}
         <span
           className={classes.tabClose}
           onClick={(e) => onClose(e, conv.id)}
@@ -172,6 +214,11 @@ function ConversationTab({
             label="Export Markdown"
             onClick={() => { exportAsMarkdown(conv); setMenuOpen(false); }}
           />
+          <MenuAction
+            icon={<IconPencil size={13} />}
+            label="Rename"
+            onClick={() => { startRename(); setMenuOpen(false); }}
+          />
           <div className={classes.menuDivider} />
           <MenuAction
             icon={<IconTrash size={13} />}
@@ -199,9 +246,22 @@ export function ChatTabBar({
     setActiveConversation,
     createConversation,
     deleteConversation,
+    renameConversation,
+    clearAllConversations,
   } = useConversations();
   const streamingConversations = useAppStore((s) => s.streamingConversations);
   const activeTabRef = useRef<HTMLButtonElement>(null);
+  const [clearModalOpen, setClearModalOpen] = useState(false);
+
+  // Close delete-all modal on Escape
+  useEffect(() => {
+    if (!clearModalOpen) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setClearModalOpen(false);
+    };
+    document.addEventListener("keydown", handleKey);
+    return () => document.removeEventListener("keydown", handleKey);
+  }, [clearModalOpen]);
 
   // Scroll active tab into view when it changes
   useEffect(() => {
@@ -237,11 +297,25 @@ export function ChatTabBar({
             onSelect={setActiveConversation}
             onClose={handleClose}
             onDelete={deleteConversation}
+            onRename={renameConversation}
             onScreenshot={onScreenshot}
             onDump={onDump}
           />
         ))}
       </div>
+      <Tooltip label="Delete all chats" position="bottom">
+        <ActionIcon
+          variant="subtle"
+          size="sm"
+          color="red"
+          aria-label="Delete all chats"
+          className={classes.newBtn}
+          disabled={conversations.length === 0}
+          onClick={() => setClearModalOpen(true)}
+        >
+          <IconTrashX size={14} stroke={1.5} />
+        </ActionIcon>
+      </Tooltip>
       <Tooltip label="New chat" position="bottom">
         <ActionIcon
           variant="subtle"
@@ -253,6 +327,51 @@ export function ChatTabBar({
           <IconPlus size={14} stroke={1.5} />
         </ActionIcon>
       </Tooltip>
+
+      {clearModalOpen && createPortal(
+        <div
+          className={classes.modalOverlay}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setClearModalOpen(false);
+          }}
+        >
+          <div className={classes.modal}>
+            <div className={classes.modalHeader}>
+              <span className={classes.modalTitle}>Delete all chats</span>
+              <button
+                type="button"
+                className={classes.modalClose}
+                onClick={() => setClearModalOpen(false)}
+              >
+                <IconX size={12} />
+              </button>
+            </div>
+            <div className={classes.modalBody}>
+              This will permanently delete all {conversations.length} conversation{conversations.length !== 1 ? "s" : ""}. This action cannot be undone.
+            </div>
+            <div className={classes.modalActions}>
+              <button
+                type="button"
+                className={classes.modalBtnCancel}
+                onClick={() => setClearModalOpen(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className={classes.modalBtnDanger}
+                onClick={() => {
+                  clearAllConversations();
+                  setClearModalOpen(false);
+                }}
+              >
+                Delete all
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body,
+      )}
     </div>
   );
 }

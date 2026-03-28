@@ -44,6 +44,7 @@ export const NETWORK_HOSTS: NetworkHost[] = [
       { name: "Meilisearch", port: 7700, healthPath: "/health", apiSpecPath: "/openapi.json", apiLabel: "Meilisearch Search API" },
       { name: "Crawl4AI", port: 11235, healthPath: "/health" },
       { name: "ComfyUI (LTX-Video)", port: 8188, healthPath: "/system_stats" },
+      { name: "MeTube", port: 8081 },
     ],
   },
   {
@@ -57,3 +58,12 @@ export const NETWORK_HOSTS: NetworkHost[] = [
     ],
   },
 ];
+
+// ---------------------------------------------------------------------------
+// Convenience host constants — single source of truth for fallback IPs
+// ---------------------------------------------------------------------------
+
+/** melmbox hostname from registry (inference server) */
+export const MELMBOX_HOST = NETWORK_HOSTS.find(h => h.id === "melmbox")?.hostname ?? "192.168.30.50";
+/** raidbox hostname from registry (network appliance) */
+export const RAIDBOX_HOST = NETWORK_HOSTS.find(h => h.id === "raidbox")?.hostname ?? "192.168.20.2";

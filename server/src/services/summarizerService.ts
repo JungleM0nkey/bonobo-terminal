@@ -12,13 +12,15 @@
 
 import type { ChatMessage } from "../types/index.js";
 import { RemoteServiceClient } from "../utils/RemoteServiceClient.js";
+import { getErrorMessage } from "../utils/errorMessage.js";
 import { createLogger } from "../utils/logger.js";
 import { LLM_BASE_URL } from "./llmService.js";
+import { MELMBOX_HOST } from "../config/networkRegistry.js";
 
 const log = createLogger("summarizer");
 
 const SUMMARIZER_BASE_URL =
-  process.env.SUMMARIZER_BASE_URL ?? "http://192.168.30.50:11434";
+  process.env.SUMMARIZER_BASE_URL ?? `http://${MELMBOX_HOST}:11434`;
 const SUMMARIZER_MODEL =
   process.env.SUMMARIZER_MODEL ?? "qwen3:8b-q4_K_M";
 const SUMMARIZER_TIMEOUT_MS =
@@ -106,7 +108,7 @@ class SummarizerServiceClient extends RemoteServiceClient {
       return summary || null;
     } catch (err) {
       log.warn(
-        `summarizeText failed: ${err instanceof Error ? err.message : String(err)}`,
+        `summarizeText failed: ${getErrorMessage(err)}`,
       );
       return null;
     }
@@ -176,7 +178,7 @@ class SummarizerServiceClient extends RemoteServiceClient {
 
       return summary;
     } catch (err) {
-      log.warn(`Failed: ${err instanceof Error ? err.message : String(err)}`);
+      log.warn(`Failed: ${getErrorMessage(err)}`);
       return null;
     }
   }
@@ -236,7 +238,10 @@ export async function summarizeLocal(
   // Lazy import to break circular dependency chain
   const { llamaManager } = await import("./llamaManager.js");
   if (llamaManager.status !== "running") return null;
-  if (!llamaManager.isCompactionMode) return null;
+
+  // Compaction flag is a standalone module -- no circular dependency concern
+  const { isCompactionMode } = await import("./compactionFlag.js");
+  if (!isCompactionMode()) return null;
 
   try {
     const res = await fetch(`${LLM_BASE_URL}/v1/chat/completions`, {

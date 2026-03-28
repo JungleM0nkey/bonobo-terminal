@@ -17,7 +17,7 @@
 .tableWrapper {
   max-height: 320px;
   overflow-y: auto;
-  border: 1px solid var(--mantine-color-default-border);
+  border: var(--border-default);
   border-radius: var(--mantine-radius-sm);
 }
 

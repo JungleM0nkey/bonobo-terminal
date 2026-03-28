@@ -5,13 +5,13 @@ import { ThinkingBlock } from "./ThinkingBlock";
 import { ToolCallInline } from "./ToolCallInline";
 import { ToolCallGroup } from "./ToolCallGroup";
 import { SourcesBlock } from "./SourcesBlock";
-import { MessageSkeleton } from "./MessageSkeleton";
 import { ErrorBlock } from "./ErrorBlock";
 import { McpServerPicker } from "./McpServerPicker";
 import type { ChatMessage as ChatMessageType, InlineToolCall } from "../../types/chat";
 import type { RiskTier } from "../../types/tools";
 import { extractTextContent } from "../../utils/content";
 import { groupToolCalls } from "../../utils/groupToolCalls";
+import { useAppStore } from "../../stores/appStore";
 import classes from "./ChatMessage.module.css";
 
 function ModelIcon({ size = 14 }: { size?: number }) {
@@ -78,6 +78,7 @@ function extractContent(content: ChatMessageType["content"]) {
 
 export function ChatMessage({ message, isStreaming = false, model, pendingApprovals }: ChatMessageProps) {
   const isUser = message.role === "user";
+  const username = useAppStore((s) => s.username);
   const isSystem = message.role === "system";
   const { text: rawText, images } = extractContent(message.content);
   const { cleanText: text, errorMsg } = extractError(rawText);
@@ -103,27 +104,22 @@ export function ChatMessage({ message, isStreaming = false, model, pendingApprov
     <Paper className={classes.root} data-role={message.role} radius={0} p="md" pos="relative">
       <Group align="flex-start" gap="xs" wrap="nowrap">
         <ThemeIcon
-          size="sm"
+          size="md"
           radius="xl"
           variant={isUser ? "filled" : "light"}
           color={isUser ? "blue" : "teal"}
           mt={1}
         >
-          {isUser ? <IconUser size={12} /> : <ModelIcon size={12} />}
+          {isUser ? <IconUser size={16} /> : <ModelIcon size={16} />}
         </ThemeIcon>
         <Box className={classes.content} maw="100%">
           <Group gap="xs" mb={4}>
             <Text size="xs" fw={600}>
-              {isUser ? "You" : "Assistant"}
+              {isUser ? (username || "You") : (model || "Assistant")}
             </Text>
             <Text size="xs" c="dimmed">
               {formatTime(message.timestamp)}
             </Text>
-            {!isUser && model && (
-              <Text size="xs" c="dimmed">
-                {model}
-              </Text>
-            )}
             {!isUser && message.tokenStats && (
               <Text size="xs" c="dimmed">
                 {message.tokenStats.totalTokens} tok · {message.tokenStats.tokensPerSecond} t/s
@@ -178,24 +174,19 @@ export function ChatMessage({ message, isStreaming = false, model, pendingApprov
               content={text}
               isStreaming={isStreaming && !isUser}
             />
-          ) : isStreaming && !hasAnyContent ? (
-            <MessageSkeleton />
-          ) : !hasAnyContent && !errorMsg ? (
+          ) : isStreaming && !hasAnyContent ? null
+            : !hasAnyContent && !errorMsg ? (
             <Text c="dimmed" size="sm" fs="italic">
               (no content)
             </Text>
           ) : null}
           {errorMsg && <ErrorBlock message={errorMsg} />}
-          {isStreaming && !isUser && hasAnyContent && (
-            <Box mt={4}>
-              <MessageSkeleton />
-            </Box>
-          )}
           {!isUser && message.sources && message.sources.length > 0 && (
             <SourcesBlock sources={message.sources} />
           )}
         </Box>
       </Group>
+      {isStreaming && !isUser && <div className={classes.streamingBar} />}
     </Paper>
   );
 }

@@ -1,7 +1,16 @@
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { llamaManager } from "../services/llamaManager.js";
+import { getDevAuthToken } from "../services/auth.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
+import {
+  loadOverrides,
+  getOverridesFor,
+  setOverridesFor,
+  clearOverridesFor,
+  validateOverrides,
+  type OverridableFields,
+} from "../config/presetOverrides.js";
 
 const llamaRoutes = new Hono();
 
@@ -51,7 +60,7 @@ llamaRoutes.get("/llama/status/stream", (c) => {
 
 // GET /api/llama/config — config + dev auth token
 llamaRoutes.get("/llama/config", (c) => {
-  const authToken = llamaManager.getDevAuthToken();
+  const authToken = getDevAuthToken();
   return c.json({
     ...llamaManager.getConfig(),
     ...(authToken ? { authToken } : {}),
@@ -59,8 +68,21 @@ llamaRoutes.get("/llama/config", (c) => {
 });
 
 // GET /api/llama/presets — list available model presets
-llamaRoutes.get("/llama/presets", (c) => {
-  return c.json(llamaManager.getPresets());
+llamaRoutes.get("/llama/presets", async (c) => {
+  const presets = llamaManager.getPresets();
+  const enriched = await Promise.all(
+    presets.map(async (p) => {
+      if (p.remote || !p.modelPath) return p;
+      try {
+        const stat = Bun.file(p.modelPath);
+        const size = await stat.size;
+        return { ...p, modelFileSize: size };
+      } catch {
+        return p;
+      }
+    }),
+  );
+  return c.json(enriched);
 });
 
 // POST /api/llama/start
@@ -114,6 +136,38 @@ llamaRoutes.post("/llama/swap", async (c) => {
       400
     );
   }
+});
+
+// ─── Preset Override Endpoints ───────────────────────────────────────────────
+
+// GET /api/llama/overrides — all overrides (or ?presetId=x for one preset)
+llamaRoutes.get("/llama/overrides", (c) => {
+  const presetId = c.req.query("presetId");
+  if (presetId) {
+    return c.json({ presetId, overrides: getOverridesFor(presetId) });
+  }
+  return c.json(loadOverrides());
+});
+
+// PUT /api/llama/overrides/:presetId — set overrides for a preset (or "_global")
+llamaRoutes.put("/llama/overrides/:presetId", async (c) => {
+  const presetId = c.req.param("presetId");
+  const overrides = await c.req.json<Partial<OverridableFields>>();
+
+  const error = validateOverrides(overrides);
+  if (error) {
+    return c.json({ error }, 400);
+  }
+
+  setOverridesFor(presetId, overrides);
+  return c.json({ presetId, overrides: getOverridesFor(presetId) });
+});
+
+// DELETE /api/llama/overrides/:presetId — clear overrides for a preset
+llamaRoutes.delete("/llama/overrides/:presetId", (c) => {
+  const presetId = c.req.param("presetId");
+  clearOverridesFor(presetId);
+  return c.json({ presetId, cleared: true });
 });
 
 export { llamaRoutes };

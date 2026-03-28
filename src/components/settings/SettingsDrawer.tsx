@@ -38,6 +38,7 @@ export function SettingsDrawer() {
   const [activeTab, setActiveTab] = useState<SettingsTab>("inference");
   const [mcpModalOpen, setMcpModalOpen] = useState(false);
   const [envModalOpen, setEnvModalOpen] = useState(false);
+  const [cliModalOpen, setCliModalOpen] = useState(false);
 
   // Open settings drawer when auth is required (401 from any API call)
   useEffect(() => {
@@ -133,11 +134,24 @@ export function SettingsDrawer() {
 
             <div className={classes.sectionDivider} />
 
-            <div className={classes.sectionLabel}>
-              <span className={classes.sectionLabelIcon}><IconCode size={13} /></span>
-              CLI Tools
+            <div className={classes.sectionRow}>
+              <div className={classes.sectionLabel}>
+                <span className={classes.sectionLabelIcon}><IconCode size={13} /></span>
+                CLI Tools
+              </div>
+              <button
+                type="button"
+                className={classes.addIconBtn}
+                onClick={() => setCliModalOpen(true)}
+                title="Add CLI source"
+              >
+                <IconPlus size={12} />
+              </button>
             </div>
-            <CliToolSettings />
+            <CliToolSettings
+              addModalOpen={cliModalOpen}
+              onCloseAddModal={() => setCliModalOpen(false)}
+            />
           </>
         )}
 

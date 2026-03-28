@@ -7,6 +7,7 @@ import { SymbolListResult } from "./SymbolListResult";
 import { FileTreeResult, isTreeOutput, isFileListOutput } from "./FileTreeResult";
 import { ToolListResult } from "./ToolListResult";
 import { RawResult } from "./RawResult";
+import { VideoResult } from "./VideoResult";
 
 interface ToolResultRendererProps {
   toolCall: InlineToolCall;
@@ -59,6 +60,8 @@ export function ToolResultRenderer({ toolCall }: ToolResultRendererProps) {
       return <SymbolListResult text={text} isError={isError} />;
     case "discover_tools":
       return <ToolListResult text={text} isError={isError} />;
+    case "generate_video":
+      return <VideoResult text={text} isError={isError} />;
     default:
       return <RawResult text={text} isError={isError} />;
   }

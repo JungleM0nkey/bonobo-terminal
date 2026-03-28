@@ -6,7 +6,7 @@ import {
 } from "./toolRouter.js";
 
 describe("selectTools", () => {
-  it("always includes 8 core tools", () => {
+  it("always includes core tools + run_code", () => {
     const tools = selectTools("hello");
     const names = tools.map((t) => t.name);
     expect(names).toContain("exec_command");
@@ -19,7 +19,8 @@ describe("selectTools", () => {
     expect(names).toContain("batch_commands");
     expect(names).toContain("save_memory");
     expect(names).toContain("search_memory");
-    expect(tools.length).toBe(10);
+    expect(names).toContain("run_code");
+    expect(tools.length).toBe(11); // 8 core + 2 memory + 1 run_code
   });
 
   it("loads code search tools for search-related messages", () => {
@@ -29,7 +30,7 @@ describe("selectTools", () => {
     expect(names).toContain("find_files");
     expect(names).toContain("search_code_structural");
     expect(names).toContain("list_symbols");
-    expect(tools.length).toBe(14); // 10 core + 4 search
+    expect(tools.length).toBe(15); // 11 core + 4 search
   });
 
   it("loads code search tools for grep keyword", () => {
@@ -69,8 +70,8 @@ describe("selectTools", () => {
     const tools = selectTools("research quantum computing");
     const names = tools.map((t) => t.name);
     expect(names).toContain("web_crawl");
-    expect(names).toContain("discover_tools");
-    // internet_search may be capped out at 16 tools — verify trigger fires
+    // discover_tools and internet_search may be capped out at 16 tools
+    expect(tools.length).toBeLessThanOrEqual(16);
   });
 
   it("loads internet_search for 'search the web' queries", () => {

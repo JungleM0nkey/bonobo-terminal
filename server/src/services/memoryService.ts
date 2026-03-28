@@ -5,20 +5,22 @@
  * knowledge, and RAG document chunks in Qdrant for semantic search.
  * Uses Ollama embeddings (via embeddingService) to vectorize content.
  *
- * Degrades gracefully: all methods return empty results when Qdrant or
- * the embedding service is unreachable rather than crashing the server.
+ * Read methods (search, listRecent) degrade gracefully and return empty
+ * results when Qdrant is unreachable. Write methods (save, delete) throw
+ * on failure so callers can handle errors explicitly.
  */
 
 import { QdrantClient } from "@qdrant/js-client-rest";
 import { embedText } from "./embeddingService.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
 import { createLogger } from "../utils/logger.js";
+import { MELMBOX_HOST } from "../config/networkRegistry.js";
 
 const log = createLogger("memory");
 
-const QDRANT_URL = process.env.QDRANT_URL ?? "http://192.168.30.50:6333";
+const QDRANT_URL = process.env.QDRANT_URL ?? `http://${MELMBOX_HOST}:6333`;
 const COLLECTION_NAME = process.env.QDRANT_COLLECTION ?? "memories";
-const VECTOR_SIZE = 1024; // qwen3-embedding:0.6b output dimensions
+const VECTOR_SIZE = 1024; // pplx-embed-v1-0.6b output dimensions
 
 export interface MemoryEntry {
   id?: string;
@@ -40,15 +42,26 @@ export interface MemorySearchResult {
 }
 
 let collectionReady = false;
+let collectionPromise: Promise<void> | null = null;
 
 const qdrant = new QdrantClient({ url: QDRANT_URL, timeout: 5000 });
 
 /**
  * Ensure the Qdrant collection exists with the correct vector config.
- * Called lazily on first operation. Idempotent.
+ * Called lazily on first operation. Uses promise deduplication so
+ * concurrent callers share a single in-flight createCollection attempt.
  */
 async function ensureCollection(): Promise<void> {
   if (collectionReady) return;
+  if (!collectionPromise) {
+    collectionPromise = doEnsureCollection().finally(() => {
+      collectionPromise = null;
+    });
+  }
+  return collectionPromise;
+}
+
+async function doEnsureCollection(): Promise<void> {
   try {
     const collections = await qdrant.getCollections();
     const exists = collections.collections.some((c) => c.name === COLLECTION_NAME);
@@ -176,40 +189,110 @@ class MemoryService {
   }
 
   /**
+   * Scroll all points matching an optional filter, sort by timestamp desc,
+   * and return the top N as MemoryEntry[].
+   *
+   * Shared implementation for listRecent() and listMemoriesOnly().
+   */
+  private async _scrollAndSort(
+    limit: number,
+    filter?: Record<string, unknown>,
+  ): Promise<MemoryEntry[]> {
+    await ensureCollection();
+
+    const allPoints: Array<{ id: string | number; payload: Record<string, unknown> }> = [];
+    let nextOffset: string | number | null | undefined = undefined;
+    const PAGE_SIZE = 100;
+    const MAX_POINTS = 5000; // safety cap
+
+    do {
+      const result = await qdrant.scroll(COLLECTION_NAME, {
+        limit: PAGE_SIZE,
+        with_payload: true,
+        ...(filter ? { filter } : {}),
+        ...(nextOffset != null ? { offset: nextOffset } : {}),
+      });
+      allPoints.push(...((result.points ?? []) as typeof allPoints));
+      const rawOffset = result.next_page_offset;
+      nextOffset =
+        typeof rawOffset === "string" || typeof rawOffset === "number"
+          ? rawOffset
+          : null;
+    } while (nextOffset != null && allPoints.length < MAX_POINTS);
+
+    if (allPoints.length >= MAX_POINTS) {
+      log.warn(`_scrollAndSort hit safety cap (${MAX_POINTS} points) — results may be incomplete`);
+    }
+
+    const entries = allPoints.map((p) => {
+      const payload = (p.payload ?? {}) as Record<string, unknown>;
+      const { content, ...metadata } = payload;
+      return {
+        id: String(p.id),
+        content: String(content ?? ""),
+        metadata: metadata as MemoryEntry["metadata"],
+      };
+    });
+
+    // Sort by timestamp descending, take top N
+    entries.sort((a, b) => {
+      const ta = a.metadata?.timestamp ?? "";
+      const tb = b.metadata?.timestamp ?? "";
+      return tb.localeCompare(ta);
+    });
+
+    return entries.slice(0, limit);
+  }
+
+  /**
    * List the N most recent memory entries.
    * Scrolls all points and sorts by timestamp client-side.
    * Fine for datasets under ~10K points — for larger sets, use search instead.
    */
   async listRecent(limit: number = 20): Promise<MemoryEntry[]> {
     try {
-      await ensureCollection();
-
-      // Scroll to get points (Qdrant scroll doesn't guarantee order)
-      const result = await qdrant.scroll(COLLECTION_NAME, {
-        limit: Math.min(limit * 2, 500), // overfetch to account for sort
-        with_payload: true,
-      });
-
-      const entries = (result.points ?? []).map((p) => {
-        const payload = (p.payload ?? {}) as Record<string, unknown>;
-        const { content, ...metadata } = payload;
-        return {
-          id: String(p.id),
-          content: String(content ?? ""),
-          metadata: metadata as MemoryEntry["metadata"],
-        };
-      });
-
-      // Sort by timestamp descending, take top N
-      entries.sort((a, b) => {
-        const ta = a.metadata?.timestamp ?? "";
-        const tb = b.metadata?.timestamp ?? "";
-        return tb.localeCompare(ta);
-      });
-
-      return entries.slice(0, limit);
+      return await this._scrollAndSort(limit);
     } catch (err) {
       log.error(`Qdrant listRecent error: ${getErrorMessage(err)}`);
+      return [];
+    }
+  }
+
+  /**
+   * Retrieve specific points by their IDs. Used for reassembling document chunks.
+   */
+  async retrieveByIds(ids: string[]): Promise<Array<{ content: string; chunkIndex: number }>> {
+    if (ids.length === 0) return [];
+    await ensureCollection();
+
+    const points = await qdrant.retrieve(COLLECTION_NAME, {
+      ids,
+      with_payload: true,
+    });
+
+    return points.map((p) => {
+      const payload = (p.payload ?? {}) as Record<string, unknown>;
+      return {
+        content: String(payload.content ?? ""),
+        chunkIndex: typeof payload.chunkIndex === "number" ? payload.chunkIndex : 0,
+      };
+    });
+  }
+
+  /**
+   * List recent memory entries, excluding knowledge-base document chunks.
+   * Uses a Qdrant filter so doc chunks don't consume result slots.
+   */
+  async listMemoriesOnly(limit: number = 100): Promise<MemoryEntry[]> {
+    try {
+      return await this._scrollAndSort(limit, {
+        must_not: [
+          { key: "tags", match: { value: "knowledge-base" } },
+          { key: "tags", match: { value: "session-archive" } },
+        ],
+      });
+    } catch (err) {
+      log.error(`Qdrant listMemoriesOnly error: ${getErrorMessage(err)}`);
       return [];
     }
   }

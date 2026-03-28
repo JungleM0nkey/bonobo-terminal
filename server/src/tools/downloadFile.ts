@@ -2,7 +2,7 @@ import { registerTool } from "../services/toolExecutor.js";
 import { downloadManager } from "../services/downloadManager.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
 
-registerTool("download_file", async (args) => {
+registerTool("download_file", async (args, context) => {
   const url = String(args.url ?? "");
   const filename = args.filename ? String(args.filename) : undefined;
 
@@ -11,33 +11,86 @@ registerTool("download_file", async (args) => {
   }
 
   try {
+    context.onProgress?.("Starting download...");
     const entry = await downloadManager.startDownload(url, filename);
 
-    // Wait briefly for metadata (total size) to be resolved
-    await new Promise<void>((resolve) => {
-      const timeout = setTimeout(resolve, 3000);
-      const check = (id: string) => {
-        if (id !== entry.id) return;
+    // Stream progress updates to the chat via onProgress
+    let lastReportAt = 0;
+    const THROTTLE_MS = 2000;
+
+    const progressHandler = (id: string) => {
+      if (id !== entry.id) return;
+      const current = downloadManager.getDownload(entry.id);
+      if (!current) return;
+
+      const now = Date.now();
+      if (now - lastReportAt < THROTTLE_MS) return;
+      lastReportAt = now;
+
+      if (current.status === "downloading" && current.total > 0) {
+        const pct = current.percent.toFixed(0);
+        const sizeMB = (current.total / 1024 / 1024).toFixed(1);
+        context.onProgress?.(`Downloading ${pct}% of ${sizeMB} MB`);
+      }
+    };
+    downloadManager.on("update", progressHandler);
+
+    // Wait for the download to complete (or error)
+    const result = await new Promise<string>((resolve) => {
+      // Check if already done (small files may finish instantly)
+      const check = () => {
         const current = downloadManager.getDownload(entry.id);
-        if (current && (current.total > 0 || current.status === "error")) {
-          downloadManager.removeListener("update", check);
-          clearTimeout(timeout);
-          resolve();
+        if (!current) {
+          cleanup();
+          resolve("Error: Download entry disappeared");
+          return true;
         }
+        if (current.status === "done") {
+          cleanup();
+          const sizeMB = current.total > 0
+            ? ` (${(current.total / 1024 / 1024).toFixed(1)} MB)`
+            : "";
+          resolve(`Downloaded: ${current.filename}${sizeMB}\nDestination: ${current.destPath}`);
+          return true;
+        }
+        if (current.status === "error") {
+          cleanup();
+          resolve(`Error: Download failed — ${current.error}`);
+          return true;
+        }
+        return false;
       };
-      downloadManager.on("update", check);
+
+      const completionHandler = (id: string) => {
+        if (id !== entry.id) return;
+        check();
+      };
+
+      // 5-minute timeout for the download
+      const timeout = setTimeout(() => {
+        cleanup();
+        resolve("Error: Download timed out after 5 minutes");
+      }, 300_000);
+
+      const cleanup = () => {
+        downloadManager.removeListener("update", progressHandler);
+        downloadManager.removeListener("update", completionHandler);
+        clearTimeout(timeout);
+      };
+
+      downloadManager.on("update", completionHandler);
+
+      // Immediate check in case it's already done
+      if (!check()) {
+        // Report initial status
+        const current = downloadManager.getDownload(entry.id);
+        if (current?.total) {
+          context.onProgress?.(`Downloading 0% of ${(current.total / 1024 / 1024).toFixed(1)} MB`);
+        }
+      }
     });
 
-    const current = downloadManager.getDownload(entry.id);
-    if (current?.status === "error") {
-      return `Error: Download failed — ${current.error}`;
-    }
-
-    const sizeStr = current?.total
-      ? `${(current.total / 1024 / 1024).toFixed(1)} MB`
-      : "unknown size";
-
-    return `Download started: ${current?.filename ?? entry.filename} (${sizeStr})\nDownload ID: ${entry.id}\nDestination: ${current?.destPath ?? entry.destPath}\n\nThe user can track progress in the Downloads tab.`;
+    return result;
   } catch (err) {
     const message = getErrorMessage(err);
     return `Error: Failed to start download — ${message}`;

@@ -282,4 +282,110 @@ describe("destructive pattern escalation", () => {
   it("escalates git push --force to destructive", () => {
     expect(getRiskTier("exec_command", { command: "git push origin main --force" })).toBe("destructive");
   });
+
+  it("escalates rm with glob patterns to destructive", () => {
+    expect(getRiskTier("exec_command", { command: "rm *" })).toBe("destructive");
+    expect(getRiskTier("exec_command", { command: "rm *.txt" })).toBe("destructive");
+    expect(getRiskTier("exec_command", { command: "rm file?.log" })).toBe("destructive");
+    expect(getRiskTier("exec_command", { command: "rm -- *.bak" })).toBe("destructive");
+  });
+
+  it("escalates rm with globs in chained commands", () => {
+    expect(getRiskTier("exec_command", { command: "cd ~/Downloads && rm *" })).toBe("destructive");
+    expect(getRiskTier("exec_command", { command: "cd /tmp; rm *.log" })).toBe("destructive");
+  });
+
+  it("does not flag echo containing rm with glob", () => {
+    // echo is caught by SAFE_COMMAND_PATTERNS first, but the destructive check
+    // runs before safe check — so this tests the pattern doesn't match inside echo
+    // Note: the glob pattern only matches rm at start of command or after ; && |
+    expect(getRiskTier("exec_command", { command: "echo rm *" })).not.toBe("destructive");
+  });
+
+  it("does not flag rm with explicit named files", () => {
+    // rm with specific filenames (no globs) is just "execute" tier, not destructive
+    expect(getRiskTier("exec_command", { command: "rm foo.txt" })).toBe("execute");
+    expect(getRiskTier("exec_command", { command: "rm foo bar" })).toBe("execute");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// call_tool risk delegation
+// ---------------------------------------------------------------------------
+
+describe("call_tool risk delegation", () => {
+  it("call_tool with read_file -> read", () => {
+    expect(getRiskTier("call_tool", { tool_name: "read_file", args: {} })).toBe("read");
+  });
+
+  it("call_tool with write_file -> write", () => {
+    expect(getRiskTier("call_tool", { tool_name: "write_file", args: {} })).toBe("write");
+  });
+
+  it("call_tool with exec_command (npm install) -> execute", () => {
+    expect(
+      getRiskTier("call_tool", {
+        tool_name: "exec_command",
+        args: { command: "npm install" },
+      }),
+    ).toBe("execute");
+  });
+
+  it("call_tool with exec_command (ls -la) -> read (safe command downgrade)", () => {
+    expect(
+      getRiskTier("call_tool", {
+        tool_name: "exec_command",
+        args: { command: "ls -la" },
+      }),
+    ).toBe("read");
+  });
+
+  it("call_tool with exec_command (rm -rf /) -> destructive", () => {
+    expect(
+      getRiskTier("call_tool", {
+        tool_name: "exec_command",
+        args: { command: "rm -rf /" },
+      }),
+    ).toBe("destructive");
+  });
+
+  it("call_tool wrapping call_tool -> execute (recursion guard, no stack overflow)", () => {
+    expect(
+      getRiskTier("call_tool", {
+        tool_name: "call_tool",
+        args: { tool_name: "read_file", args: {} },
+      }),
+    ).toBe("execute");
+  });
+
+  it("call_tool with unknown inner tool -> execute (default)", () => {
+    expect(
+      getRiskTier("call_tool", {
+        tool_name: "some_unknown_tool_xyz",
+        args: {},
+      }),
+    ).toBe("execute");
+  });
+
+  it("run_code -> execute", () => {
+    expect(getRiskTier("run_code")).toBe("execute");
+  });
+
+  it("find_tool -> read", () => {
+    expect(getRiskTier("find_tool")).toBe("read");
+  });
+
+  it("needsApproval(find_tool) -> false", () => {
+    expect(needsApproval("find_tool")).toBe(false);
+  });
+
+  it("needsApproval(run_code) -> true", () => {
+    expect(needsApproval("run_code")).toBe(true);
+  });
+
+  it("needsApproval(call_tool, { tool_name: read_file }) -> false (delegation to read)", () => {
+    expect(
+      needsApproval("call_tool", { tool_name: "read_file", args: {} }),
+    ).toBe(false);
+  });
 });

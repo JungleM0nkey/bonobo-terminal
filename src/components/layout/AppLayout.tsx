@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { AppShell } from "@mantine/core";
 import { PanelGroup, Panel, PanelResizeHandle } from "react-resizable-panels";
 import { ChatPanel } from "./ChatPanel";
@@ -6,6 +7,7 @@ import { StatusBar } from "./StatusBar";
 import { SettingsDrawer } from "../settings/SettingsDrawer";
 import { useLlamaStatus } from "../../hooks/useLlamaStatus";
 import { usePresetSync } from "../../hooks/usePresetSync";
+import { apiFetch } from "../../services/api";
 import { useAppStore } from "../../stores/appStore";
 import classes from "./AppLayout.module.css";
 
@@ -13,6 +15,14 @@ export function AppLayout() {
   const authToken = useAppStore((s) => s.authToken);
   useLlamaStatus(authToken);
   usePresetSync(authToken);
+
+  // Fetch terminal username once at startup
+  useEffect(() => {
+    apiFetch("/api/system/whoami")
+      .then((r) => r.json())
+      .then((d) => { if (d.user) useAppStore.getState().setUsername(d.user); })
+      .catch(() => {});
+  }, []);
 
   return (
     <AppShell footer={{ height: 32 }} padding={0}>

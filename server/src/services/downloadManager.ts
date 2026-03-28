@@ -177,6 +177,28 @@ class DownloadManager extends EventEmitter {
     return true;
   }
 
+  /**
+   * Register an externally-completed download (e.g. yt-dlp) so it appears
+   * in the Downloads tab without going through the EasyDL pipeline.
+   */
+  registerCompleted(opts: { url: string; filename: string; destPath: string; totalBytes: number }): DownloadEntry {
+    const id = crypto.randomUUID();
+    const entry: DownloadEntry = {
+      id,
+      url: opts.url,
+      filename: opts.filename,
+      destPath: opts.destPath,
+      status: "complete",
+      downloaded: opts.totalBytes,
+      total: opts.totalBytes,
+      speed: 0,
+      percent: 100,
+    };
+    this.downloads.set(id, entry);
+    this.emit("update", id, entry);
+    return entry;
+  }
+
   listDownloads(): DownloadEntry[] {
     return Array.from(this.downloads.values());
   }

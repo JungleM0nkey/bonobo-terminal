@@ -31,6 +31,34 @@ const MAX_CHUNKS_PER_DOC = 200;
 const SAVE_BATCH_SIZE = 5;
 const DELETE_BATCH_SIZE = 5;
 
+// ---------------------------------------------------------------------------
+// File validation constants (used by knowledge route)
+// ---------------------------------------------------------------------------
+
+export const MAX_FILE_SIZE = 512 * 1024; // 512KB
+
+export const ALLOWED_EXTENSIONS = new Set([
+  ".md", ".txt", ".log",
+  ".ts", ".tsx", ".js", ".jsx",
+  ".py", ".go", ".rs", ".c", ".cpp", ".h", ".java", ".rb",
+  ".sh", ".bash", ".zsh",
+  ".yaml", ".yml", ".toml", ".json", ".xml",
+  ".css", ".html", ".sql",
+  ".proto", ".graphql", ".vue", ".svelte",
+  ".dockerfile",
+]);
+
+export const ALLOWED_NO_EXT = new Set([
+  "Makefile", "Dockerfile", "Procfile", "Justfile",
+  "Vagrantfile", "Gemfile", "Rakefile",
+]);
+
+export function getExtension(filename: string): string {
+  const dot = filename.lastIndexOf(".");
+  if (dot === -1) return "";
+  return filename.slice(dot).toLowerCase();
+}
+
 export interface IngestResult {
   documentId: string;
   chunkCount: number;

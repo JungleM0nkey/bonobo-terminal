@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { getErrorMessage } from "../utils/errorMessage.js";
 import { createLogger } from "../utils/logger.js";
 import {
   ingestDocument,
@@ -10,34 +11,14 @@ import {
   deleteMemory,
   isQdrantAvailable,
   getEmbeddingInfo,
+  MAX_FILE_SIZE,
+  ALLOWED_EXTENSIONS,
+  ALLOWED_NO_EXT,
+  getExtension,
   type ChatMessage,
 } from "../services/knowledgeService.js";
 
 const log = createLogger("knowledge-routes");
-
-const MAX_FILE_SIZE = 512 * 1024; // 512KB
-
-const ALLOWED_EXTENSIONS = new Set([
-  ".md", ".txt", ".log",
-  ".ts", ".tsx", ".js", ".jsx",
-  ".py", ".go", ".rs", ".c", ".cpp", ".h", ".java", ".rb",
-  ".sh", ".bash", ".zsh",
-  ".yaml", ".yml", ".toml", ".json", ".xml",
-  ".css", ".html", ".sql",
-  ".proto", ".graphql", ".vue", ".svelte",
-  ".dockerfile",
-]);
-
-function getExtension(filename: string): string {
-  const dot = filename.lastIndexOf(".");
-  if (dot === -1) return "";
-  return filename.slice(dot).toLowerCase();
-}
-
-const ALLOWED_NO_EXT = new Set([
-  "Makefile", "Dockerfile", "Procfile", "Justfile",
-  "Vagrantfile", "Gemfile", "Rakefile",
-]);
 
 const knowledgeRoutes = new Hono();
 
@@ -74,7 +55,7 @@ knowledgeRoutes.post("/knowledge/ingest", async (c) => {
     const result = await ingestDocument(file.name, content, "document");
     return c.json(result);
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
+    const msg = getErrorMessage(err);
     log.error(`Ingest failed: ${msg}`);
     const isServerError = /unavailable|qdrant|timeout|embedding|ECONNREFUSED|fetch failed/i.test(msg);
     return c.json({ error: msg }, isServerError ? 503 : 400);
@@ -101,7 +82,7 @@ knowledgeRoutes.post("/knowledge/ingest-chat", async (c) => {
     const result = await ingestChatExport(body.conversationId, body.messages, body.lastN);
     return c.json(result);
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
+    const msg = getErrorMessage(err);
     log.error(`Chat export failed: ${msg}`);
     const isServerError = /unavailable|qdrant|timeout|embedding|ECONNREFUSED|fetch failed/i.test(msg);
     return c.json({ error: msg }, isServerError ? 503 : 400);
@@ -113,7 +94,7 @@ knowledgeRoutes.get("/knowledge/documents", (c) => {
   try {
     return c.json(listDocuments());
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
+    const msg = getErrorMessage(err);
     log.error(`listDocuments failed: ${msg}`);
     return c.json({ error: msg }, 500);
   }
@@ -127,7 +108,7 @@ knowledgeRoutes.get("/knowledge/documents/:documentId/content", async (c) => {
     if (!result) return c.json({ error: "Document not found" }, 404);
     return c.json(result);
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
+    const msg = getErrorMessage(err);
     log.error(`getDocumentContent failed: ${msg}`);
     return c.json({ error: msg }, 500);
   }
@@ -140,7 +121,7 @@ knowledgeRoutes.delete("/knowledge/documents/:documentId", async (c) => {
     await deleteDocument(documentId);
     return c.json({ ok: true });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
+    const msg = getErrorMessage(err);
     return c.json({ error: msg }, 500);
   }
 });
@@ -151,7 +132,7 @@ knowledgeRoutes.get("/knowledge/memories", async (c) => {
     const memories = await listMemories();
     return c.json(memories);
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
+    const msg = getErrorMessage(err);
     log.error(`listMemories failed: ${msg}`);
     return c.json({ error: msg }, 500);
   }
@@ -164,7 +145,7 @@ knowledgeRoutes.delete("/knowledge/memories/:id", async (c) => {
     await deleteMemory(id);
     return c.json({ ok: true });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
+    const msg = getErrorMessage(err);
     return c.json({ error: msg }, 500);
   }
 });

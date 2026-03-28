@@ -72,6 +72,8 @@ export interface InlineToolCall {
   status: InlineToolCallStatus;
   result?: string;
   error?: string;
+  /** Real-time progress text from long-running tools (e.g., "Downloading 45%"). */
+  progress?: string;
 }
 
 

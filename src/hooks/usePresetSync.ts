@@ -10,6 +10,7 @@ import { useAppStore } from "../stores/appStore";
 export function usePresetSync(authToken: string | null) {
   const setModel = useAppStore((s) => s.setModel);
   const setPresetIsRemote = useAppStore((s) => s.setPresetIsRemote);
+  const setPresetSupportsVision = useAppStore((s) => s.setPresetSupportsVision);
   const setStreamingStats = useAppStore((s) => s.setStreamingStats);
 
   useEffect(() => {
@@ -29,11 +30,12 @@ export function usePresetSync(authToken: string | null) {
 
         // Find the matching preset to get label + remote flag
         if (presetsRes.ok) {
-          const presets: { id: string; label: string; remote?: boolean; remoteModelId?: string; contextSize?: number }[] =
+          const presets: { id: string; label: string; remote?: boolean; vision?: boolean; remoteModelId?: string; contextSize?: number }[] =
             await presetsRes.json();
           const active = presets.find((p) => p.id === activeId);
           if (active) {
             setPresetIsRemote(active.remote === true);
+            setPresetSupportsVision(active.vision === true);
             const modelId = active.remote && active.remoteModelId ? active.remoteModelId : active.id;
             setModel(modelId, active.label);
             if (active.contextSize) {
@@ -49,5 +51,5 @@ export function usePresetSync(authToken: string | null) {
         // Server not available — keep persisted values
       }
     })();
-  }, [authToken, setModel, setPresetIsRemote, setStreamingStats]);
+  }, [authToken, setModel, setPresetIsRemote, setPresetSupportsVision, setStreamingStats]);
 }

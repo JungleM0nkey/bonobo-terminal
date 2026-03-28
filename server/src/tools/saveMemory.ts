@@ -1,5 +1,11 @@
 import { registerTool } from "../services/toolExecutor.js";
 import { memoryService } from "../services/memoryService.js";
+import { createLogger } from "../utils/logger.js";
+
+const log = createLogger("save-memory");
+
+/** Cosine similarity threshold — above this, an existing memory is considered a match. */
+const REPLACE_THRESHOLD = 0.65;
 
 registerTool("save_memory", async (args, context) => {
   const content = String(args.content ?? "");
@@ -12,14 +18,37 @@ registerTool("save_memory", async (args, context) => {
     : undefined;
   const source = args.source ? String(args.source) : undefined;
 
+  // Check for semantically similar existing memories to replace (dedup/update)
+  let replacedId: string | null = null;
+  let originalTimestamp: string | undefined;
+  try {
+    const existing = await memoryService.search(content, 3);
+    const match = existing.find((m) => m.score >= REPLACE_THRESHOLD);
+    if (match) {
+      // Preserve the original creation timestamp
+      originalTimestamp = (match.metadata?.timestamp ?? match.metadata?.createdAt) as string | undefined;
+      await memoryService.delete(match.id);
+      replacedId = match.id;
+      log.info(`Replacing memory ${match.id} (score ${match.score.toFixed(2)}): ${match.content.slice(0, 60)}`);
+    }
+  } catch {
+    // If dedup check fails, save as new (better duplicate than lost)
+  }
+
+  const now = new Date().toISOString();
   const id = await memoryService.save({
     content,
     metadata: {
       source,
       conversationId: context.convId,
       tags,
+      // On replace: keep original creation time, add updatedAt
+      timestamp: originalTimestamp ?? now,
+      ...(replacedId ? { updatedAt: now } : {}),
     },
   });
 
-  return `Memory saved: ${id}`;
+  return replacedId
+    ? `Memory updated (replaced ${replacedId}): ${id}`
+    : `Memory saved: ${id}`;
 });

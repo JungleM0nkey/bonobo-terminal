@@ -79,6 +79,7 @@ export function useChat() {
         contentDirty: false,
         thinkingDirty: false,
         rafId: null,
+        pendingToolCalls: new Map(),
       };
 
       const callbacks = createStreamCallbacks({

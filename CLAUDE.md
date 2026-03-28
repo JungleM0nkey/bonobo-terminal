@@ -77,15 +77,17 @@ ChatInput → POST /api/chat → chat.ts → chatOrchestrator.ts
 | `chat.ts` | `/api/chat` | SSE streaming chat |
 | `conversations.ts` | `/api/conversations` | CRUD for conversations |
 | `llama.ts` | `/api/llama` | llama-server control (start/stop/status) |
-| `llamaUpdate.ts` | `/api/llama/updates` | ik_llama.cpp update check/install/rollback |
+| `llamaUpdate.ts` | `/api/llama/updates` | ik_llama.cpp update check/install/rollback/progress |
 | `models.ts` | `/api/models` | Proxy to llama-server `/v1/models` |
 | `screenshots.ts` | `/api/screenshots` | Screenshot save/list/thumb/delete |
 | `downloads.ts` | `/api/downloads` | File download manager with SSE progress |
 | `mcp.ts` | `/api/mcp` | MCP server config and tool discovery |
 | `cliTools.ts` | `/api/cli-tools` | CLI-as-Tool-Layer (ocli/mcp2cli profiles) |
 | `synthetic.ts` | `/api/synthetic` | Remote API status/quota |
-| `system.ts` | `/api/system` | Health, knowledge map, env context |
+| `system.ts` | `/api/system` | Health, knowledge map, memory graph, env context, whoami |
 | `ssh.ts` | `/api/ssh` | SSH connection management |
+| `knowledge.ts` | `/api/knowledge` | Document ingestion for RAG knowledge base |
+| `benchmarks.ts` | `/api/benchmarks` | Streaming performance benchmarks |
 
 ### LLM Integration
 
@@ -110,14 +112,19 @@ Tool groups and their keyword triggers:
 |-------|-----------------|-------|
 | Core (always on) | — | `exec_command`, `read_terminal`, `read_file`, `write_file`, `get_working_directory`, `web_scrape`, `web_search`, `batch_commands`, `save_memory`, `search_memory` |
 | Code search | find, grep, class, function, definition... | `search_code`, `find_files`, `search_code_structural`, `list_symbols` |
-| Web | URL, browse, scrape, research... | `web_crawl`, `discover_tools`, `internet_search` |
-| Download | download, .gguf, huggingface... | `download_file` |
+| Web | URL, browse, scrape, research... | `web_crawl`, `discover_tools`, `internet_search`, `search_web_index` |
+| Download | download, .gguf, huggingface... | `download_file`, `download_deviantart` |
+| DeviantArt | deviantart, artwork download, art gallery... | `download_deviantart` |
+| YouTube | youtube, video download, playlist... | `download_youtube` |
 | SSH | ssh, remote, tunnel, deploy... | `ssh_connect`, `ssh_run`, `ssh_read_file`, `ssh_write_file`, `ssh_tunnel`, `ssh_list_connections`, `ssh_disconnect` |
 | Browser | click, form, navigate... | `browse_web` |
 | System info | gpu, vram, hardware, specs, topology... | `get_system_info` |
 | Llama updates | update, upgrade, version, build... | `check_llama_updates` |
+| Video | generate video, ltx, animate... | `generate_video` |
+| Diagram | network diagram, topology diagram... | `generate_network_diagram` |
+| Knowledge | knowledge, document, uploaded... | `search_knowledge` |
+| MCP | connect mcp, add tools... | `connect_mcp_server` |
 | Tool results | previous, earlier, recall result... | `search_tool_results` |
-| Web index | indexed, meilisearch, saved pages... | `search_web_index` |
 
 Two tool injection modes (controlled by `preset.nativeToolCalling`):
 - **Native**: tools passed via OpenAI tools API body, grammar-constrained output
@@ -133,7 +140,7 @@ On-demand tool that gives the LLM agent access to live environment data. Zero sy
 
 - **`hardware`** — CPU model, cores, AVX-512, load %; RAM used/total; GPU name, VRAM, temp; disk usage. Calls `collectLocal()` from `resourceCollector.ts`.
 - **`network`** — Lists all hosts from `networkRegistry.ts` with live reachability probes (HTTP health check, 3s timeout). Reports each host's role, OS, hardware, and services.
-- **`services`** — llama-server status + active preset, remote service probes (Ollama, MindBase, Meilisearch, Crawl4AI, SearXNG), connected MCP servers.
+- **`services`** — llama-server status + active preset, remote service probes (Ollama, Qdrant, Meilisearch, Crawl4AI, ComfyUI, SearXNG), connected MCP servers.
 - **`os`** — Distro name (from `/etc/os-release`), kernel, shell, Bun/Python versions, Docker status.
 - **`all`** — All four sections concatenated, collected in parallel.
 
@@ -158,6 +165,74 @@ Three-layer progressive compression pipeline runs before every LLM round. Spec: 
 
 **Key config:** `ModelPreset.softContextBudget` — compaction triggers at 60% of this value. Set to `contextSize / 2` on all local presets. Omitted on remote presets (compaction disabled).
 
+### 3D Memory Graph
+
+Real-time 3D force-directed graph showing conversation context, memory, and semantic relationships. Built with `react-force-graph-3d` + Three.js + `d3-force-3d`. Full library API reference: `docs/3D-GRAPH-REFERENCE.md`.
+
+**Architecture:**
+- Backend: `server/src/services/memoryGraphService.ts` — `buildMemoryGraph()` builds nodes/links from conversation history + Qdrant memories + embeddings
+- Frontend: `src/components/memory-graph/MemoryGraphView.tsx` — 3D rendering with custom Three.js node objects
+- Data types: `src/components/memory-graph/memoryGraphData.ts` — node/link interfaces, colors, size helpers
+- API: `POST /api/system/memory-graph` — receives `{ history, currentMessage }`, returns `{ nodes, links, stats }`
+
+**Node types** (each rendered with a distinct Three.js geometry + wireframe halo):
+| Type | Geometry | Color | Description |
+|------|----------|-------|-------------|
+| `system` | `OctahedronGeometry` (diamond) | `#a855f7` purple | System prompt |
+| `user` | `BoxGeometry` (cube) | `#3b82f6` blue | User messages |
+| `assistant` | `IcosahedronGeometry` (20-face) | `#14b8a6` teal | Assistant responses |
+| `tool` | `TorusGeometry` (ring) | `#10b981` green | Tool calls/results |
+| `memory` | `DodecahedronGeometry` (crystal) | `#06b6d4` cyan | Qdrant semantic memories |
+
+**Link types:** `sequence` (chronological, thin grey), `similarity` (cosine > 0.6, amber with particles), `memory-link` (cosine > 0.35, cyan).
+
+**Key behaviors:**
+- Position-preserving merge: new nodes animate in (600ms cubic ease-out with emissive glow) while existing nodes retain force-engine positions
+- Enclosed grid cube: 6 `THREE.GridHelper` faces (2000×2000, dark blue-grey) form a 3D spatial backdrop
+- Force tuning: charge strength `-150`, link distance `60`, `d3AlphaDecay: 0.04`, `d3VelocityDecay: 0.3`
+- Node click dispatches `ta:scroll-to-message` to scroll chat to the corresponding message
+- Stats overlay shows context budget usage, message kept/total, embedding/Qdrant status
+- Debounced fetch on message changes + post-response refresh via `ta:message-complete` event
+
+**Component files:**
+- `MemoryGraphView.tsx` — main graph + grid + animation + data fetching
+- `MemoryLegend.tsx` — collapsible legend (node shapes + link colors)
+- `MemoryStatsOverlay.tsx` — bottom-left context budget + service status
+- `MemoryDetailPanel.tsx` — right-side node detail on click (icon, tokens, relevance bar, content)
+- `MemoryGraphView.module.css` — styles for legend, stats, detail panel, animations
+
+**Backend graph builder** (`memoryGraphService.ts`):
+1. Groups messages via `buildGroups()` from `contextManager.ts`
+2. Batch-embeds group texts via melmbox Ollama (`embedTexts()`)
+3. Computes pairwise cosine similarity → similarity links (> 0.6 threshold)
+4. Fetches recent Qdrant memories (`memoryService.listRecent(20)`)
+5. Links memories to conversation groups (> 0.35 threshold, guaranteed ≥1 link per memory)
+6. Simulates smart-trim kept/dropped status for visual opacity
+
+### 2D Knowledge Map
+
+Interactive architecture visualization built with React Flow (`@xyflow/react`). Shows the live system topology: LLM model, system prompt sections, context management layers, tool groups, and MCP servers.
+
+**Architecture:**
+- Data: `src/components/knowledge-map/knowledgeMapData.ts` — `buildGraph()` transforms API data into React Flow nodes/edges with a compact tree layout
+- Node: `src/components/knowledge-map/KMapNode.tsx` — horizontal node component with colored category square, poly icon, label + detail
+- Icons: `src/components/knowledge-map/polyIcons.tsx` — 14 inline SVG components from glyphs-poly icon set with parameterized dual-color fills
+- View: `src/components/knowledge-map/KnowledgeMapView.tsx` — React Flow canvas with hover highlighting, click-to-select detail panel, minimap
+- API: `GET /api/system/knowledge-map` — returns live LLM status, melmbox service health, MCP server tools, registered tool count
+
+**Layout:** Compact bottom-up tree — root (LLM model) at bottom, branches grow upward. Leaf children arrange in a 3-column grid to prevent horizontal overflow. Branch children (with subtrees) get their own row above the leaf grid.
+
+**Node categories** (each with a distinct color):
+| Category | Color | Nodes |
+|----------|-------|-------|
+| `llm` | amber `#f59e0b` | Model (root) |
+| `system` | violet `#a855f7` | System Prompt, Formatting Rules, Session State, Memory Context, Repomap, CLI Tools, SSH Context, Terminal Context |
+| `context` | blue `#3b82f6` | Context Manager, Tool Result Ager, Compactor, Embeddings, Knowledge Base |
+| `tools` | emerald `#10b981` | Tool System, Core Tools, Code Search, Memory, Web Tools, Browser, SSH Tools, Download, YouTube, System Info, Video Gen, Diagram, Knowledge |
+| `mcp` | cyan `#06b6d4` | Dynamic MCP server nodes (one per connected server) |
+
+**Behaviors:** Hover highlights connected nodes and dims others. Click opens detail panel with description, status, and component list. Live status from melmbox probes (embedding/summarizer online/offline). Polls every 30s + instant refresh on model state changes.
+
 ### Frontend State
 
 Zustand store (`src/stores/appStore.ts`) with DRY mutation helpers (`updateConv`, `updateLastMsg`). Client-side persistence via Dexie (IndexedDB).
@@ -181,12 +256,15 @@ Extracted utils: `toolGroups.ts` (StatusBar tool categorization), `streamCallbac
 All optional — the app works without them but loses smart trimming, memory, and web search. Hosts defined in `server/src/config/networkRegistry.ts`.
 
 **melmbox** (192.168.30.50) — inference server, NixOS 25.05, RTX 4070 Ti SUPER:
-- **Ollama** (11434) — embeddings + summarizer models
-- **MindBase** (18003) — semantic memory
+- **Ollama** (11434) — embeddings (pplx-embed-v1-0.6b) + summarizer (qwen3:8b)
+- **Qdrant** (6333) — vector database for semantic memory and knowledge base
 - **Meilisearch** (7700) — web content search index
 - **Crawl4AI** (11235) — web scraping MCP server
+- **ComfyUI/LTX** (8188) — LTX-2.3 image-to-video generation
+- **MeTube** (8081) — media download utility
 
 **raidbox** (192.168.20.2) — network appliance:
+- **Gitea** (3032) — Git service with REST API
 - **SearXNG MCP** (3000) — internet search (StreamableHTTP)
 
 **Other:**
@@ -244,6 +322,7 @@ Bad queries (use Grep/Glob instead):
 ## Known Issues
 
 - **Spec decoding + native tool calling crash**: ik_llama.cpp SIGABRT (exit 134) when `--spec-type ngram-mod` + `--jinja` + tools API. `presetToArgs()` already skips spec decoding when `nativeToolCalling=true`.
+- **Qwen3.5 grammar engine crash with native tool calling (FIXED 2026-03-21)**: ik_llama.cpp crashes with `Unexpected empty grammar stack after accepting piece: =int` when Qwen3.5 models use `--reasoning-format deepseek` + `--jinja` + native tool calling (grammar-constrained JSON). The crash occurs during content→tool_call transition. Fixed: disabled `nativeToolCalling` on all local Qwen3.5 presets — tools are now injected via XML in the system prompt instead of grammar-constrained JSON. Side benefit: speculative decoding (`--spec-type ngram-mod`) is re-enabled since it's only incompatible with native tool calling.
 - **CUDA fusion crash on Blackwell (FIXED 2026-03-17)**: ik_llama.cpp CUDA fusion causes illegal memory access on sm_120 GPUs (RTX 5060 Ti, 5070 Ti, 5090). Fixed: `-cuda fusion=0` added to `presetToArgs()`. See ik_llama.cpp issues #895, #1334.
 - **Secure Boot + nvidia-uvm**: After Secure Boot key resets, `nvidia-uvm` module needs re-signing with MOK key at `/var/lib/shim-signed/mok/`. Without it, `cuInit()` returns error 999 and the model falls back to CPU (~7 t/s vs ~84 t/s). Sign with: `sudo /usr/src/linux-headers-$(uname -r)/scripts/sign-file sha256 /var/lib/shim-signed/mok/MOK.priv /var/lib/shim-signed/mok/MOK.der <module.ko>`
 - **MCP tool call timeout (FIXED 2026-03-18)**: `mcpClient.callTool()` had no timeout — Crawl4AI scraping a slow page could block the orchestrator indefinitely. Fixed: 60s `Promise.race` timeout in `callTool()`.

@@ -9,6 +9,7 @@
 import { RemoteServiceClient } from "../utils/RemoteServiceClient.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
 import { createLogger } from "../utils/logger.js";
+import { MELMBOX_HOST } from "../config/networkRegistry.js";
 
 const log = createLogger("search");
 
@@ -33,7 +34,7 @@ class SearchService extends RemoteServiceClient {
     const apiKey = process.env.MEILISEARCH_KEY ?? "";
     super({
       name: "Meilisearch",
-      baseUrl: process.env.MEILISEARCH_URL ?? "http://192.168.30.50:7700",
+      baseUrl: process.env.MEILISEARCH_URL ?? `http://${MELMBOX_HOST}:7700`,
       timeoutMs: Number(process.env.MEILISEARCH_TIMEOUT_MS) || 5000,
       defaultHeaders: {
         Authorization: `Bearer ${apiKey}`,

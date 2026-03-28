@@ -6,6 +6,7 @@ import {
   getChunkMemoryIds,
   removeDocument,
   findByContentHash,
+  getDocumentContent,
   closeKnowledgeIndex,
 } from "./knowledgeIndex.js";
 
@@ -26,6 +27,8 @@ describe("knowledgeIndex", () => {
       chunkCount: 3,
       contentHash: "abc123",
       memoryIds: ["mem-a", "mem-b", "mem-c"],
+      content: "# Readme\n\nSome content here.",
+      fileSize: 28,
     });
 
     const docs = listIndexedDocuments();
@@ -33,6 +36,7 @@ describe("knowledgeIndex", () => {
     expect(docs[0].documentId).toBe("doc-1");
     expect(docs[0].documentName).toBe("readme.md");
     expect(docs[0].chunkCount).toBe(3);
+    expect(docs[0].fileSize).toBe(28);
   });
 
   test("getChunkMemoryIds returns correct IDs", () => {
@@ -43,6 +47,8 @@ describe("knowledgeIndex", () => {
       chunkCount: 2,
       contentHash: "def456",
       memoryIds: ["mem-x", "mem-y"],
+      content: "Test file content.",
+      fileSize: 18,
     });
 
     const ids = getChunkMemoryIds("doc-2");
@@ -57,6 +63,8 @@ describe("knowledgeIndex", () => {
       chunkCount: 1,
       contentHash: "ghi789",
       memoryIds: ["mem-z"],
+      content: "Temporary content.",
+      fileSize: 18,
     });
 
     removeDocument("doc-3");
@@ -72,6 +80,8 @@ describe("knowledgeIndex", () => {
       chunkCount: 5,
       contentHash: "hash-same",
       memoryIds: ["m1", "m2", "m3", "m4", "m5"],
+      content: "# Duplicate\n\nThis content will be duplicated.",
+      fileSize: 43,
     });
 
     const found = findByContentHash("hash-same");
@@ -83,5 +93,27 @@ describe("knowledgeIndex", () => {
 
   test("getChunkMemoryIds returns empty for unknown doc", () => {
     expect(getChunkMemoryIds("nonexistent")).toEqual([]);
+  });
+
+  test("getDocumentContent returns stored content", () => {
+    indexDocument({
+      documentId: "doc-content-1",
+      documentName: "sample.md",
+      source: "document",
+      chunkCount: 1,
+      contentHash: "content-hash-1",
+      memoryIds: ["mem-c1"],
+      content: "# Sample\n\nFull document content here.",
+      fileSize: 36,
+    });
+
+    const result = getDocumentContent("doc-content-1");
+    expect(result).not.toBeNull();
+    expect(result!.content).toBe("# Sample\n\nFull document content here.");
+    expect(result!.documentName).toBe("sample.md");
+  });
+
+  test("getDocumentContent returns null for unknown doc", () => {
+    expect(getDocumentContent("nonexistent")).toBeNull();
   });
 });

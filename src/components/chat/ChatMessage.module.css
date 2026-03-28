@@ -29,8 +29,34 @@
   min-width: 0;
 }
 
+/* ── Indeterminate streaming bar (assistant responding) ── */
+
+.streamingBar {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: color-mix(in srgb, var(--mantine-color-teal-5) 20%, transparent);
+  overflow: hidden;
+}
+
+.streamingBar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 35%;
+  background: var(--mantine-color-teal-5);
+  animation: streamSlide 1.4s ease-in-out infinite;
+}
+
+@keyframes streamSlide {
+  0%   { left: -35%; }
+  100% { left: 100%; }
+}
+
 .systemContent {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
   color: var(--mantine-color-dimmed);
   padding-left: 28px;

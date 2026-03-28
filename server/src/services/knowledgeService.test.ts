@@ -59,6 +59,24 @@ mock.module("./memoryService.js", () => ({
         },
       ].slice(0, limit);
     },
+    listMemoriesOnly: async (limit: number) => {
+      // Simulates Qdrant-level filtering: excludes knowledge-base and session-archive tags
+      return [
+        {
+          id: "list-mem-1",
+          content: "auto extracted info",
+          metadata: { source: "auto-extract", tags: [] },
+        },
+        {
+          id: "list-mem-2",
+          content: "user added note",
+          metadata: { source: "user-request", tags: [] },
+        },
+      ].slice(0, limit);
+    },
+    retrieveByIds: async (ids: string[]) => {
+      return ids.map((id, i) => ({ content: `chunk ${i}`, chunkIndex: i }));
+    },
   },
 }));
 
@@ -95,7 +113,7 @@ beforeEach(() => {
 
 describe("knowledgeService", () => {
   describe("ingestDocument", () => {
-    test("chunks and saves to MindBase, records in index", async () => {
+    test("chunks and saves via memoryService, records in index", async () => {
       const content = `# Section One
 
 This is the first paragraph with enough content to be a valid chunk and have meaningful text for testing.
@@ -113,7 +131,7 @@ This is the second paragraph with sufficient content to form another distinct ch
       expect(result.totalExpected).toBe(result.chunkCount);
       expect(result.documentId).toBeTruthy();
 
-      // Chunks were saved to MindBase
+      // Chunks were saved via memoryService
       expect(savedEntries.length).toBe(result.chunkCount);
 
       // Metadata passthrough: documentId, documentName, chunkIndex, etc.
@@ -145,7 +163,7 @@ This is the second paragraph with sufficient content to form another distinct ch
       expect(second.duplicate).toBe(true);
       expect(second.documentId).toBe(first.documentId);
 
-      // No additional saves to MindBase
+      // No additional saves to memoryService
       expect(savedEntries.length).toBe(savedAfterFirst);
 
       // Index still has only one document
@@ -288,7 +306,7 @@ This is the second section with enough content to form another valid standalone 
   });
 
   describe("deleteDocument", () => {
-    test("removes chunks from MindBase and document from index", async () => {
+    test("removes chunks from Qdrant and document from index", async () => {
       const content =
         "Content to delete. This paragraph is long enough to form a valid chunk in the document chunker.";
 
@@ -311,7 +329,7 @@ This is the second section with enough content to form another valid standalone 
       expect(deletedIds).toHaveLength(0);
     });
 
-    test("partial delete failure: document still removed from index", async () => {
+    test("partial delete failure: throws and preserves index for retry", async () => {
       const content =
         "Content to partially delete. This paragraph is long enough to form a valid chunk in the document chunker.";
 
@@ -322,11 +340,11 @@ This is the second section with enough content to form another valid standalone 
       const savedId = `mock-mem-1`;
       failDeleteForId = savedId;
 
-      // Should not throw even though one delete fails
-      await expect(deleteDocument(result.documentId)).resolves.toBeUndefined();
+      // Should throw so the SQLite index is preserved for retry
+      await expect(deleteDocument(result.documentId)).rejects.toThrow(/Failed to delete/);
 
-      // Document is still removed from the index despite the failed chunk delete
-      expect(listDocuments()).toHaveLength(0);
+      // Document is still in the index — preserved for retry
+      expect(listDocuments()).toHaveLength(1);
     });
   });
 

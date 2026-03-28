@@ -23,12 +23,12 @@
   justify-content: center;
   min-width: 52px;
   padding: 4px 10px;
-  border: 1px solid var(--mantine-color-default-border);
+  border: var(--border-default);
   border-radius: 2px;
   background: var(--mantine-color-dark-7);
   color: var(--mantine-color-dimmed);
   cursor: pointer;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 600;
   text-transform: uppercase;
@@ -59,12 +59,12 @@
   align-items: center;
   gap: 5px;
   padding: 4px 10px;
-  border: 1px solid var(--mantine-color-default-border);
+  border: var(--border-default);
   border-radius: 2px;
   background: var(--mantine-color-dark-7);
   color: var(--mantine-color-teal-4);
   cursor: pointer;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 600;
   text-transform: uppercase;
@@ -87,16 +87,11 @@
   color: var(--mantine-color-red-3);
 }
 
-.runBtnDisabled {
-  opacity: 0.35;
-  pointer-events: none;
-}
-
 /* ── Mode description ─────────────────────────────────────── */
 
 .modeDesc {
   padding: 2px 12px 4px;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 10px;
   color: var(--mantine-color-dimmed);
   border-bottom: 1px solid var(--mantine-color-default-border);
@@ -112,7 +107,7 @@
 }
 
 .progressLabel {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 10px;
   color: var(--mantine-color-dimmed);
   margin-bottom: 3px;
@@ -151,7 +146,7 @@
   gap: 8px;
   padding: 5px 12px;
   border-bottom: 1px solid var(--mantine-color-default-border);
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 11px;
   color: var(--mantine-color-text);
 
@@ -189,7 +184,7 @@
 }
 
 .resultTag {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 10px;
   color: var(--mantine-color-dimmed);
   flex-shrink: 0;
@@ -198,7 +193,7 @@
 }
 
 .resultMode {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 9px;
   font-weight: 600;
   text-transform: uppercase;
@@ -221,7 +216,7 @@
 /* ── Compare delta indicators ─────────────────────────────── */
 
 .delta {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 10px;
   flex-shrink: 0;
   min-width: 56px;
@@ -248,7 +243,7 @@
   gap: 8px;
   padding: 4px 12px;
   border-bottom: 1px solid var(--mantine-color-default-border);
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 600;
   text-transform: uppercase;
@@ -268,7 +263,7 @@
 }
 
 .compareTestName {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 11px;
   color: var(--mantine-color-text);
   margin-bottom: 2px;
@@ -294,7 +289,7 @@
   padding: 5px 12px;
   border-bottom: 1px solid var(--mantine-color-default-border);
   flex-shrink: 0;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 11px;
   color: var(--mantine-color-dimmed);
 }
@@ -318,7 +313,7 @@
 .historyHeader {
   padding: 4px 12px;
   border-bottom: 1px solid var(--mantine-color-default-border);
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 600;
   text-transform: uppercase;
@@ -348,7 +343,7 @@
 }
 
 .historyModel {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 11px;
   color: var(--mantine-color-text);
   flex: 1;
@@ -359,7 +354,7 @@
 }
 
 .historyMeta {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 10px;
   color: var(--mantine-color-dimmed);
   flex-shrink: 0;
@@ -407,7 +402,7 @@
   border-left: 2px solid var(--mantine-color-red-5);
   background: color-mix(in srgb, var(--mantine-color-dark-6) 90%, var(--mantine-color-red-9));
   padding: 4px 12px 4px 10px;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 11px;
   color: var(--mantine-color-red-4);
   flex-shrink: 0;

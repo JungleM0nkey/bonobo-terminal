@@ -1,6 +1,7 @@
 import { ActionIcon, Text, Tooltip } from "@mantine/core";
 import { IconCopy, IconTrash } from "@tabler/icons-react";
 import type { ScreenshotEntry } from "../../services/screenshotService";
+import { formatBytes, formatDate } from "../../utils/formatters";
 import classes from "./ScreenshotsView.module.css";
 
 interface Props {
@@ -11,23 +12,6 @@ interface Props {
   onOpen: (entry: ScreenshotEntry) => void;
   deleting?: boolean;
   onAnimationEnd?: () => void;
-}
-
-function formatBytes(bytes: number): string {
-  if (bytes === 0) return "0 B";
-  const units = ["B", "KB", "MB", "GB"];
-  const i = Math.floor(Math.log(bytes) / Math.log(1024));
-  const val = bytes / Math.pow(1024, i);
-  return `${val.toFixed(i > 1 ? 1 : 0)} ${units[i]}`;
-}
-
-function formatDate(ms: number): string {
-  return new Date(ms).toLocaleString(undefined, {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
 }
 
 export function ScreenshotItemRow({ entry, thumbUrl, onCopyPath, onDelete, onOpen, deleting, onAnimationEnd }: Props) {

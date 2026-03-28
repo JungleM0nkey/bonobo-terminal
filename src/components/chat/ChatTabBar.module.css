@@ -4,7 +4,7 @@
   border-bottom: 1px solid var(--mantine-color-default-border);
   flex-shrink: 0;
   background: var(--mantine-color-body);
-  min-height: 33px;
+  min-height: 35px;
 }
 
 .tabs {
@@ -32,16 +32,22 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  padding: 6px 10px;
+  padding: 7px 10px;
   border: none;
   border-bottom: 2px solid transparent;
   margin-bottom: -1px;
-  background: none;
+  background: light-dark(
+    rgba(0, 0, 0, 0.03),
+    rgba(255, 255, 255, 0.02)
+  );
   cursor: pointer;
   white-space: nowrap;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--mantine-color-dimmed);
+  color: light-dark(
+    var(--mantine-color-gray-5),
+    var(--mantine-color-dark-3)
+  );
   transition: color 40ms ease, border-color 40ms ease, background 40ms ease;
   flex-shrink: 0;
   max-width: 180px;
@@ -50,12 +56,13 @@
     color: var(--mantine-color-text);
     background: light-dark(
       var(--mantine-color-gray-1),
-      rgba(255, 255, 255, 0.03)
+      rgba(255, 255, 255, 0.04)
     );
   }
 
   &[data-active] {
     color: var(--mantine-color-text);
+    background: none;
     border-bottom-color: var(--mantine-primary-color-filled);
   }
 
@@ -102,6 +109,25 @@
   }
 }
 
+/* ── Inline rename input ────────────────────────────────────── */
+
+.renameInput {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--mantine-color-text);
+  background: light-dark(
+    var(--mantine-color-white),
+    rgba(255, 255, 255, 0.06)
+  );
+  border: 1px solid var(--mantine-primary-color-filled);
+  border-radius: 0;
+  padding: 0 4px;
+  outline: none;
+  width: 100%;
+  min-width: 40px;
+  max-width: 160px;
+}
+
 /* ── Streaming dot ───────────────────────────────────────────── */
 
 .streamDot {
@@ -124,6 +150,10 @@
   flex-shrink: 0;
   align-self: center;
   margin: 0 6px;
+
+  &:disabled {
+    background: transparent;
+  }
 }
 
 /* ── Attached context menu ───────────────────────────────────── */
@@ -137,7 +167,7 @@
     var(--mantine-color-gray-1),
     var(--mantine-color-dark-6)
   );
-  border: 1px solid var(--mantine-color-default-border);
+  border: var(--border-default);
   border-radius: 0;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
   animation: menuSlideIn 120ms ease-out;
@@ -157,7 +187,7 @@
   border: none;
   background: none;
   cursor: pointer;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 11px;
   color: inherit;
   transition: background 40ms ease;
@@ -193,4 +223,136 @@
   height: 1px;
   margin: 4px 8px;
   background: var(--mantine-color-default-border);
+}
+
+/* ── Delete-all modal ──────────────────────────────────────── */
+
+.modalOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 400;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: modalFadeIn 120ms ease-out;
+}
+
+@keyframes modalFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.modal {
+  background: light-dark(
+    var(--mantine-color-gray-0),
+    var(--mantine-color-dark-7)
+  );
+  border: var(--border-default);
+  border-radius: 0;
+  min-width: 340px;
+  max-width: 420px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+  animation: modalSlideIn 120ms ease-out;
+}
+
+@keyframes modalSlideIn {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.modalHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+.modalTitle {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mantine-color-text);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.modalClose {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 0;
+  background: none;
+  cursor: pointer;
+  color: var(--mantine-color-dimmed);
+  transition: background 40ms ease, color 40ms ease;
+
+  &:hover {
+    background: light-dark(
+      var(--mantine-color-gray-3),
+      rgba(255, 255, 255, 0.08)
+    );
+    color: var(--mantine-color-text);
+  }
+}
+
+.modalBody {
+  padding: 20px 14px 14px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--mantine-color-dimmed);
+  line-height: 1.6;
+}
+
+.modalActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 0 14px 14px;
+}
+
+.modalBtn {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  padding: 6px 14px;
+  border: var(--border-default);
+  border-radius: 0;
+  cursor: pointer;
+  transition: background 40ms ease, color 40ms ease, border-color 40ms ease;
+  letter-spacing: 0.01em;
+}
+
+.modalBtnCancel {
+  composes: modalBtn;
+  background: none;
+  color: var(--mantine-color-dimmed);
+
+  &:hover {
+    background: light-dark(
+      var(--mantine-color-gray-2),
+      rgba(255, 255, 255, 0.05)
+    );
+    color: var(--mantine-color-text);
+  }
+}
+
+.modalBtnDanger {
+  composes: modalBtn;
+  background: var(--mantine-color-red-9);
+  border-color: var(--mantine-color-red-9);
+  color: #fff;
+
+  &:hover {
+    background: var(--mantine-color-red-8);
+    border-color: var(--mantine-color-red-8);
+  }
+
+  &:active {
+    background: var(--mantine-color-red-7);
+  }
 }

@@ -221,6 +221,10 @@ export class McpClientService {
    *  when an MCP server (e.g. Crawl4AI scraping a slow page) never responds. */
   private static TOOL_CALL_TIMEOUT_MS = 60_000;
 
+  /** Timeout for tool discovery (30s). Prevents indefinite hangs when an
+   *  MCP server is partially reachable and never completes listTools(). */
+  private static FETCH_TOOLS_TIMEOUT_MS = 30_000;
+
   /**
    * Call a tool on a specific server.
    */
@@ -383,12 +387,28 @@ export class McpClientService {
     });
   }
 
-  /** Query the server for its tool list and map to McpToolInfo[]. */
+  /** Query the server for its tool list and map to McpToolInfo[].
+   *  Races against a 30s timeout to prevent indefinite hangs on
+   *  partially reachable servers. Returns [] on timeout (graceful degradation). */
   private async fetchTools(
     client: Client,
     serverName: string,
   ): Promise<McpToolInfo[]> {
-    const response = await client.listTools();
+    let response: Awaited<ReturnType<Client["listTools"]>>;
+    try {
+      response = await Promise.race([
+        client.listTools(),
+        new Promise<never>((_, reject) =>
+          setTimeout(
+            () => reject(new Error(`fetchTools timed out after ${McpClientService.FETCH_TOOLS_TIMEOUT_MS / 1000}s`)),
+            McpClientService.FETCH_TOOLS_TIMEOUT_MS,
+          ),
+        ),
+      ]);
+    } catch (err) {
+      log.warn(`fetchTools for "${serverName}" failed: ${getErrorMessage(err)} -- returning empty tool list`);
+      return [];
+    }
     return response.tools.map((t) => ({
       qualifiedName: `${serverName}.${t.name}`,
       name: t.name,
@@ -479,40 +499,6 @@ export class McpClientService {
     this.reconnectTimers.set(serverName, timerId);
   }
 }
-
-// ---------------------------------------------------------------------------
-// Default server configs
-// ---------------------------------------------------------------------------
-
-export const DEFAULT_MCP_SERVERS: McpServerConfig[] = [
-  {
-    name: "crawl4ai",
-    transport: "sse",
-    url:
-      process.env.CRAWL4AI_MCP_URL ?? "http://192.168.30.50:11235/mcp/sse",
-    enabled: true,
-    autoReconnect: true,
-    maxReconnectAttempts: 3,
-  },
-  {
-    name: "airis",
-    transport: "sse",
-    url:
-      process.env.AIRIS_MCP_URL ?? "http://192.168.30.50:9400/sse",
-    enabled: true,
-    autoReconnect: true,
-    maxReconnectAttempts: 5,
-  },
-  {
-    name: "searxng",
-    transport: "streamable-http",
-    url:
-      process.env.SEARXNG_MCP_URL ?? "http://192.168.20.2:3000/mcp",
-    enabled: true,
-    autoReconnect: true,
-    maxReconnectAttempts: 3,
-  },
-];
 
 // ---------------------------------------------------------------------------
 // Singleton export

@@ -71,7 +71,7 @@ registerTool("internet_search", async (args, context) => {
   try {
     indexToolResult(context.convId, "internet_search", `search:${query}`, rawText);
   } catch (err) {
-    log.debug(`FTS5 indexing error: ${(err as Error).message}`);
+    log.debug(`FTS5 indexing error: ${getErrorMessage(err)}`);
   }
 
   return rawText;

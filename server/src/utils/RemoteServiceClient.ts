@@ -1,6 +1,6 @@
 /**
  * RemoteServiceClient — shared base class for HTTP clients that talk to
- * external services (MindBase, Meilisearch, Ollama, etc.).
+ * external services (Qdrant, Meilisearch, Ollama, etc.).
  *
  * Consolidates the repeated fetch-with-timeout, URL normalization,
  * health-probe, and error-handling patterns that were duplicated across
@@ -10,7 +10,7 @@
 import { getErrorMessage } from "./errorMessage.js";
 
 export interface RemoteServiceClientConfig {
-  /** Human-readable service name for error messages (e.g. "MindBase"). */
+  /** Human-readable service name for error messages (e.g. "Qdrant"). */
   name: string;
   /** Base URL (trailing slashes are stripped automatically). */
   baseUrl: string;

@@ -3,6 +3,7 @@ import { streamSSE } from "hono/streaming";
 import { join, resolve } from "path";
 import { readdirSync, readFileSync, unlinkSync, existsSync } from "fs";
 import { runToolModeBenchmark } from "../benchmarks/benchmarkRunner.js";
+import { getErrorMessage } from "../utils/errorMessage.js";
 import { createLogger } from "../utils/logger.js";
 import type { BenchmarkMode } from "../benchmarks/benchmarkTypes.js";
 
@@ -59,7 +60,7 @@ benchmarkRoutes.post("/benchmarks/run", async (c) => {
           },
         );
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
+        const message = getErrorMessage(err);
         log.error(`Benchmark error: ${message}`);
         stream.writeSSE({
           data: JSON.stringify({ type: "error", message }),

@@ -32,8 +32,8 @@ export function MemoryStatsOverlay({ stats }: { stats: MemoryGraphStats }) {
         <div className={`${classes.statsIndicator} ${stats.embeddingAvailable ? classes.statsOnline : classes.statsOffline}`} />
         Embedding
         <span className={classes.statsSep}>|</span>
-        <div className={`${classes.statsIndicator} ${stats.mindbaseAvailable ? classes.statsOnline : classes.statsOffline}`} />
-        MindBase
+        <div className={`${classes.statsIndicator} ${stats.memoryAvailable ? classes.statsOnline : classes.statsOffline}`} />
+        Qdrant
       </div>
     </div>
   );

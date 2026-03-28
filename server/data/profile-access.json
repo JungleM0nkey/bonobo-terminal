@@ -1,1 +1,5 @@
-{}
+{
+  "a": "read-only",
+  "b": "read-write",
+  "test": "read-write"
+}

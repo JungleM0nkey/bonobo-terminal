@@ -10,13 +10,15 @@
  */
 
 import { RemoteServiceClient } from "../utils/RemoteServiceClient.js";
+import { getErrorMessage } from "../utils/errorMessage.js";
 import { createLogger } from "../utils/logger.js";
+import { MELMBOX_HOST } from "../config/networkRegistry.js";
 
 const log = createLogger("embedding");
 
 const EMBEDDING_BASE_URL =
-  process.env.EMBEDDING_BASE_URL ?? "http://192.168.30.50:11434";
-const EMBEDDING_MODEL = process.env.EMBEDDING_MODEL ?? "qwen3-embedding:0.6b";
+  process.env.EMBEDDING_BASE_URL ?? `http://${MELMBOX_HOST}:11434`;
+const EMBEDDING_MODEL = process.env.EMBEDDING_MODEL ?? "argus-ai/pplx-embed-v1-0.6b:q8_0";
 const EMBEDDING_TIMEOUT_MS = Number(process.env.EMBEDDING_TIMEOUT_MS) || 5000;
 const MAX_BATCH_TIMEOUT_MS = 10000;
 
@@ -99,7 +101,7 @@ class EmbeddingServiceClient extends RemoteServiceClient {
       this.cache.set(key, embedding);
       return embedding;
     } catch (err) {
-      log.warn(`Unreachable: ${err instanceof Error ? err.message : String(err)}`);
+      log.warn(`Unreachable: ${getErrorMessage(err)}`);
       return null;
     }
   }
@@ -167,7 +169,7 @@ class EmbeddingServiceClient extends RemoteServiceClient {
 
       return results;
     } catch (err) {
-      log.warn(`Batch unreachable: ${err instanceof Error ? err.message : String(err)}`);
+      log.warn(`Batch unreachable: ${getErrorMessage(err)}`);
       return results;
     }
   }

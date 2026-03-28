@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { IconX, IconActivity } from "@tabler/icons-react";
+import { createPortal } from "react-dom";
+import { IconX, IconActivity, IconChevronRight } from "@tabler/icons-react";
 import { useAppStore } from "../../stores/appStore";
 import { apiFetch } from "../../services/api";
 import classes from "./ResourcesOverlay.module.css";
@@ -7,6 +8,12 @@ import classes from "./ResourcesOverlay.module.css";
 // ---------------------------------------------------------------------------
 // Types (mirrors backend SystemResourcesPayload)
 // ---------------------------------------------------------------------------
+
+interface ProcessInfo {
+  name: string;
+  value: number;
+  unit: "KB" | "MiB";
+}
 
 interface HostMetrics {
   label: string;
@@ -22,6 +29,7 @@ interface HostMetrics {
     usedBytes: number;
     totalBytes: number;
     usedPercent: number;
+    topProcesses?: ProcessInfo[];
   };
   gpu?: {
     name: string;
@@ -29,6 +37,7 @@ interface HostMetrics {
     vramTotalMB: number;
     utilPercent: number;
     tempC: number;
+    topProcesses?: ProcessInfo[];
   };
   disk?: {
     usedGB: number;
@@ -73,22 +82,71 @@ function barClass(pct: number): string {
 }
 
 // ---------------------------------------------------------------------------
+// Format process value for display
+// ---------------------------------------------------------------------------
+
+function formatProcessValue(proc: ProcessInfo): string {
+  if (proc.unit === "MiB") {
+    return proc.value >= 1024
+      ? `${(proc.value / 1024).toFixed(1)} GB`
+      : `${proc.value} MB`;
+  }
+  // KB
+  if (proc.value >= 1048576) return `${(proc.value / 1048576).toFixed(1)} GB`;
+  if (proc.value >= 1024) return `${(proc.value / 1024).toFixed(0)} MB`;
+  return `${proc.value} KB`;
+}
+
+// ---------------------------------------------------------------------------
 // MetricRow
 // ---------------------------------------------------------------------------
 
-function MetricRow({ label, value, pct }: { label: string; value: string; pct?: number }) {
+function MetricRow({
+  label,
+  value,
+  pct,
+  processes,
+}: {
+  label: string;
+  value: string;
+  pct?: number;
+  processes?: ProcessInfo[];
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const expandable = processes && processes.length > 0;
+
   return (
-    <div className={classes.metricRow}>
-      <span className={classes.metricLabel}>{label}</span>
-      {pct !== undefined && (
-        <div className={classes.metricBarWrap}>
-          <div
-            className={`${classes.metricBar} ${barClass(pct)}`}
-            style={{ width: `${Math.min(100, pct)}%` }}
-          />
+    <div className={expandable ? classes.metricRowExpandable : undefined}>
+      <div
+        className={`${classes.metricRow} ${expandable ? classes.metricRowClickable : ""}`}
+        onClick={expandable ? () => setExpanded((v) => !v) : undefined}
+      >
+        <IconChevronRight
+          size={9}
+          stroke={2}
+          className={`${classes.chevron} ${expanded ? classes.chevronOpen : ""} ${!expandable ? classes.chevronHidden : ""}`}
+        />
+        <span className={classes.metricLabel}>{label}</span>
+        {pct !== undefined && (
+          <div className={classes.metricBarWrap}>
+            <div
+              className={`${classes.metricBar} ${barClass(pct)}`}
+              style={{ width: `${Math.min(100, pct)}%` }}
+            />
+          </div>
+        )}
+        <span className={classes.metricValue}>{value}</span>
+      </div>
+      {expandable && expanded && (
+        <div className={classes.processList}>
+          {processes.map((proc, i) => (
+            <div key={i} className={classes.processRow}>
+              <span className={classes.processName}>{proc.name}</span>
+              <span className={classes.processValue}>{formatProcessValue(proc)}</span>
+            </div>
+          ))}
         </div>
       )}
-      <span className={classes.metricValue}>{value}</span>
     </div>
   );
 }
@@ -158,6 +216,7 @@ function HostCard({
             label="ram"
             pct={host.memory.usedPercent}
             value={`${formatBytes(host.memory.usedBytes)} / ${formatBytes(host.memory.totalBytes)}`}
+            processes={host.memory.topProcesses}
           />
         )}
         {host.gpu && (
@@ -171,6 +230,7 @@ function HostCard({
               label="vram"
               pct={Math.round((host.gpu.vramUsedMB / host.gpu.vramTotalMB) * 100)}
               value={`${host.gpu.vramUsedMB} / ${host.gpu.vramTotalMB} MB`}
+              processes={host.gpu.topProcesses}
             />
           </>
         )}
@@ -193,6 +253,47 @@ function HostCard({
 }
 
 // ---------------------------------------------------------------------------
+// useDrag — lightweight drag hook using left/top positioning
+// ---------------------------------------------------------------------------
+
+function useDrag() {
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const dragRef = useRef<{ startX: number; startY: number; origLeft: number; origTop: number } | null>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
+
+  const onPointerDown = useCallback((e: React.PointerEvent) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
+    e.preventDefault();
+    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+
+    // On first drag, capture current rendered position
+    const el = overlayRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const currentLeft = pos?.left ?? rect.left;
+    const currentTop = pos?.top ?? rect.top;
+
+    dragRef.current = { startX: e.clientX, startY: e.clientY, origLeft: currentLeft, origTop: currentTop };
+  }, [pos]);
+
+  const onPointerMove = useCallback((e: React.PointerEvent) => {
+    if (!dragRef.current) return;
+    const dx = e.clientX - dragRef.current.startX;
+    const dy = e.clientY - dragRef.current.startY;
+    setPos({
+      left: dragRef.current.origLeft + dx,
+      top: dragRef.current.origTop + dy,
+    });
+  }, []);
+
+  const onPointerUp = useCallback(() => {
+    dragRef.current = null;
+  }, []);
+
+  return { pos, overlayRef, onPointerDown, onPointerMove, onPointerUp };
+}
+
+// ---------------------------------------------------------------------------
 // ResourcesOverlay
 // ---------------------------------------------------------------------------
 
@@ -206,9 +307,12 @@ export function ResourcesOverlay() {
   const [prevNet, setPrevNet] = useState<Map<string, PrevNetwork>>(new Map());
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [entering, setEntering] = useState(false);
 
   // Ref holds the "next" prev snapshot; state holds the render-stable one
   const nextPrevRef = useRef<Map<string, PrevNetwork>>(new Map());
+
+  const { pos, overlayRef, onPointerDown, onPointerMove, onPointerUp } = useDrag();
 
   const fetchMetrics = useCallback(async () => {
     try {
@@ -252,24 +356,44 @@ export function ResourcesOverlay() {
       return;
     }
 
+    setEntering(true);
+    const raf = requestAnimationFrame(() => setEntering(false));
     fetchMetrics();
     const id = setInterval(fetchMetrics, POLL_INTERVAL);
-    return () => clearInterval(id);
+    return () => {
+      clearInterval(id);
+      cancelAnimationFrame(raf);
+    };
   }, [open, fetchMetrics]);
 
   if (!open) return null;
 
-  return (
-    <div className={classes.overlay}>
-      <div className={classes.header}>
-        <IconActivity size={14} stroke={1.5} />
-        <span className={classes.headerTitle}>System Resources</span>
+  // Before first drag: anchor bottom-right. After drag: use absolute left/top.
+  const style: React.CSSProperties = pos
+    ? { left: pos.left, top: pos.top }
+    : { right: 16, bottom: 120 };
+
+  return createPortal(
+    <div
+      ref={overlayRef}
+      className={classes.overlay}
+      style={style}
+      data-entering={entering || undefined}
+    >
+      <div
+        className={classes.header}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+      >
+        <IconActivity size={12} stroke={1.5} />
+        <span className={classes.headerTitle}>Resources</span>
         <span className={classes.liveBadge}>
           <span className={classes.liveDot} />
           live
         </span>
         <button className={classes.closeBtn} onClick={toggle} title="Close">
-          <IconX size={14} />
+          <IconX size={12} />
         </button>
       </div>
 
@@ -288,6 +412,7 @@ export function ResourcesOverlay() {
           prevNet={prevNet.get(host.label)}
         />
       ))}
-    </div>
+    </div>,
+    document.body,
   );
 }

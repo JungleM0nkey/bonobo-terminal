@@ -81,7 +81,7 @@ conversationRoutes.delete("/conversations/:id", async (c) => {
 
   if (hasConversation(id)) {
     const conv = getConversation(id);
-    // Archive to MindBase before deleting (best-effort, never blocks deletion)
+    // Archive to Qdrant before deleting (best-effort, never blocks deletion)
     archiveConversation(id, conv?.title).catch(() => {});
     deleteConversation(id);
   }

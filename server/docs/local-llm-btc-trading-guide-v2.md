@@ -20,7 +20,7 @@ This guide covers how to extend the Bonobo Terminal assistant for BTC trading **
 | Inference engine | **ik_llama.cpp** build 4257 | DeltaNet + MoE support, speculative decoding, native tool calling |
 | Default model | **Qwen3.5-9B** Q8_0 | 83 t/s GPU, 131K context, thinking tokens, flash attention |
 | Remote fallback | **Synthetic API** | Qwen3.5-397B MoE, DeepSeek-V3.2, Kimi-K2.5, GLM-4.7 Flash |
-| Embeddings | **Ollama** on melmbox | qwen3-embedding, 1024-dim vectors, ~50ms LAN latency |
+| Embeddings | **Ollama** on melmbox | pplx-embed-v1-0.6b, 1024-dim vectors, ~50ms LAN latency |
 | Summarization | **Qwen3 8B** on melmbox | Conversation summarization via /v1/chat/completions |
 | Web scraping | **Crawl4AI** on melmbox | Proxy rotation (CA/US/NL), auto-indexing into Meilisearch |
 | Tool calling | **Native OpenAI format** | Auto-detected via `/props` endpoint, jinja template support |

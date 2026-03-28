@@ -24,6 +24,7 @@ import {
   fetchKbStatus,
 } from "../../services/knowledgeService";
 import type { DocumentSummary, MemorySummary, KbStatus } from "../../services/knowledgeService";
+import { formatBytes, formatDateShort } from "../../utils/formatters";
 import { StreamingMarkdown } from "../chat/StreamingMarkdown";
 import classes from "./KnowledgeView.module.css";
 
@@ -33,21 +34,6 @@ import classes from "./KnowledgeView.module.css";
 type KbItem =
   | { kind: "doc"; data: DocumentSummary; sortDate: number }
   | { kind: "memory"; data: MemorySummary; sortDate: number };
-
-function formatBytes(bytes: number): string {
-  if (!bytes || bytes === 0) return "0 B";
-  const units = ["B", "KB", "MB", "GB"];
-  const i = Math.floor(Math.log(bytes) / Math.log(1024));
-  const val = bytes / Math.pow(1024, i);
-  return `${val.toFixed(i > 1 ? 1 : 0)} ${units[i]}`;
-}
-
-function formatDate(ts: string): string {
-  return new Date(ts).toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-  });
-}
 
 function normalizeSource(source: string): "document" | "chat-export" | "auto-extract" {
   if (source === "chat-export") return "chat-export";
@@ -113,7 +99,7 @@ function DocRow({ doc, onOpen, onDelete, deleting, onAnimationEnd }: {
         <Text size="xs" c="dimmed">
           <span className={classes.badge} data-source={src}>{sourceLabel(doc.source)}</span>
           {" "}
-          {doc.fileSize > 0 && <>{formatBytes(doc.fileSize)} &middot; </>}{formatDate(doc.timestamp)}
+          {doc.fileSize > 0 && <>{formatBytes(doc.fileSize)} &middot; </>}{formatDateShort(doc.timestamp)}
         </Text>
       </div>
       <div className={classes.actions} onClick={(e) => e.stopPropagation()}>
@@ -161,8 +147,8 @@ function MemoryRow({ mem, onOpen, onDelete, deleting, onAnimationEnd }: {
         <Text size="xs" c="dimmed">
           <span className={classes.badge} data-source="auto-extract">{label}</span>
           {" "}
-          {mem.metadata?.timestamp ? formatDate(mem.metadata.timestamp) : "\u2014"}
-          {typeof mem.metadata?.updatedAt === "string" && <> &middot; edited {formatDate(mem.metadata.updatedAt)}</>}
+          {mem.metadata?.timestamp ? formatDateShort(mem.metadata.timestamp) : "\u2014"}
+          {typeof mem.metadata?.updatedAt === "string" && <> &middot; edited {formatDateShort(mem.metadata.updatedAt)}</>}
         </Text>
       </div>
       <div className={classes.actions} onClick={(e) => e.stopPropagation()}>

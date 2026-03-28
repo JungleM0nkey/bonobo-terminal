@@ -2,7 +2,7 @@
  * Unit tests for chatOrchestrator helper functions.
  */
 import { describe, it, expect } from "bun:test";
-import { _isCliDiscoveryCommand } from "./chatOrchestrator.js";
+import { isCliDiscoveryCommand as _isCliDiscoveryCommand } from "./roundExecutor.js";
 
 describe("isCliDiscoveryCommand", () => {
   // --- Should match (discovery commands) ---

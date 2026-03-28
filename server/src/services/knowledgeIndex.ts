@@ -12,6 +12,7 @@ export interface DocumentSummary {
   documentName: string;
   source: string;
   chunkCount: number;
+  fileSize: number;
   timestamp: string;
 }
 
@@ -50,7 +51,19 @@ function getDb(): Database {
       )
     `);
     db.run("CREATE INDEX IF NOT EXISTS idx_dc_doc ON document_chunks(document_id)");
+    db.run("CREATE INDEX IF NOT EXISTS idx_docs_hash ON documents(content_hash)");
     db.run("PRAGMA user_version = 1");
+  }
+
+  // Migration: add content and file_size columns (added for Knowledge Base redesign)
+  const columns = db.query("PRAGMA table_info(documents)").all() as Array<{ name: string }>;
+  const columnNames = new Set(columns.map((c) => c.name));
+
+  if (!columnNames.has("content")) {
+    db.run("ALTER TABLE documents ADD COLUMN content TEXT DEFAULT ''");
+  }
+  if (!columnNames.has("file_size")) {
+    db.run("ALTER TABLE documents ADD COLUMN file_size INTEGER DEFAULT 0");
   }
 
   return db;
@@ -67,12 +80,14 @@ export function indexDocument(doc: {
   chunkCount: number;
   contentHash: string;
   memoryIds: string[];
+  content: string;
+  fileSize: number;
 }): void {
   const database = getDb();
   const tx = database.transaction(() => {
     database.run(
-      "INSERT INTO documents (document_id, document_name, source, chunk_count, content_hash, timestamp) VALUES (?, ?, ?, ?, ?, ?)",
-      [doc.documentId, doc.documentName, doc.source, doc.chunkCount, doc.contentHash, Date.now()],
+      "INSERT INTO documents (document_id, document_name, source, chunk_count, content_hash, timestamp, content, file_size) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      [doc.documentId, doc.documentName, doc.source, doc.chunkCount, doc.contentHash, Date.now(), doc.content, doc.fileSize],
     );
     const insert = database.prepare(
       "INSERT INTO document_chunks (document_id, memory_id, chunk_index) VALUES (?, ?, ?)",
@@ -87,14 +102,15 @@ export function indexDocument(doc: {
 export function listIndexedDocuments(): DocumentSummary[] {
   const database = getDb();
   const rows = database.query(
-    "SELECT document_id, document_name, source, chunk_count, timestamp FROM documents ORDER BY timestamp DESC",
-  ).all() as Array<{ document_id: string; document_name: string; source: string; chunk_count: number; timestamp: number }>;
+    "SELECT document_id, document_name, source, chunk_count, file_size, timestamp FROM documents ORDER BY timestamp DESC",
+  ).all() as Array<{ document_id: string; document_name: string; source: string; chunk_count: number; file_size: number; timestamp: number }>;
 
   return rows.map((r) => ({
     documentId: r.document_id,
     documentName: r.document_name,
     source: r.source,
     chunkCount: r.chunk_count,
+    fileSize: r.file_size ?? 0,
     timestamp: new Date(r.timestamp).toISOString(),
   }));
 }
@@ -122,4 +138,12 @@ export function findByContentHash(hash: string): { documentId: string; documentN
     "SELECT document_id, document_name FROM documents WHERE content_hash = ? LIMIT 1",
   ).get(hash) as { document_id: string; document_name: string } | null;
   return row ? { documentId: row.document_id, documentName: row.document_name } : null;
+}
+
+export function getDocumentContent(documentId: string): { content: string; documentName: string } | null {
+  const database = getDb();
+  const row = database.query(
+    "SELECT content, document_name FROM documents WHERE document_id = ?",
+  ).get(documentId) as { content: string; document_name: string } | null;
+  return row ? { content: row.content, documentName: row.document_name } : null;
 }

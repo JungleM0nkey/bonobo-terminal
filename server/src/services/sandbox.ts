@@ -6,11 +6,17 @@ export interface SandboxResult {
 
 const MAX_OUTPUT = 1024 * 1024; // 1MB
 
-async function readLimited(stream: ReadableStream<Uint8Array>, maxBytes: number): Promise<string> {
+async function readLimited(
+  stream: ReadableStream<Uint8Array>,
+  maxBytes: number,
+  onLine?: (line: string) => void,
+): Promise<string> {
   const reader = stream.getReader();
   const chunks: Uint8Array[] = [];
   let totalSize = 0;
   let truncated = false;
+  const lineDecoder = onLine ? new TextDecoder() : null;
+  let lineBuf = "";
 
   try {
     while (true) {
@@ -23,8 +29,28 @@ async function readLimited(stream: ReadableStream<Uint8Array>, maxBytes: number)
         break;
       }
       chunks.push(value);
+
+      // Stream lines to callback in real-time (for progress reporting)
+      if (onLine && lineDecoder) {
+        lineBuf += lineDecoder.decode(value, { stream: true });
+        let nlIdx: number;
+        while ((nlIdx = lineBuf.indexOf("\n")) !== -1) {
+          const line = lineBuf.slice(0, nlIdx);
+          lineBuf = lineBuf.slice(nlIdx + 1);
+          if (line) onLine(line);
+        }
+        // yt-dlp uses \r for progress updates (no newline)
+        let crIdx: number;
+        while ((crIdx = lineBuf.indexOf("\r")) !== -1) {
+          const line = lineBuf.slice(0, crIdx);
+          lineBuf = lineBuf.slice(crIdx + 1);
+          if (line) onLine(line);
+        }
+      }
     }
   } finally {
+    // Flush remaining line buffer
+    if (onLine && lineBuf.trim()) onLine(lineBuf.trim());
     reader.releaseLock();
   }
 
@@ -62,7 +88,7 @@ function killProcessTree(pid: number): void {
  */
 export async function runAsUser(
   command: string,
-  opts: { cwd: string; timeout?: number; stdin?: string }
+  opts: { cwd: string; timeout?: number; stdin?: string; onStdout?: (line: string) => void }
 ): Promise<SandboxResult> {
   const timeoutMs = opts.timeout ?? 30000;
 
@@ -97,7 +123,7 @@ export async function runAsUser(
   const deadlineTimers: ReturnType<typeof setTimeout>[] = [];
   const [stdout, stderr] = await Promise.all([
     Promise.race([
-      readLimited(proc.stdout as ReadableStream<Uint8Array>, MAX_OUTPUT),
+      readLimited(proc.stdout as ReadableStream<Uint8Array>, MAX_OUTPUT, opts.onStdout),
       new Promise<string>((resolve) => {
         deadlineTimers.push(setTimeout(() => resolve("[output timed out]"), hardDeadline));
       }),

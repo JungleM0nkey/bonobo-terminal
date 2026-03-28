@@ -13,13 +13,16 @@ import { SudoPrompt } from "../chat/SudoPrompt";
 import { ResourcesOverlay } from "../chat/ResourcesOverlay";
 import { extractTextContent } from "../../utils/content";
 import { TOAST_DURATION_MS, TOAST_FADE_MS } from "../../config/timing";
-import logoSrc from "../../assets/logo_no_bg.png";
+import logoSrc from "../../assets/bonobo_laptop-no-bg.png";
 import classes from "./ChatPanel.module.css";
 
 export function ChatPanel() {
   const activeConversationId = useAppStore((s) => s.activeConversationId);
   const conversations = useAppStore((s) => s.conversations);
   const streamingConversations = useAppStore((s) => s.streamingConversations);
+  const llamaStatus = useAppStore((s) => s.llamaStatus);
+  const presetIsRemote = useAppStore((s) => s.presetIsRemote);
+  const modelReady = presetIsRemote || llamaStatus === "running";
   const isStreaming = activeConversationId ? streamingConversations.has(activeConversationId) : false;
   const { regenerate, stopStreaming } = useChat();
 
@@ -94,6 +97,16 @@ export function ChatPanel() {
 
   useEffect(() => () => clearTimeout(toastTimer.current), []);
 
+  // --- Bridge store toasts into local toast state ---
+  const storeToast = useAppStore((s) => s.toastMessage);
+  const clearStoreToast = useAppStore((s) => s.clearToast);
+  useEffect(() => {
+    if (storeToast) {
+      showToast(storeToast);
+      clearStoreToast();
+    }
+  }, [storeToast, showToast, clearStoreToast]);
+
   // --- Screenshot content ref + flash ---
   const chatContentRef = useRef<HTMLDivElement>(null);
   const [flashKey, setFlashKey] = useState(0);
@@ -123,8 +136,8 @@ export function ChatPanel() {
         <div className={classes.backdrop}>
           <img src={logoSrc} alt="" className={classes.backdropLogo} />
           <div className={classes.backdropTitle}>
-            <span>Bonobo</span>
-            <span>Terminal</span>
+            <span>bonobo</span>
+            <span>terminal</span>
           </div>
         </div>
         {flashKey > 0 && (
@@ -164,7 +177,7 @@ export function ChatPanel() {
             history={inputHistory}
             lastAssistantText={lastAssistantText}
             lastAssistantTimestamp={lastAssistantMessage?.timestamp}
-            onRegenerate={activeConversationId && !isStreaming ? () => regenerate(activeConversationId) : undefined}
+            onRegenerate={activeConversationId && !isStreaming && modelReady ? () => regenerate(activeConversationId) : undefined}
           />
         </div>
       </div>

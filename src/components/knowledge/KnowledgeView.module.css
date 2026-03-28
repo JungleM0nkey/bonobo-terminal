@@ -20,7 +20,7 @@
 /* ── Stats text ───────────────────────────────────────────── */
 
 .statsText {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 10px;
   color: var(--mantine-color-dimmed);
   flex-shrink: 0;
@@ -39,7 +39,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 9px;
   letter-spacing: 0.3px;
   color: var(--mantine-color-red-5);
@@ -171,7 +171,7 @@
 /* ── Inline badge ─────────────────────────────────────────── */
 
 .badge {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 9px;
   font-weight: 600;
   text-transform: uppercase;

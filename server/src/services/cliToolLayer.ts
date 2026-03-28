@@ -8,6 +8,7 @@
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "fs";
 import { join } from "path";
 import { NETWORK_HOSTS } from "../config/networkRegistry.js";
+import { getErrorMessage } from "../utils/errorMessage.js";
 import { createLogger } from "../utils/logger.js";
 import { findBinaryInPath } from "../utils/findBinary.js";
 
@@ -134,7 +135,7 @@ function loadAccessLevels(): Record<string, AccessLevel> {
       return data;
     }
   } catch (err) {
-    log.warn(`Failed to load access levels from ${PROFILE_ACCESS_PATH}: ${(err as Error).message}`);
+    log.warn(`Failed to load access levels from ${PROFILE_ACCESS_PATH}: ${getErrorMessage(err)}`);
   }
   const empty: Record<string, AccessLevel> = {};
   _accessCache = { data: empty, ts: Date.now() };
@@ -398,7 +399,7 @@ export async function refreshProfiles(): Promise<void> {
             if (details.apiBaseUrl) profile.apiBaseUrl = details.apiBaseUrl;
             if (details.authType) profile.authType = details.authType;
           } catch (err) {
-            log.debug(`Failed to enrich profile ${profile.name}: ${(err as Error).message}`);
+            log.debug(`Failed to enrich profile ${profile.name}: ${getErrorMessage(err)}`);
           }
         }),
       );
@@ -481,7 +482,7 @@ function loadSources(): Mcp2cliSource[] {
       return data;
     }
   } catch (err) {
-    log.warn(`Failed to load sources from ${MCP2CLI_SOURCES_PATH}: ${(err as Error).message}`);
+    log.warn(`Failed to load sources from ${MCP2CLI_SOURCES_PATH}: ${getErrorMessage(err)}`);
   }
   const empty: Mcp2cliSource[] = [];
   _sourcesCache = { data: empty, ts: Date.now() };

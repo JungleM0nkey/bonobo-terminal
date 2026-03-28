@@ -23,8 +23,13 @@ import "./webCrawl.js";
 import "./browseWeb.js";
 import "./discoverTools.js";
 import "./internetSearch.js";
+import "./connectMcpServer.js";
 // Phase 4: Download tool
 import "./downloadFile.js";
+// Phase 4B: YouTube download tool (MeTube → yt-dlp fallback)
+import "./downloadYoutube.js";
+// Phase 4C: DeviantArt download tool (gallery-dl)
+import "./downloadDeviantart.js";
 // Phase 3C: SSH tools
 import "./sshConnect.js";
 import "./sshRun.js";
@@ -41,3 +46,10 @@ import "./checkLlamaUpdates.js";
 import "./generateVideo.js";
 // Phase 8: Knowledge base tool
 import "./searchKnowledge.js";
+// Phase 9: Network diagram tool
+import "./generateNetworkDiagram.js";
+// Phase 10: Sandboxed code execution
+import "./runCode.js";
+// Phase 11: Meta-tools (find_tool, call_tool)
+import "./findTool.js";
+import "./callTool.js";

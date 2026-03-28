@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { IconExternalLink, IconCopy, IconX } from "@tabler/icons-react";
 import { Streamdown } from "streamdown";
 import type { DiagramPlugin } from "streamdown";
 import type { MermaidConfig } from "mermaid";
@@ -6,7 +8,10 @@ import mermaid from "mermaid";
 import "streamdown/styles.css";
 import classes from "./StreamingMarkdown.module.css";
 import { preprocessMermaid } from "./mermaidSanitizer";
+import { normalizeMarkdown, autolinkUrls } from "./markdownNormalizer";
 import { useAppStore } from "../../stores/appStore";
+
+const showToast = (msg: string) => useAppStore.getState().showToast(msg);
 
 const MERMAID_CONFIG: MermaidConfig = {
   theme: "dark",
@@ -44,37 +49,57 @@ interface LinkModalProps {
 function LinkConfirmModal({ isOpen, onClose, onConfirm, url }: LinkModalProps) {
   const handleCopy = useCallback(() => {
     navigator.clipboard.writeText(url);
+    showToast(`Copied: ${url}`);
     onClose();
   }, [url, onClose]);
 
+  // Escape key to close
   useEffect(() => {
     if (!isOpen) return;
-    const onKey = (e: KeyboardEvent) => {
+    const handleKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    document.addEventListener("keydown", handleKey);
+    return () => document.removeEventListener("keydown", handleKey);
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
-  return (
-    <div className={classes.linkOverlay} onClick={onClose}>
-      <div className={classes.linkCard} onClick={(e) => e.stopPropagation()}>
-        <div className={classes.linkUrl}>{url}</div>
-        <div className={classes.linkActions}>
-          <button className={classes.linkBtn} onClick={handleCopy}>
-            copy
+  return createPortal(
+    <div
+      className={classes.linkModalOverlay}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className={classes.linkModal}>
+        <div className={classes.linkModalHeader}>
+          <span className={classes.linkModalTitle}>Open link</span>
+          <button
+            type="button"
+            className={classes.linkModalClose}
+            onClick={onClose}
+          >
+            <IconX size={12} />
           </button>
-          <button className={classes.linkBtn} onClick={onClose}>
-            cancel
+        </div>
+        <div className={classes.linkModalBody}>
+          <div className={classes.linkUrl}>{url}</div>
+        </div>
+        <div className={classes.linkModalActions}>
+          <button type="button" className={classes.linkModalBtn} onClick={handleCopy}>
+            Copy URL
           </button>
-          <button className={`${classes.linkBtn} ${classes.linkBtnOpen}`} onClick={onConfirm}>
-            open
+          <button type="button" className={classes.linkModalBtn} onClick={onClose}>
+            Cancel
+          </button>
+          <button type="button" className={classes.linkModalBtnPrimary} onClick={onConfirm}>
+            Open
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -128,10 +153,15 @@ export function StreamingMarkdown({
 }: StreamingMarkdownProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const openDiagramPanel = useAppStore((s) => s.openDiagramPanel);
-  // Skip mermaid preprocessing during streaming — the mermaid plugin is already
-  // disabled while streaming, so the regex passes are pure waste (~7 scans per RAF tick).
+  // normalizeMarkdown fixes broken formatting (missing blank lines before headers,
+  // headers without spaces after #, fences glued to text). Runs during streaming too
+  // (lightweight — ~6 regex passes on a string, <0.1ms even at 10KB).
+  // preprocessMermaid is heavier (7+ scans + splits) and only needed post-stream.
   const processedContent = useMemo(
-    () => isStreaming ? content : preprocessMermaid(content),
+    () => {
+      const normalized = autolinkUrls(normalizeMarkdown(content));
+      return isStreaming ? normalized : preprocessMermaid(normalized);
+    },
     [content, isStreaming],
   );
 
@@ -282,6 +312,63 @@ export function StreamingMarkdown({
     [isStreaming, mermaidPlugin]
   );
 
+  // ── URL right-click context menu ──────────────────────────
+  const [urlMenu, setUrlMenu] = useState<{ url: string; x: number; y: number } | null>(null);
+  const urlMenuRef = useRef<HTMLDivElement>(null);
+
+  // Intercept right-click on <a> tags inside the markdown container
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const handleContextMenu = (e: MouseEvent) => {
+      const target = e.target as HTMLElement;
+      const anchor = target.closest("a");
+      if (!anchor) return;
+      const href = anchor.getAttribute("href");
+      if (!href) return;
+
+      e.preventDefault();
+      e.stopPropagation();
+      setUrlMenu({ url: href, x: e.clientX, y: e.clientY });
+    };
+
+    container.addEventListener("contextmenu", handleContextMenu);
+    return () => container.removeEventListener("contextmenu", handleContextMenu);
+  }, []);
+
+  // Close URL menu on outside click
+  useEffect(() => {
+    if (!urlMenu) return;
+    const handleClick = (e: MouseEvent) => {
+      if (urlMenuRef.current && !urlMenuRef.current.contains(e.target as Node)) {
+        setUrlMenu(null);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setUrlMenu(null);
+    };
+    document.addEventListener("mousedown", handleClick, true);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handleClick, true);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [urlMenu]);
+
+  const handleUrlOpen = useCallback(() => {
+    if (urlMenu) window.open(urlMenu.url, "_blank", "noopener,noreferrer");
+    setUrlMenu(null);
+  }, [urlMenu]);
+
+  const handleUrlCopy = useCallback(() => {
+    if (urlMenu) {
+      navigator.clipboard.writeText(urlMenu.url);
+      showToast(`Copied: ${urlMenu.url}`);
+    }
+    setUrlMenu(null);
+  }, [urlMenu]);
+
   return (
     <div ref={containerRef}>
       <Streamdown
@@ -295,6 +382,32 @@ export function StreamingMarkdown({
       >
         {processedContent}
       </Streamdown>
+
+      {urlMenu && createPortal(
+        <div
+          ref={urlMenuRef}
+          className={classes.urlContextMenu}
+          style={{ top: urlMenu.y, left: urlMenu.x }}
+        >
+          <button
+            type="button"
+            className={classes.urlMenuItem}
+            onClick={handleUrlOpen}
+          >
+            <IconExternalLink size={13} />
+            <span>Open URL</span>
+          </button>
+          <button
+            type="button"
+            className={classes.urlMenuItem}
+            onClick={handleUrlCopy}
+          >
+            <IconCopy size={13} />
+            <span>Copy URL</span>
+          </button>
+        </div>,
+        document.body,
+      )}
     </div>
   );
 }

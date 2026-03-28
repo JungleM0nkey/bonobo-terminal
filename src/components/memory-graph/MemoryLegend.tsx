@@ -7,12 +7,12 @@ import classes from "./MemoryGraphView.module.css";
 export function MemoryLegend() {
   const [expanded, setExpanded] = useState(false);
 
-  const nodeTypes: Array<{ type: MemoryGraphNode["type"]; color: string }> = [
-    { type: "system", color: NODE_COLORS.system },
-    { type: "user", color: NODE_COLORS.user },
-    { type: "assistant", color: NODE_COLORS.assistant },
-    { type: "tool", color: NODE_COLORS.tool },
-    { type: "memory", color: NODE_COLORS.memory },
+  const nodeTypes: Array<{ type: MemoryGraphNode["type"]; color: string; shape: string }> = [
+    { type: "system", color: NODE_COLORS.system, shape: "\u25C7" },   // diamond
+    { type: "user", color: NODE_COLORS.user, shape: "\u25A0" },       // square
+    { type: "assistant", color: NODE_COLORS.assistant, shape: "\u25CF" }, // circle
+    { type: "tool", color: NODE_COLORS.tool, shape: "\u25CB" },       // ring
+    { type: "memory", color: NODE_COLORS.memory, shape: "\u2B23" },   // hexagon
   ];
 
   const linkTypes: Array<{ type: MemoryGraphLink["type"]; color: string }> = [
@@ -35,9 +35,9 @@ export function MemoryLegend() {
       {expanded && (
         <div className={classes.legendBody}>
           <div className={classes.legendTitle}>Nodes</div>
-          {nodeTypes.map(({ type, color }) => (
+          {nodeTypes.map(({ type, color, shape }) => (
             <div key={type} className={classes.legendRow}>
-              <div className={classes.legendDot} style={{ background: color }} />
+              <span className={classes.legendShape} style={{ color }}>{shape}</span>
               <span className={classes.legendLabel}>{NODE_TYPE_LABELS[type]}</span>
             </div>
           ))}

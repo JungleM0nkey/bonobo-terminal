@@ -1,5 +1,7 @@
 /* Types and helpers for ModelPanel */
 
+export { basename } from "../../utils/formatters";
+
 export type LlamaStatus = "stopped" | "starting" | "running" | "stopping" | "error";
 
 export interface ModelPreset {
@@ -8,6 +10,7 @@ export interface ModelPreset {
   description: string;
   modelPath: string;
   remote?: boolean;
+  vision?: boolean;
   remoteModelId?: string;
   contextSize?: number;
   reasoningFormat?: string;
@@ -29,10 +32,6 @@ export interface SyntheticStatusData {
   connected: boolean;
   error?: string;
   quota?: { limit: number; requests: number; renewsAt: string } | null;
-}
-
-export function basename(path: string): string {
-  return path.split("/").pop() ?? path;
 }
 
 export function formatQuotaRenewal(renewsAt: string): string {
@@ -68,7 +67,7 @@ export function chipLabel(preset: ModelPreset): { name: string; detail?: string 
 }
 
 /** Derive capability tags from preset metadata + description text. */
-export type PresetTag = "thinking" | "coding" | "reasoning" | "tool use" | "uncensored" | "moe" | "agentic";
+export type PresetTag = "thinking" | "coding" | "reasoning" | "tool use" | "uncensored" | "moe" | "agentic" | "vision";
 
 export function extractTags(p: ModelPreset): PresetTag[] {
   const tags: PresetTag[] = [];
@@ -80,6 +79,7 @@ export function extractTags(p: ModelPreset): PresetTag[] {
   if (desc.includes("agentic")) tags.push("agentic");
   if (p.id.includes("uncensored")) tags.push("uncensored");
   if (desc.includes("moe")) tags.push("moe");
+  if (p.vision) tags.push("vision");
   return tags;
 }
 

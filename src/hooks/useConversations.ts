@@ -12,6 +12,7 @@ export function useConversations() {
   const addConversation = useAppStore((s) => s.addConversation);
   const bulkAddConversations = useAppStore((s) => s.bulkAddConversations);
   const removeConversation = useAppStore((s) => s.removeConversation);
+  const renameConv = useAppStore((s) => s.renameConversation);
   const clearAll = useAppStore((s) => s.clearAllConversations);
 
   // Load conversations from IndexedDB on mount
@@ -108,6 +109,24 @@ export function useConversations() {
     [removeConversation]
   );
 
+  const renameConversation = useCallback(
+    async (id: string, title: string) => {
+      renameConv(id, title);
+      const conv = useAppStore.getState().conversations.get(id);
+      if (conv) {
+        await storageService.saveConversation({
+          id: conv.id,
+          title: conv.title,
+          model: conv.model,
+          cwd: conv.cwd,
+          createdAt: conv.createdAt,
+          updatedAt: conv.updatedAt,
+        });
+      }
+    },
+    [renameConv],
+  );
+
   const clearAllConversations = useCallback(async () => {
     // Abort all in-flight SSE streams before clearing
     abortAllStreams();
@@ -129,6 +148,7 @@ export function useConversations() {
     setActiveConversation,
     createConversation,
     deleteConversation,
+    renameConversation,
     clearAllConversations,
   };
 }

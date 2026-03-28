@@ -7,6 +7,15 @@ import { EventEmitter } from "node:events";
 import { homedir } from "node:os";
 import { getErrorMessage } from "../utils/errorMessage.js";
 import { createLogger } from "../utils/logger.js";
+import { detectVariant, runCmd } from "../utils/systemVariant.js";
+import { parseRelease, matchAsset } from "../utils/githubRelease.js";
+import type { AssetInfo, GitHubRelease } from "../utils/githubRelease.js";
+
+// Re-export extracted symbols so existing consumers keep working
+export { detectVariant, detectAvxLevel, parseVariantString } from "../utils/systemVariant.js";
+export type { BinaryVariant } from "../utils/systemVariant.js";
+export { parseRelease, matchAsset } from "../utils/githubRelease.js";
+export type { AssetInfo } from "../utils/githubRelease.js";
 
 const log = createLogger("updater");
 
@@ -28,19 +37,6 @@ export interface VersionMetadata {
   lastCheckAt: string | null;
 }
 
-export interface BinaryVariant {
-  backend: "cuda" | "vulkan" | "cpu";
-  cudaVersion?: string;
-  cudart: boolean;
-  avx: string;
-}
-
-export interface AssetInfo {
-  name: string;
-  url: string;
-  size: number;
-}
-
 export interface UpdateCheckResult {
   available: boolean;
   current: VersionInfo | null;
@@ -53,7 +49,7 @@ export interface UpdateCheckResult {
 // ---------------------------------------------------------------------------
 
 const VERSION_FILE = "version.json";
-const GITHUB_REPO = "Thireus/ik_llama.cpp";
+export const GITHUB_REPO = "Thireus/ik_llama.cpp";
 const CHECK_CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
 
 const DEFAULT_BINARIES_DIR = join(
@@ -84,188 +80,40 @@ export function writeVersionMetadata(baseDir: string, meta: VersionMetadata): vo
 }
 
 // ---------------------------------------------------------------------------
-// Variant detection
-// ---------------------------------------------------------------------------
-
-/** Parse LLAMA_BINARY_VARIANT env string into a BinaryVariant. */
-function parseVariantString(str: string): BinaryVariant {
-  const cudart = str.startsWith("cudart-");
-  const rest = cudart ? str.slice("cudart-".length) : str;
-
-  if (rest.startsWith("cuda-")) {
-    const match = rest.match(/^cuda-([\d.]+)-x64-(.+)$/);
-    if (match) {
-      return { backend: "cuda", cudaVersion: match[1], cudart, avx: match[2] };
-    }
-  }
-
-  if (rest.startsWith("vulkan-")) {
-    const match = rest.match(/^vulkan-x64-(.+)$/);
-    if (match) {
-      return { backend: "vulkan", cudart: false, avx: match[1] };
-    }
-  }
-
-  const cpuMatch = rest.match(/^x64-(.+)$/);
-  if (cpuMatch) {
-    return { backend: "cpu", cudart: false, avx: cpuMatch[1] };
-  }
-
-  throw new Error(`Cannot parse LLAMA_BINARY_VARIANT: "${str}"`);
-}
-
-/** Run a command and return trimmed stdout, or null on failure. */
-async function runCmd(cmd: string[]): Promise<string | null> {
-  try {
-    const proc = Bun.spawn(cmd, { stdout: "pipe", stderr: "pipe" });
-    const out = await new Response(proc.stdout).text();
-    const code = await proc.exited;
-    if (code !== 0) return null;
-    return out.trim() || null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Auto-detect the best binary variant for this system.
- */
-export async function detectVariant(): Promise<BinaryVariant> {
-  const envOverride = process.env.LLAMA_BINARY_VARIANT;
-  if (envOverride) {
-    return parseVariantString(envOverride);
-  }
-
-  let backend: "cuda" | "vulkan" | "cpu" = "cpu";
-  let cudaVersion: string | undefined;
-  let cudart = false;
-
-  const nvidiaSmi = await runCmd(["nvidia-smi"]);
-  if (nvidiaSmi) {
-    backend = "cuda";
-    const cudaMatch = nvidiaSmi.match(/CUDA Version:\s*([\d.]+)/);
-    cudaVersion = cudaMatch?.[1];
-    const nvcc = await runCmd(["which", "nvcc"]);
-    cudart = !nvcc;
-  } else {
-    const vulkan = await runCmd(["vulkaninfo", "--summary"]);
-    if (vulkan) {
-      backend = "vulkan";
-    }
-  }
-
-  const avx = await detectAvxLevel();
-  return { backend, cudaVersion, cudart, avx };
-}
-
-/** Detect highest AVX level. Accepts optional flags string for testing. */
-export async function detectAvxLevel(flagsOverride?: string): Promise<string> {
-  let flags = flagsOverride ?? "";
-  if (!flagsOverride) {
-    try {
-      const cpuinfo = readFileSync("/proc/cpuinfo", "utf-8");
-      const flagsMatch = cpuinfo.match(/^flags\s*:\s*(.+)$/m);
-      flags = flagsMatch?.[1] ?? "";
-    } catch {
-      return "avx2";
-    }
-  }
-
-  const has = (flag: string) => new RegExp(`\\b${flag}\\b`).test(flags);
-
-  const hasAvx512f = has("avx512f");
-  const hasVnni = has("avx512_vnni");
-  const hasVbmi2 = has("avx512_vbmi2");
-  const hasBf16 = has("avx512_bf16") || has("avx_ne_convert");
-
-  if (hasAvx512f && hasVnni && hasVbmi2 && hasBf16) return "avx512_vnni_vbmi_bf16";
-  if (hasAvx512f && hasVnni && hasVbmi2) return "avx512_vnni_vbmi";
-  if (hasAvx512f && hasVnni && hasBf16) return "avx512_vnni_bf16";
-  if (hasAvx512f && hasVnni) return "avx512_vnni";
-  if (hasAvx512f) return "avx512";
-  return "avx2";
-}
-
-// ---------------------------------------------------------------------------
-// GitHub release parsing
-// ---------------------------------------------------------------------------
-
-interface GitHubAsset {
-  name: string;
-  browser_download_url: string;
-  size: number;
-}
-
-interface GitHubRelease {
-  tag_name: string;
-  assets: GitHubAsset[];
-}
-
-export function parseRelease(release: GitHubRelease): {
-  build: number;
-  commit: string;
-  tag: string;
-  assets: GitHubAsset[];
-} {
-  const match = release.tag_name.match(/(?:ik_llama-)?[\w._-]+-b(\d+)-([a-f0-9]+)/);
-  if (!match) {
-    throw new Error(`Cannot parse release tag: "${release.tag_name}"`);
-  }
-  return {
-    build: parseInt(match[1], 10),
-    commit: match[2],
-    tag: release.tag_name,
-    assets: release.assets,
-  };
-}
-
-export function matchAsset(
-  variant: BinaryVariant,
-  assets: GitHubAsset[],
-): AssetInfo | null {
-  for (const asset of assets) {
-    if (!asset.name.endsWith(".zip")) continue;
-    if (!asset.name.includes("bin-ubuntu")) continue;
-
-    const isCudart = asset.name.includes("-cudart-");
-
-    if (variant.backend === "cuda") {
-      if (!asset.name.includes(`cuda-${variant.cudaVersion}`)) continue;
-      if (variant.cudart !== isCudart) continue;
-    } else if (variant.backend === "vulkan") {
-      if (!asset.name.includes("-vulkan-")) continue;
-    } else {
-      if (asset.name.includes("cuda") || asset.name.includes("vulkan")) continue;
-    }
-
-    if (!asset.name.endsWith(`-${variant.avx}.zip`)) continue;
-
-    return {
-      name: asset.name,
-      url: asset.browser_download_url,
-      size: asset.size,
-    };
-  }
-
-  return null;
-}
-
-// ---------------------------------------------------------------------------
 // IkLlamaUpdater class
 // ---------------------------------------------------------------------------
+
+export interface InstallProgress {
+  phase: "idle" | "checking" | "downloading" | "extracting" | "installing" | "complete" | "error";
+  percent: number;
+  error: string | null;
+}
 
 export class IkLlamaUpdater extends EventEmitter {
   readonly baseDir: string;
   private _lastCheckResult: UpdateCheckResult | null = null;
   private _installing = false;
+  private _progress: InstallProgress = { phase: "idle", percent: 0, error: null };
 
   constructor(baseDir?: string) {
     super();
     this.baseDir = baseDir ?? process.env.LLAMA_BINARIES_DIR ?? DEFAULT_BINARIES_DIR;
+
+    // Track install phases from own events
+    this.on("checking", () => { this._progress = { phase: "checking", percent: 0, error: null }; });
+    this.on("downloading", (data: any) => { this._progress = { phase: "downloading", percent: data?.percent ?? 0, error: null }; });
+    this.on("extracting", () => { this._progress = { phase: "extracting", percent: 0, error: null }; });
+    this.on("installing", () => { this._progress = { phase: "installing", percent: 0, error: null }; });
+    this.on("complete", () => { this._progress = { phase: "complete", percent: 100, error: null }; });
+    this.on("error", (data: any) => { this._progress = { phase: "error", percent: 0, error: data?.message ?? "Unknown error" }; });
   }
 
   get lastCheckResult(): UpdateCheckResult | null {
     return this._lastCheckResult;
+  }
+
+  get installProgress(): InstallProgress {
+    return this._progress;
   }
 
   getVersionMetadata(): VersionMetadata | null {
@@ -275,13 +123,15 @@ export class IkLlamaUpdater extends EventEmitter {
   async checkForUpdates(): Promise<UpdateCheckResult> {
     const meta = readVersionMetadata(this.baseDir);
 
-    // Cache check: skip GitHub if checked recently
-    if (meta?.lastCheckAt) {
+    // Cache check: skip GitHub if checked recently AND we have a managed binary.
+    // When current is null (source build), always hit GitHub so the user can
+    // see what's available and install the first managed binary.
+    if (meta?.lastCheckAt && meta.current) {
       const elapsed = Date.now() - new Date(meta.lastCheckAt).getTime();
       if (elapsed < CHECK_CACHE_TTL_MS) {
         const result: UpdateCheckResult = {
           available: false,
-          current: meta.current ?? null,
+          current: meta.current,
           latest: null,
           asset: null,
         };
@@ -301,8 +151,11 @@ export class IkLlamaUpdater extends EventEmitter {
         headers.Authorization = `Bearer ${token}`;
       }
 
+      // Fetch recent releases (not just /latest) because feature-branch releases
+      // often lack variant-specific assets. We scan up to 10 releases and pick the
+      // highest-build-number release that has a matching asset for this system.
       const res = await fetch(
-        `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`,
+        `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=10`,
         {
           headers,
           signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
@@ -318,8 +171,29 @@ export class IkLlamaUpdater extends EventEmitter {
         throw new Error(`GitHub API error: ${res.status}`);
       }
 
-      const release = (await res.json()) as GitHubRelease;
-      const parsed = parseRelease(release);
+      const releases = (await res.json()) as GitHubRelease[];
+      const variant = await detectVariant();
+      const currentBuild = meta?.current?.build ?? 0;
+
+      // Find the release with the highest build number that has a matching asset
+      let bestRelease: { build: number; commit: string; tag: string } | null = null;
+      let bestAsset: AssetInfo | null = null;
+
+      for (const release of releases) {
+        let parsed: ReturnType<typeof parseRelease>;
+        try {
+          parsed = parseRelease(release);
+        } catch {
+          continue; // Skip releases with unparseable tags
+        }
+        if (parsed.build <= currentBuild) continue;
+
+        const asset = matchAsset(variant, parsed.assets);
+        if (asset && (!bestRelease || parsed.build > bestRelease.build)) {
+          bestRelease = { build: parsed.build, commit: parsed.commit, tag: parsed.tag };
+          bestAsset = asset;
+        }
+      }
 
       // Update lastCheckAt
       const updatedMeta: VersionMetadata = {
@@ -329,22 +203,16 @@ export class IkLlamaUpdater extends EventEmitter {
       };
       writeVersionMetadata(this.baseDir, updatedMeta);
 
-      // Compare builds
-      const currentBuild = meta?.current?.build ?? 0;
-      const available = parsed.build > currentBuild;
-
-      let asset: AssetInfo | null = null;
+      const available = bestRelease !== null;
       if (available) {
-        const variant = await detectVariant();
-        asset = matchAsset(variant, parsed.assets);
-        this.emit("update-available", { build: parsed.build, commit: parsed.commit });
+        this.emit("update-available", { build: bestRelease!.build, commit: bestRelease!.commit });
       }
 
       const result: UpdateCheckResult = {
         available,
         current: meta?.current ?? null,
-        latest: { build: parsed.build, commit: parsed.commit, tag: parsed.tag },
-        asset,
+        latest: bestRelease,
+        asset: bestAsset,
       };
       this._lastCheckResult = result;
       return result;
@@ -371,6 +239,12 @@ export class IkLlamaUpdater extends EventEmitter {
     this._installing = true;
     try {
       await this._installInner(tag);
+    } catch (err) {
+      // Ensure _progress transitions to "error" so frontend polling picks it up.
+      // _installInner returns normally for its own error-emitting paths (rollback),
+      // so this only fires for unhandled throws (no update, download fail, etc.).
+      this.emit("error", { message: getErrorMessage(err) });
+      throw err;
     } finally {
       this._installing = false;
     }
@@ -402,7 +276,11 @@ export class IkLlamaUpdater extends EventEmitter {
         ? this._lastCheckResult
         : await this.checkForUpdates();
       if (!check.available || !check.latest || !check.asset) {
-        throw new Error("No update available");
+        const variant = await detectVariant();
+        throw new Error(
+          `No update available (no matching binary for ${variant.backend}` +
+          `${variant.cudaVersion ? `-${variant.cudaVersion}` : ""}-${variant.avx})`,
+        );
       }
       releaseInfo = check.latest;
       asset = check.asset;

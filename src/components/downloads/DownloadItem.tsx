@@ -1,6 +1,7 @@
 import { ActionIcon, Badge, Group, Progress, Stack, Text, Tooltip } from "@mantine/core";
 import { IconPlayerPause, IconPlayerPlay, IconX, IconCheck, IconAlertTriangle } from "@tabler/icons-react";
 import type { DownloadItem as DLItem } from "../../types/downloads";
+import { formatBytes } from "../../utils/formatters";
 import classes from "./DownloadsView.module.css";
 
 interface Props {
@@ -8,14 +9,6 @@ interface Props {
   onPause: (id: string) => void;
   onResume: (id: string) => void;
   onCancel: (id: string) => void;
-}
-
-function formatBytes(bytes: number): string {
-  if (bytes === 0) return "0 B";
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  const i = Math.floor(Math.log(bytes) / Math.log(1024));
-  const val = bytes / Math.pow(1024, i);
-  return `${val.toFixed(i > 1 ? 1 : 0)} ${units[i]}`;
 }
 
 function formatSpeed(bytesPerSec: number): string {

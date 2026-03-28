@@ -29,7 +29,7 @@ export interface MemoryGraphStats {
   messagesTotal: number;
   messagesKept: number;
   embeddingAvailable: boolean;
-  mindbaseAvailable: boolean;
+  memoryAvailable: boolean;
   memoriesCount: number;
 }
 
@@ -52,7 +52,7 @@ export const NODE_TYPE_LABELS: Record<MemoryGraphNode["type"], string> = {
   user: "User Message",
   assistant: "Assistant Response",
   tool: "Tool Call / Result",
-  memory: "MindBase Memory",
+  memory: "Qdrant Memory",
 };
 
 export const LINK_TYPE_LABELS: Record<MemoryGraphLink["type"], string> = {
@@ -67,8 +67,8 @@ export const LINK_COLORS: Record<MemoryGraphLink["type"], string> = {
   "memory-link": "rgba(6,182,212,0.4)",
 };
 
-/** Node size proportional to sqrt(tokens), clamped. */
+/** Node size proportional to sqrt(tokens), clamped with a clickable minimum. */
 export function nodeSize(tokens: number): number {
-  if (tokens === 0) return 1;
-  return Math.max(1.5, Math.min(12, Math.sqrt(tokens) * 0.25));
+  if (tokens === 0) return 2.5;
+  return Math.max(2.5, Math.min(12, Math.sqrt(tokens) * 0.25));
 }

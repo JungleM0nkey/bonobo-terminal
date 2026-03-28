@@ -51,6 +51,7 @@
         "react-force-graph-3d": "^1.29.1",
         "react-resizable-panels": "^2.1.0",
         "streamdown": "^2.4.0",
+        "three": "^0.183.2",
         "zustand": "^5.0.0",
       },
       "devDependencies": {

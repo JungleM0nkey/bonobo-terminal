@@ -6,6 +6,7 @@
  */
 import { describe, it, expect, beforeAll, afterAll, spyOn } from "bun:test";
 
+import * as authModule from "../services/auth.js";
 import { initAuth, validateToken, extractBearerToken } from "../services/auth.js";
 import { llamaManager } from "../services/llamaManager.js";
 import { Hono } from "hono";
@@ -100,7 +101,7 @@ describe("Llama routes: Auth enforcement", () => {
       activePresetId: "test-preset",
       routerMode: false,
     });
-    const devTokenSpy = spyOn(llamaManager, "getDevAuthToken").mockReturnValue(null);
+    const devTokenSpy = spyOn(authModule, "getDevAuthToken").mockReturnValue(null);
 
     const res = await app.request("/api/llama/config");
     expect(res.status).toBe(200);
@@ -157,7 +158,7 @@ describe("GET /api/llama/config", () => {
       activePresetId: "test-preset",
       routerMode: false,
     });
-    const devTokenSpy = spyOn(llamaManager, "getDevAuthToken").mockReturnValue(null);
+    const devTokenSpy = spyOn(authModule, "getDevAuthToken").mockReturnValue(null);
 
     const res = await app.request("/api/llama/config");
     expect(res.status).toBe(200);
@@ -181,7 +182,7 @@ describe("GET /api/llama/config", () => {
       activePresetId: "test-preset",
       routerMode: false,
     });
-    const devTokenSpy = spyOn(llamaManager, "getDevAuthToken").mockReturnValue("dev-secret-token");
+    const devTokenSpy = spyOn(authModule, "getDevAuthToken").mockReturnValue("dev-secret-token");
 
     const res = await app.request("/api/llama/config");
     expect(res.status).toBe(200);
@@ -202,7 +203,7 @@ describe("GET /api/llama/config", () => {
       activePresetId: null,
       routerMode: false,
     });
-    const devTokenSpy = spyOn(llamaManager, "getDevAuthToken").mockReturnValue(null);
+    const devTokenSpy = spyOn(authModule, "getDevAuthToken").mockReturnValue(null);
 
     const res = await app.request("/api/llama/config", {
       headers: authHeaders(),

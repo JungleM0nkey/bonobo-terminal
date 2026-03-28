@@ -1,5 +1,6 @@
 import type { SSEChunk, ToolCall } from "../types/index.js";
 import { repairJson } from "../utils/jsonRepair.js";
+import { recoverArgs } from "../utils/argRecovery.js";
 import { createLogger } from "../utils/logger.js";
 
 const log = createLogger("streamInterceptor");
@@ -20,6 +21,13 @@ export { repairJson } from "../utils/jsonRepair.js";
  *
  * Returns { name: "exec_command", arguments: { command: "ls -la ~" } }
  */
+/**
+ * Valid tool names contain only letters, digits, underscores, and hyphens.
+ * Rejects garbled names like "site:nixos.org\n</parameter" that occur when
+ * small models emit malformed XML and the regex captures garbage.
+ */
+const VALID_TOOL_NAME = /^[a-zA-Z][a-zA-Z0-9_-]*$/;
+
 function parseToolCallXml(xml: string): {
   name: string;
   arguments: Record<string, string>;
@@ -28,17 +36,34 @@ function parseToolCallXml(xml: string): {
   const funcMatch = xml.match(/<function=([^>]+)>/);
   if (!funcMatch) return null;
 
-  const name = funcMatch[1];
+  const name = funcMatch[1].trim();
+
+  // Reject garbled tool names (e.g., parameter values leaking into name position)
+  if (!VALID_TOOL_NAME.test(name)) {
+    log.warn(`Rejected malformed tool name from XML: ${JSON.stringify(name)}`);
+    return null;
+  }
+
   const args: Record<string, string> = {};
 
   // Extract all parameters
   const paramRegex = /<parameter=([^>]+)>\n?([\s\S]*?)\n?<\/parameter>/g;
   let match;
   while ((match = paramRegex.exec(xml)) !== null) {
-    args[match[1]] = match[2].trim();
+    args[match[1]] = sanitizeParamValue(match[2].trim());
   }
 
   return { name, arguments: args };
+}
+
+/**
+ * Strip XML tag fragments that small models sometimes leak into parameter values.
+ * E.g., a connection_id ending with "\n</function>\n</tool_call>" should be cleaned.
+ */
+function sanitizeParamValue(value: string): string {
+  return value
+    .replace(/<\/?(function|tool_call|parameter[^>]*)>/g, "")
+    .trim();
 }
 
 interface ToolCallDelta {
@@ -65,6 +90,8 @@ export class StreamInterceptor {
   private toolCallBuffer = "";
   private toolCallIndex = 0;
   private contentBuffer = "";
+  private failedToolCallParses = 0;
+  private static readonly MAX_FAILED_PARSES = 3;
 
   /**
    * Process a raw SSE data string from the LLM.
@@ -176,6 +203,109 @@ export class StreamInterceptor {
   }
 
   /**
+   * Generic streaming tag extraction engine.
+   *
+   * Scans `text` for delimited regions between `openTag` and `closeTag`,
+   * handling partial tags that may be split across SSE chunks.
+   *
+   * Returns the text outside the tags (`before`), the text inside (`inside`),
+   * any leftover text held back due to a partial tag match (`remaining`),
+   * and the updated `inTag` / `tagBuffer` state for the next call.
+   *
+   * Callers wire their own instance fields to the returned state.
+   */
+  private extractTaggedContent(
+    text: string,
+    openTag: string,
+    closeTag: string,
+    inTag: boolean,
+    tagBuffer: string,
+    options?: { streamInside?: boolean },
+  ): {
+    before: string;
+    inside: string[];
+    remaining: string;
+    inTag: boolean;
+    tagBuffer: string;
+  } {
+    const streamInside = options?.streamInside ?? false;
+    let before = "";
+    const inside: string[] = [];
+    let remaining = text;
+    let currentTagBuffer = tagBuffer;
+    let currentlyInTag = inTag;
+
+    while (remaining.length > 0) {
+      if (currentlyInTag) {
+        const endIdx = remaining.indexOf(closeTag);
+        if (endIdx !== -1) {
+          currentTagBuffer += remaining.slice(0, endIdx);
+          remaining = remaining.slice(endIdx + closeTag.length);
+          currentlyInTag = false;
+          inside.push(currentTagBuffer);
+          currentTagBuffer = "";
+        } else {
+          const partial = this.checkPartialTag(remaining, closeTag);
+          if (partial > 0) {
+            const safeContent = remaining.slice(0, remaining.length - partial);
+            if (streamInside && safeContent) {
+              // Emit buffered + safe content immediately, hold back only the partial tag
+              inside.push(currentTagBuffer + safeContent);
+              currentTagBuffer = remaining.slice(remaining.length - partial);
+            } else {
+              currentTagBuffer += remaining.slice(0, remaining.length - partial);
+              remaining = remaining.slice(remaining.length - partial);
+              currentTagBuffer += remaining;
+            }
+            remaining = "";
+            break; // Wait for more data
+          }
+          if (streamInside) {
+            // Emit all buffered + current content immediately
+            inside.push(currentTagBuffer + remaining);
+            currentTagBuffer = "";
+          } else {
+            currentTagBuffer += remaining;
+          }
+          remaining = "";
+        }
+      } else {
+        const startIdx = remaining.indexOf(openTag);
+        if (startIdx !== -1) {
+          before += remaining.slice(0, startIdx);
+          remaining = remaining.slice(startIdx + openTag.length);
+          currentlyInTag = true;
+          currentTagBuffer = "";
+        } else {
+          const partial = this.checkPartialTag(remaining, openTag);
+          if (partial > 0) {
+            before += remaining.slice(0, remaining.length - partial);
+            // Return the partial tag chars as `remaining` so the caller
+            // can stash them in the appropriate buffer for the next chunk
+            return {
+              before,
+              inside,
+              remaining: remaining.slice(remaining.length - partial),
+              inTag: currentlyInTag,
+              tagBuffer: currentTagBuffer,
+            };
+          }
+          before += remaining;
+          remaining = "";
+        }
+      }
+    }
+
+    return {
+      before,
+      inside,
+      remaining: "",
+      inTag: currentlyInTag,
+      tagBuffer: currentTagBuffer,
+    };
+  }
+
+  /**
    * Parse <tool_call> XML from content stream.
    *
    * Qwen3.5 emits tool calls as:
@@ -194,65 +324,42 @@ export class StreamInterceptor {
     content?: string;
     toolCallDeltas?: ToolCallDelta[];
   } {
-    let content = "";
-    let remaining = text;
+    const extracted = this.extractTaggedContent(
+      text,
+      "<tool_call>",
+      "</tool_call>",
+      this.inToolCall,
+      this.toolCallBuffer,
+    );
 
-    while (remaining.length > 0) {
-      if (this.inToolCall) {
-        // Look for </tool_call>
-        const endIdx = remaining.indexOf("</tool_call>");
-        if (endIdx !== -1) {
-          this.toolCallBuffer += remaining.slice(0, endIdx);
-          remaining = remaining.slice(endIdx + 12); // skip </tool_call>
-          this.inToolCall = false;
+    this.inToolCall = extracted.inTag;
+    this.toolCallBuffer = extracted.tagBuffer;
 
-          // Parse the completed tool call
-          const parsed = parseToolCallXml(this.toolCallBuffer);
-          if (parsed) {
-            const idx = this.toolCallIndex++;
-            this.pendingToolCalls.set(idx, {
-              index: idx,
-              id: `call_${crypto.randomUUID()}`,
-              name: parsed.name,
-              argumentsJson: JSON.stringify(parsed.arguments),
-            });
-          }
-          this.toolCallBuffer = "";
-        } else {
-          // Check for partial </tool_call> at end
-          const partial = this.checkPartialTag(remaining, "</tool_call>");
-          if (partial > 0) {
-            this.toolCallBuffer += remaining.slice(0, remaining.length - partial);
-            remaining = remaining.slice(remaining.length - partial);
-            // Keep remaining in a temp buffer — but for simplicity just buffer all
-            this.toolCallBuffer += remaining;
-            remaining = "";
-          } else {
-            this.toolCallBuffer += remaining;
-            remaining = "";
-          }
-        }
+    // Stash any partial open-tag residual back in contentBuffer for next chunk
+    if (extracted.remaining) {
+      this.contentBuffer = extracted.remaining + this.contentBuffer;
+    }
+
+    let content = extracted.before;
+
+    // Post-process each completed tool call block
+    for (const block of extracted.inside) {
+      const parsed = parseToolCallXml(block);
+      if (parsed) {
+        this.failedToolCallParses = 0;
+        const idx = this.toolCallIndex++;
+        this.pendingToolCalls.set(idx, {
+          index: idx,
+          id: `call_${crypto.randomUUID()}`,
+          name: parsed.name,
+          argumentsJson: JSON.stringify(parsed.arguments),
+        });
       } else {
-        // Look for <tool_call>
-        const startIdx = remaining.indexOf("<tool_call>");
-        if (startIdx !== -1) {
-          content += remaining.slice(0, startIdx);
-          remaining = remaining.slice(startIdx + 11); // skip <tool_call>
-          this.inToolCall = true;
-          this.toolCallBuffer = "";
-        } else {
-          // Check for partial <tool_call> at end
-          const partial = this.checkPartialTag(remaining, "<tool_call>");
-          if (partial > 0) {
-            content += remaining.slice(0, remaining.length - partial);
-            // Hold the partial tag — we need to keep it somewhere
-            // Put it back in the content buffer for next round
-            this.contentBuffer = remaining.slice(remaining.length - partial) + this.contentBuffer;
-            remaining = "";
-          } else {
-            content += remaining;
-            remaining = "";
-          }
+        this.failedToolCallParses++;
+        if (this.failedToolCallParses >= StreamInterceptor.MAX_FAILED_PARSES) {
+          // Model is stuck generating malformed tool calls -- stop parsing them
+          // and emit remaining text as content to break the silent loop
+          this.inToolCall = false;
         }
       }
     }
@@ -273,67 +380,24 @@ export class StreamInterceptor {
     content?: string;
     thinking?: string;
   } {
-    let content = "";
-    let thinking = "";
-
-    // Process character by character through the buffer
+    // Prepend incoming text to the content buffer (may contain partial tag leftovers)
     this.contentBuffer += text;
 
-    while (this.contentBuffer.length > 0) {
-      if (this.inThinking) {
-        // Look for </think>
-        const endIdx = this.contentBuffer.indexOf("</think>");
-        if (endIdx !== -1) {
-          thinking += this.contentBuffer.slice(0, endIdx);
-          this.contentBuffer = this.contentBuffer.slice(endIdx + 8);
-          this.inThinking = false;
-        } else {
-          // Check if we might have a partial </think> at the end
-          const possiblePartial = this.checkPartialTag(
-            this.contentBuffer,
-            "</think>"
-          );
-          if (possiblePartial > 0) {
-            thinking += this.contentBuffer.slice(
-              0,
-              this.contentBuffer.length - possiblePartial
-            );
-            this.contentBuffer = this.contentBuffer.slice(
-              this.contentBuffer.length - possiblePartial
-            );
-            break; // Wait for more data
-          }
-          thinking += this.contentBuffer;
-          this.contentBuffer = "";
-        }
-      } else {
-        // Look for <think>
-        const startIdx = this.contentBuffer.indexOf("<think>");
-        if (startIdx !== -1) {
-          content += this.contentBuffer.slice(0, startIdx);
-          this.contentBuffer = this.contentBuffer.slice(startIdx + 7);
-          this.inThinking = true;
-        } else {
-          // Check for partial <think> at the end
-          const possiblePartial = this.checkPartialTag(
-            this.contentBuffer,
-            "<think>"
-          );
-          if (possiblePartial > 0) {
-            content += this.contentBuffer.slice(
-              0,
-              this.contentBuffer.length - possiblePartial
-            );
-            this.contentBuffer = this.contentBuffer.slice(
-              this.contentBuffer.length - possiblePartial
-            );
-            break; // Wait for more data
-          }
-          content += this.contentBuffer;
-          this.contentBuffer = "";
-        }
-      }
-    }
+    const extracted = this.extractTaggedContent(
+      this.contentBuffer,
+      "<think>",
+      "</think>",
+      this.inThinking,
+      "", // thinking uses no persistent tag buffer -- inside content goes straight to output
+      { streamInside: true },
+    );
+
+    this.inThinking = extracted.inTag;
+    // Anything held back (partial tags or still-inside-tag buffer) stays in contentBuffer
+    this.contentBuffer = extracted.remaining || extracted.tagBuffer;
+
+    const content = extracted.before;
+    const thinking = extracted.inside.join("");
 
     const result: { content?: string; thinking?: string } = {};
     if (content) result.content = content;
@@ -385,6 +449,10 @@ export class StreamInterceptor {
           args = { _raw: delta.argumentsJson };
         }
       }
+      // Attempt recovery for garbled args (corrupted keys or _raw fallback).
+      // Small models frequently emit broken XML that produces _raw or wrong keys.
+      args = recoverArgs(delta.name, args);
+
       calls.push({
         id: delta.id,
         name: delta.name,
@@ -393,6 +461,48 @@ export class StreamInterceptor {
     }
     this.pendingToolCalls.clear();
     return calls;
+  }
+
+  /**
+   * Rescue XML tool calls from content when native mode model falls back to XML output.
+   *
+   * Called by roundExecutor when the stream ends (isDone) and no structured tool calls
+   * were detected. If the accumulated content contains `<function=...>` XML, parse it
+   * and return tool calls. This handles models that output XML text instead of using
+   * the grammar-constrained tool_calls format.
+   */
+  rescueXmlToolCalls(content: string): ToolCall[] {
+    if (!content.includes("<function=")) return [];
+
+    const xmlBlocks = content.match(/<function=[\s\S]*?<\/function>/g);
+    if (!xmlBlocks || xmlBlocks.length === 0) return [];
+
+    const calls: ToolCall[] = [];
+    for (const block of xmlBlocks) {
+      const parsed = parseToolCallXml(block);
+      if (parsed) {
+        log.info(`Rescued XML tool call from content: ${parsed.name}`);
+        calls.push({
+          id: `rescue_${crypto.randomUUID()}`,
+          name: parsed.name,
+          arguments: parsed.arguments,
+        });
+      }
+    }
+    return calls;
+  }
+
+  /**
+   * Inject a tool call into pending state (used by XML rescue to feed calls
+   * back into the normal flushToolCalls → dispatch pipeline).
+   */
+  injectToolCall(index: number, id: string, name: string, args: Record<string, unknown>): void {
+    this.pendingToolCalls.set(index, {
+      index,
+      id,
+      name,
+      argumentsJson: JSON.stringify(args),
+    });
   }
 
   /**

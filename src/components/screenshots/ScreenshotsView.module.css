@@ -129,11 +129,11 @@
   z-index: 10;
   padding: 4px 12px;
   border-radius: 4px;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 11px;
   color: var(--mantine-color-text);
   background: light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-5));
-  border: 1px solid var(--mantine-color-default-border);
+  border: var(--border-default);
   white-space: nowrap;
   opacity: 0;
   transition: opacity 150ms ease;

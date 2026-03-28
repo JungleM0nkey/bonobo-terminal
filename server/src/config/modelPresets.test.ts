@@ -56,7 +56,7 @@ describe("findPreset", () => {
 });
 
 describe("presetToArgs", () => {
-  it("for a 9B preset includes -fa, --jinja, --reasoning-budget but NOT --spec-type (disabled for native tool calling)", () => {
+  it("for a 9B preset includes -fa, --jinja, --reasoning-budget and SKIPS spec-type (native tool calling enabled)", () => {
     const preset = findPreset("qwen3.5-9b-q4km")!;
     const args = presetToArgs(preset);
 
@@ -64,12 +64,22 @@ describe("presetToArgs", () => {
     expect(args).toContain("--jinja");
     expect(args).toContain("--reasoning-budget");
 
-    // spec-type is skipped when nativeToolCalling is true to avoid ik_llama SIGABRT crash
+    // nativeToolCalling is true — spec-decoding is skipped (incompatible with native tools)
     expect(args).not.toContain("--spec-type");
     expect(args).not.toContain("--draft");
+    expect(args).not.toContain("--draft-min");
+    expect(args).not.toContain("--spec-ngram-size-n");
 
     const budgetIdx = args.indexOf("--reasoning-budget");
     expect(args[budgetIdx + 1]).toBe("8192");
+  });
+
+  it("includes --cache-ram for host-memory prompt caching", () => {
+    const preset = findPreset("qwen3.5-9b-q4km")!;
+    const args = presetToArgs(preset);
+    const idx = args.indexOf("--cache-ram");
+    expect(idx).not.toBe(-1);
+    expect(args[idx + 1]).toBe("16384");
   });
 
   it("includes -ngl with the correct value", () => {
@@ -142,17 +152,39 @@ describe("generateRouterPresetIni", () => {
     }
   });
 
-  it("skips spec-type when nativeToolCalling is true", () => {
-    const preset = ALL_PRESETS.find((p) => p.nativeToolCalling && p.specType);
-    if (!preset) return; // skip if no such preset exists
-    const ini = generateRouterPresetIni([preset], preset.id);
-    expect(ini).not.toContain("spec-type");
+  it("skips spec-type when nativeToolCalling is true (spec-decode incompatible with native tools)", () => {
+    // All local presets now have nativeToolCalling=true, which auto-skips spec-decoding.
+    // This synthetic preset verifies the guard logic in presetToArgs directly.
+    const args = presetToArgs({
+      id: "test-guard",
+      label: "Test",
+      description: "",
+      modelPath: "/tmp/test.gguf",
+      contextSize: 4096,
+      flashAttention: false,
+      jinja: true,
+      noContextShift: false,
+      nativeToolCalling: true,
+      specType: "ngram-mod",
+      draftMax: 16,
+    } as any);
+
+    expect(args).not.toContain("--spec-type");
+    expect(args).not.toContain("--draft");
   });
 
-  it("all 9B presets have n-gpu-layers = 40 (RAM KV spillover safety)", () => {
+  it("each preset has correct n-gpu-layers in router INI", () => {
     const ini = generateRouterPresetIni(MODEL_PRESETS, DEFAULT_PRESET_ID);
-    for (const _preset of MODEL_PRESETS) {
-      expect(ini).toContain(`n-gpu-layers = 40`);
+    for (const preset of MODEL_PRESETS) {
+      const expected = `n-gpu-layers = ${preset.gpuLayers ?? 999}`;
+      // Verify the preset's section contains the right value
+      const sectionHeader = `[${preset.id}]`;
+      expect(ini).toContain(sectionHeader);
+      // Extract section content
+      const sectionStart = ini.indexOf(sectionHeader);
+      const nextSection = ini.indexOf("\n[", sectionStart + 1);
+      const section = ini.slice(sectionStart, nextSection === -1 ? undefined : nextSection);
+      expect(section).toContain(expected);
     }
   });
 });
@@ -250,6 +282,160 @@ describe("softContextBudget", () => {
       expect(p.softContextBudget).toBeDefined();
       expect(p.softContextBudget).toBeLessThanOrEqual(p.contextSize);
     }
+  });
+});
+
+describe("vision / mmproj", () => {
+  it("Qwen3.5-9B presets have vision enabled with mmproj path", () => {
+    const visionIds = ["qwen3.5-9b-q4km", "qwen3.5-9b-q6k", "qwen3.5-9b-q8"];
+    for (const id of visionIds) {
+      const p = findPreset(id)!;
+      expect(p.vision).toBe(true);
+      expect(p.mmproj).toBeDefined();
+      expect(p.mmproj).toContain("mmproj-Qwen3.5-9B-F16.gguf");
+    }
+  });
+
+  it("non-vision presets do not have mmproj set", () => {
+    const noVisionIds = ["qwen3.5-9b-uncensored-q8", "omnicoder-9b-q8"];
+    for (const id of noVisionIds) {
+      const p = findPreset(id)!;
+      expect(p.vision).toBeUndefined();
+      expect(p.mmproj).toBeUndefined();
+    }
+  });
+
+  it("presetToArgs includes --mmproj for vision presets", () => {
+    const preset = findPreset("qwen3.5-9b-q4km")!;
+    const args = presetToArgs(preset);
+    const idx = args.indexOf("--mmproj");
+    expect(idx).not.toBe(-1);
+    expect(args[idx + 1]).toContain("mmproj-Qwen3.5-9B-F16.gguf");
+  });
+
+  it("presetToArgs omits --mmproj for non-vision presets", () => {
+    const preset = findPreset("omnicoder-9b-q8")!;
+    const args = presetToArgs(preset);
+    expect(args).not.toContain("--mmproj");
+  });
+
+  it("router INI includes mmproj for vision presets", () => {
+    const ini = generateRouterPresetIni(MODEL_PRESETS, DEFAULT_PRESET_ID);
+    expect(ini).toContain("mmproj = ");
+    expect(ini).toContain("mmproj-Qwen3.5-9B-F16.gguf");
+  });
+
+  it("remote presets do not have mmproj (vision handled by provider)", () => {
+    const remote = ALL_PRESETS.filter((p) => p.remote);
+    for (const p of remote) {
+      expect(p.mmproj).toBeUndefined();
+    }
+  });
+
+  it("remote vision presets have vision: true", () => {
+    const qwen397b = findPreset("synthetic-qwen3.5-397b")!;
+    expect(qwen397b.vision).toBe(true);
+    const kimi = findPreset("synthetic-kimi-k2.5")!;
+    expect(kimi.vision).toBe(true);
+  });
+
+  it("text-only remote presets do not have vision set", () => {
+    const textOnly = ["synthetic-deepseek-v3.2", "synthetic-glm-4.7-flash", "synthetic-nemotron-3-super"];
+    for (const id of textOnly) {
+      const p = findPreset(id)!;
+      expect(p.vision).toBeUndefined();
+    }
+  });
+});
+
+describe("preset batch size (VRAM optimization)", () => {
+  it("Q8_0 65K presets have reduced batch size to shrink compute buffer", () => {
+    const q8Ids = ["qwen3.5-9b-q8", "qwen3.5-9b-uncensored-q8", "omnicoder-9b-q8"];
+    for (const id of q8Ids) {
+      const p = findPreset(id)!;
+      expect(p.batchSize).toBe(512);
+      expect(p.ubatchSize).toBe(256);
+      // 28 of 40 layers on GPU — mmproj vision model adds ~876 MiB,
+      // requiring more CPU offload on 16 GB GPUs with desktop VRAM usage
+      expect(p.gpuLayers).toBe(28);
+    }
+  });
+
+  it("smaller quant presets do not need batch size reduction", () => {
+    const smallIds = ["qwen3.5-9b-q4km", "qwen3.5-9b-q6k"];
+    for (const id of smallIds) {
+      const p = findPreset(id)!;
+      expect(p.batchSize).toBeUndefined();
+      expect(p.ubatchSize).toBeUndefined();
+    }
+  });
+
+  it("presetToArgs includes -b and -ub when batch sizes are set", () => {
+    const preset = findPreset("qwen3.5-9b-q8")!;
+    const args = presetToArgs(preset);
+    const bIdx = args.indexOf("-b");
+    expect(bIdx).not.toBe(-1);
+    expect(args[bIdx + 1]).toBe("512");
+    const ubIdx = args.indexOf("-ub");
+    expect(ubIdx).not.toBe(-1);
+    expect(args[ubIdx + 1]).toBe("256");
+  });
+
+  it("presetToArgs omits -b and -ub when batch sizes are not set", () => {
+    const preset = findPreset("qwen3.5-9b-q4km")!;
+    const args = presetToArgs(preset);
+    expect(args).not.toContain("-b");
+    expect(args).not.toContain("-ub");
+  });
+
+  it("router INI includes batch-size for Q8 presets", () => {
+    const ini = generateRouterPresetIni(MODEL_PRESETS, DEFAULT_PRESET_ID);
+    // Q8 preset should have batch-size
+    const lines = ini.split("\n");
+    let inQ8Section = false;
+    let hasBatchSize = false;
+    for (const line of lines) {
+      if (line === "[qwen3.5-9b-q8]") { inQ8Section = true; continue; }
+      if (inQ8Section && line.startsWith("[")) break;
+      if (inQ8Section && line === "batch-size = 512") hasBatchSize = true;
+    }
+    expect(hasBatchSize).toBe(true);
+  });
+});
+
+describe("Q4_K_M MoE preset (--fit auto-offload)", () => {
+  it("uses --fit for automatic tensor placement", () => {
+    const p = findPreset("qwen3.5-35b-a3b-q4km")!;
+    expect(p).toBeDefined();
+    expect(p.autoFit).toBe(true);
+    expect(p.cpuMoe).toBeUndefined();
+    expect(p.contextSize).toBe(32768);
+    expect(p.cacheTypeK).toBe("q4_0");
+    expect(p.cacheTypeV).toBe("q4_0");
+  });
+
+  it("emits --fit in CLI args and not --cpu-moe", () => {
+    const p = findPreset("qwen3.5-35b-a3b-q4km")!;
+    const args = presetToArgs(p);
+    expect(args).toContain("--fit");
+    expect(args).not.toContain("--cpu-moe");
+  });
+
+  it("disables speculative decoding (MoE model)", () => {
+    const p = findPreset("qwen3.5-35b-a3b-q4km")!;
+    expect(p.specType).toBeUndefined();
+    expect(p.draftMax).toBeUndefined();
+    expect(p.draftMin).toBeUndefined();
+    expect(p.specNgramSizeN).toBeUndefined();
+  });
+
+  it("Q3_K_S MoE uses q4_0 KV cache and fits fully on GPU (no --fit needed)", () => {
+    const p = findPreset("qwen3.5-35b-a3b-q3ks")!;
+    expect(p.gpuLayers).toBe(999);
+    expect(p.cacheTypeK).toBe("q4_0");
+    expect(p.cacheTypeV).toBe("q4_0");
+    expect(p.autoFit).toBeUndefined();
+    expect(p.cpuMoe).toBeUndefined();
   });
 });
 

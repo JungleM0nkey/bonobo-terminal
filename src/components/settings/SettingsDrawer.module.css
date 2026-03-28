@@ -4,15 +4,17 @@
   display: flex;
   align-items: stretch;
   border-bottom: 1px solid var(--mantine-color-default-border);
-  padding: 0 16px;
+  padding: 0;
   flex-shrink: 0;
+  min-height: 35px;
+  background: var(--mantine-color-body);
 }
 
 .tab {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 10px 14px 8px;
+  padding: 7px 14px;
   border: none;
   border-radius: 0;
   border-bottom: 2px solid transparent;
@@ -20,7 +22,7 @@
   background: none;
   cursor: pointer;
   white-space: nowrap;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 11px;
   color: var(--mantine-color-dimmed);
   transition: color 40ms ease, border-color 40ms ease, background 40ms ease;
@@ -62,22 +64,17 @@
   min-height: 0;
 }
 
-/* ── Section dividers inside Connections tab ──────────────── */
-
-.sectionDivider {
-  height: 1px;
-  background: var(--mantine-color-default-border);
-  margin: 4px 0;
-}
+/* ── Connection sections ──────────────────────────────────── */
 
 .sectionRow {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  user-select: none;
 }
 
 .sectionLabel {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.05em;
@@ -94,25 +91,32 @@
   opacity: 0.6;
 }
 
+.sectionDivider {
+  height: 1px;
+  background: var(--mantine-color-default-border);
+  margin: 6px 0;
+}
+
 .addIconBtn {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
-  border: none;
+  width: 22px;
+  height: 22px;
+  border: var(--border-default);
   border-radius: 0;
   background: none;
   cursor: pointer;
   color: var(--mantine-color-dimmed);
-  transition: background 40ms ease, color 40ms ease;
+  transition: background 40ms ease, color 40ms ease, border-color 40ms ease;
 
   &:hover {
     background: light-dark(
       var(--mantine-color-gray-2),
-      rgba(255, 255, 255, 0.06)
+      rgba(255, 255, 255, 0.08)
     );
     color: var(--mantine-color-text);
+    border-color: var(--mantine-color-text);
   }
 }
 
@@ -125,7 +129,7 @@
 }
 
 .settingLabel {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
   color: var(--mantine-color-text);
 }

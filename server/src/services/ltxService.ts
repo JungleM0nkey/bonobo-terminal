@@ -1,6 +1,8 @@
 import { createLogger } from "../utils/logger.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
+import { AsyncLock } from "../utils/asyncLock.js";
 import { llamaManager } from "./llamaManager.js";
+import { MELMBOX_HOST } from "../config/networkRegistry.js";
 
 const log = createLogger("ltx-service");
 
@@ -8,7 +10,7 @@ const log = createLogger("ltx-service");
 // Constants
 // ---------------------------------------------------------------------------
 
-const LTX_HOST = "192.168.30.50";
+const LTX_HOST = MELMBOX_HOST;
 const LTX_PORT = 8188;
 const LTX_BASE_URL = `http://${LTX_HOST}:${LTX_PORT}`;
 const MELMBOX_SSH = "melmbox";
@@ -23,6 +25,16 @@ const FAILURE_WINDOW_MS = 5 * 60 * 1000;
 const VRAM_THRESHOLD_MB = 4096;
 const VRAM_MAX_AFTER_UNLOAD_MB = 6144;
 const OLLAMA_PORT = 11434;
+
+// Docker containers to stop/start on melmbox for RAM headroom.
+// The text encoder runs on CPU and needs ~11 GB RAM.
+// Override via LTX_HEAVY_CONTAINERS env var (comma-separated).
+const HEAVY_CONTAINERS_DEFAULT =
+  "mindbase-ollama-dev,jellyfin,clamav,clamav-web,selenium-hub,selenium-chrome,selenium-firefox,docling,playwright-chrome";
+const HEAVY_CONTAINERS = (process.env.LTX_HEAVY_CONTAINERS ?? HEAVY_CONTAINERS_DEFAULT)
+  .split(",")
+  .map((s) => s.trim())
+  .filter(Boolean);
 
 // ---------------------------------------------------------------------------
 // Types
@@ -47,7 +59,7 @@ interface LtxHealth {
 
 class LtxService {
   private _state: LtxState = "idle";
-  private _opLock: Promise<void> = Promise.resolve();
+  private _opLock = new AsyncLock("ltx");
   private _idleTimer: ReturnType<typeof setTimeout> | null = null;
   private _failures: number[] = [];
   private _errorCooldownUntil = 0;
@@ -78,38 +90,9 @@ class LtxService {
    * Only one lifecycle operation can execute at a time. Concurrent callers
    * queue behind the current one.
    */
-  private withLock<T>(label: string, fn: () => Promise<T>, timeoutMs = SSH_PROCESS_TIMEOUT_MS): Promise<T> {
-    const prev = this._opLock;
-    let resolve!: () => void;
-    this._opLock = new Promise<void>((r) => { resolve = r; });
-
-    return prev.catch(() => {}).then(async () => {
-      log.info(`lock acquired: ${label}`);
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      try {
-        const result = await Promise.race([
-          fn(),
-          new Promise<never>((_, reject) => {
-            timer = setTimeout(
-              () => reject(new Error(`Operation "${label}" timed out after ${timeoutMs}ms`)),
-              timeoutMs,
-            );
-          }),
-        ]);
-        clearTimeout(timer);
-        return result;
-      } catch (err) {
-        clearTimeout(timer);
-        const msg = getErrorMessage(err);
-        if (msg.includes("timed out")) {
-          log.error(`${msg} -- force-cleaning up`);
-          this.setState("error");
-        }
-        throw err;
-      } finally {
-        log.info(`lock released: ${label}`);
-        resolve();
-      }
+  private withLock<T>(_label: string, fn: () => Promise<T>, timeoutMs = SSH_PROCESS_TIMEOUT_MS): Promise<T> {
+    return this._opLock.withLock(fn, timeoutMs, () => {
+      this.setState("error");
     });
   }
 
@@ -138,6 +121,32 @@ class LtxService {
     ]);
 
     return { stdout: stdout.trim(), stderr: stderr.trim(), exitCode };
+  }
+
+  // ---- RAM management (stop/start heavy containers) ----------------------
+
+  /**
+   * Stop heavy Docker containers on melmbox to free RAM for the text encoder.
+   * The Gemma text encoder runs on CPU and needs ~11 GB RAM.
+   */
+  private async freeRam(): Promise<void> {
+    const containerList = HEAVY_CONTAINERS.join(" ");
+    log.info(`Stopping heavy containers for RAM headroom: ${containerList}`);
+    const { exitCode } = await this.sshExec(
+      `docker stop ${containerList} 2>/dev/null; true`,
+    );
+    if (exitCode !== 0 && exitCode !== 255) {
+      log.warn("Some containers may not have stopped");
+    }
+  }
+
+  /**
+   * Restart previously stopped containers after ComfyUI shuts down.
+   */
+  private async restoreContainers(): Promise<void> {
+    const containerList = HEAVY_CONTAINERS.join(" ");
+    log.info(`Restarting containers: ${containerList}`);
+    await this.sshExec(`docker start ${containerList} 2>/dev/null; true`);
   }
 
   // ---- VRAM pre-flight ----------------------------------------------------
@@ -275,12 +284,15 @@ class LtxService {
       this.setState("starting");
 
       try {
+        // Free RAM by stopping heavy containers
+        await this.freeRam();
+
         // VRAM pre-flight
         await this.checkVram();
 
         // Start ComfyUI process via startup script (nohup + background)
         const { exitCode, stderr } = await this.sshExec(
-          `nohup ${LTX_DIR}/start.sh > /tmp/comfyui.log 2>&1 &`,
+          `nohup bash ${LTX_DIR}/start.sh > /tmp/comfyui.log 2>&1 &`,
         );
 
         if (exitCode === 255) {
@@ -369,9 +381,10 @@ class LtxService {
       }
 
       try {
-        // Kill ComfyUI process via stop script
+        // Kill ComfyUI process — use bash prefix for NixOS compatibility,
+        // fall back to pkill if stop.sh fails
         const { exitCode, stderr } = await this.sshExec(
-          `${LTX_DIR}/stop.sh`,
+          `bash ${LTX_DIR}/stop.sh 2>/dev/null || pkill -f 'python.*main.py.*8188' 2>/dev/null; true`,
         );
 
         if (exitCode !== 0 && exitCode !== 255) {
@@ -383,6 +396,13 @@ class LtxService {
 
       this.setState("idle");
       log.info("LTX container stopped");
+
+      // Restore heavy containers
+      try {
+        await this.restoreContainers();
+      } catch (err) {
+        log.warn(`Failed to restore containers: ${getErrorMessage(err)}`);
+      }
     });
   }
 

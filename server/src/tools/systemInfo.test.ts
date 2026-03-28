@@ -76,7 +76,7 @@ describe("formatServices", () => {
       nativeTools: true,
       serviceProbes: new Map([
         ["Ollama (melmbox:11434)", true],
-        ["MindBase (melmbox:18003)", false],
+        ["Qdrant (melmbox:6333)", false],
       ]),
       mcpServers: ["airis-gateway", "crawl4ai"],
     });

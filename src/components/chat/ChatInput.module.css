@@ -6,9 +6,9 @@
 }
 
 .container {
-  border: 1px solid var(--mantine-color-default-border);
+  border: var(--border-default);
   border-radius: 2px;
-  background: light-dark(var(--mantine-color-white), var(--mantine-color-dark-7));
+  background: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-8));
   overflow: hidden;
   transition: box-shadow 40ms ease;
 
@@ -76,7 +76,7 @@
 
 .prompt {
   flex-shrink: 0;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 13px;
   font-weight: 500;
   color: var(--mantine-primary-color-filled);
@@ -92,12 +92,12 @@
 
   & textarea {
     padding: 8px 4px;
-    font-family: 'JetBrains Mono', monospace;
+    font-family: var(--font-mono);
     font-size: 13px;
   }
 
   & textarea::placeholder {
-    font-family: 'JetBrains Mono', monospace;
+    font-family: var(--font-mono);
     font-size: 13px;
     opacity: 0.4;
   }
@@ -145,7 +145,7 @@
 }
 
 .statusText {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 11px;
   color: var(--mantine-color-dimmed);
   user-select: none;
@@ -164,7 +164,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 10px;
   color: var(--mantine-color-dimmed);
   user-select: none;
@@ -231,7 +231,7 @@
 }
 
 .startBtn {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 11px;
   border-radius: 2px;
 }
@@ -250,11 +250,11 @@
 }
 
 .kbToggle {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 9px;
   font-weight: 600;
   padding: 1px 5px;
-  border: 1px solid var(--mantine-color-default-border);
+  border: var(--border-default);
   border-radius: 2px;
   background: var(--mantine-color-dark-7);
   color: var(--mantine-color-dimmed);

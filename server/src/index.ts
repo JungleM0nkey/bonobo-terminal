@@ -1,6 +1,7 @@
 // Register all tool implementations
 import "./tools/index.js";
 
+import type { ServerWebSocket } from "bun";
 import { createLogger } from "./utils/logger.js";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
@@ -20,6 +21,7 @@ import { screenshotRoutes } from "./routes/screenshots.js";
 import { llamaUpdateRoutes } from "./routes/llamaUpdate.js";
 import { benchmarkRoutes } from "./routes/benchmarks.js";
 import { knowledgeRoutes } from "./routes/knowledge.js";
+import { mediaRoutes } from "./routes/media.js";
 import { llamaManager } from "./services/llamaManager.js";
 import { ikLlamaUpdater } from "./services/ikLlamaUpdater.js";
 import { downloadManager } from "./services/downloadManager.js";
@@ -42,7 +44,8 @@ import {
 } from "./services/auth.js";
 import { ptyManager } from "./services/ptyManager.js";
 import { sshManager } from "./services/sshManager.js";
-import { mcpClient, DEFAULT_MCP_SERVERS } from "./services/mcpClient.js";
+import { mcpClient } from "./services/mcpClient.js";
+import { DEFAULT_MCP_SERVERS } from "./config/mcpServers.js";
 import { init as initCliToolLayer } from "./services/cliToolLayer.js";
 import { closeToolResultStore } from "./services/toolResultStore.js";
 import { closeKnowledgeIndex } from "./services/knowledgeIndex.js";
@@ -140,6 +143,7 @@ app.route("/api", screenshotRoutes);
 app.route("/api", llamaUpdateRoutes);
 app.route("/api", benchmarkRoutes);
 app.route("/api", knowledgeRoutes);
+app.route("/api", mediaRoutes);
 
 // Serve frontend static files in production (Docker build copies dist → server/public)
 app.use("/*", serveStatic({ root: "./public" }));
@@ -147,6 +151,18 @@ app.use("/*", serveStatic({ root: "./public" }));
 const port = Number(process.env.PORT) || 3000;
 
 type WSData = (TerminalWSData | ApprovalWSData) & { channel: string; authenticated: boolean };
+
+/**
+ * Narrow a generic WSData socket to a channel-specific type.
+ * Safe because WSData is a superset of both TerminalWSData and ApprovalWSData
+ * (all share `convId`), and the channel discriminant guarantees correctness.
+ */
+function asTerminalWS(ws: ServerWebSocket<WSData>): ServerWebSocket<TerminalWSData> {
+  return ws as unknown as ServerWebSocket<TerminalWSData>;
+}
+function asApprovalWS(ws: ServerWebSocket<WSData>): ServerWebSocket<ApprovalWSData> {
+  return ws as unknown as ServerWebSocket<ApprovalWSData>;
+}
 
 const server = Bun.serve<WSData>({
   port,
@@ -193,9 +209,9 @@ const server = Bun.serve<WSData>({
             data.authenticated = true;
             // Now that auth succeeded, fire the channel-specific open handler
             if (data.channel === "terminal") {
-              handleTerminalOpen(ws as any);
+              handleTerminalOpen(asTerminalWS(ws));
             } else if (data.channel === "approval") {
-              handleApprovalOpen(ws as any);
+              handleApprovalOpen(asApprovalWS(ws));
             }
             return;
           }
@@ -214,9 +230,9 @@ const server = Bun.serve<WSData>({
             ? message
             : ((message as Buffer).buffer as ArrayBuffer);
       if (data.channel === "terminal") {
-        handleTerminalMessage(ws as any, msg);
+        handleTerminalMessage(asTerminalWS(ws), msg);
       } else if (data.channel === "approval") {
-        handleApprovalMessage(ws as any, msg);
+        handleApprovalMessage(asApprovalWS(ws), msg);
       }
     },
     close(ws) {
@@ -224,9 +240,9 @@ const server = Bun.serve<WSData>({
       // Only call close handlers if the connection was authenticated (handlers were initialized)
       if (data.authenticated) {
         if (data.channel === "terminal") {
-          handleTerminalClose(ws as any);
+          handleTerminalClose(asTerminalWS(ws));
         } else if (data.channel === "approval") {
-          handleApprovalClose(ws as any);
+          handleApprovalClose(asApprovalWS(ws));
         }
       }
     },

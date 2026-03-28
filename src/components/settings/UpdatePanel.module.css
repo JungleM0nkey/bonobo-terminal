@@ -1,0 +1,349 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.loadingContainer {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 32px 0;
+}
+
+/* ── Version table ──────────────────────────────────────────── */
+
+.versionTable {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: var(--border-default);
+  background: light-dark(
+    var(--mantine-color-gray-0),
+    var(--mantine-color-dark-6)
+  );
+}
+
+.versionRow {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.versionLabel {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--mantine-color-dimmed);
+  flex-shrink: 0;
+  min-width: 68px;
+}
+
+.versionValue {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mantine-color-text);
+}
+
+.versionMeta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--mantine-color-dimmed);
+}
+
+.versionLink {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mantine-color-teal-5);
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.versionLinkDim {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mantine-color-text);
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.commitHash {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--mantine-color-dimmed);
+  margin-left: 6px;
+}
+
+.staleBadge {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--mantine-color-yellow-6);
+  margin-left: 6px;
+  font-style: italic;
+}
+
+/* ── Status badges ──────────────────────────────────────────── */
+
+.upToDate {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--mantine-color-green-6);
+}
+
+.updateAvailable {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--mantine-color-teal-5);
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--mantine-color-teal-9) 20%, transparent);
+  background: color-mix(in srgb, var(--mantine-color-teal-9) 10%, transparent);
+}
+
+.assetName {
+  font-size: 9px;
+  color: var(--mantine-color-dimmed);
+  margin-top: 3px;
+  word-break: break-all;
+}
+
+/* ── Confirmation panel (E9) ────────────────────────────────── */
+
+.confirmPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  background: color-mix(in srgb, var(--mantine-color-teal-9) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--mantine-color-teal-9) 20%, transparent);
+}
+
+.confirmTitle {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--mantine-color-text);
+}
+
+.confirmDetails {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.confirmRow {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.confirmKey {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--mantine-color-dimmed);
+  flex-shrink: 0;
+  min-width: 48px;
+}
+
+.confirmVal {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--mantine-color-text);
+  word-break: break-all;
+}
+
+.confirmWarning {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--mantine-color-yellow-6);
+}
+
+/* ── Progress (E11/E12) ─────────────────────────────────────── */
+
+.progressBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.progressRow {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--mantine-color-dimmed);
+}
+
+.progressBar {
+  height: 4px;
+  background: light-dark(
+    var(--mantine-color-gray-2),
+    var(--mantine-color-dark-5)
+  );
+  overflow: hidden;
+}
+
+.progressFill {
+  height: 100%;
+  background: var(--mantine-color-teal-6);
+  transition: width 200ms ease;
+}
+
+.cancelBtn {
+  align-self: flex-start;
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+/* ── Feedback messages (E13) ────────────────────────────────── */
+
+.feedbackMsg {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--mantine-color-green-6);
+}
+
+/* ── Controls ───────────────────────────────────────────────── */
+
+.controls {
+  display: flex;
+  gap: 4px;
+}
+
+.controlBtn {
+  flex: 1;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+/* ── Details (collapsible, blocky) ─────────────────────────── */
+
+.detailsSection {
+  border: var(--border-default);
+  overflow: hidden;
+}
+
+.detailsHeader {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 10px;
+  border: none;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--mantine-color-dimmed);
+  background: light-dark(
+    var(--mantine-color-gray-0),
+    var(--mantine-color-dark-8)
+  );
+  cursor: pointer;
+  transition: color 40ms ease;
+
+  &:hover {
+    color: var(--mantine-color-text);
+  }
+}
+
+.detailsChevron {
+  margin-left: auto;
+  transition: transform 80ms ease;
+  flex-shrink: 0;
+
+  &[data-open] {
+    transform: rotate(90deg);
+  }
+}
+
+.detailsBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  background: light-dark(
+    var(--mantine-color-white),
+    var(--mantine-color-dark-7)
+  );
+}
+
+.detailRow {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.detailKey {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--mantine-color-dimmed);
+  flex-shrink: 0;
+  min-width: 58px;
+}
+
+.detailVal {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--mantine-color-text);
+  word-break: break-all;
+}
+
+.detailLink {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--mantine-color-teal-5);
+  text-decoration: none;
+  word-break: break-all;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+/* ── Error ──────────────────────────────────────────────────── */
+
+.errorText {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--mantine-color-red-6);
+  padding: 4px 0;
+}
+
+/* ── Spinner ────────────────────────────────────────────────── */
+
+.spinIcon {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* ── Mantine blocky overrides ── */
+
+.root :global(.mantine-Button-root) {
+  border-radius: 0;
+}

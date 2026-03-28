@@ -2,7 +2,7 @@
  * memoryExtractor.ts
  *
  * Post-hoc memory extraction pipeline. After each conversation turn completes,
- * analyzes the user message for facts worth persisting to MindBase.
+ * analyzes the user message for facts worth persisting to Qdrant.
  *
  * Runs asynchronously (fire-and-forget) so it never blocks the response stream.
  * Uses the same local LLM or remote API to extract structured facts, then
@@ -149,13 +149,13 @@ async function isFactNovel(fact: string): Promise<boolean> {
     const existing = await memoryService.search(fact, 3);
     if (existing.length === 0) return true;
 
-    // MindBase returns similarity scores (higher = more similar)
+    // Qdrant returns similarity scores (higher = more similar)
     // If the closest match is very similar, the fact is not novel
     const topScore = existing[0].score;
     return topScore < (1 - NOVELTY_THRESHOLD);
   } catch (err) {
     // If we can't check novelty, save anyway (better duplicate than lost)
-    log.debug(`Novelty check failed, saving anyway: ${(err as Error).message}`);
+    log.debug(`Novelty check failed, saving anyway: ${getErrorMessage(err)}`);
     return true;
   }
 }

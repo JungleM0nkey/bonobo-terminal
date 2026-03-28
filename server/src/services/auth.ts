@@ -80,3 +80,19 @@ export function extractBearerToken(authHeader: string | null | undefined): strin
 export function extractWsToken(url: URL): string | null {
   return url.searchParams.get("token");
 }
+
+/**
+ * Read the dev auth token from the .auth-token file.
+ * Returns null in production or if the file is missing/empty.
+ */
+export function getDevAuthToken(): string | null {
+  if (process.env.NODE_ENV === "production") return null;
+  try {
+    if (existsSync(TOKEN_FILE)) {
+      return readFileSync(TOKEN_FILE, "utf-8").trim() || null;
+    }
+  } catch {
+    // Ignore read errors — token is optional
+  }
+  return null;
+}

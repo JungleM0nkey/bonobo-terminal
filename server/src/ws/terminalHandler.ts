@@ -7,6 +7,28 @@ export interface TerminalWSData {
   convId: string;
 }
 
+/** Per-connection state stored outside the WS object via WeakMap */
+interface TerminalConnectionState {
+  unsubscribe?: () => void;
+  timers?: {
+    detect: ReturnType<typeof setTimeout> | null;
+    probe: ReturnType<typeof setTimeout> | null;
+    drain: ReturnType<typeof setTimeout> | null;
+  };
+}
+
+const connectionState = new WeakMap<ServerWebSocket<TerminalWSData>, TerminalConnectionState>();
+
+/** Helper to get or create connection state */
+function getState(ws: ServerWebSocket<TerminalWSData>): TerminalConnectionState {
+  let state = connectionState.get(ws);
+  if (!state) {
+    state = {};
+    connectionState.set(ws, state);
+  }
+  return state;
+}
+
 /** Control message prefix — \x00 distinguishes from raw PTY data */
 const CTRL_PREFIX = "\x00";
 
@@ -142,9 +164,10 @@ export function handleTerminalOpen(ws: ServerWebSocket<TerminalWSData>): void {
     }, 1500);
   });
 
-  // Store refs for cleanup
-  (ws as any).__unsubscribe = unsubscribe;
-  (ws as any).__timers = timers;
+  // Store refs for cleanup via WeakMap (auto-GC when ws is collected)
+  const state = getState(ws);
+  state.unsubscribe = unsubscribe;
+  state.timers = timers;
 }
 
 export function handleTerminalMessage(
@@ -177,11 +200,12 @@ export function handleTerminalMessage(
 export function handleTerminalClose(
   ws: ServerWebSocket<TerminalWSData>
 ): void {
-  const unsubscribe = (ws as any).__unsubscribe;
-  if (unsubscribe) unsubscribe();
-  const t = (ws as any).__timers;
+  const state = connectionState.get(ws);
+  if (state?.unsubscribe) state.unsubscribe();
+  const t = state?.timers;
   if (t?.detect) clearTimeout(t.detect);
   if (t?.probe) clearTimeout(t.probe);
   if (t?.drain) clearTimeout(t.drain);
+  connectionState.delete(ws);
   // Don't destroy the PTY session — it persists for the conversation
 }

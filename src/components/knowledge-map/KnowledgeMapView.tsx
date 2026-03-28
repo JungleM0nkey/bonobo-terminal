@@ -278,7 +278,7 @@ function KnowledgeMapInner({ legendOpen }: { legendOpen: boolean }) {
           zoomable
           nodeColor={minimapNodeColor}
           maskColor="rgba(0,0,0,0.75)"
-          style={{ background: "var(--mantine-color-dark-7)", borderRadius: "2px" }}
+          style={{ background: "var(--mantine-color-dark-7)", borderRadius: 0 }}
         />
       </ReactFlow>
 

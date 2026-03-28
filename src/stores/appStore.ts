@@ -56,6 +56,8 @@ interface UISlice {
   llamaError: string | null;
   /** Whether the active preset is a remote API (llama status doesn't matter). */
   presetIsRemote: boolean;
+  /** Whether the active preset supports image/vision input. */
+  presetSupportsVision: boolean;
   /** Remote API quota (set by ModelPanel when synthetic status is fetched). */
   syntheticQuota: { limit: number; requests: number; renewsAt: string } | null;
   /** SVG string for the diagram currently open in the right panel. */
@@ -73,6 +75,7 @@ interface UISlice {
   setActiveRightTab: (tab: string) => void;
   setLlamaStatus: (status: "stopped" | "starting" | "running" | "stopping" | "error", error?: string | null) => void;
   setPresetIsRemote: (remote: boolean) => void;
+  setPresetSupportsVision: (vision: boolean) => void;
   setSyntheticQuota: (quota: { limit: number; requests: number; renewsAt: string } | null) => void;
   setRecording: (active: boolean) => void;
   showToast: (message: string) => void;
@@ -249,6 +252,7 @@ export const useAppStore = create<AppStore>()(
       llamaStatus: "stopped",
       llamaError: null,
       presetIsRemote: false,
+      presetSupportsVision: false,
       syntheticQuota: null,
       toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
       toggleSettings: () => set((s) => ({ settingsOpen: !s.settingsOpen })),
@@ -276,6 +280,7 @@ export const useAppStore = create<AppStore>()(
         })),
       setLlamaStatus: (status, error) => set({ llamaStatus: status, llamaError: error ?? null }),
       setPresetIsRemote: (remote) => set({ presetIsRemote: remote }),
+      setPresetSupportsVision: (vision) => set({ presetSupportsVision: vision }),
       setSyntheticQuota: (quota) => set({ syntheticQuota: quota }),
       setRecording: (active) => set({ recording: active }),
       showToast: (message) => set({ toastMessage: message }),

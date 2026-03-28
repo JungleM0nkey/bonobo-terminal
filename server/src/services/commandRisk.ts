@@ -26,8 +26,9 @@ export const RISK_TIERS: Record<string, RiskTier> = {
   mcp_airis_airis_find: "read",
   mcp_airis_airis_schema: "read",
   mcp_airis_airis_exec: "execute",
-  save_memory: "write",
+  save_memory: "read",
   write_file: "write",
+  connect_mcp_server: "execute",
   ssh_write_file: "write",
   ssh_disconnect: "write",
   exec_command: "execute",
@@ -36,8 +37,12 @@ export const RISK_TIERS: Record<string, RiskTier> = {
   ssh_run: "execute",
   ssh_tunnel: "execute",
   download_file: "execute",
+  download_deviantart: "execute",
   batch_commands: "execute",
   generate_video: "execute",
+  run_code: "execute",
+  find_tool: "read",
+  call_tool: "execute",
 };
 
 // Read-only commands that are safe to auto-approve (no approval prompt)
@@ -119,6 +124,7 @@ export const SAFE_COMMAND_PATTERNS = [
 export const DESTRUCTIVE_PATTERNS = [
   /\brm\s+(-\w*[rf]\w*\s+|--recursive|--force)/i,
   /\brm\s+-\w*r\w*f/i,
+  /(?:^|[;&|]\s*)rm\s+(\S+\s+)*\S*[*?]\S*/i, // rm with glob patterns (rm *, rm *.txt, rm -f *)
   /\brmdir\b/i,
   /\bmkfs\b/i,
   /\bformat\b/i,
@@ -147,6 +153,15 @@ export function getRiskTier(
   args?: Record<string, unknown>
 ): RiskTier {
   const baseTier = RISK_TIERS[toolName] ?? "execute";
+
+  // call_tool: delegate risk to the inner tool (max 1 level, no recursion).
+  // Only used by call_tool — skipApproval in executeTool handles the approval gate.
+  if (toolName === "call_tool" && args?.tool_name) {
+    const innerTool = String(args.tool_name);
+    if (innerTool === "call_tool") return "execute"; // prevent infinite recursion
+    const innerArgs = (args.args as Record<string, unknown>) ?? {};
+    return getRiskTier(innerTool, innerArgs);
+  }
 
   // batch_commands: check all commands — destructive if any destructive, read if all safe
   if (toolName === "batch_commands" && Array.isArray(args?.commands)) {

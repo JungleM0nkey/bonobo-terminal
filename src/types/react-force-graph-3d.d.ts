@@ -84,7 +84,7 @@ declare module "react-force-graph-3d" {
     // Imperative methods available via ref
     cameraPosition(position?: { x?: number; y?: number; z?: number }, lookAt?: { x: number; y: number; z: number }, transitionMs?: number): void;
     zoomToFit(durationMs?: number, padding?: number): void;
-    scene(): object;
+    scene(): import("three").Scene;
     camera(): object;
     renderer(): object;
     controls(): object;

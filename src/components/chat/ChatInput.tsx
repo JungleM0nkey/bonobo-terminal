@@ -40,6 +40,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
     const llamaStatus = useAppStore((s) => s.llamaStatus);
     const llamaError = useAppStore((s) => s.llamaError);
     const presetIsRemote = useAppStore((s) => s.presetIsRemote);
+    const presetSupportsVision = useAppStore((s) => s.presetSupportsVision);
     const syntheticQuota = useAppStore((s) => s.syntheticQuota);
     const modelReady = presetIsRemote || llamaStatus === "running";
     const [value, setValue] = useState("");
@@ -103,6 +104,15 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
 
       if (attachedFile) {
         if (isImageFile(attachedFile)) {
+          if (!presetSupportsVision) {
+            notifications.show({
+              title: "Vision not supported",
+              message: "The current model does not support image input. Switch to a vision-capable model or remove the image.",
+              color: "orange",
+              autoClose: 5000,
+            });
+            return;
+          }
           fileToSend = attachedFile;
         } else if (knowledgeMode) {
           // KB mode — upload to knowledge base, don't inline file content
@@ -149,7 +159,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       setValue("");
       clearFile();
       resetHistory();
-    }, [onSend, value, attachedFile, knowledgeMode, clearFile, resetHistory]);
+    }, [onSend, value, attachedFile, knowledgeMode, presetSupportsVision, clearFile, resetHistory]);
 
     const handleChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
       const newValue = e.currentTarget.value;

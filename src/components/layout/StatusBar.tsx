@@ -1,7 +1,6 @@
 import { useEffect, useMemo } from "react";
 import { ActionIcon, Group, Tooltip } from "@mantine/core";
 import { IconPlayerPlay, IconPlayerStop, IconRefresh } from "@tabler/icons-react";
-import { notifications } from "@mantine/notifications";
 import { useAppStore } from "../../stores/appStore";
 import { apiFetch } from "../../services/api";
 import { useVram } from "../../hooks/useVram";
@@ -37,17 +36,12 @@ export function StatusBar() {
       .then((data) => {
         if (data.available && data.latest) {
           const currentBuild = data.current?.build ?? "none";
-          notifications.show({
-            title: "ik_llama.cpp Update Available",
-            message: `Build ${data.latest.build} available (current: ${currentBuild})`,
-            color: "blue",
-            autoClose: 10000,
-          });
+          window.dispatchEvent(new CustomEvent("ta:update-available", {
+            detail: { latestBuild: data.latest.build, currentBuild },
+          }));
         }
       })
-      .catch(() => {
-        // Silently ignore — update checks are not critical
-      });
+      .catch(() => {});
   }, []);
 
   const tokens = useAppStore((s) => s.streamingTokens);

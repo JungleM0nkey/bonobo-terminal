@@ -14,7 +14,7 @@
 .downloadItem {
   padding: 10px 12px;
   border-radius: var(--mantine-radius-sm);
-  border: 1px solid var(--mantine-color-default-border);
+  border: var(--border-default);
   margin-bottom: 8px;
 }
 

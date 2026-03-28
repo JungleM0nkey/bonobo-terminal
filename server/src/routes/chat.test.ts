@@ -309,8 +309,8 @@ describe("System Prompt: nativeToolCalling=true", () => {
     expect(prompt).not.toContain("<tool_call>");
   });
 
-  it("should contain '## Guidelines'", () => {
-    expect(prompt).toContain("## Guidelines");
+  it("should contain '## Tool Guidelines'", () => {
+    expect(prompt).toContain("## Tool Guidelines");
   });
 });
 

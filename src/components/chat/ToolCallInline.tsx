@@ -158,12 +158,18 @@ export function ToolCallInline({ toolCall, riskTier, approvalIndex, approvalTota
           )}
           <Icon size={14} />
           <Text size="xs" fw={500} style={{ flex: 1 }} truncate component="div">
-            <ToolCallLabel
-              name={toolCall.name}
-              args={toolCall.arguments}
-              prefix={isPending ? "Approve: " : isRunning ? undefined : undefined}
-            />
-            {isRunning && "..."}
+            {isRunning && toolCall.progress ? (
+              <>{toolCall.progress}</>
+            ) : (
+              <>
+                <ToolCallLabel
+                  name={toolCall.name}
+                  args={toolCall.arguments}
+                  prefix={isPending ? "Approve: " : undefined}
+                />
+                {isRunning && "..."}
+              </>
+            )}
           </Text>
           {isPending && riskTier && (
             <Badge

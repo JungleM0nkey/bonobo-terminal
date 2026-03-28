@@ -24,8 +24,8 @@ const log = createLogger("orchestrator");
 import { endRequest, startRequest } from "./telemetryCollector.js";
 import { extractAndSaveMemories } from "./memoryExtractor.js";
 import { llamaManager } from "./llamaManager.js";
-import { findPreset, resolveApiKey } from "../config/modelPresets.js";
-import { selectToolsWithMeta } from "./toolRouter.js";
+import { findPreset, resolveApiKey, isNativeToolCalling } from "../config/modelPresets.js";
+import { selectToolsWithMeta, selectToolsForRemote } from "./toolRouter.js";
 import type { ToolSelectionMeta } from "./toolRouter.js";
 import { repomapService } from "./repomapService.js";
 import { detectSSHSessions, buildSSHContext } from "./sshDetector.js";
@@ -37,7 +37,8 @@ import { buildSystemPrompt } from "./systemPrompt.js";
 import { memoryService } from "./memoryService.js";
 import { getCliToolContext, shouldInjectCliContext } from "./cliToolLayer.js";
 import type { ModelPreset } from "../config/modelPresets.js";
-import type { ChatMessage, ToolDefinition } from "../types/index.js";
+import type { ChatMessage, ToolDefinition, ContentPart } from "../types/index.js";
+import { resizeImageForRemote } from "../utils/imageResize.js";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -45,6 +46,30 @@ import type { ChatMessage, ToolDefinition } from "../types/index.js";
 
 /** Max time to wait for model to become ready during a swap (request queuing). */
 export const SWAP_WAIT_TIMEOUT_MS = 30_000;
+
+// ---------------------------------------------------------------------------
+// Image resizing for remote APIs
+// ---------------------------------------------------------------------------
+
+/**
+ * Resize image_url content parts for remote API compatibility.
+ * Remote APIs often reject large base64 payloads (503/413).
+ */
+async function resizeImageContent(
+  parts: ContentPart[],
+  uploadedImagePath: string,
+): Promise<ContentPart[]> {
+  const result: ContentPart[] = [];
+  for (const part of parts) {
+    if (part.type === "image_url") {
+      const resized = await resizeImageForRemote(uploadedImagePath, part.image_url.url);
+      result.push({ type: "image_url", image_url: { url: resized } });
+    } else {
+      result.push(part);
+    }
+  }
+  return result;
+}
 
 // ---------------------------------------------------------------------------
 // Pure helpers
@@ -152,7 +177,7 @@ export async function useNativeToolCalling(
   preset?: ModelPreset | null,
 ): Promise<boolean> {
   if (preset?.remote) return true; // Remote APIs always support OpenAI tools format
-  if (!preset?.nativeToolCalling) return false;
+  if (!isNativeToolCalling(preset!)) return false;
   return llamaManager.supportsNativeTools();
 }
 
@@ -207,6 +232,8 @@ export interface PreOrchestrationParams {
   userContent?: ChatMessage["content"];
   /** Frontend-provided sampling params (may be sparse — preset defaults fill gaps). */
   samplingParams?: SamplingParams;
+  /** Path to user-uploaded image (for system prompt context). */
+  uploadedImagePath?: string;
 }
 
 export interface PreOrchestrationResult {
@@ -252,10 +279,6 @@ export async function prepareOrchestration(
     session.setTask(message.slice(0, 100));
   }
 
-  // Dynamically select tools based on user message
-  const toolSelectionMeta = selectToolsWithMeta(message);
-  const tools = toolSelectionMeta.tools;
-
   // Generate repomap only for code-related messages (saves ~1500 tokens)
   const repomap = isCodeRelated(message)
     ? await repomapService.generate(session.cwd)
@@ -292,6 +315,14 @@ export async function prepareOrchestration(
     return { ok: false, error: "Remote model API key not configured" };
   }
   const remoteConfig = resolveRemoteConfig(preset);
+
+  // Dynamically select tools — branched on preset tier
+  // Remote models get the fixed meta-tool surface (find_tool + call_tool + run_code).
+  // Local models keep keyword-based routing.
+  const toolSelectionMeta = preset?.remote
+    ? selectToolsForRemote()
+    : selectToolsWithMeta(message);
+  const tools = toolSelectionMeta.tools;
 
   // Readiness gate: reject requests when local model isn't available
   if (!remoteConfig) {
@@ -333,7 +364,7 @@ export async function prepareOrchestration(
     }
   }
 
-  // Proactive memory injection: search MindBase for relevant past context
+  // Proactive memory injection: search Qdrant for relevant past context
   let memoryContext: string | undefined;
   try {
     const memories = await memoryService.search(message, 5);
@@ -345,8 +376,8 @@ export async function prepareOrchestration(
       }
     }
   } catch (err) {
-    // MindBase unavailable — degrade gracefully
-    log.debug(`MindBase unreachable, skipping injection: ${getErrorMessage(err)}`);
+    // Memory service unavailable — degrade gracefully
+    log.debug(`Memory service unreachable, skipping injection: ${getErrorMessage(err)}`);
   }
 
   // Build messages array: system prompt + history + new user message
@@ -363,10 +394,15 @@ export async function prepareOrchestration(
     nativeToolCalling: nativeTools,
     memoryContext,
     cliToolContext: cliToolContext || undefined,
+    uploadedImagePath: params.uploadedImagePath,
   });
 
-  // The user content can be either plain text or multi-part (vision)
-  const userContent = params.userContent ?? message;
+  // The user content can be either plain text or multi-part (vision).
+  // For remote APIs, resize large images to reduce payload size.
+  let userContent = params.userContent ?? message;
+  if (remoteConfig && params.uploadedImagePath && Array.isArray(userContent)) {
+    userContent = await resizeImageContent(userContent as ContentPart[], params.uploadedImagePath);
+  }
 
   const messages: ChatMessage[] = [
     { role: "system", content: systemPrompt },

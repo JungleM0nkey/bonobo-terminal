@@ -9,14 +9,14 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { chatMessageSchema } from "../schemas/chatMessage.js";
 import { getLocalDistro } from "../services/distroDetector.js";
-import { collectAllMetrics } from "../services/resourceCollector.js";
+import { collectAllMetrics, getVramUsage } from "../services/resourceCollector.js";
 import {
   isEmbeddingAvailable,
 } from "../services/embeddingService.js";
 import { isSummarizerAvailable } from "../services/summarizerService.js";
 import { mcpClient } from "../services/mcpClient.js";
 import { llamaManager } from "../services/llamaManager.js";
-import { findPreset } from "../config/modelPresets.js";
+import { findPreset, isNativeToolCalling } from "../config/modelPresets.js";
 import { computePromptBudget } from "../services/contextManager.js";
 import { getRegisteredToolNames } from "../services/toolExecutor.js";
 import { buildMemoryGraph } from "../services/memoryGraphService.js";
@@ -26,6 +26,11 @@ export const systemRoutes = new Hono();
 
 systemRoutes.get("/system/distro", (c) => {
   return c.json({ distro: getLocalDistro() });
+});
+
+/** Return the OS username of the server process. */
+systemRoutes.get("/system/whoami", (c) => {
+  return c.json({ user: process.env.USER ?? "user" });
 });
 
 /** Lightweight health check for optional melmbox services. */
@@ -56,7 +61,7 @@ systemRoutes.get("/system/knowledge-map", async (c) => {
   // local presets need a runtime check against the running server.
   let nativeToolCalling = false;
   if (activePreset?.remote) {
-    nativeToolCalling = activePreset.nativeToolCalling ?? true;
+    nativeToolCalling = isNativeToolCalling(activePreset);
   } else if (llamaStatus === "running") {
     nativeToolCalling = await llamaManager.supportsNativeTools();
   }
@@ -75,7 +80,7 @@ systemRoutes.get("/system/knowledge-map", async (c) => {
     melmbox: {
       embedding,
       summarizer,
-      embeddingModel: process.env.EMBEDDING_MODEL ?? "qwen3-embedding:0.6b",
+      embeddingModel: process.env.EMBEDDING_MODEL ?? "argus-ai/pplx-embed-v1-0.6b:q8_0",
       summarizerModel: process.env.SUMMARIZER_MODEL ?? "qwen3:8b-q4_K_M",
     },
     mcp: mcpServers.map((name) => ({
@@ -134,21 +139,8 @@ systemRoutes.post("/system/memory-graph", async (c) => {
 
 /** Lightweight GPU VRAM stats (local nvidia-smi only, ~20ms). */
 systemRoutes.get("/system/vram", async (c) => {
-  try {
-    const proc = Bun.spawn(
-      ["nvidia-smi", "--query-gpu=memory.used,memory.total", "--format=csv,noheader,nounits"],
-      { stdout: "pipe", stderr: "pipe" },
-    );
-    const raw = await new Response(proc.stdout).text();
-    await proc.exited;
-    const parts = raw.trim().split(",").map((s) => parseInt(s.trim(), 10));
-    if (parts.length >= 2 && !isNaN(parts[0]) && !isNaN(parts[1])) {
-      return c.json({ usedMB: parts[0], totalMB: parts[1] });
-    }
-    return c.json({ usedMB: null, totalMB: null });
-  } catch {
-    return c.json({ usedMB: null, totalMB: null });
-  }
+  const vram = await getVramUsage();
+  return c.json(vram);
 });
 
 /** Live system resource metrics (local + remote hosts). */

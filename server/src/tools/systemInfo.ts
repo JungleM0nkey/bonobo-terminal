@@ -1,4 +1,5 @@
 import { registerTool } from "../services/toolExecutor.js";
+import { getErrorMessage } from "../utils/errorMessage.js";
 import { collectLocal, runLocal } from "../services/resourceCollector.js";
 import type { HostMetrics } from "../services/resourceCollector.js";
 import { NETWORK_HOSTS } from "../config/networkRegistry.js";
@@ -352,6 +353,6 @@ registerTool("get_system_info", async (args) => {
   try {
     return await collectScope(scope);
   } catch (err) {
-    return `Error collecting system info: ${err instanceof Error ? err.message : "unknown error"}`;
+    return `Error collecting system info: ${getErrorMessage(err)}`;
   }
 });

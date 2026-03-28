@@ -5,7 +5,7 @@
   right: 16px;
   max-height: 240px;
   overflow-y: auto;
-  border: 1px solid var(--mantine-color-default-border);
+  border: var(--border-default);
   border-bottom: none;
   background: light-dark(var(--mantine-color-white), var(--mantine-color-dark-7));
   z-index: 10;
@@ -17,7 +17,7 @@
   gap: 8px;
   padding: 6px 12px;
   cursor: pointer;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   transition: background 40ms ease;
 
   &[data-selected] {
@@ -27,10 +27,10 @@
 
 .itemLabel {
   flex-shrink: 0;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
 }
 
 .itemDesc {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   min-width: 0;
 }

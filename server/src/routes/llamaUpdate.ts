@@ -1,12 +1,29 @@
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
-import { ikLlamaUpdater } from "../services/ikLlamaUpdater.js";
+import { ikLlamaUpdater, detectVariant, GITHUB_REPO, type BinaryVariant } from "../services/ikLlamaUpdater.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
 import { createLogger } from "../utils/logger.js";
 
 const log = createLogger("updater");
 
 const llamaUpdateRoutes = new Hono();
+
+let cachedVariant: BinaryVariant | null = null;
+
+// GET /llama/updates/info — static info (repo, variant, binary path)
+llamaUpdateRoutes.get("/llama/updates/info", async (c) => {
+  try {
+    const { llamaManager } = await import("../services/llamaManager.js");
+    if (!cachedVariant) {
+      cachedVariant = await detectVariant();
+    }
+    const binaryPath = llamaManager.binaryPath;
+    const managed = binaryPath.startsWith(ikLlamaUpdater.baseDir);
+    return c.json({ repo: GITHUB_REPO, variant: cachedVariant, binaryPath, managed });
+  } catch (err) {
+    return c.json({ error: getErrorMessage(err) }, 500);
+  }
+});
 
 // GET /llama/updates/check — check for available updates
 llamaUpdateRoutes.get("/llama/updates/check", async (c) => {
@@ -80,6 +97,11 @@ llamaUpdateRoutes.get("/llama/updates/install/progress", (c) => {
 
     cleanup();
   });
+});
+
+// GET /llama/updates/install/status — poll install progress (no SSE)
+llamaUpdateRoutes.get("/llama/updates/install/status", (c) => {
+  return c.json(ikLlamaUpdater.installProgress);
 });
 
 // POST /llama/updates/rollback — roll back to previous version

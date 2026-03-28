@@ -15,7 +15,7 @@ Browser (React 19 + Mantine 8 + xterm.js + React Flow + react-force-graph-3d)
 ik_llama.cpp (OpenAI-compatible API on :8080, router mode)
   |
   v
-melmbox (192.168.30.50) -- Ollama embeddings + summarizer, MindBase, Airis MCP Gateway
+melmbox (192.168.30.50) -- Ollama embeddings + summarizer, Qdrant, Airis MCP Gateway
 raidbox (192.168.20.2) -- SearXNG internet search (MCP)
 ```
 
@@ -37,7 +37,7 @@ raidbox (192.168.20.2) -- SearXNG internet search (MCP)
 - `ctags` -- symbol listing / repomap
 - `ast-grep` (`sg`) -- structural code search
 - `agent-browser` -- CLI browser automation
-- MindBase -- semantic memory (melmbox)
+- Qdrant -- semantic memory (melmbox)
 - Meilisearch -- web content search index (melmbox)
 - Crawl4AI -- web scraping MCP server (melmbox)
 - Ollama -- embeddings + summarizer models (melmbox)
@@ -129,11 +129,11 @@ bonobo-terminal/
         sandbox.ts      # Bubblewrap command sandbox
         sshManager.ts   # SSH connection pool + SFTP + tunnels
         mcpClient.ts    # MCP protocol client (SSE + stdio transports)
-        memoryService.ts # MindBase semantic memory client
+        memoryService.ts # Qdrant semantic memory client
         searchService.ts # Meilisearch client
         repomapService.ts # Code structure map (ctags)
         browserService.ts # agent-browser CLI wrapper
-        conversationArchiver.ts # Archive conversations to MindBase
+        conversationArchiver.ts # Archive conversations to Qdrant
         downloadManager.ts # File download manager (aria2/curl)
         sshDetector.ts  # SSH session detection in scrollback
         sshConfigParser.ts # ~/.ssh/config parser
@@ -266,16 +266,16 @@ Graph structure:
 An interactive 3D force-directed graph showing everything the model can "see" in a conversation. Accessible via the "Memory" tab in the right panel.
 
 - **react-force-graph-3d** (Three.js) — interactive 3D visualization with orbit controls
-- **Node types**: System prompt (purple), User messages (blue), Assistant responses (teal), Tool calls (green), MindBase memories (cyan)
+- **Node types**: System prompt (purple), User messages (blue), Assistant responses (teal), Tool calls (green), Qdrant memories (cyan)
 - **Node sizing**: Proportional to `sqrt(tokens)` — larger nodes = more tokens consumed
 - **Kept vs trimmed**: Solid nodes are kept in context; transparent nodes would be dropped by smart trimming
 - **Similarity links**: Amber edges between semantically similar message groups (cosine > 0.6 threshold)
-- **Memory connections**: Cyan edges linking MindBase memories to related conversation nodes
+- **Memory connections**: Cyan edges linking Qdrant memories to related conversation nodes
 - **Sequence links**: Thin chronological links connecting messages in order
 - **Relevance scoring**: Per-node cosine similarity to the current user query (via melmbox embeddings)
 - **Click-to-scroll**: Clicking a conversation node scrolls the chat panel to that message (with highlight animation)
 - **Detail panel**: Click a node to see full content, token count, relevance bar, and kept/trimmed status
-- **Stats overlay**: Context budget (tokens used/total), messages kept/total, embedding/MindBase service status
+- **Stats overlay**: Context budget (tokens used/total), messages kept/total, embedding/Qdrant service status
 - **Collapsible legend**: Node and link type reference
 - **Lazy-loaded**: Three.js bundle isolated in `vendor-three` chunk (~1.3 MB, 362 KB gzip), loaded only when Memory tab is opened
 - **Debounced refresh**: Re-fetches on message changes (600ms debounce) and after assistant responses complete
@@ -303,7 +303,7 @@ All endpoints require `Authorization: Bearer <token>` except `/health`.
 | `/api/chat/upload` | POST | Send message with image (multipart/form-data) |
 | `/api/conversations` | GET | List conversations |
 | `/api/conversations` | POST | Create conversation |
-| `/api/conversations/:id` | DELETE | Delete conversation (archives to MindBase) |
+| `/api/conversations/:id` | DELETE | Delete conversation (archives to Qdrant) |
 | `/api/models` | GET | List available LLM models |
 | `/api/mcp/servers` | GET/POST/DELETE | Manage MCP server connections |
 | `/api/ssh/connections` | GET | List SSH connections |
@@ -372,7 +372,7 @@ The `/api/chat` and `/api/chat/upload` endpoints return SSE streams with these e
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `EMBEDDING_BASE_URL` | `http://192.168.30.50:11434` | Ollama endpoint for embeddings |
-| `EMBEDDING_MODEL` | `qwen3-embedding:0.6b` | Embedding model (1024-dim vectors) |
+| `EMBEDDING_MODEL` | `argus-ai/pplx-embed-v1-0.6b:q8_0` | Embedding model (1024-dim vectors) |
 | `EMBEDDING_TIMEOUT_MS` | `5000` | Embedding request timeout |
 | `SUMMARIZER_BASE_URL` | `http://192.168.30.50:11434` | Ollama endpoint for summarizer |
 | `SUMMARIZER_MODEL` | `qwen3:8b-q4_K_M` | Summarizer model |
@@ -382,8 +382,8 @@ The `/api/chat` and `/api/chat/upload` endpoints return SSE streams with these e
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `MINDBASE_URL` | `http://192.168.30.50:18003` | MindBase semantic memory |
-| `MINDBASE_TIMEOUT_MS` | `5000` | MindBase request timeout |
+| `QDRANT_URL` | `http://192.168.30.50:6333` | Qdrant vector database |
+| `QDRANT_COLLECTION` | `memories` | Qdrant collection name |
 | `MEILISEARCH_URL` | `http://192.168.30.50:7700` | Meilisearch endpoint |
 | `MEILISEARCH_KEY` | (empty) | Meilisearch API key |
 | `MEILISEARCH_TIMEOUT_MS` | `5000` | Meilisearch request timeout |

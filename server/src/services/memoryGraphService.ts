@@ -3,7 +3,7 @@
  *
  * Extracted from routes/system.ts to keep route handlers thin.
  * Handles embedding computation, similarity scoring, group classification,
- * and MindBase memory integration.
+ * and Qdrant memory integration.
  */
 
 import {
@@ -54,7 +54,7 @@ export interface MemoryGraphResult {
     messagesTotal: number;
     messagesKept: number;
     embeddingAvailable: boolean;
-    mindbaseAvailable: boolean;
+    memoryAvailable: boolean;
     memoriesCount: number;
   };
 }
@@ -64,6 +64,7 @@ export interface MemoryGraphResult {
 // ---------------------------------------------------------------------------
 
 const SIMILARITY_THRESHOLD = 0.6;
+const MEMORY_LINK_THRESHOLD = 0.35;
 const RECENCY_KEEP = 4;
 
 // ---------------------------------------------------------------------------
@@ -161,7 +162,7 @@ export async function buildMemoryGraph(
   );
 
   // Embed all group texts + current message in parallel
-  const [embeddingAvailable, mindbaseAvailable] = await Promise.all([
+  const [embeddingAvailable, memoryAvailable] = await Promise.all([
     isEmbeddingAvailable(),
     memoryService.isAvailable(),
   ]);
@@ -244,9 +245,9 @@ export async function buildMemoryGraph(
     }
   }
 
-  // MindBase memories
+  // Qdrant memories
   let memoriesCount = 0;
-  if (mindbaseAvailable) {
+  if (memoryAvailable) {
     try {
       const memories = await memoryService.listRecent(20);
       memoriesCount = memories.length;
@@ -266,23 +267,28 @@ export async function buildMemoryGraph(
             ? cosineSimilarity(userEmbedding, memEmbeddings[mi]!)
             : 0;
 
+        // Estimate tokens from content length (~4 chars/token) for visual sizing
+        const memTokens = Math.max(20, Math.round(mem.content.length / 4));
+
         nodes.push({
           id: memId,
           type: "memory",
           label: mem.content.slice(0, 80),
           fullContent: mem.content.slice(0, 2000),
-          tokens: 0,
+          tokens: memTokens,
           relevance: memRelevance,
-          kept: false,
+          kept: true,
           groupIndex: -1,
         });
 
-        // Link memories to most similar conversation groups
+        // Link memories to most similar conversation groups (lower threshold than inter-message)
         if (embeddingAvailable && memEmbeddings[mi]) {
+          let bestSim = 0;
+          let bestGroup = -1;
           for (let gi = 0; gi < groups.length; gi++) {
             if (!groupEmbeddings[gi]) continue;
             const sim = cosineSimilarity(memEmbeddings[mi]!, groupEmbeddings[gi]!);
-            if (sim > SIMILARITY_THRESHOLD) {
+            if (sim > MEMORY_LINK_THRESHOLD) {
               links.push({
                 source: memId,
                 target: `group-${gi}`,
@@ -290,11 +296,24 @@ export async function buildMemoryGraph(
                 type: "memory-link",
               });
             }
+            if (sim > bestSim) {
+              bestSim = sim;
+              bestGroup = gi;
+            }
+          }
+          // Guarantee at least one link so memory nodes don't scatter into the void
+          if (bestGroup >= 0 && bestSim <= MEMORY_LINK_THRESHOLD) {
+            links.push({
+              source: memId,
+              target: `group-${bestGroup}`,
+              similarity: bestSim,
+              type: "memory-link",
+            });
           }
         }
       }
     } catch {
-      // MindBase unavailable — continue without memories
+      // Memory service unavailable — continue without memories
     }
   }
 
@@ -308,7 +327,7 @@ export async function buildMemoryGraph(
       messagesTotal: messages.length,
       messagesKept: keptStatus.filter(Boolean).length,
       embeddingAvailable,
-      mindbaseAvailable,
+      memoryAvailable,
       memoriesCount,
     },
   };

@@ -7,7 +7,7 @@ interface SSECallbacks {
   onTools: (names: string[]) => void;
   onToolResult: (data: { tool_call_id: string; result: string | { content: string; status: string; toolCallId: string } }) => void;
   onToolCalls?: (calls: Array<{ id: string; name: string; arguments: unknown }>) => void;
-  onToolExecuting?: (data: { tool_call_id: string; name: string }) => void;
+  onToolExecuting?: (data: { tool_call_id: string; name: string; status?: string }) => void;
   onUsage?: (usage: { prompt_tokens: number; completion_tokens: number; total_tokens: number }) => void;
   onFallback?: (data: { from: string; reason: string; retryAfter?: number | null }) => void;
   onRateLimit?: (data: { error: string; retryAfter?: number | null }) => void;
@@ -100,6 +100,7 @@ async function readSSEStream(
             callbacks.onToolExecuting?.({
               tool_call_id: parsed.tool_call_id,
               name: parsed.name,
+              status: parsed.status,
             });
             continue;
           }
@@ -230,7 +231,13 @@ export async function streamChatWithFile(
     if (response.status === 401) {
       window.dispatchEvent(new CustomEvent("ta:auth-required"));
     }
-    throw new Error(`Chat upload failed: ${response.status} ${response.statusText}`);
+    // Try to extract server error message for user-friendly display
+    let errorMsg = `Chat upload failed: ${response.status} ${response.statusText}`;
+    try {
+      const body = await response.json();
+      if (body.error) errorMsg = body.error;
+    } catch { /* use default */ }
+    throw new Error(errorMsg);
   }
 
   const reader = response.body?.getReader();

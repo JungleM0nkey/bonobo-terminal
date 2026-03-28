@@ -15,21 +15,12 @@ import {
   LLAMA_UPDATE_TOOLS,
   VIDEO_TOOLS,
   KNOWLEDGE_TOOLS,
-} from "../config/toolDefinitions.js";
-
-// Re-export everything for backward compatibility
-export {
-  CORE_TOOL_DEFINITIONS,
-  CODE_SEARCH_TOOLS,
-  MEMORY_TOOLS,
-  WEB_TOOLS,
-  DOWNLOAD_TOOLS,
-  BROWSER_TOOLS,
-  SSH_TOOLS,
-  SYSTEM_INFO_TOOLS,
-  LLAMA_UPDATE_TOOLS,
-  VIDEO_TOOLS,
-  KNOWLEDGE_TOOLS,
+  YOUTUBE_TOOLS,
+  DEVIANTART_TOOLS,
+  DIAGRAM_TOOLS,
+  MCP_TOOLS,
+  RUN_CODE_TOOLS,
+  META_TOOLS,
 } from "../config/toolDefinitions.js";
 
 // Memory tools are always available (not gated behind keywords).
@@ -37,6 +28,7 @@ export {
 const ALWAYS_ON_TOOLS: ToolDefinition[] = [
   ...CORE_TOOL_DEFINITIONS,
   ...MEMORY_TOOLS.filter((t) => t.name === "save_memory" || t.name === "search_memory"),
+  ...RUN_CODE_TOOLS,
 ];
 
 export {
@@ -48,7 +40,7 @@ export {
 // Keyword patterns for dynamic tool loading
 // ---------------------------------------------------------------------------
 
-const TOOL_TRIGGERS: Array<{
+export const TOOL_TRIGGERS: Array<{
   label: string;
   pattern: RegExp;
   tools: ToolDefinition[];
@@ -99,13 +91,31 @@ const TOOL_TRIGGERS: Array<{
     label: "download",
     pattern:
       /download|fetch.*file|save.*file|pull.*model|\.gguf|\.safetensors|huggingface\.co.*resolve|grab.*file|get.*rom|rom.*download/i,
-    tools: DOWNLOAD_TOOLS,
+    tools: [...DOWNLOAD_TOOLS, ...YOUTUBE_TOOLS, ...DEVIANTART_TOOLS],
+  },
+  {
+    label: "deviantart",
+    pattern:
+      /deviantart|deviant\s*art|deviant.*gallery|gallery.?dl|artwork.*download|download.*artwork|download.*art\b|art.*gallery/i,
+    tools: DEVIANTART_TOOLS,
+  },
+  {
+    label: "youtube",
+    pattern:
+      /youtube\.com|youtu\.be|yt-?dlp|download.*video|download.*song|download.*music|download.*audio|video.*download|playlist/i,
+    tools: YOUTUBE_TOOLS,
   },
   {
     label: "system-info",
     pattern:
-      /\b(hardware|gpu|vram|cpu cores|ram usage|memory capacity|system info|specs|topology|disk space|what machine|what server|nvidia|radeon|fit in (?:vram|memory)|model.*(?:run|fit)|system resources)\b/i,
+      /\b(hardware|gpu|vram|cpu cores|ram usage|memory capacity|system info|specs|topology|disk space|what machine|what server|nvidia|radeon|fit in (?:vram|memory)|model.*(?:run|fit)|system resources|network|subnet|hosts|devices on|what.*connected|network diagram|ip address|interfaces)\b/i,
     tools: SYSTEM_INFO_TOOLS,
+  },
+  {
+    label: "diagram",
+    pattern:
+      /\b(network diagram|network map|topology diagram|draw.*network|map.*network|diagram.*network|visuali[sz]e.*network|network.*layout)\b/i,
+    tools: DIAGRAM_TOOLS,
   },
   {
     label: "llama-update",
@@ -116,7 +126,7 @@ const TOOL_TRIGGERS: Array<{
   {
     label: "video",
     pattern:
-      /\b(generate.*video|make.*video|create.*video|image.?to.?video|ltx|animate.*(?:image|photo|picture|screenshot)|video.*from.*(?:image|photo)|turn.*(?:into|to).*video)\b/i,
+      /\b(generate[_\s]video|generate.*video|make.*video|create.*video|image.?to.?video|ltx|animate.*(?:image|photo|picture|screenshot)|video.*from.*(?:image|photo)|turn.*(?:into|to).*video)\b/i,
     tools: VIDEO_TOOLS,
   },
   {
@@ -125,6 +135,12 @@ const TOOL_TRIGGERS: Array<{
       /knowledge|document|uploaded|saved|knowledge base|check my files|my documents|what I uploaded|from the file|from my notes/i,
     tools: KNOWLEDGE_TOOLS,
   },
+  {
+    label: "mcp",
+    pattern:
+      /\b(connect.*(?:mcp|server)|add.*(?:mcp|tool server)|install.*mcp|mcp.*(?:server|connect|add|setup)|new tools?|npx.*mcp)\b/i,
+    tools: MCP_TOOLS,
+  },
 ];
 
 // ---------------------------------------------------------------------------
@@ -132,13 +148,51 @@ const TOOL_TRIGGERS: Array<{
 // ---------------------------------------------------------------------------
 
 /**
+ * Truncate a description to its first sentence (max ~120 chars) to save tokens.
+ */
+function truncateDescription(desc: string, maxLen = 120): string {
+  // First sentence boundary
+  const sentenceEnd = desc.search(/[.!?]\s/);
+  if (sentenceEnd > 0 && sentenceEnd < maxLen) {
+    return desc.slice(0, sentenceEnd + 1);
+  }
+  if (desc.length <= maxLen) return desc;
+  return desc.slice(0, maxLen - 1) + "\u2026";
+}
+
+/**
+ * Strip verbose parameter descriptions from MCP tool schemas.
+ * Keeps type, enum, required — removes description fields on individual properties.
+ */
+function compactSchema(schema: Record<string, unknown>): Record<string, unknown> {
+  if (!schema || typeof schema !== "object") return schema;
+  const result = { ...schema };
+  const props = result.properties as Record<string, Record<string, unknown>> | undefined;
+  if (props && typeof props === "object") {
+    const compacted: Record<string, Record<string, unknown>> = {};
+    for (const [key, val] of Object.entries(props)) {
+      if (val && typeof val === "object") {
+        // Keep type and enum, drop verbose description
+        const { description: _desc, ...rest } = val;
+        compacted[key] = rest;
+      } else {
+        compacted[key] = val;
+      }
+    }
+    result.properties = compacted;
+  }
+  return result;
+}
+
+/**
  * Convert MCP tool info into our ToolDefinition format for the LLM.
+ * Applies description truncation and schema compaction to reduce token overhead.
  */
 function mcpToolToDefinition(tool: McpToolInfo): ToolDefinition {
   return {
     name: "mcp_" + tool.qualifiedName.replace(/\./g, "_"), // e.g., "mcp_crawl4ai_md"
-    description: tool.description ?? `MCP tool: ${tool.qualifiedName}`,
-    parameters: tool.inputSchema,
+    description: truncateDescription(tool.description ?? `MCP tool: ${tool.qualifiedName}`),
+    parameters: compactSchema(tool.inputSchema),
     riskTier: "read", // MCP tools default to read; can be overridden via RISK_TIERS
   };
 }
@@ -156,10 +210,12 @@ const AIRIS_META_TOOLS = /^mcp_airis_(airis_find|airis_exec|airis_schema|airis_c
 /**
  * Get dynamically discovered MCP tools that match the user's message.
  *
- * Airis gateway meta-tools are always injected when connected (they are
- * lightweight discovery/execution wrappers that let the LLM decide which
- * underlying servers to use). Other MCP tools (crawl4ai etc.) are only
- * injected when web or tool-discovery keywords are detected.
+ * Airis gateway meta-tools are always injected when connected.
+ * Other MCP tools (crawl4ai etc.) are only injected when web or
+ * tool-discovery keywords are detected.
+ *
+ * Note: MeTube is handled by the built-in download_youtube tool,
+ * not via MCP tool injection.
  */
 function getMcpTools(message: string): ToolDefinition[] {
   const cached = mcpClient.getCachedTools();
@@ -188,6 +244,45 @@ export interface ToolSelectionMeta {
   triggersFired: string[];
   mcpToolsCount: number;
   toolCap: number;
+}
+
+/**
+ * Meta-tool surface: core tools + meta-tools (find_tool, call_tool).
+ * Used by remote models that rely on meta-tools to discover and invoke
+ * specialized tools instead of having them all in context.
+ */
+const META_TOOL_SURFACE: ToolDefinition[] = [
+  ...ALWAYS_ON_TOOLS,
+  ...META_TOOLS,
+];
+
+/**
+ * Select tools for remote model presets.
+ * Returns the meta-tool surface (core + meta-tools) plus Airis MCP
+ * meta-tools, capped at 16 total.
+ */
+export function selectToolsForRemote(): ToolSelectionMeta {
+  const tools = [...META_TOOL_SURFACE];
+  const addedNames = new Set(tools.map((t) => t.name));
+
+  // Inject Airis MCP meta-tools
+  const mcpTools = getMcpTools("");
+  for (const tool of mcpTools) {
+    if (!addedNames.has(tool.name)) {
+      tools.push(tool);
+      addedNames.add(tool.name);
+    }
+  }
+
+  const MAX_TOOLS = 16;
+  if (tools.length > MAX_TOOLS) tools.length = MAX_TOOLS;
+
+  return {
+    tools,
+    triggersFired: ["meta-tool-surface"],
+    mcpToolsCount: mcpTools.length,
+    toolCap: MAX_TOOLS,
+  };
 }
 
 /**

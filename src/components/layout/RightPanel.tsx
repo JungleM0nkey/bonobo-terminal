@@ -1,11 +1,12 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { Tabs, Loader, Text, ActionIcon, Tooltip, Group } from "@mantine/core";
-import { IconTerminal, IconTopologyStar3, IconSettings, IconDownload, IconCamera, IconRefresh, IconFileDownload, IconChartDots3, IconBrain, IconMap, IconTrash, IconGauge, IconDatabase } from "@tabler/icons-react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Modal, Tabs, Loader, Text, ActionIcon, Tooltip, Group } from "@mantine/core";
+import { IconTerminal, IconTopologyStar3, IconSettings, IconDownload, IconCamera, IconRefresh, IconFileDownload, IconChartDots3, IconBrain, IconMap, IconTrash, IconGauge, IconDatabase, IconScreenShare, IconPlayerStop, IconUpload, IconX } from "@tabler/icons-react";
+import { UpdatePanel } from "../settings/UpdatePanel";
 import type { ScreenshotsRefHandle } from "../screenshots/ScreenshotsView";
 import { useAppStore } from "../../stores/appStore";
 import { apiFetch } from "../../services/api";
-import { ThemeToggle } from "../settings/ThemeToggle";
 import type { DistroId } from "../terminal/distroIcons";
+import { startRecording, stopRecording } from "../../services/recordingService";
 import { DiagramPanelView } from "../diagram/DiagramPanelView";
 import classes from "./RightPanel.module.css";
 
@@ -54,8 +55,44 @@ export function RightPanel() {
   const screenshotsHandleRef = useRef<ScreenshotsRefHandle | null>(null);
   const [screenshotCount, setScreenshotCount] = useState(0);
   const [addDownloadOpen, setAddDownloadOpen] = useState(false);
+  const kbUploadRef = useRef<(() => void) | null>(null);
   const diagramPanelSvg = useAppStore((s) => s.diagramPanelSvg);
   const closeDiagramPanel = useAppStore((s) => s.closeDiagramPanel);
+  const recording = useAppStore((s) => s.recording);
+  const [updateModalOpen, setUpdateModalOpen] = useState(false);
+  const toggleUpdateModal = useCallback(() => setUpdateModalOpen((v) => !v), []);
+
+  // Update toast — bottom-right inline notification
+  const [updateToast, setUpdateToast] = useState<{ latestBuild: number; currentBuild: string } | null>(null);
+  const [toastDismissing, setToastDismissing] = useState(false);
+
+  const dismissToast = useCallback(() => {
+    setToastDismissing(true);
+    setTimeout(() => { setUpdateToast(null); setToastDismissing(false); }, 200);
+  }, []);
+
+  const handleToastClick = useCallback(() => {
+    setUpdateToast(null);
+    setToastDismissing(false);
+    setUpdateModalOpen(true);
+  }, []);
+
+  // Listen for update availability + open-updater events
+  useEffect(() => {
+    const onAvailable = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      setUpdateToast(detail);
+      // Auto-dismiss after 15s
+      setTimeout(() => setUpdateToast((prev) => prev === detail ? null : prev), 15000);
+    };
+    const onOpen = () => setUpdateModalOpen(true);
+    window.addEventListener("ta:update-available", onAvailable);
+    window.addEventListener("ta:open-updater", onOpen);
+    return () => {
+      window.removeEventListener("ta:update-available", onAvailable);
+      window.removeEventListener("ta:open-updater", onOpen);
+    };
+  }, []);
 
   useEffect(() => {
     apiFetch("/api/system/distro")
@@ -72,6 +109,26 @@ export function RightPanel() {
       screenshotsRefreshRef.current?.();
     }
   }, [activeTab]);
+
+  const handleToggleRecording = async () => {
+    if (recording) {
+      try {
+        await stopRecording();
+        useAppStore.getState().setRecording(false);
+      } catch {
+        useAppStore.getState().setRecording(false);
+      }
+    } else {
+      try {
+        await startRecording(() => {
+          useAppStore.getState().setRecording(false);
+        });
+        useAppStore.getState().setRecording(true);
+      } catch {
+        // User cancelled the permission prompt or error
+      }
+    }
+  };
 
   const placeholder = (msg: string) => (
     <div className={classes.placeholder}>
@@ -95,7 +152,7 @@ export function RightPanel() {
           )}
         </Tabs.Tab>
         <Tabs.Tab value="knowledge" leftSection={<IconTopologyStar3 size={14} />} className={classes.tab}>
-          Knowledge
+          Graph
         </Tabs.Tab>
         <Tabs.Tab value="downloads" leftSection={<IconDownload size={14} />} className={classes.tab}>
           Downloads
@@ -136,13 +193,36 @@ export function RightPanel() {
               </ActionIcon>
             </Tooltip>
           )}
+          {activeTab === "kb" && (
+            <Tooltip label="Upload document">
+              <ActionIcon variant="subtle" size="sm" color="teal" aria-label="Upload document" onClick={() => kbUploadRef.current?.()}>
+                <IconUpload size={15} stroke={1.5} />
+              </ActionIcon>
+            </Tooltip>
+          )}
           <div className={classes.actionsDivider} />
+          <Tooltip label={recording ? "Stop recording" : "Record screen"}>
+            <ActionIcon
+              variant="subtle"
+              size="sm"
+              color={recording ? "red" : undefined}
+              aria-label={recording ? "Stop recording" : "Record screen"}
+              onClick={handleToggleRecording}
+              className={recording ? classes.recordingBtn : undefined}
+            >
+              {recording ? <IconPlayerStop size={15} stroke={1.5} /> : <IconScreenShare size={15} stroke={1.5} />}
+            </ActionIcon>
+          </Tooltip>
+          <Tooltip label="ik_llama.cpp Updates">
+            <ActionIcon variant="subtle" size="sm" aria-label="Updates" onClick={toggleUpdateModal}>
+              <IconDownload size={15} stroke={1.5} />
+            </ActionIcon>
+          </Tooltip>
           <Tooltip label="Settings">
             <ActionIcon variant="subtle" size="sm" aria-label="Settings" onClick={toggleSettings}>
               <IconSettings size={15} stroke={1.5} />
             </ActionIcon>
           </Tooltip>
-          <ThemeToggle />
         </Group>
       </Tabs.List>
 
@@ -220,7 +300,7 @@ export function RightPanel() {
 
       <Tabs.Panel value="kb">
         <Suspense fallback={loader}>
-          <KnowledgeBaseView />
+          <KnowledgeBaseView onUploadRef={kbUploadRef} />
         </Suspense>
       </Tabs.Panel>
 
@@ -229,6 +309,33 @@ export function RightPanel() {
           <DiagramPanelView svg={diagramPanelSvg} />
         </Tabs.Panel>
       )}
+
+      {/* ── Update toast (bottom-right) ── */}
+      {updateToast && (
+        <div className={`${classes.updateToast} ${toastDismissing ? classes.updateToastOut : ""}`}>
+          <div className={classes.updateToastAccent} />
+          <div className={classes.updateToastContent} onClick={handleToastClick}>
+            <div className={classes.updateToastTitle}>ik_llama.cpp update</div>
+            <div className={classes.updateToastMeta}>
+              b{updateToast.latestBuild} available &middot; current: b{updateToast.currentBuild}
+            </div>
+          </div>
+          <button className={classes.updateToastClose} onClick={dismissToast} aria-label="Dismiss">
+            <IconX size={12} />
+          </button>
+        </div>
+      )}
+
+      <Modal
+        opened={updateModalOpen}
+        onClose={toggleUpdateModal}
+        title={<Text size="sm" fw={600}>ik_llama.cpp Updates</Text>}
+        size="md"
+        centered
+        padding="md"
+      >
+        <UpdatePanel />
+      </Modal>
     </Tabs>
   );
 }

@@ -4,6 +4,7 @@ import { IconCamera, IconCopy, IconMinus, IconPlus, IconRestore, IconTrash } fro
 import { useScreenshots } from "../../hooks/useScreenshots";
 import type { ScreenshotEntry } from "../../services/screenshotService";
 import { fetchThumbBlobUrl } from "../../services/screenshotService";
+import { formatBytes } from "../../utils/formatters";
 import { ScreenshotItemRow } from "./ScreenshotItem";
 import classes from "./ScreenshotsView.module.css";
 
@@ -16,14 +17,6 @@ interface Props {
   onRefreshRef?: MutableRefObject<(() => void) | null>;
   onHandleRef?: MutableRefObject<ScreenshotsRefHandle | null>;
   onCountChange?: (count: number) => void;
-}
-
-function formatBytes(bytes: number): string {
-  if (bytes === 0) return "0 B";
-  const units = ["B", "KB", "MB", "GB"];
-  const i = Math.floor(Math.log(bytes) / Math.log(1024));
-  const val = bytes / Math.pow(1024, i);
-  return `${val.toFixed(i > 1 ? 1 : 0)} ${units[i]}`;
 }
 
 export function ScreenshotsView({ onRefreshRef, onHandleRef, onCountChange }: Props) {

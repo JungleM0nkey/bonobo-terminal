@@ -14,8 +14,14 @@ import { getTelemetry } from "../services/telemetryCollector.js";
 const log = createLogger("chat");
 import { getSessionState } from "../services/sessionState.js";
 import { llamaManager } from "../services/llamaManager.js";
-import { findPreset } from "../config/modelPresets.js";
+import { findPreset, isNativeToolCalling } from "../config/modelPresets.js";
 import { mcpClient } from "../services/mcpClient.js";
+import {
+  processUploadedFile,
+  checkVisionSupport,
+  clampSamplingParams,
+  FileUploadError,
+} from "../services/fileUploadService.js";
 
 const chatRoutes = new Hono();
 
@@ -35,14 +41,6 @@ async function acquireConversationLock(conversationId: string): Promise<() => vo
     release();
   };
 }
-
-const ALLOWED_MIME_TYPES = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "image/gif",
-]);
-const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
 
 const chatRequestSchema = z.object({
   message: z.string().min(1),
@@ -152,27 +150,8 @@ chatRoutes.post("/chat/upload", async (c) => {
   const historyRaw = formData.get("history") as string | null;
   const file = formData.get("file");
 
-  // Optional sampling params from FormData (validated with same ranges as JSON route)
-  const rawTemp = formData.get("temperature") ? Number(formData.get("temperature")) : undefined;
-  const rawTopP = formData.get("top_p") ? Number(formData.get("top_p")) : undefined;
-  const rawMinP = formData.get("min_p") ? Number(formData.get("min_p")) : undefined;
-  const rawRepeat = formData.get("repeat_penalty") ? Number(formData.get("repeat_penalty")) : undefined;
-  const rawSeed = formData.get("seed") ? Number(formData.get("seed")) : undefined;
-  const rawTopK = formData.get("top_k") ? Number(formData.get("top_k")) : undefined;
-  const rawPresence = formData.get("presence_penalty") ? Number(formData.get("presence_penalty")) : undefined;
-
-  const clamp = (v: number | undefined, min: number, max: number) =>
-    v != null && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : undefined;
-
-  const samplingParams = {
-    temperature: clamp(rawTemp, 0, 2),
-    topP: clamp(rawTopP, 0, 1),
-    minP: clamp(rawMinP, 0, 1),
-    repeatPenalty: clamp(rawRepeat, 0, 3),
-    seed: rawSeed != null && Number.isInteger(rawSeed) ? rawSeed : undefined,
-    topK: rawTopK != null && Number.isInteger(rawTopK) ? clamp(rawTopK, 0, 100) : undefined,
-    presencePenalty: clamp(rawPresence, -2, 3),
-  };
+  // Clamp sampling params from FormData (same ranges as the JSON route's Zod schema)
+  const samplingParams = clampSamplingParams(formData);
 
   if (!message || typeof message !== "string" || !message.trim()) {
     return c.json({ error: "message is required" }, 400);
@@ -184,20 +163,24 @@ chatRoutes.post("/chat/upload", async (c) => {
     return c.json({ error: "file is required" }, 400);
   }
 
-  // Validate file type
-  if (!ALLOWED_MIME_TYPES.has(file.type)) {
+  // Check if the active model supports vision/image input
+  const visionCheck = checkVisionSupport(model);
+  if (visionCheck && !visionCheck.supported) {
     return c.json(
-      { error: `Unsupported file type: ${file.type}. Allowed: ${[...ALLOWED_MIME_TYPES].join(", ")}` },
+      { error: `The current model (${visionCheck.presetLabel}) does not support image input. Switch to a vision-capable model or send your message without the image.` },
       400
     );
   }
 
-  // Validate file size
-  if (file.size > MAX_FILE_SIZE) {
-    return c.json(
-      { error: `File too large: ${(file.size / 1024 / 1024).toFixed(1)}MB. Max: 10MB` },
-      400
-    );
+  // Validate, encode, and persist the uploaded file
+  let processed: Awaited<ReturnType<typeof processUploadedFile>>;
+  try {
+    processed = await processUploadedFile(file, conversationId);
+  } catch (err) {
+    if (err instanceof FileUploadError) {
+      return c.json({ error: err.message }, 400);
+    }
+    throw err;
   }
 
   // Parse and validate history if provided (same schema as JSON route)
@@ -215,15 +198,12 @@ chatRoutes.post("/chat/upload", async (c) => {
     }
   }
 
-  // Base64 encode the file
-  const arrayBuffer = await file.arrayBuffer();
-  const base64 = Buffer.from(arrayBuffer).toString("base64");
-  const dataUrl = `data:${file.type};base64,${base64}`;
+  const uploadedImagePath = processed.tempPath;
 
   // Build multi-part content (OpenAI vision format)
   const userContent: ContentPart[] = [
     { type: "text", text: message },
-    { type: "image_url", image_url: { url: dataUrl } },
+    { type: "image_url", image_url: { url: processed.dataUrl } },
   ];
 
   // Prepare common orchestration context (tools, preset, system prompt, messages)
@@ -234,6 +214,7 @@ chatRoutes.post("/chat/upload", async (c) => {
     history,
     userContent,
     samplingParams,
+    uploadedImagePath,
   });
 
   if (!prep.ok) {
@@ -266,6 +247,7 @@ chatRoutes.post("/chat/upload", async (c) => {
           logTag: "[chat/upload]",
           toolSelectionMeta,
           cliToolContextLength,
+          uploadedImagePath,
         });
       } finally {
         releaseLock();
@@ -303,7 +285,7 @@ chatRoutes.get("/chat/:convId/debug-dump", (c) => {
       presetId: preset?.id ?? config.activePresetId ?? "none",
       presetLabel: preset?.label ?? "unknown",
       remote: !!preset?.remote,
-      nativeToolCalling: !!preset?.nativeToolCalling || !!preset?.remote,
+      nativeToolCalling: preset ? isNativeToolCalling(preset) : false,
       contextSize: preset?.contextSize ?? 8192,
       llamaStatus: llamaManager.status,
       llamaPid: llamaManager.pid,

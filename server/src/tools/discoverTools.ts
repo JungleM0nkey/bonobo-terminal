@@ -10,7 +10,14 @@ import {
   SSH_TOOLS,
   SYSTEM_INFO_TOOLS,
   LLAMA_UPDATE_TOOLS,
-} from "../services/toolRouter.js";
+  VIDEO_TOOLS,
+  YOUTUBE_TOOLS,
+  DIAGRAM_TOOLS,
+  KNOWLEDGE_TOOLS,
+  MCP_TOOLS,
+  RUN_CODE_TOOLS,
+  META_TOOLS,
+} from "../config/toolDefinitions.js";
 
 registerTool("discover_tools", async (args, _context) => {
   const query = String(args.query ?? "").toLowerCase();
@@ -22,10 +29,17 @@ registerTool("discover_tools", async (args, _context) => {
     ...MEMORY_TOOLS,
     ...WEB_TOOLS,
     ...DOWNLOAD_TOOLS,
+    ...YOUTUBE_TOOLS,
     ...BROWSER_TOOLS,
     ...SSH_TOOLS,
     ...SYSTEM_INFO_TOOLS,
     ...LLAMA_UPDATE_TOOLS,
+    ...VIDEO_TOOLS,
+    ...DIAGRAM_TOOLS,
+    ...KNOWLEDGE_TOOLS,
+    ...MCP_TOOLS,
+    ...RUN_CODE_TOOLS,
+    ...META_TOOLS,
   ];
 
   // Collect MCP tools (fresh listing to pick up newly connected servers)
@@ -48,6 +62,13 @@ registerTool("discover_tools", async (args, _context) => {
   groupMap.set(SSH_TOOLS, "SSH");
   groupMap.set(SYSTEM_INFO_TOOLS, "System Info");
   groupMap.set(LLAMA_UPDATE_TOOLS, "Llama Updates");
+  groupMap.set(VIDEO_TOOLS, "Video");
+  groupMap.set(YOUTUBE_TOOLS, "YouTube");
+  groupMap.set(DIAGRAM_TOOLS, "Diagrams");
+  groupMap.set(KNOWLEDGE_TOOLS, "Knowledge Base");
+  groupMap.set(MCP_TOOLS, "MCP Management");
+  groupMap.set(RUN_CODE_TOOLS, "Sandbox");
+  groupMap.set(META_TOOLS, "Meta-Tools");
 
   // Build structured entries for built-in tools
   const builtInEntries: Array<{ name: string; description: string; group: string }> = [];

@@ -4,14 +4,14 @@
 }
 
 .label {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 11px;
   color: var(--mantine-color-dimmed);
   user-select: none;
 }
 
 .tag {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 11px;
   color: var(--mantine-color-dimmed);
   display: inline-flex;
@@ -73,3 +73,5 @@
 .vramFill[data-level="critical"] {
   background: var(--mantine-color-red-5);
 }
+
+

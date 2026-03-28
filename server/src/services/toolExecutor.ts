@@ -3,12 +3,11 @@ import { needsApproval, getRiskTier } from "./toolRouter.js";
 import { requestApproval, sendToolResult } from "../ws/approvalHandler.js";
 import { ptyManager } from "./ptyManager.js";
 import { getSessionState } from "./sessionState.js";
-import { mcpClient } from "./mcpClient.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
 import { setActiveProfile } from "./cliToolLayer.js";
 import { DIM, CYAN, YELLOW, RED, RESET } from "../utils/ansi.js";
-import { extractMcpText } from "../utils/mcpHelpers.js";
 import { llamaManager } from "./llamaManager.js";
+import { tryMcpTool } from "./mcpToolDispatch.js";
 
 // Tool implementation registry
 type ToolHandler = (
@@ -23,6 +22,8 @@ interface ToolContext {
   onProgress?: (status: string) => void;
   /** Optional AbortSignal for cancellation of long-running tools. */
   signal?: AbortSignal;
+  /** Path to a user-uploaded image file (from /chat/upload). */
+  uploadedImagePath?: string;
 }
 
 const toolHandlers = new Map<string, ToolHandler>();
@@ -53,7 +54,7 @@ export async function executeTool(
   convId: string,
   toolCall: ToolCall,
   batchInfo?: { index: number; total: number },
-  options?: { onProgress?: (status: string) => void; signal?: AbortSignal },
+  options?: { onProgress?: (status: string) => void; signal?: AbortSignal; skipApproval?: boolean; uploadedImagePath?: string },
 ): Promise<ToolResult> {
   const handler = toolHandlers.get(toolCall.name);
 
@@ -70,7 +71,7 @@ export async function executeTool(
   }
 
   // Check if approval is needed (pass args for safe-command / destructive detection)
-  if (needsApproval(toolCall.name, toolCall.arguments)) {
+  if (!options?.skipApproval && needsApproval(toolCall.name, toolCall.arguments)) {
     const riskTier = getRiskTier(toolCall.name, toolCall.arguments);
     const isShellTool = ["exec_command", "bash", "execute_command", "run_command"].includes(toolCall.name);
     const shellCmd = isShellTool ? String(toolCall.arguments.command ?? toolCall.arguments.cmd ?? "") : "";
@@ -133,6 +134,7 @@ export async function executeTool(
     cwd: session.cwd,
     onProgress: options?.onProgress,
     signal: options?.signal,
+    uploadedImagePath: options?.uploadedImagePath,
   };
 
   try {
@@ -170,88 +172,3 @@ export async function executeTool(
   }
 }
 
-// ---------------------------------------------------------------------------
-// MCP tool fallback
-// ---------------------------------------------------------------------------
-
-/**
- * Attempt to route a tool call to an MCP server.
- *
- * Tool names from the LLM use underscores (e.g. "crawl4ai_md") while MCP
- * qualified names use dots (e.g. "crawl4ai.md"). We match by converting dots
- * to underscores and comparing.
- *
- * MCP tools default to "read" risk tier. The approval flow still applies if
- * RISK_TIERS has an explicit override for the tool name.
- */
-async function tryMcpTool(
-  convId: string,
-  toolCall: ToolCall,
-): Promise<ToolResult | null> {
-  const cached = mcpClient.getCachedTools();
-
-  // Find the MCP tool whose qualified name matches (mcp_ prefix + dots replaced with _)
-  const mcpTool = cached.find(
-    (t) => "mcp_" + t.qualifiedName.replace(/\./g, "_") === toolCall.name,
-  );
-  if (!mcpTool) return null;
-
-  // MCP tools default to read — check approval if the risk tier says otherwise
-  if (needsApproval(toolCall.name, toolCall.arguments)) {
-    const riskTier = getRiskTier(toolCall.name, toolCall.arguments);
-    const approved = await requestApproval(convId, toolCall, riskTier);
-
-    if (!approved) {
-      const result: ToolResult = {
-        toolCallId: toolCall.id,
-        content: `Tool call denied by user: ${toolCall.name}`,
-        status: "denied",
-      };
-      sendToolResult(convId, result);
-      return result;
-    }
-  }
-
-  const session = getSessionState(convId);
-
-  try {
-    const callResult = await mcpClient.callTool(
-      mcpTool.serverName,
-      mcpTool.name,
-      toolCall.arguments,
-    );
-
-    const text = extractMcpText(callResult);
-
-    const status = callResult.isError ? "error" : "success";
-
-    const result: ToolResult = {
-      toolCallId: toolCall.id,
-      content: text,
-      status,
-    };
-
-    session.recordAction(
-      toolCall.name,
-      toolCall.arguments,
-      text,
-      callResult.isError ? 1 : 0,
-    );
-
-    sendToolResult(convId, result);
-    return result;
-  } catch (err) {
-    const errorMsg = `MCP error: ${getErrorMessage(err)}`;
-
-    const result: ToolResult = {
-      toolCallId: toolCall.id,
-      content: errorMsg,
-      status: "error",
-    };
-
-    session.recordAction(toolCall.name, toolCall.arguments, errorMsg, 1);
-
-    sendToolResult(convId, result);
-    return result;
-  }
-}

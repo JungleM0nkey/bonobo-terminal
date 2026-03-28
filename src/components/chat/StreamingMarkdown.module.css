@@ -477,82 +477,186 @@
   }
 }
 
-/* ── Link confirmation modal ───────────────────────────── */
+/* ── Link confirm modal (blocky, matches app design) ───── */
 
-.linkOverlay {
+.linkModalOverlay {
   position: fixed;
   inset: 0;
-  z-index: 1000;
-  background: rgba(0, 0, 0, 0.45);
+  z-index: 400;
+  background: rgba(0, 0, 0, 0.55);
   display: flex;
   align-items: center;
   justify-content: center;
-  animation: linkFadeIn 80ms ease-out;
+  animation: linkModalFadeIn 120ms ease-out;
 }
 
-@keyframes linkFadeIn {
+@keyframes linkModalFadeIn {
   from { opacity: 0; }
   to { opacity: 1; }
 }
 
-.linkCard {
-  background: light-dark(var(--mantine-color-white), var(--mantine-color-dark-7));
-  border: 1px solid light-dark(var(--mantine-color-gray-3), var(--mantine-color-dark-4));
-  border-radius: 4px;
-  padding: 12px 16px;
-  max-width: 420px;
-  width: calc(100% - 32px);
-  animation: linkSlideIn 100ms ease-out;
+.linkModal {
+  background: light-dark(
+    var(--mantine-color-gray-0),
+    var(--mantine-color-dark-7)
+  );
+  border: var(--border-default);
+  border-radius: 0;
+  min-width: 360px;
+  max-width: 480px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+  animation: linkModalSlideIn 120ms ease-out;
 }
 
-@keyframes linkSlideIn {
-  from { opacity: 0; transform: scale(0.97) translateY(4px); }
-  to { opacity: 1; transform: scale(1) translateY(0); }
+@keyframes linkModalSlideIn {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.linkModalHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+.linkModalTitle {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mantine-color-text);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.linkModalClose {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 0;
+  background: none;
+  cursor: pointer;
+  color: var(--mantine-color-dimmed);
+  transition: background 40ms ease, color 40ms ease;
+
+  &:hover {
+    background: light-dark(
+      var(--mantine-color-gray-3),
+      rgba(255, 255, 255, 0.08)
+    );
+    color: var(--mantine-color-text);
+  }
+}
+
+.linkModalBody {
+  padding: 20px 14px 14px;
 }
 
 .linkUrl {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 12px;
+  font-family: var(--font-mono);
+  font-size: 11px;
   color: light-dark(var(--mantine-color-blue-7), var(--mantine-color-blue-4));
   word-break: break-all;
   line-height: 1.5;
   padding: 8px 10px;
-  border-radius: 2px;
   background: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6));
-  margin-bottom: 12px;
+  border: var(--border-default);
+  border-radius: 0;
 }
 
-.linkActions {
+.linkModalActions {
   display: flex;
   justify-content: flex-end;
   gap: 6px;
+  padding: 0 14px 14px;
 }
 
-.linkBtn {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 12px;
-  padding: 5px 14px;
-  border: 1px solid light-dark(var(--mantine-color-gray-3), var(--mantine-color-dark-4));
-  border-radius: 2px;
-  background: transparent;
-  color: light-dark(var(--mantine-color-gray-7), var(--mantine-color-gray-5));
+.linkModalBtn {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  padding: 6px 14px;
+  border: var(--border-default);
+  border-radius: 0;
   cursor: pointer;
-  transition: background 40ms ease, color 40ms ease;
+  transition: background 40ms ease, color 40ms ease, border-color 40ms ease;
+  letter-spacing: 0.01em;
+  background: none;
+  color: var(--mantine-color-dimmed);
 
   &:hover {
-    background: light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-5));
-    color: light-dark(var(--mantine-color-dark-7), var(--mantine-color-gray-1));
+    background: light-dark(
+      var(--mantine-color-gray-2),
+      rgba(255, 255, 255, 0.05)
+    );
+    color: var(--mantine-color-text);
   }
 }
 
-.linkBtnOpen {
-  background: light-dark(var(--mantine-color-blue-6), var(--mantine-color-blue-7));
-  color: white;
-  border-color: light-dark(var(--mantine-color-blue-6), var(--mantine-color-blue-7));
+.linkModalBtnPrimary {
+  composes: linkModalBtn;
+  background: var(--mantine-primary-color-filled);
+  border-color: var(--mantine-primary-color-filled);
+  color: #fff;
 
   &:hover {
-    background: light-dark(var(--mantine-color-blue-7), var(--mantine-color-blue-6));
-    color: white;
+    background: var(--mantine-color-blue-7);
+    border-color: var(--mantine-color-blue-7);
+  }
+}
+
+/* ── URL right-click context menu ──────────────────────── */
+
+.urlContextMenu {
+  position: fixed;
+  z-index: 300;
+  min-width: 160px;
+  padding: 4px 0;
+  background: light-dark(
+    var(--mantine-color-gray-1),
+    var(--mantine-color-dark-6)
+  );
+  border: var(--border-default);
+  border-radius: 0;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  animation: urlMenuSlideIn 120ms ease-out;
+}
+
+@keyframes urlMenuSlideIn {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.urlMenuItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 12px;
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: inherit;
+  transition: background 40ms ease;
+
+  &:hover {
+    background: light-dark(
+      var(--mantine-color-gray-2),
+      rgba(255, 255, 255, 0.06)
+    );
+  }
+
+  &:active {
+    background: light-dark(
+      var(--mantine-color-gray-3),
+      rgba(255, 255, 255, 0.1)
+    );
   }
 }
 

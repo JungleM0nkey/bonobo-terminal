@@ -1,85 +1,75 @@
-import { memo, type ComponentType } from "react";
+import { memo, type ReactNode } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
-import { Text } from "@mantine/core";
 import {
-  IconBrain,
-  IconFileDescription,
-  IconStack2,
-  IconTool,
-  IconListCheck,
-  IconHistory,
-  IconBinaryTree2,
-  IconTerminal2,
-  IconVectorBezier2,
-  IconFileAnalytics,
-  IconTerminal,
-  IconSearch,
-  IconDeviceSdCard,
-  IconWorld,
-  IconBrowser,
-  IconServer2,
-  IconPlug,
-} from "@tabler/icons-react";
+  PolyBrain,
+  PolyFile,
+  PolyLayerGroup,
+  PolyTools,
+  PolyGlobe,
+  PolySearch,
+  PolyPlug,
+  PolyClock,
+  PolyWindow,
+  PolyWrench,
+  PolyCode,
+  PolyShield,
+  PolyChartLine,
+  PolyCompass,
+} from "./polyIcons";
 import type { KMapNodeData, NodeCategory } from "./knowledgeMapData";
 import classes from "./KMapNode.module.css";
 
-/* ── Icon registry ── */
-const ICON_MAP: Record<string, ComponentType<{ size?: number; stroke?: number }>> = {
-  brain: IconBrain,
-  "file-description": IconFileDescription,
-  "stack-2": IconStack2,
-  tool: IconTool,
-  "list-check": IconListCheck,
-  history: IconHistory,
-  "binary-tree-2": IconBinaryTree2,
-  "terminal-2": IconTerminal2,
-  "vector-bezier-2": IconVectorBezier2,
-  "file-analytics": IconFileAnalytics,
-  terminal: IconTerminal,
-  search: IconSearch,
-  "device-sd-card": IconDeviceSdCard,
-  world: IconWorld,
-  browser: IconBrowser,
-  "server-2": IconServer2,
-  plug: IconPlug,
+/* ── Category colors (primary + secondary per category) ── */
+
+const CATEGORY_COLORS: Record<NodeCategory, { primary: string; secondary: string }> = {
+  llm:     { primary: "#f59e0b", secondary: "#d97706" },  // amber
+  system:  { primary: "#a855f7", secondary: "#7c3aed" },  // violet
+  context: { primary: "#3b82f6", secondary: "#2563eb" },  // blue
+  tools:   { primary: "#10b981", secondary: "#059669" },  // emerald
+  mcp:     { primary: "#06b6d4", secondary: "#0891b2" },  // cyan
 };
 
-/* ── Category colors (for icon tint + subtle bg gradient) ── */
-const CATEGORY_COLOR: Record<NodeCategory, string> = {
-  llm: "#f59e0b",     // amber
-  system: "#a855f7",   // violet
-  context: "#3b82f6",  // blue
-  tools: "#10b981",    // emerald
-  mcp: "#06b6d4",      // cyan
+/* ── Icon registry: maps icon key → poly component renderer ── */
+
+type IconRenderer = (size: number, primary: string, secondary: string) => ReactNode;
+
+const ICON_MAP: Record<string, IconRenderer> = {
+  brain:            (s, p, a) => <PolyBrain size={s} primary={p} secondary={a} />,
+  "file-description": (s, p, a) => <PolyFile size={s} primary={p} secondary={a} />,
+  "stack-2":        (s, p, a) => <PolyLayerGroup size={s} primary={p} secondary={a} />,
+  tool:             (s, p, a) => <PolyTools size={s} primary={p} secondary={a} />,
+  "list-check":     (s, p, a) => <PolyChartLine size={s} primary={p} secondary={a} />,
+  history:          (s, p, a) => <PolyClock size={s} primary={p} secondary={a} />,
+  "binary-tree-2":  (s, p, a) => <PolyCompass size={s} primary={p} secondary={a} />,
+  "terminal-2":     (s, p, a) => <PolyShield size={s} primary={p} secondary={a} />,
+  "vector-bezier-2": (s, p, a) => <PolyCode size={s} primary={p} secondary={a} />,
+  "file-analytics":  (s, p, a) => <PolyFile size={s} primary={p} secondary={a} />,
+  terminal:         (s, p, a) => <PolyWrench size={s} primary={p} secondary={a} />,
+  search:           (s, p, a) => <PolySearch size={s} primary={p} secondary={a} />,
+  "device-sd-card": (s, p, a) => <PolyBrain size={s} primary={p} secondary={a} />,
+  world:            (s, p, a) => <PolyGlobe size={s} primary={p} secondary={a} />,
+  browser:          (s, p, a) => <PolyWindow size={s} primary={p} secondary={a} />,
+  "server-2":       (s, p, a) => <PolyShield size={s} primary={p} secondary={a} />,
+  plug:             (s, p, a) => <PolyPlug size={s} primary={p} secondary={a} />,
 };
 
-/* ── Status accent (for border + dot) ── */
+/* ── Status accent (for dot) ── */
 const STATUS_ACCENT: Record<string, string> = {
   online: "#14b8a6",
   offline: "#64748b",
   idle: "#3b82f6",
 };
 
-/* ── Category CSS class names ── */
-const CATEGORY_CLASS: Record<NodeCategory, string> = {
-  llm: classes.catLlm,
-  system: classes.catSystem,
-  context: classes.catContext,
-  tools: classes.catTools,
-  mcp: classes.catMcp,
-};
-
 function KMapNodeInner({ data }: NodeProps) {
   const d = data as unknown as KMapNodeData;
   const accent = STATUS_ACCENT[d.status] ?? STATUS_ACCENT.idle;
   const isOnline = d.status === "online";
-  const catColor = CATEGORY_COLOR[d.category] ?? CATEGORY_COLOR.tools;
-  const IconComponent = ICON_MAP[d.icon];
+  const catColors = CATEGORY_COLORS[d.category] ?? CATEGORY_COLORS.tools;
+  const renderIcon = ICON_MAP[d.icon];
 
   const isRoot = d.category === "llm";
   const nodeClass = [
     classes.node,
-    CATEGORY_CLASS[d.category],
     isRoot && classes.nodeRoot,
     isOnline && classes.nodeOnline,
     d.selected && classes.nodeSelected,
@@ -94,52 +84,48 @@ function KMapNodeInner({ data }: NodeProps) {
 
   const cssVars = {
     "--node-accent": accent,
-    "--node-accent-hover": `color-mix(in srgb, ${accent} 40%, transparent)`,
-    "--node-accent-glow": `color-mix(in srgb, ${accent} 25%, transparent)`,
     "--dot-color": accent,
-    "--cat-color": catColor,
+    "--cat-color": catColors.primary,
   } as React.CSSProperties;
 
   return (
     <div className={nodeClass} style={cssVars}>
       {/* Badge (e.g. REMOTE) */}
       {d.badge && (
-        <div className={classes.badge} style={{ background: catColor }}>
+        <div className={classes.badge} style={{ background: catColors.primary }}>
           {d.badge}
         </div>
       )}
 
+      {/* Colored square — category indicator (hidden on root, no parent edge) */}
+      {!isRoot && (
+        <div
+          className={classes.colorSquare}
+          style={{ background: catColors.primary }}
+        />
+      )}
+
       {/* Icon */}
-      {IconComponent && (
+      {renderIcon && (
         <div className={classes.iconWrap}>
-          <IconComponent size={isRoot ? 28 : 22} stroke={1.5} />
+          {renderIcon(isRoot ? 20 : 16, catColors.primary, catColors.secondary)}
         </div>
       )}
 
-      {/* Label */}
-      <Text size="xs" fw={500} truncate className={classes.label}>
-        {d.label}
-      </Text>
-
-      {/* Status row: dot + optional detail */}
-      <div className={classes.statusRow}>
-        <div className={dotClass} />
-        {d.detail && (
-          <Text size="10px" className={classes.detailText}>
-            {d.detail}
-          </Text>
-        )}
+      {/* Text block: label + status */}
+      <div className={classes.textBlock}>
+        <div className={classes.label}>{d.label}</div>
+        <div className={classes.statusRow}>
+          <div className={dotClass} />
+          {d.detail && (
+            <span className={classes.detailText}>{d.detail}</span>
+          )}
+        </div>
       </div>
 
-      {/* Handles on all sides for radial edges */}
-      <Handle type="target" position={Position.Top} className={classes.handle} />
-      <Handle type="target" position={Position.Bottom} id="tb" className={classes.handle} />
-      <Handle type="target" position={Position.Left} id="tl" className={classes.handle} />
-      <Handle type="target" position={Position.Right} id="tr" className={classes.handle} />
+      {/* Handles — bottom target (from parent below), top source (to children above) */}
+      <Handle type="target" position={Position.Bottom} className={classes.handle} />
       <Handle type="source" position={Position.Top} id="st" className={classes.handle} />
-      <Handle type="source" position={Position.Bottom} id="sb" className={classes.handle} />
-      <Handle type="source" position={Position.Left} id="sl" className={classes.handle} />
-      <Handle type="source" position={Position.Right} id="sr" className={classes.handle} />
     </div>
   );
 }

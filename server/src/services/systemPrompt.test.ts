@@ -20,7 +20,7 @@ describe("buildSystemPrompt", () => {
       tools: [],
     });
     // Should still produce a valid prompt with the base instructions
-    expect(result).toContain("terminal assistant");
+    expect(result).toContain("terminal agent");
     expect(result).toContain("<tools>");
     // Empty tools block — no function JSON objects inside
     expect(result).toContain("<tools>\n\n</tools>");
@@ -51,7 +51,7 @@ describe("buildSystemPrompt", () => {
     expect(result).not.toContain("<tool_call>");
     expect(result).not.toContain("Function calls MUST follow");
     // Guidelines should still be present
-    expect(result).toContain("## Guidelines");
+    expect(result).toContain("## Tool Guidelines");
     expect(result).toContain("read_terminal");
   });
 
@@ -65,7 +65,7 @@ describe("buildSystemPrompt", () => {
     expect(result).toContain("<tools>");
     expect(result).toContain("<tool_call>");
     expect(result).toContain("Function calls MUST follow");
-    expect(result).toContain("## Guidelines");
+    expect(result).toContain("## Tool Guidelines");
   });
 
   it("includes cwd in the output", () => {

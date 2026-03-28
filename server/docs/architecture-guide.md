@@ -82,9 +82,11 @@ NixOS server, AMD Ryzen 7 5700X, 32GB RAM, RTX 4070 Ti SUPER.
 
 | Service | Port | Purpose |
 |---------|------|---------|
-| Ollama | 11434 | Embeddings (qwen3-embedding:0.6b) + Summarization (qwen3:8b-q4_K_M) |
+| Ollama | 11434 | Embeddings (pplx-embed-v1-0.6b) + Summarization (qwen3:8b-q4_K_M) |
 | LM Studio | 11234 | Alternative model serving |
-| MindBase | 18003 | Conversation archival |
+| Qdrant | 6333 | Semantic memory + knowledge base (vector DB) |
+| ComfyUI (LTX) | 8188 | LTX-2.3 image-to-video generation |
+| MeTube | 8081 | Media download utility |
 | Crawl4AI MCP | 11235 | Web scraping and crawling |
 | Airis MCP Gateway | (config) | Tool discovery and execution across MCP servers |
 | Meilisearch | 7700 | Full-text search for indexed web content |
@@ -471,7 +473,7 @@ When the message history exceeds the token budget:
 
 **Embedding Service** (`server/src/services/embeddingService.ts`):
 - Client for Ollama embeddings API on melmbox
-- Model: `qwen3-embedding:0.6b` (1024-dim vectors)
+- Model: `argus-ai/pplx-embed-v1-0.6b:q8_0` (1024-dim vectors)
 - LRU cache to avoid re-embedding identical strings
 - ~50ms latency per embedding
 
@@ -774,7 +776,7 @@ App.tsx
 | `LLAMA_ROUTER_MODE` | (unset) | Set to `1` for router mode |
 | `SYNTHETIC_API_KEY` | (unset) | API key for Synthetic remote provider |
 | `EMBEDDING_BASE_URL` | `http://192.168.30.50:11434` | Ollama URL for embeddings |
-| `EMBEDDING_MODEL` | `qwen3-embedding:0.6b` | Embedding model name |
+| `EMBEDDING_MODEL` | `argus-ai/pplx-embed-v1-0.6b:q8_0` | Embedding model name |
 | `SUMMARIZER_BASE_URL` | `http://192.168.30.50:11434` | Ollama URL for summarization |
 | `SUMMARIZER_MODEL` | `qwen3:8b-q4_K_M` | Summarizer model name |
 | `SEARXNG_MCP_URL` | `http://192.168.20.2:3000/mcp` | SearXNG MCP endpoint |
@@ -825,7 +827,7 @@ App.tsx
 ### Storage Services
 - `server/src/services/toolResultStore.ts` — FTS5 SQLite for tool results
 - `server/src/services/sessionState.ts` — Per-conversation session state
-- `server/src/services/conversationArchiver.ts` — MindBase archival
+- `server/src/services/conversationArchiver.ts` — Qdrant archival
 
 ### Infrastructure Services
 - `server/src/services/downloadManager.ts` — Chunked file download manager

@@ -3,28 +3,35 @@ import { Button, Tooltip, Loader } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { FEEDBACK_RESET_MS } from "../../config/timing";
 import {
-  IconPlayerPlay,
-  IconPlayerStop,
-  IconRefresh,
+  IconPower,
   IconCopy,
-  IconLoader2,
   IconChevronRight,
+  IconBulb,
+  IconBraces,
+  IconRoute,
+  IconTool,
+  IconRobot,
+  IconShieldOff,
+  IconHexagons,
+  IconEye,
 } from "@tabler/icons-react";
 import { apiFetch } from "../../services/api";
 import { useAppStore } from "../../stores/appStore";
 import { useLlamaActions } from "../../hooks/useLlamaActions";
 import type { ModelPreset, LlamaConfig, SyntheticStatusData, PresetTag } from "./modelPanelTypes";
-import { basename, formatQuotaRenewal, extractTags, formatContext, extractSpeed, formatFileSize } from "./modelPanelTypes";
+import { formatQuotaRenewal, extractTags, formatContext, extractSpeed, formatFileSize } from "./modelPanelTypes";
+import { InferenceTuning } from "./InferenceTuning";
 import classes from "./ModelPanel.module.css";
 
-const TAG_CLASS: Record<PresetTag, string> = {
-  thinking: classes.tagThinking,
-  coding: classes.tagCoding,
-  reasoning: classes.tagReasoning,
-  "tool use": classes.tagToolUse,
-  agentic: classes.tagAgentic,
-  uncensored: classes.tagUncensored,
-  moe: classes.tagMoe,
+const TAG_META: Record<PresetTag, { cls: string; icon: React.ReactNode }> = {
+  thinking: { cls: classes.tagThinking, icon: <IconBulb size={11} stroke={2} /> },
+  coding: { cls: classes.tagCoding, icon: <IconBraces size={11} stroke={2} /> },
+  reasoning: { cls: classes.tagReasoning, icon: <IconRoute size={11} stroke={2} /> },
+  "tool use": { cls: classes.tagToolUse, icon: <IconTool size={11} stroke={2} /> },
+  agentic: { cls: classes.tagAgentic, icon: <IconRobot size={11} stroke={2} /> },
+  uncensored: { cls: classes.tagUncensored, icon: <IconShieldOff size={11} stroke={2} /> },
+  moe: { cls: classes.tagMoe, icon: <IconHexagons size={11} stroke={2} /> },
+  vision: { cls: classes.tagVision, icon: <IconEye size={11} stroke={2} /> },
 };
 
 /* ── ModelPanel ─────────────────────────────────────────────────── */
@@ -34,8 +41,8 @@ export function ModelPanel() {
   const [presets, setPresets] = useState<ModelPreset[]>([]);
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
   const [swapping, setSwapping] = useState(false);
-  const [localOpen, setLocalOpen] = useState(true);
-  const [remoteOpen, setRemoteOpen] = useState(false);
+  const [localOpen, setLocalOpen] = useState<boolean | null>(null);
+  const [remoteOpen, setRemoteOpen] = useState<boolean | null>(null);
 
   // Inference config
   const [config, setConfig] = useState<LlamaConfig | null>(null);
@@ -56,6 +63,16 @@ export function ModelPanel() {
   const llamaError = useAppStore((s) => s.llamaError);
 
   const activePreset = presets.find((p) => p.id === activePresetId);
+
+  // Smart default: if remote is active and local is stopped, open Remote collapsed Local
+  const initedRef = useRef(false);
+  useEffect(() => {
+    if (initedRef.current || !activePreset) return;
+    initedRef.current = true;
+    const isRemote = activePreset.remote === true;
+    setLocalOpen(!isRemote);
+    setRemoteOpen(isRemote);
+  }, [activePreset]);
 
   /* ── Data fetching ─────────────────────────────────────────── */
 
@@ -100,12 +117,14 @@ export function ModelPanel() {
       });
   }, [debouncedToken, setSyntheticQuota]);
 
-  // Sync model identity + remote flag + context size to appStore
+  // Sync model identity + remote flag + vision flag + context size to appStore
   const setPresetIsRemote = useAppStore((s) => s.setPresetIsRemote);
+  const setPresetSupportsVision = useAppStore((s) => s.setPresetSupportsVision);
   const setStreamingStats = useAppStore((s) => s.setStreamingStats);
   useEffect(() => {
     if (!activePreset) return;
     setPresetIsRemote(activePreset.remote === true);
+    setPresetSupportsVision(activePreset.vision === true);
     if (activePreset.remote && activePreset.remoteModelId) {
       setModel(activePreset.remoteModelId, activePreset.label);
     } else {
@@ -114,7 +133,7 @@ export function ModelPanel() {
     if (activePreset.contextSize) {
       setStreamingStats({ contextMax: activePreset.contextSize });
     }
-  }, [activePreset, setModel, setPresetIsRemote, setStreamingStats]);
+  }, [activePreset, setModel, setPresetIsRemote, setPresetSupportsVision, setStreamingStats]);
 
   /* ── Actions ───────────────────────────────────────────────── */
 
@@ -143,7 +162,7 @@ export function ModelPanel() {
     [activePresetId],
   );
 
-  const { handleAction, actionLoading } = useLlamaActions();
+  const { handleAction } = useLlamaActions();
 
   const handleCopyToken = useCallback(() => {
     if (!config?.authToken) return;
@@ -162,7 +181,6 @@ export function ModelPanel() {
   }, [config, authToken, setAuthToken]);
 
   const isRunning = llamaStatus === "running" || llamaStatus === "starting";
-  const isStopped = llamaStatus === "stopped" || llamaStatus === "error";
   const isActiveRemote = activePreset?.remote === true;
 
   /* ── Render ────────────────────────────────────────────────── */
@@ -180,28 +198,6 @@ export function ModelPanel() {
 
   return (
     <div className={classes.root}>
-      {/* ── Status row ── */}
-      <div className={classes.sectionRow}>
-        <div className={classes.sectionMeta}>
-          <div
-            className={classes.statusPulse}
-            data-status={isActiveRemote
-              ? (syntheticStatus?.connected ? "connected" : "offline")
-              : llamaStatus
-            }
-          />
-          <span className={classes.statusText}>
-            {isActiveRemote
-              ? (syntheticStatus?.connected ? "connected" : "offline")
-              : llamaStatus
-            }
-          </span>
-          {!isActiveRemote && config && (
-            <span className={classes.statusTextMuted}>:{config.port}</span>
-          )}
-        </div>
-      </div>
-
       {/* ── Preset list ── */}
       <div className={classes.presetList}>
         {localPresets.length > 0 && (
@@ -209,9 +205,16 @@ export function ModelPanel() {
             <button
               type="button"
               className={classes.presetGroupLabel}
-              onClick={() => setLocalOpen((o) => !o)}
+              onClick={() => setLocalOpen((o) => !(o ?? false))}
             >
-              <span>Local</span>
+              <span className={classes.groupLabelLeft}>
+                <span>Local</span>
+                <span className={classes.groupStatus}>
+                  <span className={classes.statusPulse} data-status={llamaStatus} />
+                  {llamaStatus}
+                  {config && <span className={classes.statusTextMuted}>:{config.port}</span>}
+                </span>
+              </span>
               <span className={classes.groupChevron} data-open={localOpen || undefined}>
                 <IconChevronRight size={11} />
               </span>
@@ -221,33 +224,49 @@ export function ModelPanel() {
               const ctx = formatContext(p.contextSize);
               const speed = extractSpeed(p.description);
               const fileSize = formatFileSize(p.modelFileSize);
+              const isActive = p.id === activePresetId;
+              const isLoading = isActive && (swapping || llamaStatus === "starting");
               return (
                 <button
                   key={p.id}
                   type="button"
                   className={classes.presetItem}
-                  data-active={p.id === activePresetId || undefined}
+                  data-active={isActive || undefined}
+                  data-loading={isLoading || undefined}
                   disabled={swapping}
                   onClick={() => handleSwap(p.id)}
                 >
-                  <span className={classes.presetRadio} />
                   <span className={classes.presetInfo}>
                     <span className={classes.presetHeader}>
-                      <span className={classes.presetName}>{p.label}</span>
+                      <span className={classes.presetNameRow}>
+                        <span className={classes.presetName}>{p.label}</span>
+                        {fileSize && <span className={classes.presetFileSize}>{fileSize}</span>}
+                      </span>
                       <span className={classes.presetMeta}>
                         {speed && <span className={classes.presetSpeed}>{speed}</span>}
-                        {fileSize && <span className={classes.presetFileSize}>{fileSize}</span>}
                         {ctx && <span className={classes.presetCtx}>{ctx}</span>}
                       </span>
                     </span>
                     {tags.length > 0 && (
                       <span className={classes.presetTags}>
                         {tags.map((t) => (
-                          <span key={t} className={TAG_CLASS[t]}>{t}</span>
+                          <Tooltip key={t} label={t} position="top" withArrow openDelay={300}><span className={TAG_META[t].cls}>{TAG_META[t].icon}</span></Tooltip>
                         ))}
                       </span>
                     )}
                   </span>
+                  {isActive && isRunning && (
+                    <span className={classes.presetStopZone} onClick={(e) => e.stopPropagation()}>
+                      <Tooltip label="Stop model">
+                        <span className={classes.presetStop} role="button" onClick={() => handleAction("stop")}>
+                          <IconPower size={13} />
+                        </span>
+                      </Tooltip>
+                    </span>
+                  )}
+                  {isLoading && (
+                    <span className={classes.presetLoadingBar} />
+                  )}
                 </button>
               );
             })}
@@ -258,9 +277,20 @@ export function ModelPanel() {
             <button
               type="button"
               className={classes.presetGroupLabel}
-              onClick={() => setRemoteOpen((o) => !o)}
+              onClick={() => setRemoteOpen((o) => !(o ?? false))}
             >
-              <span>Remote</span>
+              <span className={classes.groupLabelLeft}>
+                <span>Remote</span>
+                {isActiveRemote && (
+                  <span className={classes.groupStatus}>
+                    <span
+                      className={classes.statusPulse}
+                      data-status={syntheticStatus?.connected ? "connected" : "offline"}
+                    />
+                    {syntheticStatus?.connected ? "connected" : "offline"}
+                  </span>
+                )}
+              </span>
               <span className={classes.groupChevron} data-open={remoteOpen || undefined}>
                 <IconChevronRight size={11} />
               </span>
@@ -279,7 +309,7 @@ export function ModelPanel() {
                   disabled={isDisabled}
                   onClick={() => handleSwap(p.id)}
                 >
-                  <span className={classes.presetRadio} />
+
                   <span className={classes.presetInfo}>
                     <span className={classes.presetHeader}>
                       <span className={classes.presetName}>{p.label}</span>
@@ -290,7 +320,7 @@ export function ModelPanel() {
                     {tags.length > 0 && (
                       <span className={classes.presetTags}>
                         {tags.map((t) => (
-                          <span key={t} className={TAG_CLASS[t]}>{t}</span>
+                          <Tooltip key={t} label={t} position="top" withArrow openDelay={300}><span className={TAG_META[t].cls}>{TAG_META[t].icon}</span></Tooltip>
                         ))}
                       </span>
                     )}
@@ -305,44 +335,6 @@ export function ModelPanel() {
       {/* ── Local controls (only when local preset active) ── */}
       {!isActiveRemote && (
         <>
-          <div className={classes.controls}>
-            <Button
-              className={classes.controlBtn}
-              size="compact-xs"
-              variant="light"
-              color="green"
-              leftSection={<IconPlayerPlay size={12} />}
-              onClick={() => handleAction("start")}
-              loading={actionLoading === "start"}
-              disabled={isRunning || actionLoading !== null}
-            >
-              Start
-            </Button>
-            <Button
-              className={classes.controlBtn}
-              size="compact-xs"
-              variant="light"
-              color="red"
-              leftSection={<IconPlayerStop size={12} />}
-              onClick={() => handleAction("stop")}
-              loading={actionLoading === "stop"}
-              disabled={isStopped || actionLoading !== null}
-            >
-              Stop
-            </Button>
-            <Button
-              className={classes.controlBtn}
-              size="compact-xs"
-              variant="light"
-              leftSection={<IconRefresh size={12} />}
-              onClick={() => handleAction("restart")}
-              loading={actionLoading === "restart"}
-              disabled={isStopped || actionLoading !== null}
-            >
-              Restart
-            </Button>
-          </div>
-
           {llamaError && (
             <div className={classes.errorText}>{llamaError}</div>
           )}
@@ -351,7 +343,7 @@ export function ModelPanel() {
             <div className={classes.controls}>
               <Tooltip label={tokenCopied ? "Copied & applied!" : "Copy token and fill auth field"}>
                 <Button
-                  className={classes.controlBtn}
+                  style={{ fontFamily: "var(--font-mono)", fontSize: 10 }}
                   size="compact-xs"
                   variant="subtle"
                   leftSection={<IconCopy size={12} />}
@@ -365,30 +357,14 @@ export function ModelPanel() {
             </div>
           )}
 
-          {config && (
-            <div className={classes.configStrip}>
-              <span className={classes.configPair}>
-                <span className={classes.configKey}>bin</span>
-                <Tooltip label={config.binary}>
-                  <span className={classes.configVal}>{basename(config.binary)}</span>
-                </Tooltip>
-              </span>
-              <span className={classes.configPair}>
-                <span className={classes.configKey}>model</span>
-                <Tooltip label={config.model}>
-                  <span className={classes.configVal}>{basename(config.model)}</span>
-                </Tooltip>
-              </span>
-              {config.extraArgs.length > 0 && (
-                <span className={classes.configPair}>
-                  <span className={classes.configKey}>flags</span>
-                  <Tooltip label={config.extraArgs.join(" ")}>
-                    <span className={classes.configVal}>{config.extraArgs.join(" ")}</span>
-                  </Tooltip>
-                </span>
-              )}
-            </div>
-          )}
+          {/* ── Inference Tuning (config + override flags) ── */}
+          <InferenceTuning
+            presetId={activePresetId}
+            isRemote={false}
+            isRunning={llamaStatus === "running"}
+            onRestartNeeded={() => handleAction("restart")}
+            config={config}
+          />
         </>
       )}
 
@@ -419,12 +395,6 @@ export function ModelPanel() {
         </>
       )}
 
-      {swapping && (
-        <div className={classes.swapIndicator}>
-          <IconLoader2 size={12} className={classes.spinIcon} />
-          Swapping model...
-        </div>
-      )}
     </div>
   );
 }

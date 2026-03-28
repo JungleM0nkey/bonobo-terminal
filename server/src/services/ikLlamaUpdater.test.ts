@@ -296,17 +296,24 @@ describe("checkForUpdates cache", () => {
     rmSync(testDir, { recursive: true, force: true });
   });
 
-  it("skips GitHub API if lastCheckAt is within TTL", async () => {
+  it("skips GitHub API if lastCheckAt is within TTL and current exists", async () => {
     const recentCheck = new Date().toISOString();
+    const currentVersion: VersionInfo = {
+      build: 5000,
+      commit: "abc1234",
+      tag: "ik_llama-test-b5000-abc1234",
+      installedAt: recentCheck,
+      asset: "test-asset.zip",
+    };
     writeVersionMetadata(testDir, {
-      current: null,
+      current: currentVersion,
       previous: null,
       lastCheckAt: recentCheck,
     });
 
     const result = await updater.checkForUpdates();
     expect(result.available).toBe(false);
-    expect(result.current).toBeNull();
+    expect(result.current).toEqual(currentVersion);
   });
 });
 

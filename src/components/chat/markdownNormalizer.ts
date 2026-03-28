@@ -1,0 +1,179 @@
+// ---------------------------------------------------------------------------
+// Markdown normalizer — fixes formatting issues from LLMs that emit broken
+// markdown (missing blank lines, headers without spaces, fences without newlines).
+// Runs on every render (including streaming) so must be fast.
+// ---------------------------------------------------------------------------
+
+/** Known code-fence languages — used to split "```mermaidcontent" → "```mermaid\ncontent" */
+const FENCE_LANGS =
+  "mermaid|javascript|typescript|python|bash|json|html|css|yaml|toml|sql|graphql|go|rust|ruby|java|cpp|c|xml|markdown|md|diff|sh|shell|text|plaintext|txt|tsx|jsx|rs|zig|lua|swift|kotlin|php|r|dockerfile|makefile|cmake|proto|terraform|hcl";
+
+const FENCE_LANG_RE = new RegExp(
+  `\`\`\`(${FENCE_LANGS})([^\\n\`])`,
+  "gi",
+);
+
+/**
+ * Normalize common markdown formatting issues from LLM output.
+ *
+ * Fixes:
+ * 1. Missing blank line before headers (## Title with no preceding blank line)
+ * 2. Headers without space after # (###Title → ### Title)
+ * 3. Bold text acting as section headers glued to preceding text
+ * 4. Inline list items glued to preceding text (text- Item)
+ * 5. Missing newline before/after code fences
+ * 6. Code fence language running into content (```mermaidcontent → ```mermaid\ncontent)
+ * 7. Excessive blank lines (>2 consecutive → 2)
+ */
+export function normalizeMarkdown(md: string): string {
+  if (!md) return md;
+
+  let result = md;
+
+  // 1. Insert newline before mid-line headers (##+ not at start of line).
+  //    "text###Title" → "text\n\n###Title" AND "text### Title" → "text\n\n### Title"
+  //    Uses #{2,6} (not #{1,6}) to avoid matching # in URLs or other contexts.
+  //    Lookahead excludes \n and # to avoid breaking #### (larger header) sequences.
+  result = result.replace(/([^\n#])(#{2,6})(?=[^\n#])/g, "$1\n\n$2");
+
+  // 2. Ensure blank line before headers that already start a line but lack a blank line above.
+  //    "text\n## Title" → "text\n\n## Title"
+  result = result.replace(/([^\n])\n(#{1,6}\s)/g, "$1\n\n$2");
+
+  // 3. Fix headers missing space after #.
+  //    "###1. Title" → "### 1. Title"
+  //    "###Title" → "### Title"
+  //    Only at start of line to avoid breaking anchor links like [](#foo).
+  result = result.replace(/^(#{1,6})([^\s#\n])/gm, "$1 $2");
+
+  // 4. Split bold text acting as section headers from preceding prose.
+  //    "text**Section Title**" → "text\n\n**Section Title**"
+  //    Only when bold starts with uppercase and is preceded by lowercase/digit/punctuation,
+  //    signaling a section break rather than inline emphasis.
+  result = result.replace(/([a-z0-9).\]"'])(\*\*[A-Z][a-zA-Z])/g, "$1\n\n$2");
+
+  // 5. Split inline list items from preceding text.
+  //    "text- Item" → "text\n- Item"
+  //    Only when - follows word-ending chars and the item starts with uppercase/bold/tilde.
+  //    Avoids splitting hyphenated words ("high-performance") by requiring list-item-like start.
+  result = result.replace(/([a-zA-Z0-9).>\]"'])- (\*\*|[A-Z~`])/g, "$1\n- $2");
+
+  // 6. Ensure blank line before OPENING code fences (those with a language identifier).
+  //    "text\n```mermaid" → "text\n\n```mermaid"
+  //    Only matches fences followed by a word char to avoid touching CLOSING fences
+  //    (``` alone), which would insert blank lines inside code blocks and break mermaid.
+  result = result.replace(/([^\n])\n(```\w)/g, "$1\n\n$2");
+  // "text```mermaid" (no newline at all) → "text\n\n```mermaid"
+  result = result.replace(/([^\n`])(```\w)/g, "$1\n\n$2");
+
+  // 7. Ensure blank line after closing code fences.
+  //    "```\n## Header" → "```\n\n## Header"
+  //    Only matches bare ``` followed by markdown structural elements (headers, lists,
+  //    bold) to avoid false positives on opening fences without a language identifier.
+  result = result.replace(/(```)\n([#\-*>])/g, "$1\n\n$2");
+
+  // 8. Fix code fence language identifier running into content.
+  //    "```mermaidmindmap root" → "```mermaid\nmindmap root"
+  result = result.replace(FENCE_LANG_RE, "```$1\n$2");
+
+  // 9. Collapse excessive blank lines (4+ newlines → 3, i.e. double blank line max)
+  result = result.replace(/\n{4,}/g, "\n\n\n");
+
+  return result;
+}
+
+// ---------------------------------------------------------------------------
+// URL auto-linker — converts bare https?:// URLs to markdown links so that
+// Streamdown renders them as clickable <a> tags (its GFM bundle does NOT
+// include gfmAutolinkLiteral). Code-block and inline-code aware.
+// ---------------------------------------------------------------------------
+
+/** Match bare http(s) URLs. Greedy — post-processing trims trailing punctuation. */
+const BARE_URL_RE = /https?:\/\/[^\s<>\[\]"`]+/g;
+
+/** Strip trailing punctuation, respecting balanced parentheses (Wikipedia URLs). */
+function trimUrl(url: string): string {
+  // Strip trailing punctuation chars (but not closing parens yet)
+  let u = url.replace(/[.,;:!?'"\\]+$/, "");
+  // Strip unmatched trailing closing parens
+  while (u.endsWith(")")) {
+    const opens = (u.match(/\(/g) || []).length;
+    const closes = (u.match(/\)/g) || []).length;
+    if (closes > opens) u = u.slice(0, -1);
+    else break;
+  }
+  return u;
+}
+
+/**
+ * Auto-link bare URLs in a prose segment.
+ * Preserves existing markdown links by replacing them with placeholders first,
+ * so URLs inside `[text with https://...](url)` are never touched.
+ */
+function autolinkSegment(text: string): string {
+  // 1. Stash existing markdown links/images to prevent double-wrapping
+  const stash: string[] = [];
+  const safe = text.replace(/!?\[[^\]]*\]\([^)]*\)/g, (m) => {
+    stash.push(m);
+    return `\x00LINK${stash.length - 1}\x00`;
+  });
+
+  // 2. Replace bare URLs
+  const linked = safe.replace(BARE_URL_RE, (raw) => {
+    const url = trimUrl(raw);
+    if (!url || url === "https://" || url === "http://") return raw;
+    return `[${url}](${url})` + raw.slice(url.length);
+  });
+
+  // 3. Restore stashed links
+  return linked.replace(/\x00LINK(\d+)\x00/g, (_, i) => stash[Number(i)]);
+}
+
+/**
+ * Convert bare `https?://` URLs into `[url](url)` markdown links.
+ *
+ * Skips:
+ * - Lines inside fenced code blocks (``` ... ```)
+ * - Text inside inline code spans (` ... `)
+ * - URLs already in markdown link syntax `[text](url)`
+ *
+ * Runs on every render (including streaming), so it must be fast.
+ */
+export function autolinkUrls(md: string): string {
+  if (!md) return md;
+
+  let inCodeBlock = false;
+  const lines = md.split("\n");
+
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = lines[i].trimStart();
+
+    // Toggle code fence state (``` with optional language identifier)
+    if (trimmed.startsWith("```")) {
+      inCodeBlock = !inCodeBlock;
+      continue;
+    }
+
+    // Skip lines inside code blocks
+    if (inCodeBlock) continue;
+
+    // Skip lines with no URL (fast path — avoids split/join overhead)
+    if (!lines[i].includes("://")) continue;
+
+    // Split on inline code spans, only transform prose segments
+    const parts = lines[i].split(/(`[^`]+`)/g);
+    let changed = false;
+    for (let j = 0; j < parts.length; j++) {
+      // Odd indices are inline code — skip
+      if (j % 2 === 1) continue;
+      const replaced = autolinkSegment(parts[j]);
+      if (replaced !== parts[j]) {
+        parts[j] = replaced;
+        changed = true;
+      }
+    }
+    if (changed) lines[i] = parts.join("");
+  }
+
+  return lines.join("\n");
+}

@@ -12,7 +12,7 @@ describe("conversationArchiver", () => {
 
   beforeEach(() => {
     saveCalls = [];
-    // Mock memoryService.save to capture calls without hitting MindBase
+    // Mock memoryService.save to capture calls without hitting Qdrant
     saveSpy = spyOn(memoryService, "save").mockImplementation(
       async (entry: any) => {
         saveCalls.push({
@@ -103,9 +103,9 @@ describe("conversationArchiver", () => {
 
   describe("graceful degradation", () => {
     it("does not throw when memoryService.save rejects", async () => {
-      // Override mock to simulate MindBase being unreachable
+      // Override mock to simulate Qdrant being unreachable
       saveSpy.mockImplementation(async () => {
-        throw new Error("MindBase unreachable at http://127.0.0.1:19999");
+        throw new Error("Qdrant unreachable at http://127.0.0.1:19999");
       });
 
       const state = getSessionState(CONV_ID, "/home/user");
@@ -118,7 +118,7 @@ describe("conversationArchiver", () => {
 
     it("does not throw when memoryService.save returns a server error", async () => {
       saveSpy.mockImplementation(async () => {
-        throw new Error("MindBase save failed (500): Internal Server Error");
+        throw new Error("Memory save failed (500): Internal Server Error");
       });
 
       const state = getSessionState(CONV_ID, "/home/user");

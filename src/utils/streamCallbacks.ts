@@ -9,6 +9,8 @@ export interface StreamState {
   contentDirty: boolean;
   thinkingDirty: boolean;
   rafId: number | null;
+  /** Track tool call id → name so onToolResult can detect save_memory completions */
+  pendingToolCalls: Map<string, string>;
 }
 
 interface StreamCallbacksOptions {
@@ -50,12 +52,16 @@ export function createStreamCallbacks(opts: StreamCallbacksOptions) {
       state.thinkingDirty = true;
       scheduleFlush();
     },
-    onToolExecuting: (data: { tool_call_id: string; name: string }) => {
+    onToolExecuting: (data: { tool_call_id: string; name: string; status?: string }) => {
       if (data.name === "exec_command" || data.name === "bash" || data.name === "run_command" || data.name === "execute_command") {
         const store = useAppStore.getState();
         if (store.activeRightTab !== "terminal") {
           store.setActiveRightTab("terminal");
         }
+      }
+      // Update tool call progress text (e.g., "Downloading 45%")
+      if (data.status) {
+        useAppStore.getState().updateToolCallProgress(conversationId, data.tool_call_id, data.status);
       }
     },
     onToolCalls: (calls: Array<{ id: string; name: string; arguments: unknown }>) => {
@@ -65,12 +71,20 @@ export function createStreamCallbacks(opts: StreamCallbacksOptions) {
         arguments: (c.arguments ?? {}) as Record<string, unknown>,
         status: "running" as const,
       }));
+      // Track tool call id → name for detecting memory saves in onToolResult
+      for (const c of calls) state.pendingToolCalls.set(c.id, c.name);
       useAppStore.getState().addLastMessageToolCalls(conversationId, inlineCalls);
     },
     onToolResult: (data: { tool_call_id: string; result: string | { content: string; status: string; toolCallId: string } }) => {
       const resultText = typeof data.result === 'string' ? data.result : data.result.content;
       const resultStatus = typeof data.result === 'object' && data.result.status === 'error' ? 'error' as const : 'done' as const;
       useAppStore.getState().updateLastMessageToolResult(conversationId, data.tool_call_id, resultText, resultStatus);
+      // Notify KnowledgeView when a memory is saved successfully
+      const toolName = state.pendingToolCalls.get(data.tool_call_id);
+      if (toolName === "save_memory" && resultStatus === "done") {
+        window.dispatchEvent(new CustomEvent("ta:memory-saved"));
+      }
+      state.pendingToolCalls.delete(data.tool_call_id);
     },
     onRateLimit: (data: { error: string; retryAfter?: number | null }) => {
       if (state.rafId !== null) { cancelAnimationFrame(state.rafId); state.rafId = null; }
@@ -129,6 +143,8 @@ export function createStreamCallbacks(opts: StreamCallbacksOptions) {
           storageService.saveMessage(conversationId, lastMsg);
         }
       }
+      // Notify listeners (MemoryGraphView, etc.) that the response is complete
+      window.dispatchEvent(new CustomEvent("ta:message-complete"));
     },
     onError: (error: Error) => {
       if (state.rafId !== null) { cancelAnimationFrame(state.rafId); state.rafId = null; }
@@ -140,10 +156,23 @@ export function createStreamCallbacks(opts: StreamCallbacksOptions) {
       } else {
         useAppStore.getState().updateLastMessage(conversationId, errorBlock);
       }
-      useAppStore.getState().setStreaming(conversationId, false);
+
+      // Mark any in-flight tool calls as errored so they don't stay stuck at "running"
+      const store = useAppStore.getState();
+      const conv = store.conversations.get(conversationId);
+      if (conv && conv.messages.length > 0) {
+        const lastMsg = conv.messages[conv.messages.length - 1];
+        for (const tc of lastMsg.inlineToolCalls ?? []) {
+          if (tc.status === "running") {
+            store.updateLastMessageToolResult(conversationId, tc.id, "Stream aborted", "error");
+          }
+        }
+      }
+
+      store.setStreaming(conversationId, false);
       abortControllers.delete(conversationId);
       // Persist the partial assistant message so it survives refresh
-      const finalConv = useAppStore.getState().conversations.get(conversationId);
+      const finalConv = store.conversations.get(conversationId);
       if (finalConv && finalConv.messages.length > 0) {
         const lastMsg = finalConv.messages[finalConv.messages.length - 1];
         if (lastMsg.role === "assistant") {
