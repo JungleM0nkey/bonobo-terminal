@@ -274,7 +274,7 @@ describe("waitForPortFree", () => {
     await expect(waitForPortFree(8080)).rejects.toThrow(
       /Port 8080 still in use/,
     );
-  }, 10_000);
+  }, 15_000); // PORT_FREE_TIMEOUT_MS is 10s
 });
 
 // ---------------------------------------------------------------------------
@@ -337,9 +337,9 @@ describe("ensurePortFree", () => {
       if (sig === 0) throw new Error("ESRCH"); // dead after SIGKILL phase
     }) as any);
 
-    // killByPort has a 3s grace period + waitForPortFree has a 3s timeout
+    // killByPort has a 6s grace period + waitForPortFree has a 10s timeout
     await expect(ensurePortFree(8080)).rejects.toThrow(
       /Port 8080 still in use/,
     );
-  }, 10_000); // 10s timeout to account for killByPort 3s grace + waitForPortFree 3s poll
+  }, 25_000); // 25s timeout to account for killByPort 6s grace + waitForPortFree 10s poll
 });

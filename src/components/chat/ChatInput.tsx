@@ -9,7 +9,7 @@ import { isImageFile, getAcceptTypes } from "../../utils/fileValidation";
 import { exportMessageAsMarkdown } from "../../services/exportService";
 import { uploadDocument } from "../../services/knowledgeService";
 import { useAppStore } from "../../stores/appStore";
-import { apiFetch } from "../../services/api";
+import { useLlamaActions } from "../../hooks/useLlamaActions";
 import { useInputHistory } from "../../hooks/useInputHistory";
 import { useFileAttachment } from "../../hooks/useFileAttachment";
 import { formatQuotaRenewal } from "../settings/modelPanelTypes";
@@ -40,13 +40,13 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
     const llamaStatus = useAppStore((s) => s.llamaStatus);
     const llamaError = useAppStore((s) => s.llamaError);
     const presetIsRemote = useAppStore((s) => s.presetIsRemote);
-    const presetSupportsVision = useAppStore((s) => s.presetSupportsVision);
+    const presetLabel = useAppStore((s) => s.presetLabel);
     const syntheticQuota = useAppStore((s) => s.syntheticQuota);
     const modelReady = presetIsRemote || llamaStatus === "running";
     const [value, setValue] = useState("");
     const [showSlashMenu, setShowSlashMenu] = useState(false);
-    const [startingModel, setStartingModel] = useState(false);
     const [bannerFlash, setBannerFlash] = useState(false);
+    const { handleAction: startModel, actionLoading: startActionLoading } = useLlamaActions();
 
     // --- Extracted hooks ---
     const {
@@ -58,24 +58,6 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
     const { handleHistoryKey, resetHistory } = useInputHistory({
       history, value, setValue, showSlashMenu,
     });
-
-    // Show the "model not ready" banner when there's content to send but model is down
-    const showModelBanner = !modelReady && !isSlashCommand(value) && llamaStatus !== "starting";
-
-    const handleStartModel = useCallback(async () => {
-      setStartingModel(true);
-      try {
-        const res = await apiFetch("/api/llama/start", { method: "POST" });
-        if (res.ok) {
-          const data = await res.json();
-          useAppStore.getState().setLlamaStatus(data.status);
-        }
-      } catch {
-        // Status will update via SSE stream
-      } finally {
-        setStartingModel(false);
-      }
-    }, []);
 
     // Flash the banner when user tries to send with model not ready
     const flashBanner = useCallback(() => {
@@ -104,15 +86,6 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
 
       if (attachedFile) {
         if (isImageFile(attachedFile)) {
-          if (!presetSupportsVision) {
-            notifications.show({
-              title: "Vision not supported",
-              message: "The current model does not support image input. Switch to a vision-capable model or remove the image.",
-              color: "orange",
-              autoClose: 5000,
-            });
-            return;
-          }
           fileToSend = attachedFile;
         } else if (knowledgeMode) {
           // KB mode — upload to knowledge base, don't inline file content
@@ -159,7 +132,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       setValue("");
       clearFile();
       resetHistory();
-    }, [onSend, value, attachedFile, knowledgeMode, presetSupportsVision, clearFile, resetHistory]);
+    }, [onSend, value, attachedFile, knowledgeMode, clearFile, resetHistory]);
 
     const handleChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
       const newValue = e.currentTarget.value;
@@ -258,8 +231,20 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
             </Text>
           )}
 
-          {/* Model not ready banner */}
-          {showModelBanner && (
+          {/* Model status banner — always visible */}
+          {presetIsRemote ? (
+            <div className={classes.modelBanner}>
+              <Text size="xs" c="dimmed" span>{presetLabel || "Remote model"}</Text>
+            </div>
+          ) : llamaStatus === "starting" ? (
+            <div className={classes.modelBanner}>
+              <Text size="xs" c="dimmed" span>{presetLabel ? `${presetLabel} — starting` : "Starting model"}<span className={classes.loadingDots} /></Text>
+            </div>
+          ) : llamaStatus === "running" ? (
+            <div className={classes.modelBanner}>
+              <Text size="xs" c="dimmed" span>{presetLabel || "Model ready"}</Text>
+            </div>
+          ) : (
             <div className={`${classes.modelBanner} ${bannerFlash ? classes.modelBannerFlash : ""}`}>
               <Text size="xs" c="dimmed" span>
                 {llamaStatus === "error"
@@ -271,17 +256,12 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
                 variant="light"
                 color="green"
                 leftSection={<IconPlayerPlay size={11} />}
-                onClick={handleStartModel}
-                loading={startingModel}
+                onClick={() => startModel("start")}
+                loading={startActionLoading === "start"}
                 className={classes.startBtn}
               >
                 Start
               </Button>
-            </div>
-          )}
-          {llamaStatus === "starting" && (
-            <div className={classes.modelBanner}>
-              <Text size="xs" c="dimmed" span>Starting model<span className={classes.loadingDots} /></Text>
             </div>
           )}
 

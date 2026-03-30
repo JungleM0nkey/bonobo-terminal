@@ -11,6 +11,8 @@ export interface ModelPreset {
   id: string;
   label: string;
   description: string;
+  /** Short purpose-focused description shown on model selection cards. */
+  briefDescription?: string;
   modelPath: string;
   contextSize: number;
   flashAttention: boolean;
@@ -86,6 +88,11 @@ export interface ModelPreset {
   /** Model ID to send in the API request body (e.g. "hf:Qwen/Qwen3.5-397B-A17B").
    *  For remote presets this is the provider's model identifier; for local presets it is unused. */
   remoteModelId?: string;
+  /** Display name of the remote provider (e.g. "Synthetic", "DeepInfra").
+   *  Used by the frontend to group and label remote presets. */
+  provider?: string;
+  /** Per-token pricing in USD per million tokens. Used for client-side cost tracking. */
+  pricing?: { inputPerMillion: number; outputPerMillion: number };
 }
 
 const HOME = process.env.SNAP_REAL_HOME ?? process.env.HOME ?? "/home";
@@ -168,6 +175,7 @@ export const MODEL_PRESETS: ModelPreset[] = [
     id: "qwen3.5-9b-q4km",
     label: "Qwen3.5-9B Q4_K_M",
     description: "Fastest — 120 t/s, thinking tokens, vision",
+    briefDescription: "Fastest local model. Best for quick tasks, drafting, and real-time interaction.",
     modelPath: `${HOME}/models/Qwen3.5-9B-Q4_K_M.gguf`,
     contextSize: 40960,
     softContextBudget: 20480,
@@ -180,6 +188,7 @@ export const MODEL_PRESETS: ModelPreset[] = [
     id: "qwen3.5-9b-q6k",
     label: "Qwen3.5-9B Q6_K",
     description: "Balanced quality/speed — 99 t/s, vision",
+    briefDescription: "Balanced quality and speed. Good all-rounder for coding, reasoning, and vision.",
     modelPath: `${HOME}/models/Qwen3.5-9B-Q6_K.gguf`,
     contextSize: 32768,
     softContextBudget: 16384,
@@ -193,6 +202,7 @@ export const MODEL_PRESETS: ModelPreset[] = [
     id: "qwen3.5-9b-q8",
     label: "Qwen3.5-9B Q8_0",
     description: "Best quality — 83 t/s, thinking tokens, vision",
+    briefDescription: "Highest quality 9B quantisation. Default choice for agentic work and tool use.",
     modelPath: `${HOME}/models/Qwen3.5-9B-Q8_0.gguf`,
     vision: true,
     mmproj: MMPROJ_9B,
@@ -204,6 +214,7 @@ export const MODEL_PRESETS: ModelPreset[] = [
     id: "qwen3.5-9b-uncensored-q8",
     label: "Qwen3.5-9B Uncensored Q8_0",
     description: "Uncensored variant — 0/465 refusals, same quality",
+    briefDescription: "Zero-refusal variant. Same quality as Q8, no content filtering.",
     modelPath: `${HOME}/models/Qwen3.5-9B-Uncensored-Q8_0.gguf`,
   },
   {
@@ -212,9 +223,10 @@ export const MODEL_PRESETS: ModelPreset[] = [
     id: "qwen3.5-35b-a3b-q3ks",
     label: "Qwen3.5-35B-A3B MoE Q3_K_S",
     description: "MoE quality boost — 3B active params, ~47 t/s, better tool use",
+    briefDescription: "35B mixture-of-experts, 3B active. Smarter reasoning and tool use than 9B models.",
     modelPath: `${HOME}/models/Qwen3.5-35B-A3B-Q3_K_S.gguf`,
     contextSize: 32768,
-    // q4_0 KV cache — halves KV VRAM vs q8_0, fitting 15.3GB weights + 32K ctx in 16GB.
+    // q4_0 KV cache — halves KV VRAM vs q8_0.
     // Requires GGML_IQK_FA_ALL_QUANTS=ON build flag (enabled since build 4364).
     cacheTypeK: "q4_0",
     cacheTypeV: "q4_0",
@@ -224,8 +236,14 @@ export const MODEL_PRESETS: ModelPreset[] = [
     draftMin: undefined,
     draftMax: undefined,
     thinkingBudget: 4096,
-    // All 64 layers on GPU — 15.3GB weights + q8_0 KV at 32K fits in 16GB.
+    // --cpu-moe: expert FFN weights in CPU RAM, routing/attention on GPU.
+    // Only ~3-4GB of non-expert weights need VRAM (vs 15.3GB total).
+    // Much faster than crude layer splitting for MoE — attention stays fully on GPU.
+    cpuMoe: true,
     gpuLayers: 999,
+    // Smaller compute buffer saves ~1GB VRAM for KV cache headroom.
+    batchSize: 512,
+    ubatchSize: 256,
     softContextBudget: 16384,
   },
   {
@@ -233,7 +251,8 @@ export const MODEL_PRESETS: ModelPreset[] = [
     ...QWEN35_SAMPLING,
     id: "qwen3.5-35b-a3b-q4km",
     label: "Qwen3.5-35B-A3B MoE Q4_K_M",
-    description: "Higher quality MoE — 3B active, auto-fit GPU+CPU, ~30 t/s",
+    description: "Higher quality MoE — 3B active, CPU experts, ~25 t/s",
+    briefDescription: "Higher-fidelity MoE quantisation. Best local quality for complex multi-step tasks.",
     modelPath: `${HOME}/models/Qwen3.5-35B-A3B-Q4_K_M.gguf`,
     contextSize: 32768,
     // q4_0 KV cache — halves KV VRAM. Requires GGML_IQK_FA_ALL_QUANTS=ON (build 4364+).
@@ -245,9 +264,15 @@ export const MODEL_PRESETS: ModelPreset[] = [
     draftMin: undefined,
     draftMax: undefined,
     thinkingBudget: 4096,
-    // 21GB model doesn't fit in 16GB VRAM — --fit auto-places tensors per-VRAM probe.
-    // Smarter than --cpu-moe: places each tensor individually rather than blanket expert offload.
-    autoFit: true,
+    // --cpu-moe: expert FFN weights in CPU RAM, routing/attention on GPU.
+    // Only ~4-6GB of non-expert weights need VRAM (vs 21GB total).
+    // More reliable than --fit for this model: --fit's startup VRAM probe can't predict
+    // runtime KV cache growth + grammar constraint overhead from native tool calling.
+    cpuMoe: true,
+    gpuLayers: 999,
+    // Smaller compute buffer for extra VRAM headroom.
+    batchSize: 512,
+    ubatchSize: 256,
     softContextBudget: 16384,
   },
   {
@@ -256,6 +281,7 @@ export const MODEL_PRESETS: ModelPreset[] = [
     id: "omnicoder-9b-q8",
     label: "OmniCoder-9B Q8_0",
     description: "Coding agent — 425k agentic trajectories, thinking, tool use",
+    briefDescription: "Code-specialised agent trained on 425K trajectories. Strong at file editing and CLI.",
     modelPath: `${HOME}/models/omnicoder-9b-q8_0.gguf`,
     // Precise coding sampling defaults (different from Qwen3.5)
     temperature: 0.6,
@@ -274,8 +300,15 @@ export const MODEL_PRESETS: ModelPreset[] = [
 const SYNTHETIC_BASE_URL = "https://api.synthetic.new/v1";
 const SYNTHETIC_KEY_ENV = "SYNTHETIC_API_KEY";
 
+// ---------------------------------------------------------------------------
+// Remote presets — DeepInfra (https://deepinfra.com)
+// OpenAI-compatible API. Pay-per-token, no subscription.
+// ---------------------------------------------------------------------------
+const DEEPINFRA_BASE_URL = "https://api.deepinfra.com/v1/openai";
+const DEEPINFRA_KEY_ENV = "DEEPINFRA_API_KEY";
+
 /** Shared defaults for all Synthetic API remote presets. */
-const BASE_REMOTE = {
+const BASE_REMOTE_SYNTHETIC = {
   modelPath: "",
   flashAttention: false,
   jinja: false,
@@ -284,90 +317,147 @@ const BASE_REMOTE = {
   remote: true,
   baseUrl: SYNTHETIC_BASE_URL,
   apiKeyEnv: SYNTHETIC_KEY_ENV,
+  provider: "Synthetic",
+} satisfies Partial<ModelPreset>;
+
+/** Shared defaults for all DeepInfra remote presets. */
+const BASE_REMOTE_DEEPINFRA = {
+  modelPath: "",
+  flashAttention: false,
+  jinja: false,
+  noContextShift: false,
+  nativeToolCalling: true,
+  remote: true,
+  baseUrl: DEEPINFRA_BASE_URL,
+  apiKeyEnv: DEEPINFRA_KEY_ENV,
+  provider: "DeepInfra",
 } satisfies Partial<ModelPreset>;
 
 const SYNTHETIC_PRESETS: ModelPreset[] = [
   {
-    ...BASE_REMOTE,
+    ...BASE_REMOTE_SYNTHETIC,
     id: "synthetic-qwen3.5-397b",
-    label: "Qwen3.5-397B MoE (Synthetic)",
+    label: "Qwen3.5-397B MoE",
     description: "Remote — same Qwen3.5 family, 397B MoE, 256k context, vision",
+    briefDescription: "Flagship Qwen3.5 MoE with vision. Top-tier reasoning at massive scale.",
     contextSize: 262144,
     vision: true,
     remoteModelId: "hf:Qwen/Qwen3.5-397B-A17B",
   },
   {
-    ...BASE_REMOTE,
+    ...BASE_REMOTE_SYNTHETIC,
     id: "synthetic-qwen3-coder-480b",
-    label: "Qwen3-Coder 480B (Synthetic)",
+    label: "Qwen3-Coder 480B",
     description: "Remote — massive coding specialist, 256k context",
+    briefDescription: "Largest open coding model. Purpose-built for code generation and refactoring.",
     contextSize: 262144,
     remoteModelId: "hf:Qwen/Qwen3-Coder-480B-A35B-Instruct",
   },
   {
-    ...BASE_REMOTE,
+    ...BASE_REMOTE_SYNTHETIC,
     id: "synthetic-deepseek-v3.2",
-    label: "DeepSeek-V3.2 (Synthetic)",
+    label: "DeepSeek-V3.2",
     description: "Remote — top-tier reasoning, 159k context",
+    briefDescription: "DeepSeek's strongest general model. Excels at analysis and long-context reasoning.",
     contextSize: 163840,
     remoteModelId: "hf:deepseek-ai/DeepSeek-V3.2",
   },
   {
-    ...BASE_REMOTE,
+    ...BASE_REMOTE_SYNTHETIC,
     id: "synthetic-kimi-k2.5",
-    label: "Kimi-K2.5 (Synthetic)",
+    label: "Kimi-K2.5",
     description: "Remote — strong coding & reasoning, vision, 256k context",
+    briefDescription: "Moonshot's agentic model with vision. Strong at coding and multi-step reasoning.",
     contextSize: 262144,
     vision: true,
     remoteModelId: "hf:moonshotai/Kimi-K2.5",
   },
   {
-    ...BASE_REMOTE,
+    ...BASE_REMOTE_SYNTHETIC,
     id: "synthetic-glm-4.7-flash",
-    label: "GLM-4.7 Flash (Synthetic)",
+    label: "GLM-4.7 Flash",
     description: "Remote — fast coding & reasoning, ultra-cheap, 192k context",
+    briefDescription: "Ultra-fast and cheap. Good for high-volume tasks and quick iterations.",
     contextSize: 196608,
     remoteModelId: "hf:zai-org/GLM-4.7-Flash",
   },
   {
-    ...BASE_REMOTE,
+    ...BASE_REMOTE_SYNTHETIC,
     id: "synthetic-minimax-m2.5",
-    label: "MiniMax-M2.5 (Synthetic)",
+    label: "MiniMax-M2.5",
     description: "Remote — strong coding & productivity, 187k context",
+    briefDescription: "Strong at structured output, coding, and productivity-style tasks.",
     contextSize: 191488,
     remoteModelId: "hf:MiniMaxAI/MiniMax-M2.5",
   },
   {
-    ...BASE_REMOTE,
+    ...BASE_REMOTE_SYNTHETIC,
     id: "synthetic-nemotron-3-super",
-    label: "Nemotron-3 Super 120B (Synthetic)",
+    label: "Nemotron-3 Super 120B",
     description: "Remote — NVIDIA agentic reasoning MoE, 256k context",
+    briefDescription: "NVIDIA's agentic MoE. Optimised for multi-step tool use and reasoning chains.",
     contextSize: 262144,
     remoteModelId: "hf:nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-NVFP4",
   },
   {
-    ...BASE_REMOTE,
+    ...BASE_REMOTE_SYNTHETIC,
     id: "synthetic-deepseek-r1",
-    label: "DeepSeek-R1 (Synthetic)",
+    label: "DeepSeek-R1",
     description: "Remote — strong chain-of-thought reasoning, 128k context",
+    briefDescription: "Pure reasoning model. Best for math, logic puzzles, and deep chain-of-thought.",
     contextSize: 131072,
     remoteModelId: "hf:deepseek-ai/DeepSeek-R1-0528",
   },
   {
-    ...BASE_REMOTE,
+    ...BASE_REMOTE_SYNTHETIC,
     id: "synthetic-gpt-oss-120b",
-    label: "GPT-OSS 120B (Synthetic)",
+    label: "GPT-OSS 120B",
     description: "Remote — OpenAI open-source, strong coding & reasoning, 128k context",
+    briefDescription: "OpenAI's first open-weight model. Strong at coding, instruction following, and analysis.",
     contextSize: 131072,
     remoteModelId: "hf:openai/gpt-oss-120b",
   },
   {
-    ...BASE_REMOTE,
+    ...BASE_REMOTE_SYNTHETIC,
     id: "synthetic-qwen3-235b-thinking",
-    label: "Qwen3-235B Thinking (Synthetic)",
+    label: "Qwen3-235B Thinking",
     description: "Remote — thinking/reasoning MoE, 256k context",
+    briefDescription: "Qwen3 thinking-optimised MoE. Extended reasoning for hard problems.",
     contextSize: 262144,
     remoteModelId: "hf:Qwen/Qwen3-235B-A22B-Thinking-2507",
+  },
+];
+
+const DEEPINFRA_PRESETS: ModelPreset[] = [
+  {
+    ...BASE_REMOTE_DEEPINFRA,
+    id: "deepinfra-qwen3-coder-480b",
+    label: "Qwen3-Coder 480B",
+    description: "Remote — agentic coding specialist, tool use, 262k context",
+    briefDescription: "Largest open coding model. Purpose-built for code generation and refactoring.",
+    contextSize: 262144,
+    remoteModelId: "Qwen/Qwen3-Coder-480B-A35B-Instruct",
+    pricing: { inputPerMillion: 0.22, outputPerMillion: 1.00 },
+  },
+  {
+    ...BASE_REMOTE_DEEPINFRA,
+    id: "deepinfra-glm-5",
+    label: "GLM-5 744B MoE",
+    description: "Remote — #1 open-weight reasoning & coding, 200k context",
+    briefDescription: "Top-ranked open-weight model. State-of-the-art reasoning and code quality.",
+    contextSize: 204800,
+    remoteModelId: "zai-org/GLM-5",
+    pricing: { inputPerMillion: 0.80, outputPerMillion: 2.56 },
+  },
+  {
+    ...BASE_REMOTE_DEEPINFRA,
+    id: "deepinfra-minimax-m2.5",
+    label: "MiniMax-M2.5",
+    description: "Remote — strong coding & tool use, cheapest quality, 187k context",
+    briefDescription: "Best value for money. Strong coding and tool use at the lowest per-token cost.",
+    contextSize: 191488,
+    remoteModelId: "MiniMaxAI/MiniMax-M2.5",
+    pricing: { inputPerMillion: 0.27, outputPerMillion: 0.95 },
   },
 ];
 
@@ -386,7 +476,7 @@ export const DEFAULT_PRESET_ID = "qwen3.5-9b-q8";
 const FORCE_XML_TOOLS = process.env.FORCE_XML_TOOLS === "1";
 
 /** All presets (local + remote). */
-export const ALL_PRESETS: ModelPreset[] = [...MODEL_PRESETS, ...SYNTHETIC_PRESETS];
+export const ALL_PRESETS: ModelPreset[] = [...MODEL_PRESETS, ...SYNTHETIC_PRESETS, ...DEEPINFRA_PRESETS];
 
 export function findPreset(id: string): ModelPreset | undefined {
   return ALL_PRESETS.find((p) => p.id === id);
@@ -420,16 +510,26 @@ export function presetToArgs(preset: ModelPreset): string[] {
     "-c", String(preset.contextSize),
   ];
   if (preset.flashAttention) args.push("-fa", "on");
-  if (preset.jinja) args.push("--jinja");
+  // When FORCE_XML_TOOLS is active and the preset uses jinja, swap --jinja for a
+  // custom chat template that strips tool_call grammar triggers. The model's built-in
+  // template (--jinja) includes tool call handling that causes ik_llama.cpp to intercept
+  // <tool_call> tokens internally, preventing SSE output in multi-round tool sessions.
+  if (preset.jinja && FORCE_XML_TOOLS && !preset.remote) {
+    const templatePath = new URL("../../data/qwen-notool-template.jinja", import.meta.url).pathname;
+    args.push("--chat-template-file", templatePath);
+  } else if (preset.jinja) {
+    args.push("--jinja");
+  }
   if (preset.reasoningFormat) args.push("--reasoning-format", preset.reasoningFormat);
   if (preset.noContextShift) args.push("--no-context-shift");
   if (preset.cacheTypeK) args.push("--cache-type-k", preset.cacheTypeK);
   if (preset.cacheTypeV) args.push("--cache-type-v", preset.cacheTypeV);
   if (preset.parallelSlots != null) args.push("-np", String(preset.parallelSlots));
-  // ik_llama.cpp crashes (SIGABRT) when --spec-type ngram-mod + --jinja + tools API.
-  // Skip spec decoding when native tool calling is active. Set FORCE_XML_TOOLS=1
-  // in .env to re-enable XML tools + ngram-mod if needed.
-  if (preset.specType && !isNativeToolCalling(preset)) {
+  // Skip spec decoding when:
+  // - Native tool calling is active (SIGABRT with --jinja + tools API)
+  // - Vision model (mmproj) is loaded — spec-decode buffers + mmproj + large KV cache
+  //   can overflow 16 GB VRAM on Q8_0 + 65K context presets
+  if (preset.specType && !isNativeToolCalling(preset) && !preset.mmproj) {
     args.push("--spec-type", preset.specType);
     if (preset.specNgramSizeN != null) args.push("--spec-ngram-size-n", String(preset.specNgramSizeN));
     if (preset.draftMin != null) args.push("--draft-min", String(preset.draftMin));
@@ -487,7 +587,7 @@ export function generateRouterPresetIni(
     if (preset.cacheTypeK) lines.push(`cache-type-k = ${preset.cacheTypeK}`);
     if (preset.cacheTypeV) lines.push(`cache-type-v = ${preset.cacheTypeV}`);
     if (preset.parallelSlots != null) lines.push(`parallel = ${preset.parallelSlots}`);
-    if (preset.specType && !isNativeToolCalling(preset)) {
+    if (preset.specType && !isNativeToolCalling(preset) && !preset.mmproj) {
       lines.push(`spec-type = ${preset.specType}`);
       if (preset.specNgramSizeN != null) lines.push(`spec-ngram-size-n = ${preset.specNgramSizeN}`);
       if (preset.draftMin != null) lines.push(`draft-min = ${preset.draftMin}`);

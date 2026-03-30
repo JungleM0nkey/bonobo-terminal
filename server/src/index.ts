@@ -114,11 +114,13 @@ app.use(
 
 // Auth middleware — all /api/* routes require Bearer token
 // Exception: /api/llama/config is public so the frontend can auto-fill the dev token
+// Media routes also accept ?token= query param (video/img tags can't send headers)
 app.use("/api/*", async (c, next) => {
   if (c.req.path === "/api/llama/config") {
     return next();
   }
-  const authToken = extractBearerToken(c.req.header("Authorization"));
+  const authToken = extractBearerToken(c.req.header("Authorization"))
+    ?? (c.req.path.startsWith("/api/media/") ? c.req.query("token") ?? null : null);
   if (!validateToken(authToken)) {
     return c.json({ error: "Unauthorized" }, 401);
   }

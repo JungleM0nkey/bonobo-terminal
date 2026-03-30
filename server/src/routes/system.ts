@@ -137,10 +137,24 @@ systemRoutes.post("/system/memory-graph", async (c) => {
   return c.json(result);
 });
 
-/** Lightweight GPU VRAM stats (local nvidia-smi only, ~20ms). */
+/** Lightweight GPU VRAM + system RAM stats (~20ms). */
 systemRoutes.get("/system/vram", async (c) => {
   const vram = await getVramUsage();
-  return c.json(vram);
+
+  // Quick RAM read from /proc/meminfo
+  let ramUsedMB: number | null = null;
+  let ramTotalMB: number | null = null;
+  try {
+    const meminfo = await Bun.file("/proc/meminfo").text();
+    const total = meminfo.match(/MemTotal:\s+(\d+)/)?.[1];
+    const avail = meminfo.match(/MemAvailable:\s+(\d+)/)?.[1];
+    if (total && avail) {
+      ramTotalMB = Math.round(parseInt(total, 10) / 1024);
+      ramUsedMB = ramTotalMB - Math.round(parseInt(avail, 10) / 1024);
+    }
+  } catch { /* non-Linux or unreadable */ }
+
+  return c.json({ ...vram, ramUsedMB, ramTotalMB });
 });
 
 /** Live system resource metrics (local + remote hosts). */

@@ -6,6 +6,7 @@ import { llamaManager } from "../services/llamaManager.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
 import { createLogger } from "../utils/logger.js";
 import { DOWNLOADS_DIR } from "../config/paths.js";
+import { validatePath } from "./pathGuard.js";
 
 const log = createLogger("generate-video");
 
@@ -155,8 +156,10 @@ registerTool("generate_video", async (args, context) => {
 
   // Resolve image path — prefer uploaded image from context, then explicit path
   let imagePath = String(args.image_path ?? "");
+  let isTrustedPath = false;
   if ((!imagePath || imagePath === "uploaded" || imagePath === "attached") && context.uploadedImagePath) {
     imagePath = context.uploadedImagePath;
+    isTrustedPath = true; // uploaded via our own /chat/upload — skip sandboxing
   }
   if (!imagePath) return "Error: image_path is required";
 
@@ -169,7 +172,14 @@ registerTool("generate_video", async (args, context) => {
     const tempPath = resolve(DOWNLOADS_DIR, tempName);
     writeFileSync(tempPath, Buffer.from(b64data, "base64"));
     imagePath = tempPath;
+    isTrustedPath = true;
     log.info(`Decoded base64 image to ${tempPath}`);
+  }
+
+  // Validate path sandboxing (skip for images from our upload system or base64 decode)
+  if (!isTrustedPath) {
+    const pathError = validatePath(context.cwd, imagePath);
+    if (pathError) return pathError;
   }
 
   // Validate image

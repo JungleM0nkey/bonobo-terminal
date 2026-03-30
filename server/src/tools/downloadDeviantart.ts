@@ -29,7 +29,20 @@ registerTool("download_deviantart", async (args, context) => {
     return "Error: URL must be a DeviantArt or Sta.sh URL.";
   }
 
-  const limit = args.limit != null ? Number(args.limit) : 0;
+  // ── Safe default limit ──
+  // If the caller didn't supply a limit, return early and ask the model to
+  // confirm with the user how many images they want (same pattern as the
+  // YouTube playlist guard).
+  if (args.limit == null) {
+    return (
+      "No limit was specified. DeviantArt galleries can contain thousands of images. " +
+      "Please ask the user how many images they would like to download, then call " +
+      "download_deviantart again with an explicit limit parameter. " +
+      "Suggest a default of 50 if the user has no preference."
+    );
+  }
+
+  const limit = Number(args.limit);
 
   // ── Ensure destination exists (before any runAsUser that uses DA_DIR as cwd) ──
   mkdirSync(DA_DIR, { recursive: true });

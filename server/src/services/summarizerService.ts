@@ -14,6 +14,7 @@ import type { ChatMessage } from "../types/index.js";
 import { RemoteServiceClient } from "../utils/RemoteServiceClient.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
 import { createLogger } from "../utils/logger.js";
+import { stripThinkingBlock } from "../utils/stripThinking.js";
 import { LLM_BASE_URL } from "./llmService.js";
 import { MELMBOX_HOST } from "../config/networkRegistry.js";
 
@@ -47,14 +48,7 @@ function formatRole(m: ChatMessage): string {
   return m.role;
 }
 
-/** Strip Qwen3 <think>...</think> reasoning blocks from model output. */
-function stripThinkingBlock(text: string): string {
-  // Strip closed <think>...</think> blocks
-  let cleaned = text.replace(/<think>[\s\S]*?<\/think>\s*/gi, "");
-  // Strip unclosed <think> (e.g. from token truncation mid-thought)
-  cleaned = cleaned.replace(/<think>[\s\S]*/gi, "");
-  return cleaned.trim();
-}
+// stripThinkingBlock imported from utils/stripThinking.ts
 
 class SummarizerServiceClient extends RemoteServiceClient {
   constructor() {

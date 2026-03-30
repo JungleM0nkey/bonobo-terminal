@@ -138,10 +138,12 @@ describe("AsyncLock", () => {
   // ---- Concurrent queue ----------------------------------------------------
 
   it("queues multiple concurrent operations and runs them in order", async () => {
+    // Use a lock with higher queue depth to test serialization of 5 operations
+    const deepLock = new AsyncLock("test-deep", 10);
     const order: number[] = [];
 
     const ops = Array.from({ length: 5 }, (_, i) =>
-      lock.withLock(async () => {
+      deepLock.withLock(async () => {
         order.push(i);
         await delay(5);
         return i;
@@ -151,5 +153,25 @@ describe("AsyncLock", () => {
     const results = await Promise.all(ops);
     expect(results).toEqual([0, 1, 2, 3, 4]);
     expect(order).toEqual([0, 1, 2, 3, 4]);
+  });
+
+  it("rejects when queue depth is exceeded", async () => {
+    const narrowLock = new AsyncLock("test-narrow", 1);
+    const gate = deferred<void>();
+
+    // Hold the lock
+    const first = narrowLock.withLock(async () => { await gate.promise; return "first"; }, 5_000);
+    // Let the first op acquire the lock (drain .catch().then() microtask chain)
+    await delay(0);
+    // Fill the queue (depth 1)
+    const second = narrowLock.withLock(async () => "second", 5_000);
+    // This should be rejected — queue is full
+    const third = narrowLock.withLock(async () => "third", 5_000);
+
+    await expect(third).rejects.toThrow(/lock queue is full/);
+
+    gate.resolve();
+    expect(await first).toBe("first");
+    expect(await second).toBe("second");
   });
 });

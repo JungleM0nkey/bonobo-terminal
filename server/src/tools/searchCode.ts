@@ -41,9 +41,25 @@ registerTool("search_code", async (args, context) => {
     stderr: "pipe",
   });
 
-  const stdout = await new Response(proc.stdout).text();
-  const stderr = await new Response(proc.stderr).text();
-  const exitCode = await proc.exited;
+  const TIMEOUT_MS = 15_000;
+  const readResult = Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ]);
+  const timeout = new Promise<never>((_, reject) =>
+    setTimeout(() => {
+      proc.kill();
+      reject(new Error("timeout"));
+    }, TIMEOUT_MS)
+  );
+
+  let stdout: string, stderr: string, exitCode: number;
+  try {
+    [stdout, stderr, exitCode] = await Promise.race([readResult, timeout]);
+  } catch {
+    return "Search timed out after 15s. Try narrowing the search path or pattern.";
+  }
 
   if (exitCode === 1) return "No matches found.";
   if (exitCode !== 0) return `ripgrep error: ${stderr.trim()}`;

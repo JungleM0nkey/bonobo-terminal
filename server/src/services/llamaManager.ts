@@ -30,7 +30,7 @@ import {
   routerModeArgs,
   type ModelPreset,
 } from "../config/modelPresets.js";
-import { resolvePreset } from "../config/presetOverrides.js";
+import { resolvePreset, getActivePresetId, setActivePresetId } from "../config/presetOverrides.js";
 import { writeFileSync, mkdirSync } from "node:fs";
 import { ensurePortFree, killByPort, findPidsOnPort } from "./portGuard.js";
 import { HealthMonitor } from "./llamaHealthMonitor.js";
@@ -69,10 +69,14 @@ const STOP_TIMEOUT_MS = 5000;
 const SWAP_TIMEOUT_MS = 90_000;
 /** GPU memory cooldown after killing a process (ms). */
 const GPU_COOLDOWN_MS = 5000;
-/** Cooldown before auto-restarting after a crash (ms). */
-const AUTO_RESTART_COOLDOWN_MS = 3000;
+/** Cooldown before auto-restarting after a crash (ms).
+ *  Must exceed worst-case NVIDIA GPU memory release time (3-10s). */
+const AUTO_RESTART_COOLDOWN_MS = 8000;
 /** Minimum uptime (ms) before auto-restart is allowed (prevents restart loops). */
 const AUTO_RESTART_MIN_UPTIME_MS = 10_000;
+/** Crash-loop detection: refuse auto-restart if this many crashes occur in the window. */
+const CRASH_LOOP_THRESHOLD = 3;
+const CRASH_LOOP_WINDOW_MS = 60_000;
 
 class LlamaManagerImpl extends EventEmitter {
   private proc: Subprocess | null = null;
@@ -136,15 +140,18 @@ class LlamaManagerImpl extends EventEmitter {
         routerMode: false,
       };
     } else {
-      const defaultPreset = resolvePreset(DEFAULT_PRESET_ID) ?? findPreset(DEFAULT_PRESET_ID)!;
+      const startupPresetId = getActivePresetId() ?? DEFAULT_PRESET_ID;
+      const startupPreset = resolvePreset(startupPresetId) ?? resolvePreset(DEFAULT_PRESET_ID) ?? findPreset(DEFAULT_PRESET_ID)!;
+      const effectiveId = findPreset(startupPresetId) ? startupPresetId : DEFAULT_PRESET_ID;
       this.config = {
         binary,
-        model: process.env.LLAMA_MODEL ?? defaultPreset.modelPath,
+        model: process.env.LLAMA_MODEL ?? startupPreset.modelPath,
         port,
-        extraArgs: presetToArgs(defaultPreset),
-        activePresetId: DEFAULT_PRESET_ID,
+        extraArgs: presetToArgs(startupPreset),
+        activePresetId: effectiveId,
         routerMode,
       };
+      log.info(`startup preset: ${effectiveId}${effectiveId !== DEFAULT_PRESET_ID ? " (persisted)" : ""}`);
     }
 
     // Wire up health monitor with callbacks into manager state
@@ -326,9 +333,16 @@ class LlamaManagerImpl extends EventEmitter {
       throw new Error(`Unknown preset: ${presetId}`);
     }
 
+    // Persist the choice so it survives server restarts
+    setActivePresetId(presetId);
+
     return this.withLock(`swap(${presetId})`, async () => {
-      // Remote presets: just update config, no subprocess management needed
+      // Remote presets: stop local llama-server to free VRAM, then update config
       if (preset.remote) {
+        if (this._status === "running" || this._status === "starting") {
+          log.info("stopping local model before switching to remote preset");
+          await this._stopInner();
+        }
         this.config.activePresetId = presetId;
         this._supportsNativeTools = null;
         this._nativeToolsCheck = null;
@@ -433,6 +447,30 @@ class LlamaManagerImpl extends EventEmitter {
 
     // Port guard: kill any stale process occupying our port
     await ensurePortFree(this.config.port);
+
+    // Pre-spawn file existence checks — produce clear config errors instead of
+    // opaque SIGSEGV / SIGABRT crashes from within llama-server.
+    if (!existsSync(this.config.binary)) {
+      this._error = `llama-server binary not found at ${this.config.binary}`;
+      this.setStatus("error");
+      return;
+    }
+    if (!this.config.routerMode && !existsSync(this.config.model)) {
+      this._error = `Model file not found at ${this.config.model}`;
+      this.setStatus("error");
+      return;
+    }
+    if (!this.config.routerMode) {
+      const mmprojIdx = this.config.extraArgs.indexOf("--mmproj");
+      if (mmprojIdx !== -1) {
+        const mmprojPath = this.config.extraArgs[mmprojIdx + 1];
+        if (mmprojPath && !existsSync(mmprojPath)) {
+          this._error = `Vision model (mmproj) not found at ${mmprojPath}`;
+          this.setStatus("error");
+          return;
+        }
+      }
+    }
 
     this._error = null;
     this._supportsNativeTools = null; // reset cache for new process
@@ -651,23 +689,34 @@ class LlamaManagerImpl extends EventEmitter {
 
   /**
    * Schedule an auto-restart after a crash, if the process ran long enough.
-   * Returns true if a restart was scheduled, false if the uptime was too short.
+   * Returns true if a restart was scheduled, false if the uptime was too short
+   * or a crash loop was detected.
    */
   private _scheduleAutoRestart(uptimeMs: number): boolean {
-    const willRestart = uptimeMs >= AUTO_RESTART_MIN_UPTIME_MS;
-    if (willRestart) {
-      this._autoRestartPending = true;
-      log.info(`auto-restarting in ${AUTO_RESTART_COOLDOWN_MS / 1000}s`);
-      setTimeout(() => {
-        this._autoRestartPending = false;
-        if (this._status === "error") {
-          this.start().catch((err) =>
-            log.error(`auto-restart failed: ${getErrorMessage(err)}`),
-          );
-        }
-      }, AUTO_RESTART_COOLDOWN_MS);
+    if (uptimeMs < AUTO_RESTART_MIN_UPTIME_MS) {
+      return false;
     }
-    return willRestart;
+
+    // Crash-loop guard: refuse restart if too many recent crashes
+    const recentCrashes = this._crashes.recentCount(CRASH_LOOP_WINDOW_MS);
+    if (recentCrashes >= CRASH_LOOP_THRESHOLD) {
+      log.error(
+        `crash loop detected (${recentCrashes} crashes in ${CRASH_LOOP_WINDOW_MS / 1000}s) — NOT auto-restarting`,
+      );
+      return false;
+    }
+
+    this._autoRestartPending = true;
+    log.info(`auto-restarting in ${AUTO_RESTART_COOLDOWN_MS / 1000}s (crash ${recentCrashes}/${CRASH_LOOP_THRESHOLD} in window)`);
+    setTimeout(() => {
+      this._autoRestartPending = false;
+      if (this._status === "error") {
+        this.start().catch((err) =>
+          log.error(`auto-restart failed: ${getErrorMessage(err)}`),
+        );
+      }
+    }, AUTO_RESTART_COOLDOWN_MS);
+    return true;
   }
 
   /** Poll /proc/<pid> every 2s to detect when an adopted process dies.

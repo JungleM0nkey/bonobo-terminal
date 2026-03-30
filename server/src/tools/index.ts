@@ -53,3 +53,5 @@ import "./runCode.js";
 // Phase 11: Meta-tools (find_tool, call_tool)
 import "./findTool.js";
 import "./callTool.js";
+// Phase 12: Sub-agent tools (vision delegation)
+import "./analyzeImage.js";

@@ -1,5 +1,6 @@
 import { Box, Text, ActionIcon } from "@mantine/core";
 import { IconDownload } from "@tabler/icons-react";
+import { useAppStore } from "../../../stores/appStore";
 import classes from "./VideoResult.module.css";
 
 interface VideoResultProps {
@@ -28,6 +29,8 @@ function parseMetadata(text: string) {
 }
 
 export function VideoResult({ text, isError }: VideoResultProps) {
+  const authToken = useAppStore((s) => s.authToken);
+
   if (isError) {
     return (
       <Box className={classes.errorContent}>
@@ -47,7 +50,7 @@ export function VideoResult({ text, isError }: VideoResultProps) {
     );
   }
 
-  const videoUrl = `/api/media/${encodeURIComponent(filename)}`;
+  const videoUrl = `/api/media/${encodeURIComponent(filename)}?token=${encodeURIComponent(authToken)}`;
 
   return (
     <Box className={classes.wrapper}>

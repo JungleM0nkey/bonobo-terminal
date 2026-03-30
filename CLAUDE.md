@@ -76,7 +76,7 @@ ChatInput → POST /api/chat → chat.ts → chatOrchestrator.ts
 |------------|--------|---------|
 | `chat.ts` | `/api/chat` | SSE streaming chat |
 | `conversations.ts` | `/api/conversations` | CRUD for conversations |
-| `llama.ts` | `/api/llama` | llama-server control (start/stop/status) |
+| `llama.ts` | `/api/llama` | llama-server control (start/stop/status/speed-test) |
 | `llamaUpdate.ts` | `/api/llama/updates` | ik_llama.cpp update check/install/rollback/progress |
 | `models.ts` | `/api/models` | Proxy to llama-server `/v1/models` |
 | `screenshots.ts` | `/api/screenshots` | Screenshot save/list/thumb/delete |
@@ -96,7 +96,9 @@ The backend manages `ik_llama.cpp` (OpenAI-compatible local LLM server) via `lla
 - **Router mode** (`LLAMA_ROUTER_MODE=1`): hot-swap models via API without restart
 - **Remote presets** (Synthetic API): bypass llamaManager entirely, route to external API via `llmService.ts` with per-request `baseUrl`/`Authorization` override
 
-Model presets are defined in `server/src/config/modelPresets.ts`. Local presets produce CLI args via `presetToArgs()`. Remote presets have `remote: true` and specify `baseUrl`, `apiKeyEnv`, `remoteModelId`.
+Model presets are defined in `server/src/config/modelPresets.ts`. Local presets produce CLI args via `presetToArgs()`. Remote presets have `remote: true` and specify `baseUrl`, `apiKeyEnv`, `remoteModelId`. Each preset has a `briefDescription` field shown on the model selection card (purpose-focused, one line).
+
+**Speed test:** `POST /api/llama/speed-test` sends a short prompt to the running llama-server and measures real generation speed (tokens/second, TTFT). The frontend makes the t/s indicator on the active model card clickable to trigger this.
 
 **Process lifecycle:** On startup, `llamaManager.probe()` checks if a llama-server is already running on the port. If found, it adopts the process (discovers PID via `lsof`, polls `/proc/<pid>` every 2s for liveness). On crash: exit handler fires (native subprocess) or poll loop detects death (adopted process), status → error, auto-restart after 3s cooldown if uptime > 10s. Crash history (last 10) exposed at `GET /api/llama/status`.
 
@@ -110,13 +112,13 @@ Tool groups and their keyword triggers:
 
 | Group | Trigger keywords | Tools |
 |-------|-----------------|-------|
-| Core (always on) | — | `exec_command`, `read_terminal`, `read_file`, `write_file`, `get_working_directory`, `web_scrape`, `web_search`, `batch_commands`, `save_memory`, `search_memory` |
+| Core (always on) | — | `exec_command`, `read_terminal`, `read_file`, `write_file`, `get_working_directory`, `web_scrape`, `query_url`, `batch_commands`, `save_memory`, `search_memory` |
 | Code search | find, grep, class, function, definition... | `search_code`, `find_files`, `search_code_structural`, `list_symbols` |
 | Web | URL, browse, scrape, research... | `web_crawl`, `discover_tools`, `internet_search`, `search_web_index` |
 | Download | download, .gguf, huggingface... | `download_file`, `download_deviantart` |
 | DeviantArt | deviantart, artwork download, art gallery... | `download_deviantart` |
 | YouTube | youtube, video download, playlist... | `download_youtube` |
-| SSH | ssh, remote, tunnel, deploy... | `ssh_connect`, `ssh_run`, `ssh_read_file`, `ssh_write_file`, `ssh_tunnel`, `ssh_list_connections`, `ssh_disconnect` |
+| SSH | \bssh\b, \bscp\b, remote host/server, deploy to/on... | `ssh_connect`, `ssh_run`, `ssh_read_file`, `ssh_write_file`, `ssh_tunnel`, `ssh_list_connections`, `ssh_disconnect` |
 | Browser | click, form, navigate... | `browse_web` |
 | System info | gpu, vram, hardware, specs, topology... | `get_system_info` |
 | Llama updates | update, upgrade, version, build... | `check_llama_updates` |
@@ -125,12 +127,46 @@ Tool groups and their keyword triggers:
 | Knowledge | knowledge, document, uploaded... | `search_knowledge` |
 | MCP | connect mcp, add tools... | `connect_mcp_server` |
 | Tool results | previous, earlier, recall result... | `search_tool_results` |
+| Sub-agent (conditional) | image, photo, screenshot... (only when `!preset.vision`) | `analyze_image` |
 
 Two tool injection modes (controlled by `preset.nativeToolCalling`):
 - **Native**: tools passed via OpenAI tools API body, grammar-constrained output
 - **XML**: tools injected into system prompt as `<tools>` block with `<tool_call>` format
 
 Risk tiers (`commandRisk.ts`): `read` (auto-approved), `write`/`execute`/`destructive` (require user approval via WebSocket).
+
+**Tool safety guardrails:**
+- `exec_command` timeout capped at 5 minutes (300s), sudo detected and routed to password prompt
+- `batch_commands` does not support sudo — use `exec_command` instead
+- `download_youtube` uses `--no-playlist` by default; playlist URLs trigger a confirmation guard requiring explicit `playlist: true/false`
+- `download_deviantart` requires an explicit `limit` parameter; omitting it triggers a confirmation guard (default suggestion: 50)
+- `searchCode`/`findFiles` subprocesses timeout after 15 seconds
+- `generate_video` image paths are sandboxed via `validatePath` to prevent path traversal
+- `web_crawl` server-side caps: max 20 pages, max 3 depth (defaults: 5 pages, 1 depth)
+- `curl -o`/`-O`/`--output` detected as write operations (not auto-approved as read)
+- SSH passwords redacted from session state logs before recording
+
+### Sub-Agent Capability Delegation
+
+When the active model lacks a capability (e.g., vision), the system can delegate that subtask to a secondary model via a tool call. The primary model calls the tool, a vision-capable model processes the request, and the result is returned as a normal tool response. Spec: `docs/superpowers/specs/2026-03-28-sub-agent-capability-delegation-design.md`
+
+**Vision delegation (`analyze_image`):**
+- Service: `server/src/services/visionAgent.ts` — extends `RemoteServiceClient`, fallback chain: melmbox Ollama (`gemma3:4b`) → remote API with vision → null
+- Tool: `server/src/tools/analyzeImage.ts` — reads image from disk, calls visionAgent, returns text description
+- Definition: `server/src/config/toolDefs/subagent.ts`
+- Risk tier: `read` (auto-approved)
+- Conditionally injected in `orchestrationPrep.ts` when `!preset.vision` AND (image attached OR message contains image-related keywords)
+
+**Image upload flow (non-vision models):**
+- Frontend no longer blocks image uploads for non-vision models
+- Backend (`chat.ts` upload route) saves image to disk, appends hint to use `analyze_image` tool
+- The model sees the hint and calls `analyze_image` to get a text description of the image
+- Vision-capable models still receive the image directly via `image_url` content parts (no delegation)
+
+**Fallback chain (vision):**
+1. melmbox Ollama vision model (60s timeout, covers cold load)
+2. First remote preset with `vision: true` (30s timeout)
+3. Error message returned as tool result
 
 ### Environment Context (`get_system_info`)
 
@@ -321,7 +357,7 @@ Bad queries (use Grep/Glob instead):
 
 ## Known Issues
 
-- **Spec decoding + native tool calling crash**: ik_llama.cpp SIGABRT (exit 134) when `--spec-type ngram-mod` + `--jinja` + tools API. `presetToArgs()` already skips spec decoding when `nativeToolCalling=true`.
+- **Spec decoding + native tool calling crash**: ik_llama.cpp SIGABRT (exit 134) when `--spec-type ngram-mod` + `--jinja` + tools API. `presetToArgs()` skips spec decoding when `nativeToolCalling=true` OR when `mmproj` is set (vision model loaded — spec-decode buffers + mmproj + large KV cache overflow 16 GB VRAM).
 - **Qwen3.5 grammar engine crash with native tool calling (FIXED 2026-03-21)**: ik_llama.cpp crashes with `Unexpected empty grammar stack after accepting piece: =int` when Qwen3.5 models use `--reasoning-format deepseek` + `--jinja` + native tool calling (grammar-constrained JSON). The crash occurs during content→tool_call transition. Fixed: disabled `nativeToolCalling` on all local Qwen3.5 presets — tools are now injected via XML in the system prompt instead of grammar-constrained JSON. Side benefit: speculative decoding (`--spec-type ngram-mod`) is re-enabled since it's only incompatible with native tool calling.
 - **CUDA fusion crash on Blackwell (FIXED 2026-03-17)**: ik_llama.cpp CUDA fusion causes illegal memory access on sm_120 GPUs (RTX 5060 Ti, 5070 Ti, 5090). Fixed: `-cuda fusion=0` added to `presetToArgs()`. See ik_llama.cpp issues #895, #1334.
 - **Secure Boot + nvidia-uvm**: After Secure Boot key resets, `nvidia-uvm` module needs re-signing with MOK key at `/var/lib/shim-signed/mok/`. Without it, `cuInit()` returns error 999 and the model falls back to CPU (~7 t/s vs ~84 t/s). Sign with: `sudo /usr/src/linux-headers-$(uname -r)/scripts/sign-file sha256 /var/lib/shim-signed/mok/MOK.priv /var/lib/shim-signed/mok/MOK.der <module.ko>`
@@ -335,16 +371,28 @@ Bad queries (use Grep/Glob instead):
 - **Delete conversation doesn't abort stream (FIXED 2026-03-20)**: Deleting a conversation while streaming left the SSE stream running, leaking connections and writing to deleted state. Fixed: `deleteConversation` and `clearAllConversations` now call `abortStream()`/`abortAllStreams()` before removing.
 - **Retry/fallback omits AbortSignal (FIXED 2026-03-20)**: Auto-restart retry and local fallback `streamChatCompletion` calls didn't pass `roundAbortCtrl.signal`, bypassing the round timeout. Fixed: signal now passed on all retry paths.
 
+- **Spec-decode + mmproj VRAM overflow (FIXED 2026-03-30)**: `FORCE_XML_TOOLS=1` re-enabled ngram-mod spec-decode on vision presets (Q8_0 + 65K + mmproj), pushing VRAM over 16 GB → SIGSEGV (exit 139). Fixed: `presetToArgs()` now skips spec-decode when `preset.mmproj` is set.
+- **Auto-restart GPU cooldown race (FIXED 2026-03-30)**: `AUTO_RESTART_COOLDOWN_MS` was 3s — shorter than NVIDIA GPU memory release (3-10s). Fixed: increased to 8s.
+- **Infinite crash-loop on auto-restart (FIXED 2026-03-30)**: No crash-loop detection — a model crashing after >10s restarted indefinitely. Fixed: `_scheduleAutoRestart()` checks `CrashTracker.recentCount(60s)` and refuses restart after 3 crashes in 60s.
+- **portGuard races with GPU memory release (FIXED 2026-03-30)**: `ensurePortFree()` waited only 3s after killing a stale process. Fixed: `PORT_FREE_TIMEOUT_MS` increased to 10s, `KILL_GRACE_MS` to 6s.
+- **Operation lock has no aggregate queue timeout (FIXED 2026-03-30)**: Multiple rapid swap/restart calls queued indefinitely. Fixed: `AsyncLock` now caps queue depth at 2 — 3rd concurrent caller rejected immediately.
+- **Missing file existence checks before spawn (FIXED 2026-03-30)**: `_startInner()` never verified binary/model/mmproj files existed before `Bun.spawn()`. Fixed: `existsSync()` checks with clear error messages before spawn.
+- **Non-atomic preset-overrides.json writes (FIXED 2026-03-30)**: `writeFileSync()` with no backup — partial write corrupts all config. Fixed: write-to-tmp → backup → atomic `renameSync` pattern, plus corrupt JSON recovery in `loadOverrides()`.
+
+- **MCP fetchTools timeout (FIXED 2026-03-30)**: `mcpClient.ts` `fetchTools()` had no timeout. Fixed: 30s `Promise.race` timeout (`FETCH_TOOLS_TIMEOUT_MS`) with graceful degradation (returns empty tool list on timeout).
+
 ### Remaining Known Issues
 
-- **MCP fetchTools/listTools has no timeout**: `mcpClient.ts` `fetchTools()` has no `Promise.race` timeout — a partially reachable MCP server can hang the tool discovery phase indefinitely.
-- **portGuard races with GPU memory release**: `ensurePortFree()` waits 3s after killing a stale process, but NVIDIA GPU memory release can take 3-10s. New process may compete for VRAM.
-- **Operation lock has no aggregate queue timeout**: Multiple rapid swap/restart calls queue behind each other at 90s timeout each, with no limit on total wait time.
+(No critical known issues at this time.)
 
 ### Crash Diagnostics
 
-`GET /api/llama/status` returns `crashHistory[]` — last 10 crash records with exit code, signal name, uptime, and preset. Llama-server stderr lines matching crash patterns (`error`, `fatal`, `abort`, `CUDA error`, `illegal memory`) are promoted to `log.warn()`.
+`GET /api/llama/status` returns `crashHistory[]` — last 10 crash records with exit code, signal name, uptime, and preset. Llama-server stderr lines matching crash patterns (`error`, `fatal`, `abort`, `CUDA error`, `illegal memory`) are promoted to `log.warn()`. Crash history is now also surfaced in the ModelPanel UI when the model is in error state (signal name, uptime, preset, expandable history list).
 
 ### Frontend TypeScript
 
 The `tsc` binary for frontend checks: `./node_modules/.bun/typescript@5.9.3/node_modules/typescript/bin/tsc --noEmit -p src/tsconfig.json`
+
+## Maintenance Rules
+
+- **CLAUDE.md must stay in sync with the codebase.** When adding, removing, or renaming tools, API routes, presets, tool groups, keyword triggers, risk tiers, or safety guardrails — update the corresponding section in this file. The tool system table, API routes table, tool safety guardrails section, and known issues list must always reflect the current implementation. Stale documentation causes models to hallucinate tool names and miss safety constraints.

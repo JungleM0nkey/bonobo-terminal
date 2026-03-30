@@ -2,6 +2,7 @@ import type { InlineToolCall } from "../types/chat";
 import { useAppStore } from "../stores/appStore";
 import { storageService } from "../services/storageService";
 import { extractSources } from "../utils/sourceExtractor";
+import { apiFetch } from "../services/api";
 
 export interface StreamState {
   accumulated: string;
@@ -105,16 +106,30 @@ export function createStreamCallbacks(opts: StreamCallbacksOptions) {
     onUsage: (usage: { prompt_tokens: number; completion_tokens: number; total_tokens: number }) => {
       const elapsed = (Date.now() - streamStart) / 1000;
       const speed = elapsed > 0 ? usage.completion_tokens / elapsed : 0;
-      useAppStore.getState().setStreamingStats({
+      const store = useAppStore.getState();
+      store.setStreamingStats({
         tokens: usage.completion_tokens,
         speed,
         contextUsed: usage.prompt_tokens,
       });
       // Save per-message token stats
-      useAppStore.getState().updateLastMessageTokenStats(conversationId, {
+      store.updateLastMessageTokenStats(conversationId, {
         totalTokens: usage.completion_tokens,
         tokensPerSecond: Math.round(speed * 10) / 10,
       });
+      // Report cost to backend for remote providers with pricing
+      if (store.presetIsRemote && store.presetProvider && store.presetPricing) {
+        apiFetch("/api/synthetic/usage", {
+          method: "POST",
+          body: JSON.stringify({
+            provider: store.presetProvider,
+            inputTokens: usage.prompt_tokens,
+            outputTokens: usage.completion_tokens,
+            inputPerMillion: store.presetPricing.inputPerMillion,
+            outputPerMillion: store.presetPricing.outputPerMillion,
+          }),
+        }).catch(() => {}); // fire-and-forget
+      }
     },
     onDone: () => {
       // Flush any buffered content before finalizing

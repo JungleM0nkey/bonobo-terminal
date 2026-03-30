@@ -1,6 +1,6 @@
 import type { InlineToolCall, SourceCitation } from "../types/chat";
 
-const WEB_TOOL_NAMES = new Set(["web_scrape", "web_search", "web_crawl"]);
+const WEB_TOOL_NAMES = new Set(["web_scrape", "query_url", "web_crawl"]);
 
 /** Extract deduplicated source citations from web tool calls on a message. */
 export function extractSources(toolCalls?: InlineToolCall[]): SourceCitation[] {

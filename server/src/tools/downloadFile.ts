@@ -35,17 +35,29 @@ registerTool("download_file", async (args, context) => {
     };
     downloadManager.on("update", progressHandler);
 
+    // Wire abort signal to cancel the download when the context signal fires
+    const abortHandler = () => {
+      downloadManager.cancelDownload(entry.id);
+    };
+    context.signal?.addEventListener("abort", abortHandler, { once: true });
+
     // Wait for the download to complete (or error)
     const result = await new Promise<string>((resolve) => {
       // Check if already done (small files may finish instantly)
       const check = () => {
+        // If the signal was aborted, treat as cancellation
+        if (context.signal?.aborted) {
+          cleanup();
+          resolve("Error: Download cancelled");
+          return true;
+        }
         const current = downloadManager.getDownload(entry.id);
         if (!current) {
           cleanup();
           resolve("Error: Download entry disappeared");
           return true;
         }
-        if (current.status === "done") {
+        if (current.status === "complete") {
           cleanup();
           const sizeMB = current.total > 0
             ? ` (${(current.total / 1024 / 1024).toFixed(1)} MB)`
@@ -69,12 +81,14 @@ registerTool("download_file", async (args, context) => {
       // 5-minute timeout for the download
       const timeout = setTimeout(() => {
         cleanup();
+        downloadManager.cancelDownload(entry.id);
         resolve("Error: Download timed out after 5 minutes");
       }, 300_000);
 
       const cleanup = () => {
         downloadManager.removeListener("update", progressHandler);
         downloadManager.removeListener("update", completionHandler);
+        context.signal?.removeEventListener("abort", abortHandler);
         clearTimeout(timeout);
       };
 

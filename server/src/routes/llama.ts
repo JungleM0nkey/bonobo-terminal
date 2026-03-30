@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { llamaManager } from "../services/llamaManager.js";
+import { LLM_BASE_URL } from "../services/llmService.js";
 import { getDevAuthToken } from "../services/auth.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
 import {
@@ -11,6 +12,7 @@ import {
   validateOverrides,
   type OverridableFields,
 } from "../config/presetOverrides.js";
+import { findPreset } from "../config/modelPresets.js";
 
 const llamaRoutes = new Hono();
 
@@ -140,11 +142,31 @@ llamaRoutes.post("/llama/swap", async (c) => {
 
 // ─── Preset Override Endpoints ───────────────────────────────────────────────
 
-// GET /api/llama/overrides — all overrides (or ?presetId=x for one preset)
+// GET /api/llama/overrides — all overrides (or ?presetId=x for one preset + base values)
 llamaRoutes.get("/llama/overrides", (c) => {
   const presetId = c.req.query("presetId");
   if (presetId) {
-    return c.json({ presetId, overrides: getOverridesFor(presetId) });
+    const base = findPreset(presetId);
+    return c.json({
+      presetId,
+      overrides: getOverridesFor(presetId),
+      base: base ? {
+        contextSize: base.contextSize,
+        cacheTypeK: base.cacheTypeK,
+        cacheTypeV: base.cacheTypeV,
+        cacheRam: base.cacheRam,
+        gpuLayers: base.gpuLayers,
+        batchSize: base.batchSize,
+        ubatchSize: base.ubatchSize,
+        threads: base.threads,
+        thinkingBudget: base.thinkingBudget,
+        flashAttention: base.flashAttention,
+        nativeToolCalling: base.nativeToolCalling,
+        cpuMoe: base.cpuMoe,
+        autoFit: base.autoFit,
+        fitMargin: base.fitMargin,
+      } : null,
+    });
   }
   return c.json(loadOverrides());
 });
@@ -169,5 +191,113 @@ llamaRoutes.delete("/llama/overrides/:presetId", (c) => {
   clearOverridesFor(presetId);
   return c.json({ presetId, cleared: true });
 });
+
+// ---------------------------------------------------------------------------
+// POST /api/llama/speed-test — lightweight inference speed measurement
+// ---------------------------------------------------------------------------
+let speedTestRunning = false;
+
+llamaRoutes.post("/llama/speed-test", async (c) => {
+  if (llamaManager.status !== "running") {
+    return c.json({ error: "Model is not running" }, 409);
+  }
+  if (speedTestRunning) {
+    return c.json({ error: "Speed test already in progress" }, 409);
+  }
+
+  speedTestRunning = true;
+  try {
+    const result = await runSpeedTest();
+    return c.json(result);
+  } catch (err) {
+    return c.json({ error: getErrorMessage(err) }, 500);
+  } finally {
+    speedTestRunning = false;
+  }
+});
+
+/** Send a short prompt to the running llama-server and measure generation speed. */
+async function runSpeedTest(): Promise<{
+  tokensPerSecond: number;
+  ttftMs: number;
+  completionTokens: number;
+  promptTokens: number;
+  totalMs: number;
+}> {
+  const body = {
+    messages: [
+      { role: "user", content: "Count from 1 to 50, one number per line." },
+    ],
+    model: "default",
+    stream: true,
+    stream_options: { include_usage: true },
+    temperature: 0.1,
+    max_tokens: 256,
+  };
+
+  const startTime = performance.now();
+  let firstTokenTime = 0;
+
+  const response = await fetch(`${LLM_BASE_URL}/v1/chat/completions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(30_000),
+  });
+
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(`LLM error ${response.status}: ${text.slice(0, 200)}`);
+  }
+  if (!response.body) throw new Error("No response body");
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let partial = "";
+  let promptTokens = 0;
+  let completionTokens = 0;
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+
+    const text = partial + decoder.decode(value, { stream: true });
+    const lines = text.split("\n");
+    partial = lines.pop() ?? "";
+
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed.startsWith("data: ") || trimmed === "data: [DONE]") continue;
+
+      try {
+        const chunk = JSON.parse(trimmed.slice(6));
+        // Record TTFT on first content delta
+        if (!firstTokenTime && chunk.choices?.[0]?.delta?.content) {
+          firstTokenTime = performance.now();
+        }
+        if (chunk.usage) {
+          promptTokens = chunk.usage.prompt_tokens ?? 0;
+          completionTokens = chunk.usage.completion_tokens ?? 0;
+        }
+      } catch {
+        // skip malformed lines
+      }
+    }
+  }
+
+  const totalMs = performance.now() - startTime;
+  const ttftMs = firstTokenTime ? firstTokenTime - startTime : 0;
+  const tokensPerSecond = completionTokens > 0 && totalMs > 0
+    ? completionTokens / (totalMs / 1000)
+    : 0;
+
+  return {
+    tokensPerSecond: Math.round(tokensPerSecond),
+    ttftMs: Math.round(ttftMs),
+    completionTokens,
+    promptTokens,
+    totalMs: Math.round(totalMs),
+  };
+}
 
 export { llamaRoutes };

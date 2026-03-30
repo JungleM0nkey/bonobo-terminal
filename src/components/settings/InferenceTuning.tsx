@@ -1,70 +1,44 @@
 /**
- * InferenceTuning — blocky settings panel showing active config flags
- * and override controls. Flags update dynamically when overrides change.
+ * InferenceTuning — blocky settings panel with preset-based controls
+ * for llama-server tuning parameters. Auto-saves on change.
  */
 import { useState, useEffect, useCallback } from "react";
 import { NumberInput, Select, Switch, Tooltip, Button } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { IconChevronRight, IconRefresh, IconAlertTriangle } from "@tabler/icons-react";
 import { apiFetch } from "../../services/api";
-import { basename } from "./modelPanelTypes";
-import type { LlamaConfig } from "./modelPanelTypes";
 import classes from "./ModelPanel.module.css";
 
-/** Tooltip descriptions for common llama-server CLI flags. */
-const FLAG_DESCRIPTIONS: Record<string, string> = {
-  "--flash-attn": "Flash Attention — reduces VRAM usage and speeds up long-context inference",
-  "--jinja": "Jinja template engine — enables chat template rendering from GGUF metadata",
-  "-fa": "Flash Attention (short form)",
-  "--no-context-shift": "Disables automatic context shifting when the context window fills up",
-  "--reasoning-format": "Sets the reasoning/thinking output format (e.g. deepseek)",
-  "--cache-type-k": "KV cache quantization for keys (e.g. q8_0) — reduces VRAM usage",
-  "--cache-type-v": "KV cache quantization for values (e.g. q8_0) — reduces VRAM usage",
-  "-ngl": "Number of layers offloaded to GPU — more layers = faster but more VRAM",
-  "--gpu-layers": "Number of layers offloaded to GPU",
-  "-c": "Context window size in tokens",
-  "--ctx-size": "Context window size in tokens",
-  "-np": "Number of parallel inference slots",
-  "--parallel": "Number of parallel inference slots",
-  "-t": "Number of CPU threads for computation",
-  "--threads": "Number of CPU threads for computation",
-  "--spec-type": "Speculative decoding type (e.g. ngram-mod) — predicts tokens ahead for speed",
-  "--draft-max": "Maximum speculative draft tokens per step",
-  "-cb": "Enable continuous batching for parallel requests",
-  "--cont-batching": "Enable continuous batching for parallel requests",
-  "--batch-size": "Prompt processing batch size — larger = faster prompt eval, more VRAM",
-  "--ubatch-size": "Micro-batch size for prompt processing",
-  "-cuda": "CUDA-specific flags (e.g. fusion=0 for Blackwell GPU compatibility)",
-};
-
-/** Parse extraArgs into [flag, value|null] pairs. */
-function parseFlagPairs(args: string[]): [string, string | null][] {
-  const pairs: [string, string | null][] = [];
-  for (let i = 0; i < args.length; i++) {
-    if (args[i].startsWith("-")) {
-      if (args[i].includes("=")) {
-        pairs.push([args[i], null]);
-      } else if (i + 1 < args.length && !args[i + 1].startsWith("-")) {
-        pairs.push([args[i], args[i + 1]]);
-        i++;
-      } else {
-        pairs.push([args[i], null]);
-      }
-    }
-  }
-  return pairs;
-}
-
 interface OverrideValues {
-  nativeToolCalling?: boolean;
-  cacheRam?: number;
+  // GPU / offloading
   gpuLayers?: number;
   autoFit?: boolean;
+  fitMargin?: number;
+  cpuMoe?: boolean;
+  // Context / memory
   contextSize?: number;
-  thinkingBudget?: number;
+  batchSize?: number;
+  ubatchSize?: number;
   cacheTypeK?: string;
   cacheTypeV?: string;
+  cacheRam?: number;
+  // Performance
   threads?: number;
+  parallelSlots?: number;
+  flashAttention?: boolean;
+  // Speculative decoding
+  specType?: string;
+  specNgramSizeN?: number;
+  draftMin?: number;
+  draftMax?: number;
+  // Reasoning / tool calling
+  nativeToolCalling?: boolean;
+  thinkingBudget?: number;
+  // Sampling
+  temperature?: number;
+  topP?: number;
+  minP?: number;
+  repeatPenalty?: number;
 }
 
 interface Props {
@@ -72,13 +46,107 @@ interface Props {
   isRemote: boolean;
   isRunning: boolean;
   onRestartNeeded?: () => void;
-  config?: LlamaConfig | null;
 }
 
-export function InferenceTuning({ presetId, isRemote, isRunning, onRestartNeeded, config }: Props) {
+/** Section header inside the tuning body. */
+function SectionLabel({ children }: { children: React.ReactNode }) {
+  return <div className={classes.tuningSectionLabel}>{children}</div>;
+}
+
+/** Label column with name + inline description. */
+function Label({ name, desc, changed }: { name: string; desc: string; changed?: true }) {
+  return (
+    <div className={classes.tuningLabelCol}>
+      <span className={classes.tuningLabel} data-changed={changed}>{name}</span>
+      <span className={classes.tuningDesc}>{desc}</span>
+    </div>
+  );
+}
+
+/* ── Preset option definitions ───────────────────────────────── */
+
+const CONTEXT_PRESETS = [
+  { value: "4096", label: "4K" },
+  { value: "8192", label: "8K" },
+  { value: "16384", label: "16K" },
+  { value: "32768", label: "32K" },
+  { value: "65536", label: "64K" },
+  { value: "131072", label: "128K" },
+];
+
+const BATCH_PRESETS = [
+  { value: "512", label: "512" },
+  { value: "1024", label: "1024" },
+  { value: "2048", label: "2048" },
+  { value: "4096", label: "4096" },
+];
+
+const UBATCH_PRESETS = [
+  { value: "128", label: "128" },
+  { value: "256", label: "256" },
+  { value: "512", label: "512" },
+  { value: "1024", label: "1024" },
+];
+
+const CACHE_RAM_PRESETS = [
+  { value: "0", label: "Off" },
+  { value: "4096", label: "4 GB" },
+  { value: "8192", label: "8 GB" },
+  { value: "16384", label: "16 GB" },
+  { value: "-1", label: "Unlimited" },
+];
+
+const THREAD_PRESETS = [
+  { value: "4", label: "4" },
+  { value: "8", label: "8" },
+  { value: "12", label: "12" },
+  { value: "16", label: "16" },
+];
+
+const THINKING_PRESETS = [
+  { value: "0", label: "Disabled" },
+  { value: "4096", label: "4K tokens" },
+  { value: "8192", label: "8K tokens" },
+  { value: "16384", label: "16K tokens" },
+  { value: "-1", label: "Unlimited" },
+];
+
+const TEMPERATURE_PRESETS = [
+  { value: "0", label: "Deterministic (0)" },
+  { value: "0.3", label: "Focused (0.3)" },
+  { value: "0.6", label: "Balanced (0.6)" },
+  { value: "0.8", label: "Creative (0.8)" },
+  { value: "1.2", label: "Wild (1.2)" },
+];
+
+const REPEAT_PENALTY_PRESETS = [
+  { value: "1.0", label: "Off (1.0)" },
+  { value: "1.05", label: "Light (1.05)" },
+  { value: "1.1", label: "Moderate (1.1)" },
+  { value: "1.15", label: "Strong (1.15)" },
+];
+
+const FIT_MARGIN_PRESETS = [
+  { value: "512", label: "512 MiB" },
+  { value: "1024", label: "1024 MiB" },
+  { value: "2048", label: "2048 MiB" },
+];
+
+/** Convert a numeric override to a Select value string, or null if not set. */
+function numToSelect(v: number | undefined): string | null {
+  return v !== undefined ? String(v) : null;
+}
+
+/** Convert a Select value string to a number override, or undefined to clear. */
+function selectToNum(v: string | null | undefined): number | undefined {
+  return v ? Number(v) : undefined;
+}
+
+export function InferenceTuning({ presetId, isRemote, isRunning, onRestartNeeded }: Props) {
   const [open, setOpen] = useState(false);
   const [overrides, setOverrides] = useState<OverrideValues>({});
   const [saved, setSaved] = useState<OverrideValues>({});
+  const [base, setBase] = useState<Partial<OverrideValues>>({});
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -90,10 +158,12 @@ export function InferenceTuning({ presetId, isRemote, isRunning, onRestartNeeded
       const ov = data.overrides ?? {};
       setOverrides(ov);
       setSaved(ov);
+      setBase(data.base ?? {});
       setDirty(false);
     } catch {
       setOverrides({});
       setSaved({});
+      setBase({});
     }
   }, [presetId, isRemote]);
 
@@ -151,7 +221,16 @@ export function InferenceTuning({ presetId, isRemote, isRunning, onRestartNeeded
   if (!presetId || isRemote) return null;
 
   const hasOverrides = Object.keys(saved).length > 0;
-  const flagPairs = config ? parseFlagPairs(config.extraArgs) : [];
+  const ch = (field: keyof OverrideValues) => overrides[field] !== undefined || undefined;
+  /** Show base preset value as placeholder when no override is set. */
+  const bp = (field: keyof OverrideValues) => {
+    const v = base[field];
+    return v !== undefined ? String(v) : "default";
+  };
+
+  // Effective values: override wins, then base preset, then false
+  const effectiveAutoFit = overrides.autoFit ?? (base.autoFit as boolean | undefined) ?? false;
+  const effectiveCpuMoe = overrides.cpuMoe ?? (base.cpuMoe as boolean | undefined) ?? false;
 
   return (
     <div className={classes.tuningSection}>
@@ -161,7 +240,7 @@ export function InferenceTuning({ presetId, isRemote, isRunning, onRestartNeeded
         onClick={() => setOpen(!open)}
         type="button"
       >
-        <span>Inference</span>
+        <span>Tuning Parameters</span>
         {hasOverrides && <span className={classes.tuningBadge}>{Object.keys(saved).length}</span>}
         {dirty && isRunning && (
           <Tooltip label="Restart to apply changes">
@@ -176,164 +255,195 @@ export function InferenceTuning({ presetId, isRemote, isRunning, onRestartNeeded
         />
       </button>
 
-      {open && (
+      <div className={classes.tuningBodyWrap} data-open={open || undefined}>
         <div className={classes.tuningBody}>
-          {/* ── Active config (bin, model, flags) ── */}
-          {config && (
-            <div className={classes.tuningConfig}>
-              <div className={classes.tuningConfigRow}>
-                <span className={classes.tuningConfigKey}>bin</span>
-                <Tooltip label={config.binary} multiline maw={400}>
-                  <span className={classes.tuningConfigVal}>{basename(config.binary)}</span>
-                </Tooltip>
-              </div>
-              <div className={classes.tuningConfigRow}>
-                <span className={classes.tuningConfigKey}>model</span>
-                <Tooltip label={config.model} multiline maw={400}>
-                  <span className={classes.tuningConfigVal}>{basename(config.model)}</span>
-                </Tooltip>
-              </div>
-              {flagPairs.length > 0 && (
-                <div className={classes.tuningFlags}>
-                  {flagPairs.map(([flag, val], i) => {
-                    const flagKey = flag.replace(/=.*/, "");
-                    const desc = FLAG_DESCRIPTIONS[flagKey] ?? (val ? `${flag} ${val}` : flag);
-                    const shortFlag = flag.replace(/^--?/, "");
-                    return (
-                      <Tooltip key={i} label={desc} multiline maw={300}>
-                        <span className={classes.tuningFlagChip}>
-                          {shortFlag}{val && <>{" "}<span className={classes.tuningFlagVal}>{val}</span></>}
-                        </span>
-                      </Tooltip>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* ── Override controls ── */}
           <div className={classes.tuningControls}>
-            <div className={classes.tuningRow}>
-              <span className={classes.tuningLabel}>Tool calling</span>
-              <Select
-                size="xs"
-                w={160}
-                radius={0}
-                data={[
-                  { value: "native", label: "Native (grammar JSON)" },
-                  { value: "xml", label: "XML + Speculation" },
-                ]}
-                value={overrides.nativeToolCalling === false ? "xml" : "native"}
-                onChange={(v) => update("nativeToolCalling", v === "native" ? undefined : false)}
-                allowDeselect={false}
-              />
-            </div>
 
-            <div className={classes.tuningRow}>
-              <Tooltip label="Host-memory prompt cache size in MiB. Caches pre-computed KV states for instant prefix reuse." multiline maw={280}>
-                <span className={classes.tuningLabel}>Prompt cache (MiB)</span>
-              </Tooltip>
-              <NumberInput
-                size="xs"
-                w={100}
-                radius={0}
-                min={0}
-                step={1024}
-                value={overrides.cacheRam ?? ""}
-                onChange={(v) => update("cacheRam", v === "" ? undefined : Number(v))}
-                placeholder="16384"
-              />
-            </div>
+            {/* ── GPU / Offloading ── */}
+            <SectionLabel>GPU / Offloading</SectionLabel>
 
-            <div className={classes.tuningRow}>
-              <Tooltip label="Auto-fit probes available VRAM and places tensors optimally. Replaces manual GPU layer count." multiline maw={280}>
-                <span className={classes.tuningLabel}>Auto-fit VRAM</span>
-              </Tooltip>
+            <div className={classes.tuningRow} data-changed={ch("autoFit")}>
+              <Label name="Auto-fit VRAM" desc="Probe free GPU memory and place tensors optimally. Overrides GPU layers." changed={ch("autoFit")} />
               <Switch
                 size="xs"
-                checked={overrides.autoFit ?? false}
+                checked={effectiveAutoFit}
                 onChange={(e) => update("autoFit", e.currentTarget.checked || undefined)}
               />
             </div>
 
-            {!overrides.autoFit && (
-              <div className={classes.tuningRow}>
-                <span className={classes.tuningLabel}>GPU layers</span>
-                <NumberInput
-                  size="xs"
-                  w={100}
-                  radius={0}
-                  min={0}
-                  max={999}
-                  value={overrides.gpuLayers ?? ""}
-                  onChange={(v) => update("gpuLayers", v === "" ? undefined : Number(v))}
-                  placeholder="40"
-                />
+            {!effectiveAutoFit && (
+              <div className={classes.tuningRow} data-changed={ch("gpuLayers")}>
+                <Label name="GPU layers" desc="Layers offloaded to GPU. 999 = all. Lower uses more CPU RAM." changed={ch("gpuLayers")} />
+                <NumberInput size="xs" w={100} radius={0} min={0} max={999}
+                  value={overrides.gpuLayers ?? ""} onChange={(v) => update("gpuLayers", v === "" ? undefined : Number(v))}
+                  placeholder={bp("gpuLayers")} />
               </div>
             )}
 
-            <div className={classes.tuningRow}>
-              <span className={classes.tuningLabel}>Context size</span>
-              <NumberInput
-                size="xs"
-                w={100}
-                radius={0}
-                min={512}
-                step={1024}
-                value={overrides.contextSize ?? ""}
-                onChange={(v) => update("contextSize", v === "" ? undefined : Number(v))}
-                placeholder="32768"
-              />
+            {effectiveAutoFit && (
+              <div className={classes.tuningRow} data-changed={ch("fitMargin")}>
+                <Label name="Fit margin" desc="VRAM safety margin for KV cache growth during auto-placement." changed={ch("fitMargin")} />
+                <Select size="xs" w={120} radius={0}
+                  data={FIT_MARGIN_PRESETS}
+                  value={numToSelect(overrides.fitMargin)} onChange={(v) => update("fitMargin", selectToNum(v))}
+                  placeholder={bp("fitMargin")} clearable />
+              </div>
+            )}
+
+            {!effectiveAutoFit && (
+              <div className={classes.tuningRow} data-changed={ch("cpuMoe")}>
+                <Label name="CPU MoE experts" desc="Keep MoE expert FFN in CPU, attention on GPU. Faster for MoE models." changed={ch("cpuMoe")} />
+                <Switch size="xs" checked={effectiveCpuMoe}
+                  onChange={(e) => update("cpuMoe", e.currentTarget.checked || undefined)} />
+              </div>
+            )}
+
+            {/* ── Context / Memory ── */}
+            <SectionLabel>Context / Memory</SectionLabel>
+
+            <div className={classes.tuningRow} data-changed={ch("contextSize")}>
+              <Label name="Context size" desc="Context window in tokens. Larger = more memory per slot." changed={ch("contextSize")} />
+              <Select size="xs" w={120} radius={0}
+                data={CONTEXT_PRESETS}
+                value={numToSelect(overrides.contextSize)} onChange={(v) => update("contextSize", selectToNum(v))}
+                placeholder={bp("contextSize")} clearable />
             </div>
 
-            <div className={classes.tuningRow}>
-              <Tooltip label="Maximum reasoning/thinking tokens per turn. -1 for unlimited." multiline maw={280}>
-                <span className={classes.tuningLabel}>Thinking budget</span>
-              </Tooltip>
-              <NumberInput
-                size="xs"
-                w={100}
-                radius={0}
-                min={-1}
-                step={1024}
-                value={overrides.thinkingBudget ?? ""}
-                onChange={(v) => update("thinkingBudget", v === "" ? undefined : Number(v))}
-                placeholder="8192"
-              />
+            <div className={classes.tuningRow} data-changed={ch("batchSize")}>
+              <Label name="Batch size" desc="Prompt processing batch. Larger = faster prefill, more VRAM." changed={ch("batchSize")} />
+              <Select size="xs" w={120} radius={0}
+                data={BATCH_PRESETS}
+                value={numToSelect(overrides.batchSize)} onChange={(v) => update("batchSize", selectToNum(v))}
+                placeholder={bp("batchSize")} clearable />
             </div>
 
-            <div className={classes.tuningRow}>
-              <Tooltip label="KV cache quantization type. Lower = less VRAM, slight quality trade-off." multiline maw={280}>
-                <span className={classes.tuningLabel}>KV cache type</span>
-              </Tooltip>
-              <Select
-                size="xs"
-                w={160}
-                radius={0}
-                data={["f16", "q8_0", "q4_0"]}
-                value={overrides.cacheTypeK ?? null}
-                onChange={(v) => {
-                  update("cacheTypeK", v || undefined);
-                  update("cacheTypeV", v || undefined);
-                }}
-                placeholder="q8_0"
-                clearable
-              />
+            <div className={classes.tuningRow} data-changed={ch("ubatchSize")}>
+              <Label name="Micro-batch" desc="Physical batch size, must be <= batch. Reduces peak GPU during prefill." changed={ch("ubatchSize")} />
+              <Select size="xs" w={120} radius={0}
+                data={UBATCH_PRESETS}
+                value={numToSelect(overrides.ubatchSize)} onChange={(v) => update("ubatchSize", selectToNum(v))}
+                placeholder={bp("ubatchSize")} clearable />
             </div>
 
-            <div className={classes.tuningRow}>
-              <span className={classes.tuningLabel}>CPU threads</span>
-              <NumberInput
-                size="xs"
-                w={100}
-                radius={0}
-                min={1}
-                max={128}
-                value={overrides.threads ?? ""}
-                onChange={(v) => update("threads", v === "" ? undefined : Number(v))}
-                placeholder="8"
-              />
+            <div className={classes.tuningRow} data-changed={ch("cacheTypeK")}>
+              <Label name="KV cache K" desc="Key quantization. Lower = less VRAM, slight quality trade-off." changed={ch("cacheTypeK")} />
+              <Select size="xs" w={120} radius={0}
+                data={["f16", "q8_0", "q8_kv", "q5_1", "q5_0", "q4_1", "q4_0", "iq4_nl"]}
+                value={overrides.cacheTypeK ?? null} onChange={(v) => update("cacheTypeK", v || undefined)}
+                placeholder={bp("cacheTypeK")} clearable />
+            </div>
+
+            <div className={classes.tuningRow} data-changed={ch("cacheTypeV")}>
+              <Label name="KV cache V" desc="Value quantization. Usually same as K." changed={ch("cacheTypeV")} />
+              <Select size="xs" w={120} radius={0}
+                data={["f16", "q8_0", "q8_kv", "q5_1", "q5_0", "q4_1", "q4_0", "iq4_nl"]}
+                value={overrides.cacheTypeV ?? null} onChange={(v) => update("cacheTypeV", v || undefined)}
+                placeholder={bp("cacheTypeV")} clearable />
+            </div>
+
+            <div className={classes.tuningRow} data-changed={ch("cacheRam")}>
+              <Label name="Prompt cache" desc="Host-memory KV cache for instant prefix reuse." changed={ch("cacheRam")} />
+              <Select size="xs" w={120} radius={0}
+                data={CACHE_RAM_PRESETS}
+                value={numToSelect(overrides.cacheRam)} onChange={(v) => update("cacheRam", selectToNum(v))}
+                placeholder={bp("cacheRam")} clearable />
+            </div>
+
+            {/* ── Performance ── */}
+            <SectionLabel>Performance</SectionLabel>
+
+            <div className={classes.tuningRow} data-changed={ch("threads")}>
+              <Label name="CPU threads" desc="Threads for generation. Auto-detected if unset." changed={ch("threads")} />
+              <Select size="xs" w={120} radius={0}
+                data={THREAD_PRESETS}
+                value={numToSelect(overrides.threads)} onChange={(v) => update("threads", selectToNum(v))}
+                placeholder={base.threads ? bp("threads") : "auto"} clearable />
+            </div>
+
+            <div className={classes.tuningRow} data-changed={ch("flashAttention")}>
+              <Label name="Flash attention" desc="Reduces VRAM and speeds up long-context. Disable for compat debugging." changed={ch("flashAttention")} />
+              <Select size="xs" w={120} radius={0}
+                data={[{ value: "on", label: "On" }, { value: "off", label: "Off" }]}
+                value={overrides.flashAttention === true ? "on" : overrides.flashAttention === false ? "off" : null}
+                onChange={(v) => update("flashAttention", v === "on" ? true : v === "off" ? false : undefined)}
+                placeholder={base.flashAttention === true ? "on" : base.flashAttention === false ? "off" : "auto"} clearable />
+            </div>
+
+            {/* ── Speculative Decoding ── */}
+            <SectionLabel>Speculative Decoding</SectionLabel>
+
+            <div className={classes.tuningRow} data-changed={ch("specType")}>
+              <Label name="Spec type" desc="Predict tokens ahead for speed. Incompatible with native tools." changed={ch("specType")} />
+              <Select size="xs" w={140} radius={0}
+                data={[
+                  { value: "ngram-mod", label: "ngram-mod" },
+                  { value: "ngram-simple", label: "ngram-simple" },
+                  { value: "ngram-cache", label: "ngram-cache" },
+                ]}
+                value={overrides.specType ?? null} onChange={(v) => update("specType", v || undefined)}
+                placeholder="none" clearable />
+            </div>
+
+            {overrides.specType && (
+              <>
+                <div className={classes.tuningRow} data-changed={ch("draftMax")}>
+                  <Label name="Draft max" desc="Max draft tokens per speculation step. Higher = more aggressive." changed={ch("draftMax")} />
+                  <NumberInput size="xs" w={100} radius={0} min={1} max={64}
+                    value={overrides.draftMax ?? ""} onChange={(v) => update("draftMax", v === "" ? undefined : Number(v))}
+                    placeholder={bp("draftMax")} />
+                </div>
+
+                <div className={classes.tuningRow} data-changed={ch("draftMin")}>
+                  <Label name="Draft min" desc="Min draft tokens per step. 0 = no minimum." changed={ch("draftMin")} />
+                  <NumberInput size="xs" w={100} radius={0} min={0} max={32}
+                    value={overrides.draftMin ?? ""} onChange={(v) => update("draftMin", v === "" ? undefined : Number(v))}
+                    placeholder={bp("draftMin")} />
+                </div>
+              </>
+            )}
+
+            {/* ── Reasoning / Tool Calling ── */}
+            <SectionLabel>Reasoning / Tools</SectionLabel>
+
+            <div className={classes.tuningRow} data-changed={ch("nativeToolCalling")}>
+              <Label name="Tool calling" desc="Native = grammar JSON. XML injects tools in prompt, allows spec decoding." changed={ch("nativeToolCalling")} />
+              <Select size="xs" w={140} radius={0}
+                data={[
+                  { value: "native", label: "Native (grammar)" },
+                  { value: "xml", label: "XML + Speculation" },
+                ]}
+                value={overrides.nativeToolCalling === false ? "xml" : "native"}
+                onChange={(v) => update("nativeToolCalling", v === "native" ? undefined : false)}
+                allowDeselect={false} />
+            </div>
+
+            <div className={classes.tuningRow} data-changed={ch("thinkingBudget")}>
+              <Label name="Thinking budget" desc="Max reasoning tokens per turn." changed={ch("thinkingBudget")} />
+              <Select size="xs" w={140} radius={0}
+                data={THINKING_PRESETS}
+                value={numToSelect(overrides.thinkingBudget)} onChange={(v) => update("thinkingBudget", selectToNum(v))}
+                placeholder={bp("thinkingBudget")} clearable />
+            </div>
+
+            {/* ── Sampling ── */}
+            <SectionLabel>Sampling</SectionLabel>
+
+            <div className={classes.tuningRow} data-changed={ch("temperature")}>
+              <Label name="Temperature" desc="Controls randomness. Sent per-request, no restart needed." changed={ch("temperature")} />
+              <Select size="xs" w={160} radius={0}
+                data={TEMPERATURE_PRESETS}
+                value={overrides.temperature !== undefined ? String(overrides.temperature) : null}
+                onChange={(v) => update("temperature", v ? Number(v) : undefined)}
+                placeholder={bp("temperature")} clearable />
+            </div>
+
+            <div className={classes.tuningRow} data-changed={ch("repeatPenalty")}>
+              <Label name="Repeat penalty" desc="Discourages repetition in output." changed={ch("repeatPenalty")} />
+              <Select size="xs" w={160} radius={0}
+                data={REPEAT_PENALTY_PRESETS}
+                value={overrides.repeatPenalty !== undefined ? String(overrides.repeatPenalty) : null}
+                onChange={(v) => update("repeatPenalty", v ? Number(v) : undefined)}
+                placeholder={bp("repeatPenalty")} clearable />
             </div>
           </div>
 
@@ -364,7 +474,7 @@ export function InferenceTuning({ presetId, isRemote, isRunning, onRestartNeeded
             )}
           </div>
         </div>
-      )}
+      </div>
     </div>
   );
 }

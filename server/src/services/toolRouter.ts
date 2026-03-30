@@ -45,12 +45,39 @@ export const TOOL_TRIGGERS: Array<{
   pattern: RegExp;
   tools: ToolDefinition[];
 }> = [
+  // ── Specific-purpose tools first (higher priority under the 16-tool cap) ──
+  {
+    label: "deviantart",
+    pattern:
+      /deviantart|deviant\s*art|deviant.*gallery|gallery.?dl|artwork.*download|download.*artwork|download.*art\b|art.*gallery/i,
+    tools: DEVIANTART_TOOLS,
+  },
+  {
+    label: "download",
+    pattern:
+      /download|fetch.*file|save.*file|pull.*model|\.gguf|\.safetensors|huggingface\.co.*resolve|grab.*file|get.*rom|rom.*download/i,
+    tools: [...DOWNLOAD_TOOLS, ...YOUTUBE_TOOLS, ...DEVIANTART_TOOLS],
+  },
+  {
+    label: "youtube",
+    pattern:
+      /youtube\.com|youtu\.be|yt-?dlp|download.*video|download.*song|download.*music|download.*audio|video.*download|playlist/i,
+    tools: YOUTUBE_TOOLS,
+  },
+  {
+    label: "ssh",
+    pattern:
+      /\bssh\b|\bscp\b|\bsftp\b|remote\s+(host|server|machine|box)|ssh\s+(into|to|connect)|tunnel\s+port|\bdeploy\s+(to|on|via)\b|\binfrastructure\b/i,
+    tools: SSH_TOOLS,
+  },
+  // ── Code search ──
   {
     label: "search",
     pattern:
       /find|search|grep|where|locate|definition|function|class|import|struct|method|symbol|pattern|codebase|reference|usage|variable|type|interface|enum|const|export/i,
     tools: CODE_SEARCH_TOOLS,
   },
+  // ── General web tools (lower priority — broad triggers consume cap slots) ──
   {
     label: "web",
     pattern:
@@ -80,30 +107,6 @@ export const TOOL_TRIGGERS: Array<{
     pattern:
       /browse|click|fill.*form|interact.*page|button|submit|navigate.*page|agent.?browser/i,
     tools: BROWSER_TOOLS,
-  },
-  {
-    label: "ssh",
-    pattern:
-      /ssh|remote|server|connect|tunnel|deploy|infrastructure/i,
-    tools: SSH_TOOLS,
-  },
-  {
-    label: "download",
-    pattern:
-      /download|fetch.*file|save.*file|pull.*model|\.gguf|\.safetensors|huggingface\.co.*resolve|grab.*file|get.*rom|rom.*download/i,
-    tools: [...DOWNLOAD_TOOLS, ...YOUTUBE_TOOLS, ...DEVIANTART_TOOLS],
-  },
-  {
-    label: "deviantart",
-    pattern:
-      /deviantart|deviant\s*art|deviant.*gallery|gallery.?dl|artwork.*download|download.*artwork|download.*art\b|art.*gallery/i,
-    tools: DEVIANTART_TOOLS,
-  },
-  {
-    label: "youtube",
-    pattern:
-      /youtube\.com|youtu\.be|yt-?dlp|download.*video|download.*song|download.*music|download.*audio|video.*download|playlist/i,
-    tools: YOUTUBE_TOOLS,
   },
   {
     label: "system-info",

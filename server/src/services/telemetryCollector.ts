@@ -74,6 +74,8 @@ export interface RequestTelemetry {
   // Tool selection
   toolsSelected: string[];
   toolTriggersFired: string[];
+  /** Task pattern IDs injected into the system prompt. */
+  patternsInjected: string[];
   toolCap: number;
   mcpToolsCount: number;
 
@@ -114,6 +116,7 @@ export function startRequest(
     cliToolContextLength: number;
     toolsSelected: string[];
     toolTriggersFired: string[];
+    patternsInjected: string[];
     mcpToolsCount: number;
     toolCap: number;
   },

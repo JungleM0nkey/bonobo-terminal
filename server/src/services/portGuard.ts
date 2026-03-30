@@ -9,9 +9,12 @@ import { createLogger } from "../utils/logger.js";
 
 const log = createLogger("port-guard");
 
-/** Max time to wait for the port to become free after killing a stale process. */
-const PORT_FREE_TIMEOUT_MS = 3000;
+/** Max time to wait for the port to become free after killing a stale process.
+ *  Must exceed worst-case NVIDIA GPU memory release time (3-10s). */
+const PORT_FREE_TIMEOUT_MS = 10_000;
 const PORT_FREE_POLL_MS = 200;
+/** Grace period between SIGTERM and SIGKILL for GPU memory cleanup (ms). */
+const KILL_GRACE_MS = 6000;
 
 /** Check if a llama-server is responding on the given port (HTTP /health probe). */
 export async function isLlamaPortActive(port: number): Promise<boolean> {
@@ -79,7 +82,7 @@ export async function killByPort(port: number): Promise<number | null> {
   }
 
   // Grace period for GPU memory cleanup, then SIGKILL survivors
-  await new Promise<void>((r) => setTimeout(r, 3000));
+  await new Promise<void>((r) => setTimeout(r, KILL_GRACE_MS));
   for (const p of pids) {
     try {
       process.kill(p, 0); // test if alive

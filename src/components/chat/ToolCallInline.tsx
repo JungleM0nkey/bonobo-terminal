@@ -33,7 +33,7 @@ const toolIcons: Record<string, typeof IconTool> = {
   edit_file: IconPencil,
   search_files: IconFileSearch,
   search_code: IconFileSearch,
-  web_search: IconWorldSearch,
+  query_url: IconWorldSearch,
   web_scrape: IconWorldSearch,
   web_crawl: IconWorldSearch,
   memory_store: IconDatabase,
@@ -75,9 +75,9 @@ function ToolCallLabel({ name, args, prefix }: { name: string; args: Record<stri
       const pattern = (args.pattern ?? args.query ?? "") as string;
       return <>{prefix}{pattern ? `Search: ${pattern}` : name}</>;
     }
-    case "web_search": {
-      const query = (args.query ?? "") as string;
-      return <>{prefix}{query ? `Searching: ${query}` : name}</>;
+    case "query_url": {
+      const question = (args.question ?? "") as string;
+      return <>{prefix}{question ? `Q: ${question}` : name}</>;
     }
     case "web_scrape": {
       const url = (args.url ?? "") as string;

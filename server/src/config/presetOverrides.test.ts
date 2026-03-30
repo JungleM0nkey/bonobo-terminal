@@ -9,6 +9,8 @@ import {
   loadOverrides,
   saveOverrides,
   invalidateCache,
+  getActivePresetId,
+  setActivePresetId,
 } from "./presetOverrides.js";
 import { findPreset, presetToArgs } from "./modelPresets.js";
 
@@ -92,16 +94,18 @@ describe("resolvePreset", () => {
 });
 
 describe("resolvePreset + presetToArgs integration", () => {
-  it("overriding nativeToolCalling=false re-enables spec-decoding", () => {
+  it("overriding nativeToolCalling=false re-enables spec-decoding (non-mmproj preset)", () => {
+    // Use omnicoder-9b-q8 (no mmproj) — the mmproj guard independently blocks
+    // spec-decode on vision presets regardless of nativeToolCalling.
     saveOverrides({
-      "qwen3.5-9b-q4km": { nativeToolCalling: false },
+      "omnicoder-9b-q8": { nativeToolCalling: false },
     });
     invalidateCache();
 
-    const resolved = resolvePreset("qwen3.5-9b-q4km")!;
+    const resolved = resolvePreset("omnicoder-9b-q8")!;
     const args = presetToArgs(resolved);
 
-    // With nativeToolCalling=false, spec-decoding should be back
+    // With nativeToolCalling=false and no mmproj, spec-decoding should be present
     expect(args).toContain("--spec-type");
     expect(args).toContain("--spec-ngram-size-n");
     expect(args).toContain("--draft-min");
@@ -152,5 +156,32 @@ describe("validateOverrides", () => {
     expect(validateOverrides({ cacheRam: 16384, threads: 8 })).toBeNull();
     expect(validateOverrides({ gpuLayers: 40 })).toBeNull();
     expect(validateOverrides({})).toBeNull();
+  });
+});
+
+describe("active preset persistence", () => {
+  it("returns null when no active preset is saved", () => {
+    expect(getActivePresetId()).toBeNull();
+  });
+
+  it("persists and retrieves active preset ID", () => {
+    setActivePresetId("qwen3.5-9b-q4km");
+    invalidateCache(); // force re-read from disk
+    expect(getActivePresetId()).toBe("qwen3.5-9b-q4km");
+  });
+
+  it("does not interfere with per-preset overrides", () => {
+    saveOverrides({
+      "qwen3.5-9b-q4km": { gpuLayers: 33 },
+    });
+    invalidateCache();
+
+    setActivePresetId("qwen3.5-9b-q8");
+    invalidateCache();
+
+    // Override still intact
+    const all = loadOverrides();
+    expect((all["qwen3.5-9b-q4km"] as any)?.gpuLayers).toBe(33);
+    expect(getActivePresetId()).toBe("qwen3.5-9b-q8");
   });
 });

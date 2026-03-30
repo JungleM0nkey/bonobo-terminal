@@ -1,7 +1,7 @@
 import type { ToolDefinition } from "../../types/index.js";
 
 // Web & MCP tools -- loaded when message mentions URLs, browse, scrape, research, etc.
-// Note: web_scrape and web_search are now in CORE_TOOL_DEFINITIONS (always available).
+// Note: web_scrape and query_url are now in CORE_TOOL_DEFINITIONS (always available).
 export const WEB_TOOLS: ToolDefinition[] = [
   {
     name: "web_crawl",
@@ -98,7 +98,9 @@ export const DEVIANTART_TOOLS: ToolDefinition[] = [
         },
         limit: {
           type: "integer",
-          description: "Max number of images to download. Omit to download all.",
+          description:
+            "Max number of images to download. Default: 50. " +
+            "IMPORTANT: Always specify this parameter. If the user explicitly asks for all images, set a high number (e.g. 9999).",
         },
       },
       required: ["url"],
@@ -111,12 +113,16 @@ export const DEVIANTART_TOOLS: ToolDefinition[] = [
 export const YOUTUBE_TOOLS: ToolDefinition[] = [
   {
     name: "download_youtube",
-    description: "Download YouTube video or audio to ~/Downloads. Always use this for YouTube links instead of yt-dlp/exec_command.",
+    description:
+      "Download YouTube video or audio to ~/Downloads. Always use this for YouTube links instead of yt-dlp/exec_command. " +
+      "IMPORTANT: If the URL contains a playlist (has 'list=' or '/playlist?'), the tool will ask you to confirm before downloading. " +
+      "Ask the user whether they want just the single linked video or the full playlist, then set the playlist parameter accordingly.",
     parameters: {
       type: "object",
       properties: {
-        url: { type: "string", description: "YouTube URL" },
+        url: { type: "string", description: "YouTube URL (video or playlist)" },
         format: { type: "string", enum: ["video", "audio"], description: "Default: video" },
+        playlist: { type: "boolean", description: "Set to true to download the full playlist, false (default) for single video only" },
       },
       required: ["url"],
     },

@@ -21,7 +21,7 @@ export const SSH_TOOLS: ToolDefinition[] = [
   },
   {
     name: "ssh_run",
-    description: "Run command on remote SSH host.",
+    description: "Run command on remote SSH host. Do not run interactive or long-running commands (tail -f, watch, top, etc.) -- they will timeout after 30s.",
     parameters: {
       type: "object",
       properties: {
@@ -68,7 +68,7 @@ export const SSH_TOOLS: ToolDefinition[] = [
       properties: {
         connection_id: { type: "string" },
         local_port: { type: "integer" },
-        remote_host: { type: "string" },
+        remote_host: { type: "string", description: "Target host on the remote side to forward to. Defaults to localhost on the remote side if omitted." },
         remote_port: { type: "integer" },
       },
       required: ["connection_id", "local_port", "remote_port"],

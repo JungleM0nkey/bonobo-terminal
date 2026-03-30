@@ -58,8 +58,14 @@ interface UISlice {
   presetIsRemote: boolean;
   /** Whether the active preset supports image/vision input. */
   presetSupportsVision: boolean;
+  /** Active preset's provider name and per-token pricing (for cost tracking). */
+  presetProvider: string | null;
+  presetPricing: { inputPerMillion: number; outputPerMillion: number } | null;
   /** Remote API quota (set by ModelPanel when synthetic status is fetched). */
   syntheticQuota: { limit: number; requests: number; renewsAt: string } | null;
+  /** Whether usePresetSync has successfully fetched and applied server state. */
+  presetSynced: boolean;
+  setPresetSynced: (synced: boolean) => void;
   /** SVG string for the diagram currently open in the right panel. */
   diagramPanelSvg: string | null;
   openDiagramPanel: (svg: string) => void;
@@ -76,6 +82,8 @@ interface UISlice {
   setLlamaStatus: (status: "stopped" | "starting" | "running" | "stopping" | "error", error?: string | null) => void;
   setPresetIsRemote: (remote: boolean) => void;
   setPresetSupportsVision: (vision: boolean) => void;
+  setPresetProvider: (provider: string | null) => void;
+  setPresetPricing: (pricing: { inputPerMillion: number; outputPerMillion: number } | null) => void;
   setSyntheticQuota: (quota: { limit: number; requests: number; renewsAt: string } | null) => void;
   setRecording: (active: boolean) => void;
   showToast: (message: string) => void;
@@ -253,7 +261,11 @@ export const useAppStore = create<AppStore>()(
       llamaError: null,
       presetIsRemote: false,
       presetSupportsVision: false,
+      presetProvider: null,
+      presetPricing: null,
       syntheticQuota: null,
+      presetSynced: false,
+      setPresetSynced: (synced) => set({ presetSynced: synced }),
       toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
       toggleSettings: () => set((s) => ({ settingsOpen: !s.settingsOpen })),
       toggleResources: () => set((s) => ({ resourcesOpen: !s.resourcesOpen })),
@@ -281,6 +293,8 @@ export const useAppStore = create<AppStore>()(
       setLlamaStatus: (status, error) => set({ llamaStatus: status, llamaError: error ?? null }),
       setPresetIsRemote: (remote) => set({ presetIsRemote: remote }),
       setPresetSupportsVision: (vision) => set({ presetSupportsVision: vision }),
+      setPresetProvider: (provider) => set({ presetProvider: provider }),
+      setPresetPricing: (pricing) => set({ presetPricing: pricing }),
       setSyntheticQuota: (quota) => set({ syntheticQuota: quota }),
       setRecording: (active) => set({ recording: active }),
       showToast: (message) => set({ toastMessage: message }),

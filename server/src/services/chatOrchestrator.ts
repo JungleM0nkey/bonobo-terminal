@@ -106,6 +106,8 @@ export interface ChatOrchestrationParams {
   cliToolContextLength?: number;
   /** Path to a user-uploaded image file on disk (from /chat/upload). Tools can use this instead of extracting base64. */
   uploadedImagePath?: string;
+  /** Task pattern IDs injected into the system prompt (for telemetry). */
+  patternsInjected?: string[];
 }
 
 /**
@@ -175,6 +177,7 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
     cliToolContextLength: cliToolContextLength ?? 0,
     toolsSelected: tools.map((t) => t.name),
     toolTriggersFired: toolSelectionMeta?.triggersFired ?? [],
+    patternsInjected: params.patternsInjected ?? [],
     mcpToolsCount: toolSelectionMeta?.mcpToolsCount ?? 0,
     toolCap: toolSelectionMeta?.toolCap ?? 16,
   });

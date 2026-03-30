@@ -49,9 +49,26 @@ async function runFd(
   fdArgs.push(pattern, searchPath);
 
   const proc = Bun.spawn(fdArgs, { stdout: "pipe", stderr: "pipe" });
-  const stdout = await new Response(proc.stdout).text();
-  const stderr = await new Response(proc.stderr).text();
-  const exitCode = await proc.exited;
+
+  const TIMEOUT_MS = 15_000;
+  const readResult = Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ]);
+  const timeout = new Promise<never>((_, reject) =>
+    setTimeout(() => {
+      proc.kill();
+      reject(new Error("timeout"));
+    }, TIMEOUT_MS)
+  );
+
+  let stdout: string, stderr: string, exitCode: number;
+  try {
+    [stdout, stderr, exitCode] = await Promise.race([readResult, timeout]);
+  } catch {
+    return "Search timed out after 15s. Try narrowing the search path or pattern.";
+  }
 
   if (exitCode !== 0 && !stdout.trim()) return `fd error: ${stderr.trim()}`;
   return truncateResults(stdout, maxResults);
@@ -95,8 +112,25 @@ async function runFind(
   }
 
   const proc = Bun.spawn(findArgs, { stdout: "pipe", stderr: "pipe" });
-  const stdout = await new Response(proc.stdout).text();
-  const exitCode = await proc.exited;
+
+  const TIMEOUT_MS = 15_000;
+  const readResult = Promise.all([
+    new Response(proc.stdout).text(),
+    proc.exited,
+  ]);
+  const timeout = new Promise<never>((_, reject) =>
+    setTimeout(() => {
+      proc.kill();
+      reject(new Error("timeout"));
+    }, TIMEOUT_MS)
+  );
+
+  let stdout: string, exitCode: number;
+  try {
+    [stdout, exitCode] = await Promise.race([readResult, timeout]);
+  } catch {
+    return "Search timed out after 15s. Try narrowing the search path or pattern.";
+  }
 
   if (exitCode !== 0 && !stdout.trim()) return "No files found.";
   return truncateResults(stdout, maxResults);

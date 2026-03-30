@@ -27,6 +27,7 @@ import { llamaManager } from "./llamaManager.js";
 import { findPreset, resolveApiKey, isNativeToolCalling } from "../config/modelPresets.js";
 import { selectToolsWithMeta, selectToolsForRemote } from "./toolRouter.js";
 import type { ToolSelectionMeta } from "./toolRouter.js";
+import { SUB_AGENT_TOOLS } from "../config/toolDefinitions.js";
 import { repomapService } from "./repomapService.js";
 import { detectSSHSessions, buildSSHContext } from "./sshDetector.js";
 import { ptyManager } from "./ptyManager.js";
@@ -36,6 +37,7 @@ import { isCodeRelated } from "./contextManager.js";
 import { buildSystemPrompt } from "./systemPrompt.js";
 import { memoryService } from "./memoryService.js";
 import { getCliToolContext, shouldInjectCliContext } from "./cliToolLayer.js";
+import { getMatchedPatterns } from "../config/taskPatterns.js";
 import type { ModelPreset } from "../config/modelPresets.js";
 import type { ChatMessage, ToolDefinition, ContentPart } from "../types/index.js";
 import { resizeImageForRemote } from "../utils/imageResize.js";
@@ -252,6 +254,8 @@ export interface PreOrchestrationResult {
   samplingParams: SamplingParams;
   /** Length of CLI tool context injected (0 when keyword-gated out). */
   cliToolContextLength: number;
+  /** IDs of task patterns injected into the system prompt. */
+  patternsInjected: string[];
 }
 
 /**
@@ -284,26 +288,39 @@ export async function prepareOrchestration(
     ? await repomapService.generate(session.cwd)
     : "";
 
-  // Detect SSH session from terminal scrollback
+  // Context gating: only extract scrollback when the message references terminal/SSH.
+  // Saves ~500-900 tokens on messages that don't need this context.
+  const SSH_CONTEXT_PATTERN = /\b(ssh|remote|server|deploy|melmbox|raidbox|tunnel|scp|sftp)\b/i;
+  const TERMINAL_CONTEXT_PATTERN = /\b(terminal|stderr|stdout|scrollback|that error|the error|the output|exit code|what it printed|what it said|the result|command output|it failed|what happened|what went wrong|segfault|core dump)\b|^!|\$ /i;
+
+  const wantSSH = SSH_CONTEXT_PATTERN.test(message);
+  const wantTerminal = TERMINAL_CONTEXT_PATTERN.test(message);
+
   let sshContext: string | undefined;
   let terminalContext: string | undefined;
-  const scrollback = ptyManager.getScrollback(conversationId, 100);
-  if (scrollback) {
-    const sshSession = detectSSHSessions(scrollback);
-    if (sshSession) {
-      sshContext = buildSSHContext(sshSession);
-    }
+  if (wantSSH || wantTerminal) {
+    const scrollback = ptyManager.getScrollback(conversationId, 100);
+    if (scrollback) {
+      if (wantSSH) {
+        const sshSession = detectSSHSessions(scrollback);
+        if (sshSession) {
+          sshContext = buildSSHContext(sshSession);
+        }
+      }
 
-    // Extract recent terminal context (last 10 lines, skip mirrored AI output)
-    const recentLines = scrollback.split("\n").slice(-10).join("\n");
-    if (recentLines) {
-      const filtered = recentLines
-        .split("\n")
-        .filter((l) => !l.includes("AI: exec_command") && !l.includes("──────────────"))
-        .join("\n")
-        .trim();
-      if (filtered && filtered.length > 20) {
-        terminalContext = filtered.slice(0, 1750); // ~500 tokens
+      if (wantTerminal) {
+        // Extract recent terminal context (last 10 lines, skip mirrored AI output)
+        const recentLines = scrollback.split("\n").slice(-10).join("\n");
+        if (recentLines) {
+          const filtered = recentLines
+            .split("\n")
+            .filter((l) => !l.includes("AI: exec_command") && !l.includes("──────────────"))
+            .join("\n")
+            .trim();
+          if (filtered && filtered.length > 20) {
+            terminalContext = filtered.slice(0, 1750); // ~500 tokens
+          }
+        }
       }
     }
   }
@@ -323,6 +340,24 @@ export async function prepareOrchestration(
     ? selectToolsForRemote()
     : selectToolsWithMeta(message);
   const tools = toolSelectionMeta.tools;
+
+  // Inject vision sub-agent tool when the active model lacks native vision.
+  // Always inject when an image is attached (the model needs the tool to see it).
+  // Without an attachment, only inject on explicit image-analysis keywords to avoid
+  // false positives on generic words like "describe" or "look at".
+  if (!preset?.vision) {
+    const hasImage = !!params.uploadedImagePath;
+    const imageAnalysisKeywords = /\b(?:image|photo|picture|screenshot|screen\s*shot)\b.*\b(?:analy[sz]e|describe|read|extract|ocr|what'?s in)\b|\b(?:analy[sz]e|describe|read|extract|ocr|what'?s in)\b.*\b(?:image|photo|picture|screenshot|screen\s*shot)\b|\.(?:png|jpg|jpeg|webp|gif)\b/i;
+    if (hasImage || imageAnalysisKeywords.test(message)) {
+      const addedNames = new Set(tools.map((t) => t.name));
+      for (const tool of SUB_AGENT_TOOLS) {
+        if (!addedNames.has(tool.name)) {
+          tools.push(tool);
+          addedNames.add(tool.name);
+        }
+      }
+    }
+  }
 
   // Readiness gate: reject requests when local model isn't available
   if (!remoteConfig) {
@@ -380,6 +415,14 @@ export async function prepareOrchestration(
     log.debug(`Memory service unreachable, skipping injection: ${getErrorMessage(err)}`);
   }
 
+  // Match task patterns based on fired tool triggers + message keywords.
+  // Remote presets use meta-tool surface (triggersFired = ["meta-tool-surface"]),
+  // so patterns only fire via keyword fallback for remote models.
+  const patternResult = getMatchedPatterns(message, toolSelectionMeta.triggersFired);
+  if (patternResult.ids.length > 0) {
+    log.info(`Task patterns matched: ${patternResult.ids.join(", ")}`);
+  }
+
   // Build messages array: system prompt + history + new user message
   const nativeTools = await useNativeToolCalling(preset);
   const cliToolContext = shouldInjectCliContext(message) ? getCliToolContext() : "";
@@ -395,6 +438,7 @@ export async function prepareOrchestration(
     memoryContext,
     cliToolContext: cliToolContext || undefined,
     uploadedImagePath: params.uploadedImagePath,
+    taskPatterns: patternResult.prompts.length > 0 ? patternResult.prompts : undefined,
   });
 
   // The user content can be either plain text or multi-part (vision).
@@ -440,6 +484,7 @@ export async function prepareOrchestration(
       toolSelectionMeta,
       samplingParams: mergedSampling,
       cliToolContextLength: cliToolContext.length,
+      patternsInjected: patternResult.ids,
     },
   };
 }

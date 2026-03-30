@@ -18,4 +18,5 @@ export {
   DIAGRAM_TOOLS,
   MCP_TOOLS,
   KNOWLEDGE_TOOLS,
+  SUB_AGENT_TOOLS,
 } from "./toolDefs/index.js";

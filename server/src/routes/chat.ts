@@ -97,7 +97,7 @@ chatRoutes.post("/chat", async (c) => {
     return c.json({ error: prep.error }, 400);
   }
 
-  const { messages, tools, preset, remoteConfig, nativeTools, session, repomap, sshContext, terminalContext, memoryContext, toolSelectionMeta, cliToolContextLength } = prep.result;
+  const { messages, tools, preset, remoteConfig, nativeTools, session, repomap, sshContext, terminalContext, memoryContext, toolSelectionMeta, cliToolContextLength, patternsInjected } = prep.result;
 
   try {
     return streamSSE(c, async (stream) => {
@@ -123,6 +123,7 @@ chatRoutes.post("/chat", async (c) => {
           logTag: "[chat]",
           toolSelectionMeta,
           cliToolContextLength,
+          patternsInjected,
         });
       } finally {
         releaseLock();
@@ -165,12 +166,7 @@ chatRoutes.post("/chat/upload", async (c) => {
 
   // Check if the active model supports vision/image input
   const visionCheck = checkVisionSupport(model);
-  if (visionCheck && !visionCheck.supported) {
-    return c.json(
-      { error: `The current model (${visionCheck.presetLabel}) does not support image input. Switch to a vision-capable model or send your message without the image.` },
-      400
-    );
-  }
+  const nativeVision = visionCheck?.supported ?? false;
 
   // Validate, encode, and persist the uploaded file
   let processed: Awaited<ReturnType<typeof processUploadedFile>>;
@@ -200,19 +196,29 @@ chatRoutes.post("/chat/upload", async (c) => {
 
   const uploadedImagePath = processed.tempPath;
 
-  // Build multi-part content (OpenAI vision format)
-  const userContent: ContentPart[] = [
-    { type: "text", text: message },
-    { type: "image_url", image_url: { url: processed.dataUrl } },
-  ];
+  // Build user content based on vision capability:
+  // - Native vision: multi-part content with image_url (model sees the image directly)
+  // - Delegated vision: text-only message with hint to use analyze_image tool
+  let userContent: ContentPart[] | string;
+  if (nativeVision) {
+    userContent = [
+      { type: "text", text: message },
+      { type: "image_url", image_url: { url: processed.dataUrl } },
+    ];
+  } else {
+    userContent = message +
+      "\n\n[An image was uploaded and saved to disk. Use the analyze_image tool to examine it.]";
+  }
 
   // Prepare common orchestration context (tools, preset, system prompt, messages)
+  // For delegated vision: pass the hint-appended message so the model knows about the image.
+  const effectiveMessage = nativeVision ? message : (userContent as string);
   const prep = await prepareOrchestration({
-    message,
+    message: effectiveMessage,
     conversationId,
     model,
     history,
-    userContent,
+    userContent: nativeVision ? (userContent as ContentPart[]) : undefined,
     samplingParams,
     uploadedImagePath,
   });
@@ -221,7 +227,7 @@ chatRoutes.post("/chat/upload", async (c) => {
     return c.json({ error: prep.error }, 400);
   }
 
-  const { messages, tools, preset, remoteConfig, nativeTools, session, repomap, sshContext, terminalContext, memoryContext, toolSelectionMeta, cliToolContextLength } = prep.result;
+  const { messages, tools, preset, remoteConfig, nativeTools, session, repomap, sshContext, terminalContext, memoryContext, toolSelectionMeta, cliToolContextLength, patternsInjected } = prep.result;
 
   try {
     return streamSSE(c, async (stream) => {
@@ -248,6 +254,7 @@ chatRoutes.post("/chat/upload", async (c) => {
           toolSelectionMeta,
           cliToolContextLength,
           uploadedImagePath,
+          patternsInjected,
         });
       } finally {
         releaseLock();

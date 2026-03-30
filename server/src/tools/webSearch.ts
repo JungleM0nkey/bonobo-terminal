@@ -7,7 +7,7 @@ import { extractMcpText } from "../utils/mcpHelpers.js";
 
 const FILTER_THRESHOLD = 8000;
 
-registerTool("web_search", async (args, context) => {
+registerTool("query_url", async (args, context) => {
   const url = String(args.url ?? "");
   const question = String(args.question ?? "");
 
@@ -16,7 +16,7 @@ registerTool("web_search", async (args, context) => {
   }
 
   if (!question) {
-    return "Error: A question is required for web_search.";
+    return "Error: A question is required for query_url.";
   }
 
   if (!mcpClient.isConnected("crawl4ai")) {
@@ -44,7 +44,7 @@ registerTool("web_search", async (args, context) => {
   // Intent-driven filtering for large results
   if (text.length > FILTER_THRESHOLD) {
     const query = getSessionState(context.convId).getQuery() ?? question;
-    const filtered = filterByIntent(context.convId, "web_search", url, text, query);
+    const filtered = filterByIntent(context.convId, "query_url", url, text, query);
     if (filtered) return filtered;
   }
 

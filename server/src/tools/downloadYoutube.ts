@@ -22,10 +22,20 @@ registerTool("download_youtube", async (args, context) => {
   if (!url) return "Error: url is required.";
 
   const format = String(args.format ?? "video");
+  const playlistExplicit = args.playlist !== undefined;
+  const playlist = args.playlist === true;
+
+  // Detect playlist URLs where the model hasn't made an explicit choice yet.
+  // If playlist param was explicitly set (true or false), the model already decided — skip the guard.
+  const hasPlaylistParam = /[?&]list=/.test(url) || /\/playlist\?/.test(url);
+  if (hasPlaylistParam && !playlistExplicit) {
+    return "This URL contains a playlist. Please confirm with the user: do they want just the single video, or the full playlist? " +
+      "Call again with playlist: true to download the entire playlist, or playlist: false for just the single video.";
+  }
 
   // ── Try local yt-dlp first (saves to ~/Downloads on this machine) ──
   context.onProgress?.("Starting download...");
-  const localResult = await tryYtdlp(url, format, (status) => context.onProgress?.(status));
+  const localResult = await tryYtdlp(url, format, playlist, (status) => context.onProgress?.(status));
   if (localResult.startsWith("Downloaded")) return localResult;
 
   // ── Fallback: queue on MeTube (downloads to melmbox, not local) ────
@@ -126,13 +136,17 @@ function parseYtdlpProgress(line: string): string | null {
 async function tryYtdlp(
   url: string,
   format: string,
+  playlist: boolean,
   onProgress?: (status: string) => void,
 ): Promise<string> {
   try {
     await runAsUser(`mkdir -p "${DOWNLOADS_DIR}"`, { cwd: DOWNLOADS_DIR });
 
     const formatFlag = format === "audio" ? "-x --audio-format mp3" : "";
-    const cmd = `yt-dlp ${formatFlag} -o "${DOWNLOADS_DIR}/%(title)s [%(id)s].%(ext)s" --newline ${JSON.stringify(url)} 2>&1`;
+    // --no-playlist: only download the single video, even if URL contains &list= param.
+    // --yes-playlist: explicitly download the full playlist when the user confirmed.
+    const playlistFlag = playlist ? "--yes-playlist" : "--no-playlist";
+    const cmd = `yt-dlp ${playlistFlag} ${formatFlag} -o "${DOWNLOADS_DIR}/%(title)s [%(id)s].%(ext)s" --newline ${JSON.stringify(url)} 2>&1`;
 
     // Throttle progress updates to avoid flooding SSE (max 1 per second)
     let lastProgressAt = 0;
@@ -140,7 +154,7 @@ async function tryYtdlp(
 
     const result = await runAsUser(cmd, {
       cwd: DOWNLOADS_DIR,
-      timeout: 180_000, // 3 minutes
+      timeout: playlist ? 1_800_000 : 180_000, // 30 min for playlists, 3 min for single
       onStdout: (line) => {
         const status = parseYtdlpProgress(line);
         if (status && onProgress) {

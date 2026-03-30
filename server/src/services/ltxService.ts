@@ -246,9 +246,13 @@ class LtxService {
    */
   async ensureRunning(signal?: AbortSignal): Promise<void> {
     return this.withLock("ensureRunning", async () => {
-      // Already running
+      // Already running — verify with a quick health check to catch stale adoption
       if (this._state === "ready" || this._state === "busy") {
-        return;
+        const health = await this.checkHealth();
+        if (health) return; // genuinely running
+        log.warn("LTX state was 'ready' but health check failed — restarting");
+        this.setState("idle");
+        // fall through to start flow
       }
 
       // Error cooldown
@@ -414,6 +418,28 @@ class LtxService {
   adopt(state: "ready" | "busy"): void {
     this.setState(state);
   }
+
+  // ---- Startup recovery ---------------------------------------------------
+
+  /**
+   * Check if heavy containers (Ollama, etc.) are stopped and restart them.
+   * Called on server startup when ComfyUI is NOT running, to recover from
+   * a previous session that stopped containers but crashed before cleanup
+   * (e.g., dev server hot-reload losing the in-memory shutdown timer).
+   */
+  async restoreContainersIfNeeded(): Promise<void> {
+    try {
+      const { stdout } = await this.sshExec(
+        "docker inspect --format '{{.State.Running}}' mindbase-ollama-dev 2>/dev/null",
+      );
+      if (stdout.trim() === "false") {
+        log.warn("Ollama container found stopped — restoring (likely orphaned by previous session)");
+        await this.restoreContainers();
+      }
+    } catch {
+      // SSH failed or container doesn't exist — nothing to restore
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -422,10 +448,20 @@ class LtxService {
 
 export const ltxService = new LtxService();
 
-// Startup probe: check if container is already running
+// Startup probe: check if container is already running.
+// If ComfyUI is running, adopt it and schedule shutdown.
+// If ComfyUI is NOT running, ensure heavy containers (Ollama etc.) are restored
+// in case a previous server session stopped them and crashed before cleanup.
 ltxService.checkHealth().then((health) => {
   if (health?.status === "ready" || health?.status === "busy") {
-    log.info("Adopted running LTX container");
+    log.info("Adopted running LTX container — scheduling idle shutdown");
     ltxService.adopt(health.status === "busy" ? "busy" : "ready");
+    ltxService.scheduleShutdown();
+  } else {
+    // No LTX running — restore heavy containers if they were left stopped
+    ltxService.restoreContainersIfNeeded();
   }
-}).catch(() => {});
+}).catch(() => {
+  // ComfyUI unreachable — restore containers defensively
+  ltxService.restoreContainersIfNeeded().catch(() => {});
+});

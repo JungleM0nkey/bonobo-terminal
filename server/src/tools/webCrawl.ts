@@ -20,12 +20,11 @@ registerTool("web_crawl", async (args, context) => {
 
   const crawlArgs: Record<string, unknown> = { url };
 
-  if (args.max_depth !== undefined) {
-    crawlArgs.max_depth = Number(args.max_depth);
-  }
-  if (args.max_pages !== undefined) {
-    crawlArgs.max_pages = Number(args.max_pages);
-  }
+  const maxDepth = args.max_depth !== undefined ? Math.min(Number(args.max_depth), 3) : 1;
+  crawlArgs.max_depth = maxDepth;
+
+  const maxPages = args.max_pages !== undefined ? Math.min(Number(args.max_pages), 20) : 5;
+  crawlArgs.max_pages = maxPages;
 
   const result = await mcpClient.callTool("crawl4ai", "crawl", crawlArgs);
 

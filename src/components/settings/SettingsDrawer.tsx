@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
 import { Drawer, PasswordInput, Switch, useMantineColorScheme, useComputedColorScheme } from "@mantine/core";
 import {
   IconCpu,
@@ -11,6 +11,8 @@ import {
   IconPlugConnected,
   IconSettings,
   IconPlus,
+  IconChevronDown,
+  IconCloud,
 } from "@tabler/icons-react";
 import { ModelPanel } from "./ModelPanel";
 import { McpServerSettings } from "./McpServerSettings";
@@ -19,10 +21,16 @@ import { CliToolSettings } from "./CliToolSettings";
 import { useAppStore } from "../../stores/appStore";
 import classes from "./SettingsDrawer.module.css";
 
-type SettingsTab = "inference" | "connections" | "general";
+type SettingsTab = "local" | "remote" | "connections" | "general";
 
-const TABS: { id: SettingsTab; label: string; icon: React.ReactNode }[] = [
-  { id: "inference", label: "Inference", icon: <IconCpu size={14} /> },
+type TabDef = { id: SettingsTab; label: string; icon: React.ReactNode };
+
+const INFERENCE_TABS: TabDef[] = [
+  { id: "local", label: "Local", icon: <IconCpu size={13} /> },
+  { id: "remote", label: "Remote", icon: <IconCloud size={13} /> },
+];
+
+const OTHER_TABS: TabDef[] = [
   { id: "connections", label: "Connections", icon: <IconPlugConnected size={14} /> },
   { id: "general", label: "General", icon: <IconSettings size={14} /> },
 ];
@@ -35,10 +43,32 @@ export function SettingsDrawer() {
   const { setColorScheme } = useMantineColorScheme();
   const computedColorScheme = useComputedColorScheme("dark", { getInitialValueInEffect: true });
   const isDark = computedColorScheme === "dark";
-  const [activeTab, setActiveTab] = useState<SettingsTab>("inference");
+  const [activeTab, setActiveTab] = useState<SettingsTab>("local");
+  const [inferenceDropdownOpen, setInferenceDropdownOpen] = useState(false);
+  const inferenceRef = useRef<HTMLDivElement>(null);
   const [mcpModalOpen, setMcpModalOpen] = useState(false);
   const [envModalOpen, setEnvModalOpen] = useState(false);
   const [cliModalOpen, setCliModalOpen] = useState(false);
+
+  const isInferenceTab = activeTab === "local" || activeTab === "remote";
+  const activeInferenceTab = INFERENCE_TABS.find((t) => t.id === activeTab) ?? INFERENCE_TABS[0];
+
+  // Close dropdown on outside click
+  useEffect(() => {
+    if (!inferenceDropdownOpen) return;
+    const handler = (e: MouseEvent) => {
+      if (inferenceRef.current && !inferenceRef.current.contains(e.target as Node)) {
+        setInferenceDropdownOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [inferenceDropdownOpen]);
+
+  const handleInferenceSelect = useCallback((id: SettingsTab) => {
+    setActiveTab(id);
+    setInferenceDropdownOpen(false);
+  }, []);
 
   // Open settings drawer when auth is required (401 from any API call)
   useEffect(() => {
@@ -72,13 +102,49 @@ export function SettingsDrawer() {
     >
       {/* ── Tab bar ──────────────────────────────────────── */}
       <div className={classes.tabBar}>
-        {TABS.map((tab) => (
+        {/* Inference dropdown tab */}
+        <div className={classes.tabDropdownWrap} ref={inferenceRef}>
+          <button
+            type="button"
+            className={classes.tab}
+            data-active={isInferenceTab || undefined}
+            onClick={() => {
+              if (isInferenceTab) {
+                setInferenceDropdownOpen((o) => !o);
+              } else {
+                setActiveTab(activeInferenceTab.id);
+              }
+            }}
+          >
+            <span className={classes.tabIcon}>{activeInferenceTab.icon}</span>
+            {activeInferenceTab.label}
+            <IconChevronDown size={10} className={classes.tabChevron} data-open={inferenceDropdownOpen || undefined} />
+          </button>
+          {inferenceDropdownOpen && (
+            <div className={classes.tabDropdown}>
+              {INFERENCE_TABS.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  className={classes.tabDropdownItem}
+                  data-active={activeTab === t.id || undefined}
+                  onClick={() => handleInferenceSelect(t.id)}
+                >
+                  <span className={classes.tabIcon}>{t.icon}</span>
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {OTHER_TABS.map((tab) => (
           <button
             key={tab.id}
             type="button"
             className={classes.tab}
             data-active={activeTab === tab.id || undefined}
-            onClick={() => setActiveTab(tab.id)}
+            onClick={() => { setActiveTab(tab.id); setInferenceDropdownOpen(false); }}
           >
             <span className={classes.tabIcon}>{tab.icon}</span>
             {tab.label}
@@ -88,7 +154,8 @@ export function SettingsDrawer() {
 
       {/* ── Tab content ──────────────────────────────────── */}
       <div className={classes.content}>
-        {activeTab === "inference" && <ModelPanel />}
+        {activeTab === "local" && <ModelPanel mode="local" />}
+        {activeTab === "remote" && <ModelPanel mode="remote" />}
 
         {activeTab === "connections" && (
           <>

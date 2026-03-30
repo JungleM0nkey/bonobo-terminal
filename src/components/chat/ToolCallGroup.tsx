@@ -12,8 +12,8 @@ function groupLabel(name: string, count: number): string {
       return `Scraped ${count} pages`;
     case "web_crawl":
       return `Crawled ${count} sites`;
-    case "web_search":
-      return `Searched ${count} pages`;
+    case "query_url":
+      return `Queried ${count} pages`;
     case "read_file":
       return `Read ${count} files`;
     case "search_code":

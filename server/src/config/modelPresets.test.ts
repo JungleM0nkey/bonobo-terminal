@@ -56,15 +56,17 @@ describe("findPreset", () => {
 });
 
 describe("presetToArgs", () => {
-  it("for a 9B preset includes -fa, --jinja, --reasoning-budget and SKIPS spec-type (native tool calling enabled)", () => {
+  it("for a 9B preset includes -fa, chat template, --reasoning-budget and SKIPS spec-type (mmproj loaded)", () => {
     const preset = findPreset("qwen3.5-9b-q4km")!;
     const args = presetToArgs(preset);
 
     expect(args).toContain("-fa");
-    expect(args).toContain("--jinja");
+    // FORCE_XML_TOOLS=1 swaps --jinja for --chat-template-file
+    const hasChat = args.includes("--jinja") || args.includes("--chat-template-file");
+    expect(hasChat).toBe(true);
     expect(args).toContain("--reasoning-budget");
 
-    // nativeToolCalling is true — spec-decoding is skipped (incompatible with native tools)
+    // mmproj is loaded — spec-decoding is skipped to prevent VRAM overflow
     expect(args).not.toContain("--spec-type");
     expect(args).not.toContain("--draft");
     expect(args).not.toContain("--draft-min");
@@ -88,6 +90,58 @@ describe("presetToArgs", () => {
     const nglIdx9b = args9b.indexOf("-ngl");
     expect(nglIdx9b).not.toBe(-1);
     expect(args9b[nglIdx9b + 1]).toBe("40");
+  });
+
+  it("skips spec-type when mmproj (vision model) is loaded to prevent VRAM overflow", () => {
+    const args = presetToArgs({
+      id: "test-mmproj-guard",
+      label: "Test",
+      description: "",
+      modelPath: "/tmp/test.gguf",
+      contextSize: 65536,
+      flashAttention: true,
+      jinja: true,
+      noContextShift: false,
+      nativeToolCalling: false,
+      specType: "ngram-mod",
+      specNgramSizeN: 24,
+      draftMin: 48,
+      draftMax: 64,
+      mmproj: "/tmp/mmproj-F16.gguf",
+    } as any);
+
+    // mmproj is set — spec-decoding should be skipped (VRAM overflow risk)
+    expect(args).not.toContain("--spec-type");
+    expect(args).not.toContain("--draft");
+    expect(args).not.toContain("--draft-min");
+    expect(args).not.toContain("--spec-ngram-size-n");
+    // mmproj itself should still be included
+    expect(args).toContain("--mmproj");
+  });
+
+  it("includes spec-type when no mmproj and no native tool calling", () => {
+    const args = presetToArgs({
+      id: "test-no-mmproj",
+      label: "Test",
+      description: "",
+      modelPath: "/tmp/test.gguf",
+      contextSize: 32768,
+      flashAttention: true,
+      jinja: true,
+      noContextShift: false,
+      nativeToolCalling: false,
+      specType: "ngram-mod",
+      specNgramSizeN: 24,
+      draftMin: 48,
+      draftMax: 64,
+    } as any);
+
+    // No mmproj, no native tool calling — spec-decoding should be active
+    expect(args).toContain("--spec-type");
+    expect(args).toContain("--draft");
+    expect(args).toContain("--draft-min");
+    expect(args).toContain("--spec-ngram-size-n");
+    expect(args).not.toContain("--mmproj");
   });
 });
 
@@ -169,8 +223,16 @@ describe("generateRouterPresetIni", () => {
       draftMax: 16,
     } as any);
 
-    expect(args).not.toContain("--spec-type");
-    expect(args).not.toContain("--draft");
+    // FORCE_XML_TOOLS overrides nativeToolCalling to false for local presets,
+    // so spec-type IS included when no mmproj blocks it.
+    const forceXml = process.env.FORCE_XML_TOOLS === "1";
+    if (forceXml) {
+      expect(args).toContain("--spec-type");
+      expect(args).toContain("--draft");
+    } else {
+      expect(args).not.toContain("--spec-type");
+      expect(args).not.toContain("--draft");
+    }
   });
 
   it("each preset has correct n-gpu-layers in router INI", () => {
@@ -403,39 +465,37 @@ describe("preset batch size (VRAM optimization)", () => {
   });
 });
 
-describe("Q4_K_M MoE preset (--fit auto-offload)", () => {
-  it("uses --fit for automatic tensor placement", () => {
-    const p = findPreset("qwen3.5-35b-a3b-q4km")!;
-    expect(p).toBeDefined();
-    expect(p.autoFit).toBe(true);
-    expect(p.cpuMoe).toBeUndefined();
-    expect(p.contextSize).toBe(32768);
-    expect(p.cacheTypeK).toBe("q4_0");
-    expect(p.cacheTypeV).toBe("q4_0");
+describe("MoE presets (--cpu-moe)", () => {
+  it("both MoE presets use --cpu-moe for expert offloading", () => {
+    for (const id of ["qwen3.5-35b-a3b-q3ks", "qwen3.5-35b-a3b-q4km"]) {
+      const p = findPreset(id)!;
+      expect(p.cpuMoe).toBe(true);
+      expect(p.autoFit).toBeUndefined();
+      expect(p.gpuLayers).toBe(999);
+      expect(p.cacheTypeK).toBe("q4_0");
+      expect(p.cacheTypeV).toBe("q4_0");
+      expect(p.batchSize).toBe(512);
+      expect(p.ubatchSize).toBe(256);
+    }
   });
 
-  it("emits --fit in CLI args and not --cpu-moe", () => {
-    const p = findPreset("qwen3.5-35b-a3b-q4km")!;
-    const args = presetToArgs(p);
-    expect(args).toContain("--fit");
-    expect(args).not.toContain("--cpu-moe");
+  it("both MoE presets emit --cpu-moe in CLI args and not --fit", () => {
+    for (const id of ["qwen3.5-35b-a3b-q3ks", "qwen3.5-35b-a3b-q4km"]) {
+      const args = presetToArgs(findPreset(id)!);
+      expect(args).toContain("--cpu-moe");
+      expect(args).not.toContain("--fit");
+      expect(args).not.toContain("--fit-margin");
+    }
   });
 
-  it("disables speculative decoding (MoE model)", () => {
-    const p = findPreset("qwen3.5-35b-a3b-q4km")!;
-    expect(p.specType).toBeUndefined();
-    expect(p.draftMax).toBeUndefined();
-    expect(p.draftMin).toBeUndefined();
-    expect(p.specNgramSizeN).toBeUndefined();
-  });
-
-  it("Q3_K_S MoE uses q4_0 KV cache and fits fully on GPU (no --fit needed)", () => {
-    const p = findPreset("qwen3.5-35b-a3b-q3ks")!;
-    expect(p.gpuLayers).toBe(999);
-    expect(p.cacheTypeK).toBe("q4_0");
-    expect(p.cacheTypeV).toBe("q4_0");
-    expect(p.autoFit).toBeUndefined();
-    expect(p.cpuMoe).toBeUndefined();
+  it("MoE presets disable speculative decoding", () => {
+    for (const id of ["qwen3.5-35b-a3b-q3ks", "qwen3.5-35b-a3b-q4km"]) {
+      const p = findPreset(id)!;
+      expect(p.specType).toBeUndefined();
+      expect(p.draftMax).toBeUndefined();
+      expect(p.draftMin).toBeUndefined();
+      expect(p.specNgramSizeN).toBeUndefined();
+    }
   });
 });
 

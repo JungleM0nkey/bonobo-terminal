@@ -8,6 +8,7 @@ export interface ModelPreset {
   id: string;
   label: string;
   description: string;
+  briefDescription?: string;
   modelPath: string;
   remote?: boolean;
   vision?: boolean;
@@ -17,6 +18,10 @@ export interface ModelPreset {
   thinkingBudget?: number;
   nativeToolCalling?: boolean;
   modelFileSize?: number;
+  /** Remote provider name (e.g. "Synthetic", "DeepInfra"). */
+  provider?: string;
+  /** Per-token pricing in USD per million tokens. */
+  pricing?: { inputPerMillion: number; outputPerMillion: number };
 }
 
 export interface LlamaConfig {
@@ -47,12 +52,14 @@ export function formatQuotaRenewal(renewsAt: string): string {
 export function chipLabel(preset: ModelPreset): { name: string; detail?: string } {
   if (preset.remote) {
     const l = preset.label
-      .replace(" (Synthetic)", "")
       .replace("Qwen3.5-", "Q3.5-")
       .replace("Qwen3-Coder ", "Coder ")
       .replace("DeepSeek-", "DS-")
       .replace("GLM-4.7 ", "GLM ")
-      .replace("Kimi-", "K-");
+      .replace("GLM-5 744B ", "GLM-5 ")
+      .replace("MiniMax-", "MM-")
+      .replace("Kimi-", "K-")
+      .replace("Nemotron-3 Super ", "Nemotron ");
     return { name: l };
   }
   const match = preset.label.match(/Q\d[_.]\w+/);
@@ -103,4 +110,13 @@ export function formatFileSize(bytes: number | undefined): string {
   if (gb >= 1) return `${gb.toFixed(1)} GB`;
   const mb = bytes / (1024 * 1024);
   return `${mb.toFixed(0)} MB`;
+}
+
+export interface CrashRecord {
+  timestamp: number;
+  exitCode: number | null;
+  signal: string;
+  uptimeMs: number;
+  autoRestarted: boolean;
+  presetId: string | null;
 }

@@ -15,7 +15,7 @@ describe("selectTools", () => {
     expect(names).toContain("write_file");
     expect(names).toContain("get_working_directory");
     expect(names).toContain("web_scrape");
-    expect(names).toContain("web_search");
+    expect(names).toContain("query_url");
     expect(names).toContain("batch_commands");
     expect(names).toContain("save_memory");
     expect(names).toContain("search_memory");
@@ -81,7 +81,7 @@ describe("selectTools", () => {
     const names = tools.map((t) => t.name);
     // Verify web tools loaded (internet_search may be capped at 16)
     expect(names).toContain("web_scrape");
-    expect(names).toContain("web_search");
+    expect(names).toContain("query_url");
   });
 
   it("loads internet_search for 'google' queries", () => {
@@ -96,11 +96,11 @@ describe("selectTools", () => {
     expect(names).not.toContain("internet_search");
   });
 
-  it("always includes web_scrape and web_search in core", () => {
+  it("always includes web_scrape and query_url in core", () => {
     const tools = selectTools("just a normal message");
     const names = tools.map((t) => t.name);
     expect(names).toContain("web_scrape");
-    expect(names).toContain("web_search");
+    expect(names).toContain("query_url");
   });
 
   it("loads get_system_info for GPU queries", () => {

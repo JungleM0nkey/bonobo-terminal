@@ -12,12 +12,18 @@
 import { getErrorMessage } from "./errorMessage.js";
 import { createLogger } from "./logger.js";
 
+/** Default maximum number of operations allowed to wait behind the active one. */
+const DEFAULT_MAX_QUEUE_DEPTH = 2;
+
 export class AsyncLock {
   private _chain: Promise<void> = Promise.resolve();
+  private _queueDepth = 0;
   private readonly log;
+  private readonly maxQueueDepth: number;
 
-  constructor(label: string) {
+  constructor(label: string, maxQueueDepth = DEFAULT_MAX_QUEUE_DEPTH) {
     this.log = createLogger(`lock:${label}`);
+    this.maxQueueDepth = maxQueueDepth;
   }
 
   /**
@@ -32,11 +38,20 @@ export class AsyncLock {
     timeoutMs: number,
     onTimeout?: () => void | Promise<void>,
   ): Promise<T> {
+    if (this._queueDepth >= this.maxQueueDepth) {
+      const msg = `Operation rejected: lock queue is full (${this._queueDepth}/${this.maxQueueDepth} waiting)`;
+      this.log.warn(msg);
+      return Promise.reject(new Error(msg));
+    }
+
+    this._queueDepth++;
+
     const prev = this._chain;
     let resolve!: () => void;
     this._chain = new Promise<void>((r) => { resolve = r; });
 
     return prev.catch(() => {}).then(async () => {
+      this._queueDepth--;
       this.log.info("lock acquired");
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {

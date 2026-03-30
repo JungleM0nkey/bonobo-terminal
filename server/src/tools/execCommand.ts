@@ -78,7 +78,7 @@ registerTool(
       return "Error: no command provided";
     }
 
-    const timeoutMs = Number(args.timeout_ms) || 30000;
+    const timeoutMs = Math.min(Number(args.timeout_ms) || 30000, 300_000);
     const needsSudo = SUDO_RE.test(command);
 
     let stdinData: string | undefined;

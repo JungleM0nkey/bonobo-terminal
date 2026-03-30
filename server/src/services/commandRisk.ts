@@ -2,7 +2,7 @@ import type { RiskTier } from "../types/index.js";
 import { isOcliReadOnlyActive } from "./cliToolLayer.js";
 
 /** Curl flags that indicate data mutation — reject auto-approval if any are present */
-const CURL_WRITE_FLAGS = /(?:\s-[a-zA-Z]*[XdFT]\b|\s--(?:request|data(?:-\w+)?|form|upload-file)\b)/;
+const CURL_WRITE_FLAGS = /(?:\s-[a-zA-Z]*[XdFToO]\b|\s--(?:request|data(?:-\w+)?|form|upload-file|output)\b)/;
 
 // Risk classification for approval decisions
 export const RISK_TIERS: Record<string, RiskTier> = {
@@ -14,7 +14,7 @@ export const RISK_TIERS: Record<string, RiskTier> = {
   search_code_structural: "read",
   list_symbols: "read",
   web_scrape: "read",
-  web_search: "read",
+  query_url: "read",
   web_crawl: "read",
   discover_tools: "read",
   search_memory: "read",
@@ -43,6 +43,7 @@ export const RISK_TIERS: Record<string, RiskTier> = {
   run_code: "execute",
   find_tool: "read",
   call_tool: "execute",
+  analyze_image: "read",
 };
 
 // Read-only commands that are safe to auto-approve (no approval prompt)

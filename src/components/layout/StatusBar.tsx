@@ -74,7 +74,7 @@ export function StatusBar() {
       <Tooltip label={statusTooltip} withArrow>
         <span className={classes.tag}>
           <span className={classes.dot} data-color={statusColor} />
-          {presetIsRemote ? presetLabel || "remote" : presetLabel || statusLabel}
+          {presetIsRemote ? "remote" : statusLabel}
         </span>
       </Tooltip>
       {!presetIsRemote && (

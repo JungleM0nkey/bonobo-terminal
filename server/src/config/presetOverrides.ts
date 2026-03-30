@@ -8,7 +8,7 @@
  * Precedence: preset-specific override > global override > modelPresets.ts base
  */
 
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync, copyFileSync } from "node:fs";
 import { join } from "node:path";
 import { createLogger } from "../utils/logger.js";
 import { findPreset, type ModelPreset } from "./modelPresets.js";
@@ -20,23 +20,35 @@ const OVERRIDES_PATH = join(DATA_DIR, "preset-overrides.json");
 
 /** Fields that can be overridden from the UI. */
 export type OverridableFields = Pick<ModelPreset,
+  // GPU / offloading
+  | "gpuLayers"
+  | "autoFit"
+  | "fitMargin"
+  | "cpuMoe"
+  // Context / memory
   | "contextSize"
+  | "batchSize"
+  | "ubatchSize"
   | "cacheTypeK"
   | "cacheTypeV"
-  | "nativeToolCalling"
+  | "cacheRam"
+  // Performance
+  | "threads"
+  | "parallelSlots"
+  | "flashAttention"
+  // Speculative decoding
   | "specType"
   | "specNgramSizeN"
   | "draftMin"
   | "draftMax"
-  | "cacheRam"
-  | "cpuMoe"
-  | "autoFit"
-  | "fitMargin"
-  | "gpuLayers"
-  | "batchSize"
-  | "ubatchSize"
-  | "threads"
+  // Reasoning / tool calling
+  | "nativeToolCalling"
   | "thinkingBudget"
+  // Sampling defaults
+  | "temperature"
+  | "topP"
+  | "minP"
+  | "repeatPenalty"
 >;
 
 /** Map of preset ID (or "_global") → partial overrides. */
@@ -51,26 +63,41 @@ function ensureDataDir(): void {
   }
 }
 
-/** Load overrides from disk. Returns empty map if file doesn't exist. */
+/** Load overrides from disk. Returns empty map if file doesn't exist or is corrupt. */
 export function loadOverrides(): OverrideMap {
   if (cached) return cached;
-  try {
-    if (existsSync(OVERRIDES_PATH)) {
+  if (existsSync(OVERRIDES_PATH)) {
+    try {
       const raw = readFileSync(OVERRIDES_PATH, "utf-8");
-      cached = JSON.parse(raw) as OverrideMap;
-      return cached;
+      const parsed = JSON.parse(raw);
+      if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
+        cached = parsed as OverrideMap;
+        return cached;
+      }
+      log.warn("preset-overrides.json contains unexpected shape — ignoring");
+    } catch (err) {
+      log.warn(`preset-overrides.json is corrupt, using defaults: ${err}`);
     }
-  } catch (err) {
-    log.warn(`Failed to load preset overrides: ${err}`);
   }
   cached = {};
   return cached;
 }
 
-/** Save overrides to disk and update cache. */
+/** Save overrides to disk atomically and update cache.
+ *  Write-to-tmp → backup → atomic rename to prevent partial-write corruption. */
 export function saveOverrides(overrides: OverrideMap): void {
   ensureDataDir();
-  writeFileSync(OVERRIDES_PATH, JSON.stringify(overrides, null, 2), "utf-8");
+  const tmpPath = `${OVERRIDES_PATH}.tmp`;
+  const bakPath = `${OVERRIDES_PATH}.bak`;
+  const serialized = JSON.stringify(overrides, null, 2);
+  // Step 1: write to temp file
+  writeFileSync(tmpPath, serialized, "utf-8");
+  // Step 2: back up current file (best-effort)
+  if (existsSync(OVERRIDES_PATH)) {
+    try { copyFileSync(OVERRIDES_PATH, bakPath); } catch { /* non-fatal */ }
+  }
+  // Step 3: atomic rename
+  renameSync(tmpPath, OVERRIDES_PATH);
   cached = overrides;
   log.info(`Saved preset overrides (${Object.keys(overrides).length} entries)`);
 }
@@ -130,10 +157,12 @@ export function resolvePreset(presetId: string): ModelPreset | undefined {
 /** Validate that a key is in the overridable field set. */
 function isOverridableField(key: string): key is keyof OverridableFields {
   const allowed = new Set<string>([
-    "contextSize", "cacheTypeK", "cacheTypeV", "nativeToolCalling",
-    "specType", "specNgramSizeN", "draftMin", "draftMax", "cacheRam",
-    "cpuMoe", "autoFit", "fitMargin", "gpuLayers", "batchSize",
-    "ubatchSize", "threads", "thinkingBudget",
+    "gpuLayers", "autoFit", "fitMargin", "cpuMoe",
+    "contextSize", "batchSize", "ubatchSize", "cacheTypeK", "cacheTypeV", "cacheRam",
+    "threads", "parallelSlots", "flashAttention",
+    "specType", "specNgramSizeN", "draftMin", "draftMax",
+    "nativeToolCalling", "thinkingBudget",
+    "temperature", "topP", "minP", "repeatPenalty",
   ]);
   return allowed.has(key);
 }
@@ -160,7 +189,42 @@ export function validateOverrides(overrides: Partial<OverridableFields>): string
   if (overrides.cacheRam != null && overrides.cacheRam < -1) {
     return "cacheRam must be >= -1 (-1 = unlimited, 0 = disabled)";
   }
+  if (overrides.parallelSlots != null && (overrides.parallelSlots < 1 || overrides.parallelSlots > 32)) {
+    return "parallelSlots must be between 1 and 32";
+  }
+  if (overrides.temperature != null && (overrides.temperature < 0 || overrides.temperature > 2)) {
+    return "temperature must be between 0 and 2";
+  }
+  if (overrides.topP != null && (overrides.topP < 0 || overrides.topP > 1)) {
+    return "topP must be between 0 and 1";
+  }
+  if (overrides.minP != null && (overrides.minP < 0 || overrides.minP > 1)) {
+    return "minP must be between 0 and 1";
+  }
+  if (overrides.repeatPenalty != null && (overrides.repeatPenalty < 1 || overrides.repeatPenalty > 3)) {
+    return "repeatPenalty must be between 1 and 3";
+  }
   return null;
+}
+
+// ---------------------------------------------------------------------------
+// Active preset persistence
+// ---------------------------------------------------------------------------
+
+const ACTIVE_PRESET_KEY = "_activePreset";
+
+/** Get the last-active preset ID, or null if never saved. */
+export function getActivePresetId(): string | null {
+  const all = loadOverrides();
+  const val = (all as Record<string, unknown>)[ACTIVE_PRESET_KEY];
+  return typeof val === "string" ? val : null;
+}
+
+/** Persist the active preset ID so it survives server restarts. */
+export function setActivePresetId(presetId: string): void {
+  const all = { ...loadOverrides() };
+  (all as Record<string, unknown>)[ACTIVE_PRESET_KEY] = presetId;
+  saveOverrides(all);
 }
 
 /** Invalidate the in-memory cache (e.g., after external file edit). */

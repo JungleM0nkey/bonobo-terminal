@@ -19,7 +19,7 @@ export const TOOL_GROUPS: Record<string, { label: string; color: string; tools: 
   web: {
     label: "web",
     color: "cyan",
-    tools: ["web_scrape", "web_search", "web_crawl", "discover_tools", "internet_search"],
+    tools: ["web_scrape", "query_url", "web_crawl", "discover_tools", "internet_search"],
   },
   download: {
     label: "download",

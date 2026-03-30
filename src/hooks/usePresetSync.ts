@@ -12,6 +12,7 @@ export function usePresetSync(authToken: string | null) {
   const setPresetIsRemote = useAppStore((s) => s.setPresetIsRemote);
   const setPresetSupportsVision = useAppStore((s) => s.setPresetSupportsVision);
   const setStreamingStats = useAppStore((s) => s.setStreamingStats);
+  const setPresetSynced = useAppStore((s) => s.setPresetSynced);
 
   useEffect(() => {
     if (!authToken) return;
@@ -41,6 +42,7 @@ export function usePresetSync(authToken: string | null) {
             if (active.contextSize) {
               setStreamingStats({ contextMax: active.contextSize });
             }
+            setPresetSynced(true);
             return;
           }
         }
@@ -51,5 +53,5 @@ export function usePresetSync(authToken: string | null) {
         // Server not available — keep persisted values
       }
     })();
-  }, [authToken, setModel, setPresetIsRemote, setPresetSupportsVision, setStreamingStats]);
+  }, [authToken, setModel, setPresetIsRemote, setPresetSupportsVision, setStreamingStats, setPresetSynced]);
 }

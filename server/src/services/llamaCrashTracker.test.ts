@@ -1,5 +1,5 @@
 /**
- * Unit tests for CrashTracker — ring buffer, immutability, clear.
+ * Unit tests for CrashTracker — ring buffer, immutability, clear, recentCount.
  */
 import { describe, it, expect, beforeEach } from "bun:test";
 import { CrashTracker, type CrashRecord } from "./llamaCrashTracker.js";
@@ -121,5 +121,32 @@ describe("CrashTracker", () => {
 
     expect(a).toEqual(b);
     expect(a).not.toBe(b); // different reference
+  });
+
+  // ---- recentCount ---------------------------------------------------------
+
+  it("recentCount returns 0 when no crashes", () => {
+    expect(tracker.recentCount(60_000)).toBe(0);
+  });
+
+  it("recentCount counts crashes within the window", () => {
+    const now = Date.now();
+    tracker.record(makeCrash({ timestamp: now - 10_000, exitCode: 139, signal: "SIGSEGV", uptimeMs: 15000, autoRestarted: true, presetId: null }));
+    tracker.record(makeCrash({ timestamp: now - 5_000, exitCode: 139, signal: "SIGSEGV", uptimeMs: 15000, autoRestarted: true, presetId: null }));
+    tracker.record(makeCrash({ timestamp: now - 1_000, exitCode: 139, signal: "SIGSEGV", uptimeMs: 15000, autoRestarted: false, presetId: null }));
+    expect(tracker.recentCount(60_000)).toBe(3);
+  });
+
+  it("recentCount excludes crashes outside the window", () => {
+    const now = Date.now();
+    tracker.record(makeCrash({ timestamp: now - 120_000, exitCode: 139, signal: "SIGSEGV", uptimeMs: 15000, autoRestarted: true, presetId: null }));
+    tracker.record(makeCrash({ timestamp: now - 5_000, exitCode: 139, signal: "SIGSEGV", uptimeMs: 15000, autoRestarted: true, presetId: null }));
+    expect(tracker.recentCount(60_000)).toBe(1);
+  });
+
+  it("recentCount returns 0 after clear()", () => {
+    tracker.record(makeCrash());
+    tracker.clear();
+    expect(tracker.recentCount(60_000)).toBe(0);
   });
 });

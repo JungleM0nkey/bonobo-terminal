@@ -71,8 +71,8 @@ export const CORE_TOOL_DEFINITIONS: ToolDefinition[] = [
     riskTier: "read",
   },
   {
-    name: "web_search",
-    description: "Ask a question about a specific URL. NOT a search engine -- requires a URL.",
+    name: "query_url",
+    description: "Ask a question about the content of a specific URL. Returns an answer based on the page content. NOT for general web search -- use internet_search for that.",
     parameters: {
       type: "object",
       properties: {
@@ -85,7 +85,7 @@ export const CORE_TOOL_DEFINITIONS: ToolDefinition[] = [
   },
   {
     name: "batch_commands",
-    description: "Execute multiple independent shell commands in one call. Max 10.",
+    description: "Execute multiple independent shell commands in one call. Max 10. Note: sudo is not supported in batch mode -- use exec_command for commands requiring sudo.",
     parameters: {
       type: "object",
       properties: {

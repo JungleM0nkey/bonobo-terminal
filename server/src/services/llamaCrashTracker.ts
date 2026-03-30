@@ -34,6 +34,15 @@ export class CrashTracker {
     return [...this._history];
   }
 
+  /**
+   * Count crashes recorded within the last `windowMs` milliseconds.
+   * Used by crash-loop detection to refuse auto-restart after rapid successive failures.
+   */
+  recentCount(windowMs: number): number {
+    const cutoff = Date.now() - windowMs;
+    return this._history.filter((c) => c.timestamp >= cutoff).length;
+  }
+
   /** Clear all crash records. */
   clear(): void {
     this._history = [];

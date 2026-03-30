@@ -12,6 +12,11 @@ export function validatePath(baseCwd: string, targetPath: string): string | null
   try {
     realPath = realpathSync(fullPath);
   } catch {
+    // Before returning "not found", check if the path would escape cwd
+    const rel = relative(baseCwd, fullPath);
+    if (rel.startsWith("..") || rel.startsWith("/")) {
+      return "Error: path must be within the working directory";
+    }
     return `Error: file not found: ${fullPath}`;
   }
   const rel = relative(baseCwd, realPath);

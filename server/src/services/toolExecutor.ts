@@ -146,8 +146,11 @@ export async function executeTool(
       status: "success",
     };
 
-    // Record in session state
-    session.recordAction(toolCall.name, toolCall.arguments, output);
+    // Record in session state (redact sensitive fields)
+    const safeArgs = toolCall.name === "ssh_connect" && toolCall.arguments?.password
+      ? { ...toolCall.arguments, password: "[redacted]" }
+      : toolCall.arguments;
+    session.recordAction(toolCall.name, safeArgs, output);
 
     sendToolResult(convId, result);
     return result;
@@ -160,9 +163,12 @@ export async function executeTool(
       status: "error",
     };
 
+    const safeArgsErr = toolCall.name === "ssh_connect" && toolCall.arguments?.password
+      ? { ...toolCall.arguments, password: "[redacted]" }
+      : toolCall.arguments;
     session.recordAction(
       toolCall.name,
-      toolCall.arguments,
+      safeArgsErr,
       errorMsg,
       1
     );
