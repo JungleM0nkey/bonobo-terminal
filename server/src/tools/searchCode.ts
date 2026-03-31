@@ -1,29 +1,31 @@
 import { registerTool } from "../services/toolExecutor.js";
 import { getSessionState } from "../services/sessionState.js";
 import { validatePath } from "./pathGuard.js";
+import { LIMITS } from "../config/limits.js";
+import { str, num } from "../utils/toolArgs.js";
 
 registerTool("search_code", async (args, context) => {
-  const pattern = String(args.pattern ?? "");
+  const pattern = str(args, "pattern");
   if (!pattern) return "Error: pattern is required";
 
   const session = getSessionState(context.convId);
-  const searchPath = String(args.path ?? session.cwd);
+  const searchPath = str(args, "path", session.cwd);
 
   // Path traversal guard
   const pathError = validatePath(session.cwd, searchPath);
   if (pathError) return pathError;
 
-  const mode = String(args.mode ?? "files");
-  const maxResults = Number(args.max_results ?? 50);
+  const mode = str(args, "mode", "files");
+  const maxResults = Math.min(num(args, "max_results", 50), LIMITS.maxSearchResults);
 
   const rgArgs = ["rg", "--no-config", "--color=never", "-n"];
 
   if (mode === "files") rgArgs.push("-l");
   else if (mode === "count") rgArgs.push("-c");
-  else rgArgs.push("-C", String(args.context_lines ?? 2));
+  else rgArgs.push("-C", str(args, "context_lines", "2"));
 
-  if (args.file_type) rgArgs.push("--type", String(args.file_type));
-  if (args.glob) rgArgs.push("--glob", String(args.glob));
+  if (args.file_type) rgArgs.push("--type", str(args, "file_type"));
+  if (args.glob) rgArgs.push("--glob", str(args, "glob"));
   if (args.case_insensitive) rgArgs.push("-i");
   if (args.word_match) rgArgs.push("-w");
   if (args.fixed_string) rgArgs.push("-F");

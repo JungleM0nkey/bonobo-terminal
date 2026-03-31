@@ -678,4 +678,39 @@ describe("XML tool_call parsing", () => {
       content: "line 1\nline 2\nline 3",
     });
   });
+
+  it("handles Kimi-K2.5 'reasoning' field (not reasoning_content)", () => {
+    const chunk = JSON.stringify({
+      choices: [{
+        delta: { reasoning: "Let me think about this" },
+        finish_reason: null,
+      }],
+    });
+    const result = interceptor.processChunk(chunk);
+    expect(result.thinkingDelta).toBe("Let me think about this");
+    expect(result.contentDelta).toBeUndefined();
+  });
+
+  it("handles DeepSeek 'reasoning_content' field", () => {
+    const chunk = JSON.stringify({
+      choices: [{
+        delta: { reasoning_content: "Step 1: analyze" },
+        finish_reason: null,
+      }],
+    });
+    const result = interceptor.processChunk(chunk);
+    expect(result.thinkingDelta).toBe("Step 1: analyze");
+    expect(result.contentDelta).toBeUndefined();
+  });
+
+  it("prefers reasoning_content over reasoning when both present", () => {
+    const chunk = JSON.stringify({
+      choices: [{
+        delta: { reasoning_content: "from rc", reasoning: "from r" },
+        finish_reason: null,
+      }],
+    });
+    const result = interceptor.processChunk(chunk);
+    expect(result.thinkingDelta).toBe("from rc");
+  });
 });

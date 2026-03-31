@@ -1,14 +1,15 @@
 import { registerTool } from "../services/toolExecutor.js";
 import { memoryService } from "../services/memoryService.js";
+import { str, num, optStr } from "../utils/toolArgs.js";
 
 registerTool("search_knowledge", async (args, _context) => {
-  const query = String(args.query ?? "");
+  const query = str(args, "query");
   if (!query) {
     return "Error: no query provided";
   }
 
-  const requestedLimit = args.limit ? Number(args.limit) : 10;
-  const sourceFilter = args.source ? String(args.source) : null;
+  const requestedLimit = args.limit ? num(args, "limit", 10) : 10;
+  const sourceFilter = optStr(args, "source") ?? null;
 
   // Overfetch when filtering by source to compensate for mixed results
   const fetchLimit = sourceFilter ? requestedLimit * 3 : requestedLimit;

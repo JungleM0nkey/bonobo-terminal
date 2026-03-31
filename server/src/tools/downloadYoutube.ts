@@ -14,14 +14,15 @@ import { createLogger } from "../utils/logger.js";
 import { downloadManager } from "../services/downloadManager.js";
 import { statSync } from "fs";
 import { DOWNLOADS_DIR } from "../config/paths.js";
+import { str } from "../utils/toolArgs.js";
 
 const log = createLogger("yt-download");
 
 registerTool("download_youtube", async (args, context) => {
-  const url = String(args.url ?? "").trim();
+  const url = str(args, "url").trim();
   if (!url) return "Error: url is required.";
 
-  const format = String(args.format ?? "video");
+  const format = str(args, "format", "video");
   const playlistExplicit = args.playlist !== undefined;
   const playlist = args.playlist === true;
 

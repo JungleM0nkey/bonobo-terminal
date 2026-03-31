@@ -2,69 +2,14 @@ import type { SSEChunk, ToolCall } from "../types/index.js";
 import { repairJson } from "../utils/jsonRepair.js";
 import { recoverArgs } from "../utils/argRecovery.js";
 import { createLogger } from "../utils/logger.js";
+import { parseToolCallXml } from "./toolCallParser.js";
 
 const log = createLogger("streamInterceptor");
 
 // Re-export utilities for backward compatibility
 export { SSELineBuffer, parseSSELines } from "../utils/sseLineBuffer.js";
 export { repairJson } from "../utils/jsonRepair.js";
-
-/**
- * Parse Qwen3.5's native tool_call XML format.
- *
- * Input (inside tool_call tags):
- *   <function=exec_command>
- *   <parameter=command>
- *   ls -la ~
- *   </parameter>
- *   </function>
- *
- * Returns { name: "exec_command", arguments: { command: "ls -la ~" } }
- */
-/**
- * Valid tool names contain only letters, digits, underscores, and hyphens.
- * Rejects garbled names like "site:nixos.org\n</parameter" that occur when
- * small models emit malformed XML and the regex captures garbage.
- */
-const VALID_TOOL_NAME = /^[a-zA-Z][a-zA-Z0-9_-]*$/;
-
-function parseToolCallXml(xml: string): {
-  name: string;
-  arguments: Record<string, string>;
-} | null {
-  // Extract function name
-  const funcMatch = xml.match(/<function=([^>]+)>/);
-  if (!funcMatch) return null;
-
-  const name = funcMatch[1].trim();
-
-  // Reject garbled tool names (e.g., parameter values leaking into name position)
-  if (!VALID_TOOL_NAME.test(name)) {
-    log.warn(`Rejected malformed tool name from XML: ${JSON.stringify(name)}`);
-    return null;
-  }
-
-  const args: Record<string, string> = {};
-
-  // Extract all parameters
-  const paramRegex = /<parameter=([^>]+)>\n?([\s\S]*?)\n?<\/parameter>/g;
-  let match;
-  while ((match = paramRegex.exec(xml)) !== null) {
-    args[match[1]] = sanitizeParamValue(match[2].trim());
-  }
-
-  return { name, arguments: args };
-}
-
-/**
- * Strip XML tag fragments that small models sometimes leak into parameter values.
- * E.g., a connection_id ending with "\n</function>\n</tool_call>" should be cleaned.
- */
-function sanitizeParamValue(value: string): string {
-  return value
-    .replace(/<\/?(function|tool_call|parameter[^>]*)>/g, "")
-    .trim();
-}
+export { parseToolCallXml, VALID_TOOL_NAME, sanitizeParamValue } from "./toolCallParser.js";
 
 interface ToolCallDelta {
   index: number;
@@ -136,9 +81,10 @@ export class StreamInterceptor {
     const choice = chunk.choices?.[0];
     if (!choice) return result;
 
-    // Structured reasoning_content (DeepSeek, Synthetic, etc.) — forward as thinking
-    if (choice.delta?.reasoning_content) {
-      result.thinkingDelta = (result.thinkingDelta ?? "") + choice.delta.reasoning_content;
+    // Structured reasoning (Kimi-K2.5 uses "reasoning", DeepSeek uses "reasoning_content")
+    const reasoning = choice.delta?.reasoning_content ?? choice.delta?.reasoning;
+    if (reasoning) {
+      result.thinkingDelta = (result.thinkingDelta ?? "") + reasoning;
     }
 
     // Content delta — parse thinking blocks, then tool call XML

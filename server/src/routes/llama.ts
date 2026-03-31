@@ -40,14 +40,14 @@ llamaRoutes.get("/llama/status/stream", (c) => {
     });
 
     const listener = (payload: Record<string, unknown>) => {
-      stream.writeSSE({ data: JSON.stringify(payload) }).catch(() => {});
+      stream.writeSSE({ data: JSON.stringify(payload) }).catch(() => { /* expected: client may disconnect */ });
     };
     llamaManager.on("status", listener);
 
     // Keep-alive heartbeat every 15s (prevents proxy timeouts)
     const heartbeat = setInterval(() => {
       stream.writeSSE({ event: "heartbeat", data: "" })
-        .catch(() => clearInterval(heartbeat));
+        .catch(() => { clearInterval(heartbeat); /* expected: client may disconnect */ });
     }, 15000);
 
     // Wait until client disconnects

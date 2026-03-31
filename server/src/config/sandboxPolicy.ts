@@ -69,7 +69,7 @@ function whichSync(name: string): string | null {
     if (result.exitCode === 0) {
       return result.stdout.toString().trim();
     }
-  } catch {}
+  } catch { /* expected: binary not found */ }
   return null;
 }
 
@@ -131,7 +131,7 @@ export async function probeBwrap(): Promise<boolean> {
     );
     const exitCode = await proc.exited;
     bwrapProbeResult = exitCode === 0;
-  } catch {
+  } catch { /* expected: bwrap binary missing or namespace denied */
     bwrapProbeResult = false;
   }
 
@@ -185,7 +185,7 @@ export function validateInputPaths(
     let resolved: string;
     try {
       resolved = realpathSync(inputPath);
-    } catch {
+    } catch { /* expected: broken symlink or permission denied */
       invalid.push({ path: inputPath, reason: "cannot resolve path (broken symlink?)" });
       continue;
     }

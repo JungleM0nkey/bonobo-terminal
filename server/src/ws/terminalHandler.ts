@@ -2,6 +2,10 @@ import type { ServerWebSocket } from "bun";
 import { ptyManager } from "../services/ptyManager.js";
 import { getLocalDistro, detectDistroFromText } from "../services/distroDetector.js";
 import { DIM, CYAN, RESET } from "../utils/ansi.js";
+import { createLogger } from "../utils/logger.js";
+import { getErrorMessage } from "../utils/errorMessage.js";
+
+const log = createLogger("terminal");
 
 export interface TerminalWSData {
   convId: string;
@@ -35,8 +39,8 @@ const CTRL_PREFIX = "\x00";
 function sendControl(ws: ServerWebSocket<TerminalWSData>, msg: object): void {
   try {
     ws.send(CTRL_PREFIX + JSON.stringify(msg));
-  } catch {
-    // WS closed
+  } catch (err) {
+    log.warn(`terminal write failed: ${getErrorMessage(err)}`);
   }
 }
 
@@ -107,8 +111,8 @@ export function handleTerminalOpen(ws: ServerWebSocket<TerminalWSData>): void {
           }, 50);
         }
       }
-    } catch {
-      // WS closed
+    } catch (err) {
+      log.warn(`terminal write failed: ${getErrorMessage(err)}`);
     }
 
     // Accumulate for distro detection (keep last 4KB, scan last 2KB)
@@ -184,9 +188,7 @@ export function handleTerminalMessage(
         ptyManager.resize(convId, parsed.cols, parsed.rows);
         return;
       }
-    } catch {
-      // Not JSON — raw terminal input
-    }
+    } catch { /* expected: not JSON, raw terminal input */ }
 
     // Forward keystrokes to PTY
     ptyManager.write(convId, message);

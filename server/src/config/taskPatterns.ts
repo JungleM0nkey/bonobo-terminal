@@ -85,7 +85,7 @@ function loadPatterns(): TaskPattern[] {
       if (p.keywords) {
         try {
           compiledKeywords.set(p.id, new RegExp(p.keywords, "i"));
-        } catch {
+        } catch { /* expected: pattern parse failure, skip invalid entry */
           log.warn(`Invalid keyword regex for pattern "${p.id}": ${p.keywords}`);
         }
       }

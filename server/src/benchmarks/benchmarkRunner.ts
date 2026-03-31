@@ -81,6 +81,14 @@ interface ToolModeBenchmarkCase {
 
 // ---------------------------------------------------------------------------
 // Tool Definitions (5 tools)
+//
+// These are benchmark-specific test fixtures in OpenAI tool format, NOT
+// duplicates of the production ToolDefinitions in config/toolDefs/.
+// They intentionally differ: simplified parameter schemas (no timeout_ms,
+// no max_lines), different descriptions, and include synthetic MCP tool
+// names (mcp_airis_airis_find, mcp_crawl4ai_md) that don't exist in
+// production toolDefinitions.ts. The test cases validate that the LLM can
+// call these specific shapes correctly in both native and XML modes.
 // ---------------------------------------------------------------------------
 
 const TOOL_DEFS = [

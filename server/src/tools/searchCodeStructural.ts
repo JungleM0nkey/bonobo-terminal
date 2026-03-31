@@ -2,16 +2,17 @@ import { registerTool } from "../services/toolExecutor.js";
 import { getSessionState } from "../services/sessionState.js";
 import { validatePath } from "./pathGuard.js";
 import { findBinaryInPath } from "../utils/findBinary.js";
+import { str, num } from "../utils/toolArgs.js";
 
 registerTool("search_code_structural", async (args, context) => {
-  const pattern = String(args.pattern ?? "");
-  const language = String(args.language ?? "");
+  const pattern = str(args, "pattern");
+  const language = str(args, "language");
   if (!pattern) return "Error: pattern is required";
   if (!language) return "Error: language is required";
 
   const session = getSessionState(context.convId);
-  const searchPath = String(args.path ?? session.cwd);
-  const maxResults = Number(args.max_results ?? 30);
+  const searchPath = str(args, "path", session.cwd);
+  const maxResults = num(args, "max_results", 30);
 
   // Path traversal guard
   const pathError = validatePath(session.cwd, searchPath);

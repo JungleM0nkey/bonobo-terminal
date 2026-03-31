@@ -20,30 +20,21 @@ import {
   waitForModelReady,
   SWAP_WAIT_TIMEOUT_MS,
 } from "./orchestrationPrep.js";
+import { LIMITS } from "../config/limits.js";
 import type { SamplingParams } from "./orchestrationPrep.js";
 import type { ChatMessage, ToolDefinition } from "../types/index.js";
 
 const log = createLogger("fallback-router");
 
 // ---------------------------------------------------------------------------
-// Constants
+// Constants (sourced from LIMITS — env-overridable)
 // ---------------------------------------------------------------------------
 
-/** Max completion tokens requested from the LLM. */
-export const MAX_COMPLETION_TOKENS = 2048;
-
-/** Stall timeout: abort if no SSE chunk received within this window (local models only). */
-export const LOCAL_STALL_TIMEOUT_MS = 60_000;
-
-/** Stall timeout for remote APIs -- longer since remote models may be slow but shouldn't hang forever. */
-export const REMOTE_STALL_TIMEOUT_MS = 120_000;
-
-/** Overall round timeout: abort if a single LLM round exceeds this duration (local models only).
- *  Catches cases where the model keeps sending data (e.g. thinking tokens) but never finishes. */
-export const LOCAL_ROUND_TIMEOUT_MS = 120_000;
-
-/** Overall round timeout for remote APIs. */
-export const REMOTE_ROUND_TIMEOUT_MS = 300_000;
+const MAX_COMPLETION_TOKENS = LIMITS.maxCompletionTokens;
+const LOCAL_STALL_TIMEOUT_MS = LIMITS.localStallTimeoutMs;
+const REMOTE_STALL_TIMEOUT_MS = LIMITS.remoteStallTimeoutMs;
+const LOCAL_ROUND_TIMEOUT_MS = LIMITS.localRoundTimeoutMs;
+const REMOTE_ROUND_TIMEOUT_MS = LIMITS.remoteRoundTimeoutMs;
 
 // ---------------------------------------------------------------------------
 // Helpers

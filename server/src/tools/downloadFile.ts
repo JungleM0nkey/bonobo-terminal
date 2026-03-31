@@ -1,6 +1,7 @@
 import { registerTool } from "../services/toolExecutor.js";
 import { downloadManager } from "../services/downloadManager.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
+import { LIMITS } from "../config/limits.js";
 
 registerTool("download_file", async (args, context) => {
   const url = String(args.url ?? "");
@@ -8,6 +9,19 @@ registerTool("download_file", async (args, context) => {
 
   if (!url.startsWith("http://") && !url.startsWith("https://")) {
     return "Error: URL must start with http:// or https://";
+  }
+
+  // Pre-flight size check via HEAD request
+  try {
+    const head = await fetch(url, { method: "HEAD", signal: AbortSignal.timeout(10_000) });
+    const contentLength = parseInt(head.headers.get("content-length") ?? "0", 10);
+    if (contentLength > LIMITS.maxDownloadSizeBytes) {
+      const sizeGb = (contentLength / 1024 / 1024 / 1024).toFixed(1);
+      const limitGb = (LIMITS.maxDownloadSizeBytes / 1024 / 1024 / 1024).toFixed(1);
+      return `Error: File size ${sizeGb} GB exceeds ${limitGb} GB limit. Use exec_command with wget/curl for larger files.`;
+    }
+  } catch {
+    // HEAD failed or timed out — proceed and let the streaming check catch it
   }
 
   try {

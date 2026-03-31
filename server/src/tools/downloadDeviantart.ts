@@ -13,6 +13,7 @@ import { downloadManager } from "../services/downloadManager.js";
 import { mkdirSync, statSync, readdirSync } from "fs";
 import { DOWNLOADS_DIR } from "../config/paths.js";
 import { join } from "path";
+import { str, num } from "../utils/toolArgs.js";
 
 const log = createLogger("da-download");
 
@@ -22,7 +23,7 @@ const DA_DIR = join(DOWNLOADS_DIR, "deviantart");
 const MEDIA_EXT = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "tiff", "mp4", "webm"]);
 
 registerTool("download_deviantart", async (args, context) => {
-  const url = String(args.url ?? "").trim();
+  const url = str(args, "url").trim();
   if (!url) return "Error: url is required.";
 
   if (!url.includes("deviantart.com") && !url.includes("sta.sh")) {
@@ -42,7 +43,7 @@ registerTool("download_deviantart", async (args, context) => {
     );
   }
 
-  const limit = Number(args.limit);
+  const limit = num(args, "limit", 0);
 
   // ── Ensure destination exists (before any runAsUser that uses DA_DIR as cwd) ──
   mkdirSync(DA_DIR, { recursive: true });

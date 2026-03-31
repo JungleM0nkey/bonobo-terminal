@@ -1,18 +1,19 @@
 import { registerTool } from "../services/toolExecutor.js";
 import { sshManager } from "../services/sshManager.js";
+import { str, num } from "../utils/toolArgs.js";
 
 registerTool("ssh_tunnel", async (args, _context) => {
-  const connectionId = String(args.connection_id ?? "");
+  const connectionId = str(args, "connection_id");
   if (!connectionId) {
     return "Error: no connection_id provided";
   }
 
-  const localPort = Number(args.local_port);
+  const localPort = num(args, "local_port", 0);
   if (!localPort || localPort < 1 || localPort > 65535) {
     return "Error: invalid local_port (must be 1-65535)";
   }
 
-  const remoteHost = String(args.remote_host ?? "127.0.0.1");
+  const remoteHost = str(args, "remote_host", "127.0.0.1");
 
   const BLOCKED_HOSTS = new Set([
     "169.254.169.254",
@@ -23,7 +24,7 @@ registerTool("ssh_tunnel", async (args, _context) => {
     return "Error: tunnel to metadata endpoints is not permitted";
   }
 
-  const remotePort = Number(args.remote_port);
+  const remotePort = num(args, "remote_port", 0);
   if (!remotePort || remotePort < 1 || remotePort > 65535) {
     return "Error: invalid remote_port (must be 1-65535)";
   }

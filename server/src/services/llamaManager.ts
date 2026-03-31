@@ -35,18 +35,10 @@ import { writeFileSync, mkdirSync } from "node:fs";
 import { ensurePortFree, killByPort, findPidsOnPort } from "./portGuard.js";
 import { HealthMonitor } from "./llamaHealthMonitor.js";
 import { CrashTracker, type CrashRecord } from "./llamaCrashTracker.js";
+import { pipeOutput, startAdoptedPollLoop, EXIT_CODE_SIGNALS } from "./llamaProcessRunner.js";
 
 export type { CrashRecord };
 export type LlamaStatus = "stopped" | "starting" | "running" | "stopping" | "error";
-
-/** Map common exit codes to human-readable signal names. */
-const EXIT_CODE_SIGNALS: Record<number, string> = {
-  0: "clean exit",
-  134: "SIGABRT",
-  137: "SIGKILL",
-  139: "SIGSEGV",
-  143: "SIGTERM",
-};
 
 export interface LlamaConfig {
   binary: string;
@@ -101,7 +93,7 @@ class LlamaManagerImpl extends EventEmitter {
   /** PID of an adopted (externally spawned) process discovered via probe().
    *  When set, a polling loop monitors /proc/<pid> for liveness. */
   private _adoptedPid: number | null = null;
-  private _adoptedPollTimer: ReturnType<typeof setInterval> | null = null;
+  private _stopAdoptedPoll: (() => void) | null = null;
 
   /** Extracted health-check lifecycle (interval, backoff, frozen-process detection). */
   private readonly healthMonitor: HealthMonitor;
@@ -523,8 +515,8 @@ class LlamaManagerImpl extends EventEmitter {
       log.info(`spawned PID ${this.proc.pid} on port ${this.config.port}`);
 
       // Pipe stdout/stderr with [llama] prefix
-      this.pipeOutput(this.proc.stdout as ReadableStream<Uint8Array> | null, "stdout");
-      this.pipeOutput(this.proc.stderr as ReadableStream<Uint8Array> | null, "stderr");
+      pipeOutput(this.proc.stdout as ReadableStream<Uint8Array> | null, "stdout");
+      pipeOutput(this.proc.stderr as ReadableStream<Uint8Array> | null, "stderr");
 
       // Watch for unexpected exit — auto-restart if the server ran long enough
       this.proc.exited.then((code) => {
@@ -726,31 +718,27 @@ class LlamaManagerImpl extends EventEmitter {
     const pid = this._adoptedPid;
     if (!pid) return;
 
-    this._adoptedPollTimer = setInterval(() => {
-      try {
-        process.kill(pid, 0); // throws if process is dead
-      } catch {
-        const uptime = Date.now() - this.startedAt;
-        const willRestart = uptime >= AUTO_RESTART_MIN_UPTIME_MS;
-        log.error(
-          `adopted process ${pid} is dead — uptime=${(uptime / 1000).toFixed(1)}s auto_restart=${willRestart}`,
-        );
-        this._stopAdoptedPollLoop();
-        this._adoptedPid = null;
-        this._error = `Adopted process ${pid} exited unexpectedly`;
-        this.setStatus("error");
-        this.healthMonitor.stop();
+    this._stopAdoptedPoll = startAdoptedPollLoop(pid, 2000, () => {
+      const uptime = Date.now() - this.startedAt;
+      const willRestart = uptime >= AUTO_RESTART_MIN_UPTIME_MS;
+      log.error(
+        `adopted process ${pid} is dead — uptime=${(uptime / 1000).toFixed(1)}s auto_restart=${willRestart}`,
+      );
+      this._stopAdoptedPoll = null;
+      this._adoptedPid = null;
+      this._error = `Adopted process ${pid} exited unexpectedly`;
+      this.setStatus("error");
+      this.healthMonitor.stop();
 
-        // Auto-restart only if the process ran long enough (prevents crash loop)
-        this._scheduleAutoRestart(uptime);
-      }
-    }, 2000);
+      // Auto-restart only if the process ran long enough (prevents crash loop)
+      this._scheduleAutoRestart(uptime);
+    });
   }
 
   private _stopAdoptedPollLoop(): void {
-    if (this._adoptedPollTimer) {
-      clearInterval(this._adoptedPollTimer);
-      this._adoptedPollTimer = null;
+    if (this._stopAdoptedPoll) {
+      this._stopAdoptedPoll();
+      this._stopAdoptedPoll = null;
     }
   }
 
@@ -767,68 +755,6 @@ class LlamaManagerImpl extends EventEmitter {
     this.emit("status", payload);
   }
 
-  /**
-   * Pipe child process output with rate limiting to prevent backpressure.
-   * If the child produces more than MAX_LINES_PER_SEC lines/sec, excess
-   * lines are dropped and a periodic summary is logged instead.
-   */
-  /** Pattern matching crash-indicator lines on stderr that should be promoted to warn. */
-  private static readonly STDERR_CRASH_PATTERN =
-    /\b(error|fatal|abort|segfault|assert|CUDA error|illegal memory)\b/i;
-
-  private async pipeOutput(
-    stream: ReadableStream<Uint8Array> | null,
-    label: string
-  ): Promise<void> {
-    if (!stream) return;
-    const reader = stream.getReader();
-    const decoder = new TextDecoder();
-    const MAX_LINES_PER_SEC = 200;
-    let lineCount = 0;
-    let droppedCount = 0;
-    let windowStart = Date.now();
-
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        const text = decoder.decode(value, { stream: true });
-        for (const line of text.split("\n")) {
-          if (!line.trim()) continue;
-
-          const now = Date.now();
-          if (now - windowStart >= 1000) {
-            // New second — flush drop summary and reset counters
-            if (droppedCount > 0) {
-              log.warn(`[${label}] (dropped ${droppedCount} lines due to output flood)`);
-              droppedCount = 0;
-            }
-            lineCount = 0;
-            windowStart = now;
-          }
-
-          lineCount++;
-          if (lineCount <= MAX_LINES_PER_SEC) {
-            // Promote stderr lines containing crash indicators to warn level
-            if (label === "stderr" && LlamaManagerImpl.STDERR_CRASH_PATTERN.test(line)) {
-              log.warn(`[${label}] ${line}`);
-            } else {
-              log.debug(`[${label}] ${line}`);
-            }
-          } else {
-            droppedCount++;
-          }
-        }
-      }
-    } catch {
-      // Stream closed
-    } finally {
-      if (droppedCount > 0) {
-        log.warn(`[${label}] (dropped ${droppedCount} lines due to output flood)`);
-      }
-      reader.releaseLock();
-    }
-  }
 }
 
 export const llamaManager = new LlamaManagerImpl();

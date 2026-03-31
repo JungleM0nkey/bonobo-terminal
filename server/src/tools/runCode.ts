@@ -36,6 +36,7 @@ import type { Language } from "../config/sandboxPolicy.js";
 import { llamaManager } from "../services/llamaManager.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
 import { createLogger } from "../utils/logger.js";
+import { fireAndForget } from "../utils/fireAndForget.js";
 import { DOWNLOADS_DIR } from "../config/paths.js";
 
 const log = createLogger("run-code");
@@ -107,9 +108,7 @@ process.on("exit", () => {
   for (const pid of activePids) {
     try {
       process.kill(pid, "SIGKILL");
-    } catch {
-      // already dead
-    }
+    } catch { /* expected: process already dead */ }
   }
 });
 
@@ -129,20 +128,16 @@ function sweepStaleOutputs(outputRoot: string): void {
           rmSync(entryPath, { recursive: true, force: true });
           log.info(`Cleaned stale output dir: ${entryPath}`);
         }
-      } catch {
-        // best-effort — skip on error
-      }
+      } catch { /* best-effort: stale dir stat/remove may fail */ }
     }
-  } catch {
-    // best-effort — skip on error
-  }
+  } catch { /* best-effort: output root scan may fail */ }
 }
 
 // ---------------------------------------------------------------------------
 // Probe bwrap at module load
 // ---------------------------------------------------------------------------
 
-probeBwrap().catch(() => {});
+fireAndForget(probeBwrap(), "bwrap-probe");
 
 // ---------------------------------------------------------------------------
 // Tool registration
@@ -257,9 +252,7 @@ registerTool("run_code", async (args, context) => {
       timedOut = true;
       try {
         proc?.kill("SIGKILL");
-      } catch {
-        // already dead
-      }
+      } catch { /* expected: process already dead */ }
       log.warn(`Sandbox PID ${pid} killed after ${limits.timeout_s}s timeout`);
     }, limits.timeout_s * 1000);
 
@@ -322,8 +315,8 @@ registerTool("run_code", async (args, context) => {
           }
         }
       }
-    } catch {
-      // scratch dir read failed — not critical
+    } catch (err) {
+      log.warn(`scratch dir read failed: ${getErrorMessage(err)}`);
     }
 
     const durationMs = Date.now() - startTime;
@@ -368,9 +361,7 @@ registerTool("run_code", async (args, context) => {
     // Remove tmpdir (not output dir)
     try {
       rmSync(tmpDir, { recursive: true, force: true });
-    } catch {
-      // best-effort
-    }
+    } catch { /* best-effort: tmpdir cleanup */ }
 
     releaseSlot();
   }

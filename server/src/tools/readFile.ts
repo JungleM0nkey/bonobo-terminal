@@ -2,6 +2,7 @@ import { registerTool } from "../services/toolExecutor.js";
 import { resolve } from "path";
 import { getErrorMessage } from "../utils/errorMessage.js";
 import { validatePath } from "./pathGuard.js";
+import { LIMITS } from "../config/limits.js";
 
 registerTool(
   "read_file",
@@ -11,7 +12,7 @@ registerTool(
       return "Error: no file path provided";
     }
 
-    const maxLines = Number(args.max_lines) || 200;
+    const maxLines = Math.min(Number(args.max_lines) || 200, LIMITS.maxReadFileLines);
     const fullPath = resolve(context.cwd, filePath);
 
     const pathError = validatePath(context.cwd, filePath);

@@ -1,6 +1,7 @@
 import { registerTool } from "../services/toolExecutor.js";
 import { memoryService } from "../services/memoryService.js";
 import { createLogger } from "../utils/logger.js";
+import { str, optStr } from "../utils/toolArgs.js";
 
 const log = createLogger("save-memory");
 
@@ -8,7 +9,7 @@ const log = createLogger("save-memory");
 const REPLACE_THRESHOLD = 0.65;
 
 registerTool("save_memory", async (args, context) => {
-  const content = String(args.content ?? "");
+  const content = str(args, "content");
   if (!content) {
     return "Error: no content provided";
   }
@@ -16,7 +17,7 @@ registerTool("save_memory", async (args, context) => {
   const tags = Array.isArray(args.tags)
     ? args.tags.map((t) => String(t))
     : undefined;
-  const source = args.source ? String(args.source) : undefined;
+  const source = optStr(args, "source");
 
   // Check for semantically similar existing memories to replace (dedup/update)
   let replacedId: string | null = null;

@@ -38,6 +38,18 @@ benchmarkRoutes.post("/benchmarks/run", async (c) => {
   const skipMcp = body.skipMcp ?? false;
   const baseUrl = body.baseUrl ?? process.env.LLM_BASE_URL ?? "http://localhost:8080";
 
+  if (baseUrl && baseUrl !== process.env.LLM_BASE_URL) {
+    try {
+      const parsed = new URL(baseUrl);
+      const allowed = ["localhost", "127.0.0.1", "::1", "192.168.20.2", "192.168.30.50"];
+      if (!allowed.includes(parsed.hostname)) {
+        return c.json({ error: "baseUrl must be a local or known LAN address" }, 400);
+      }
+    } catch {
+      return c.json({ error: "Invalid baseUrl" }, 400);
+    }
+  }
+
   isRunning = true;
 
   try {

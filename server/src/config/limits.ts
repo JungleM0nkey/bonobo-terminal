@@ -1,0 +1,34 @@
+function envNum(key: string, fallback: number): number {
+  const v = process.env[key];
+  if (v === undefined) return fallback;
+  const n = parseInt(v, 10);
+  return Number.isNaN(n) ? fallback : n;
+}
+
+export const LIMITS = {
+  // Download limits
+  maxDownloadSizeBytes: envNum("MAX_DOWNLOAD_SIZE_BYTES", 2 * 1024 * 1024 * 1024),
+
+  // Read operation bounds
+  maxReadFileLines: 2000,
+  maxReadTerminalLines: 500,
+  maxSearchResults: 200,
+  maxFindResults: 500,
+
+  // Sudo
+  sudoPasswordTtlMs: 10 * 60 * 1000,
+
+  // Stall/round timeouts
+  localStallTimeoutMs: envNum("LOCAL_STALL_TIMEOUT_MS", 60_000),
+  remoteStallTimeoutMs: envNum("REMOTE_STALL_TIMEOUT_MS", 120_000),
+  localRoundTimeoutMs: envNum("LOCAL_ROUND_TIMEOUT_MS", 120_000),
+  remoteRoundTimeoutMs: envNum("REMOTE_ROUND_TIMEOUT_MS", 300_000),
+
+  // Tool result limits
+  maxToolResultChars: 6000,
+  maxDiscoveryResultChars: 16000,
+  wrapUpNudgeRound: 6,
+
+  // Completion
+  maxCompletionTokens: 2048,
+} as const;

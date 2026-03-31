@@ -9,6 +9,7 @@
 
 import { sshManager } from "./sshManager.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
+import { fireAndForget } from "../utils/fireAndForget.js";
 import { createLogger } from "../utils/logger.js";
 import {
   parseLoadAvg,
@@ -232,7 +233,7 @@ async function getMelmboxConnId(): Promise<string | null> {
  */
 export function destroyResourceCollector(): void {
   if (melmboxConnId) {
-    sshManager.disconnect(melmboxConnId).catch(() => {});
+    fireAndForget(sshManager.disconnect(melmboxConnId), "melmbox-disconnect");
     melmboxConnId = null;
   }
 }
@@ -254,6 +255,39 @@ export async function getVramUsage(): Promise<{ usedMB: number | null; totalMB: 
   } catch {
     return { usedMB: null, totalMB: null };
   }
+}
+
+/** Per-process VRAM (nvidia-smi) and RAM (/proc/pid/status VmRSS) in MiB. */
+export async function getProcessMemory(pid: number): Promise<{
+  vramMB: number | null;
+  ramMB: number | null;
+}> {
+  const [vramRaw, statusRaw] = await Promise.all([
+    runLocal(
+      `nvidia-smi --query-compute-apps=pid,used_memory --format=csv,noheader,nounits`,
+    ),
+    runLocal(`cat /proc/${pid}/status 2>/dev/null`),
+  ]);
+
+  // Parse VRAM — find the row matching our PID
+  let vramMB: number | null = null;
+  for (const line of vramRaw.split("\n")) {
+    const cols = line.split(",").map((s) => s.trim());
+    if (cols.length >= 2 && parseInt(cols[0], 10) === pid) {
+      const mb = parseInt(cols[1], 10);
+      if (!isNaN(mb)) vramMB = mb;
+      break;
+    }
+  }
+
+  // Parse RAM from VmRSS (in kB)
+  let ramMB: number | null = null;
+  const rssMatch = statusRaw.match(/VmRSS:\s+(\d+)\s+kB/);
+  if (rssMatch) {
+    ramMB = Math.round(parseInt(rssMatch[1], 10) / 1024);
+  }
+
+  return { vramMB, ramMB };
 }
 
 // ---------------------------------------------------------------------------

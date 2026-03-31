@@ -74,7 +74,7 @@ export const TOOL_TRIGGERS: Array<{
   {
     label: "search",
     pattern:
-      /find|search|grep|where|locate|definition|function|class|import|struct|method|symbol|pattern|codebase|reference|usage|variable|type|interface|enum|const|export/i,
+      /\b(grep|rg|ripgrep)\b|search\s+(code|files?|for\s+\w)|find\s+(definition|function|class|import|usage|reference|symbol|method)|locate\s+\w+|\bcodebase\b|code\s*search|find.*(?:in|across)\s+(?:the\s+)?(?:code|files?|project|repo)/i,
     tools: CODE_SEARCH_TOOLS,
   },
   // ── General web tools (lower priority — broad triggers consume cap slots) ──
@@ -105,7 +105,7 @@ export const TOOL_TRIGGERS: Array<{
   {
     label: "browser",
     pattern:
-      /browse|click|fill.*form|interact.*page|button|submit|navigate.*page|agent.?browser/i,
+      /\bbrowse\b|click\b|fill.*form|interact.*page|\bbutton\b(?![\s-]*(?:up|down|shirt|collar))|submit\b|navigate.*page|agent.?browser/i,
     tools: BROWSER_TOOLS,
   },
   {
@@ -250,45 +250,6 @@ export interface ToolSelectionMeta {
 }
 
 /**
- * Meta-tool surface: core tools + meta-tools (find_tool, call_tool).
- * Used by remote models that rely on meta-tools to discover and invoke
- * specialized tools instead of having them all in context.
- */
-const META_TOOL_SURFACE: ToolDefinition[] = [
-  ...ALWAYS_ON_TOOLS,
-  ...META_TOOLS,
-];
-
-/**
- * Select tools for remote model presets.
- * Returns the meta-tool surface (core + meta-tools) plus Airis MCP
- * meta-tools, capped at 16 total.
- */
-export function selectToolsForRemote(): ToolSelectionMeta {
-  const tools = [...META_TOOL_SURFACE];
-  const addedNames = new Set(tools.map((t) => t.name));
-
-  // Inject Airis MCP meta-tools
-  const mcpTools = getMcpTools("");
-  for (const tool of mcpTools) {
-    if (!addedNames.has(tool.name)) {
-      tools.push(tool);
-      addedNames.add(tool.name);
-    }
-  }
-
-  const MAX_TOOLS = 16;
-  if (tools.length > MAX_TOOLS) tools.length = MAX_TOOLS;
-
-  return {
-    tools,
-    triggersFired: ["meta-tool-surface"],
-    mcpToolsCount: mcpTools.length,
-    toolCap: MAX_TOOLS,
-  };
-}
-
-/**
  * Select relevant tools based on user message content.
  * Dynamically loads additional tool groups based on keywords.
  */
@@ -296,11 +257,22 @@ export function selectTools(message: string): ToolDefinition[] {
   return selectToolsWithMeta(message).tools;
 }
 
+/** Options for tool selection. */
+export interface SelectToolsOptions {
+  /** When true, meta-tools (find_tool/call_tool) are injected and the tool cap is raised. */
+  remote?: boolean;
+}
+
 /**
  * Like `selectTools` but also returns metadata about which keyword
  * triggers fired and how many MCP tools were injected.
+ *
+ * When `opts.remote` is true, meta-tools (find_tool + call_tool) are added
+ * so the model can still discover tools that keyword routing missed, and the
+ * tool cap is raised to 24 (remote models have large contexts).
  */
-export function selectToolsWithMeta(message: string): ToolSelectionMeta {
+export function selectToolsWithMeta(message: string, opts?: SelectToolsOptions): ToolSelectionMeta {
+  const isRemote = opts?.remote ?? false;
   const tools = [...ALWAYS_ON_TOOLS];
   const addedNames = new Set(tools.map((t) => t.name));
   const triggersFired: string[] = [];
@@ -317,6 +289,17 @@ export function selectToolsWithMeta(message: string): ToolSelectionMeta {
     }
   }
 
+  // Remote models: inject meta-tools (find_tool + call_tool) as supplementary
+  // discovery mechanism for tools the keyword router didn't match.
+  if (isRemote) {
+    for (const tool of META_TOOLS) {
+      if (!addedNames.has(tool.name)) {
+        tools.push(tool);
+        addedNames.add(tool.name);
+      }
+    }
+  }
+
   // Inject dynamically discovered MCP tools
   const mcpTools = getMcpTools(message);
   for (const tool of mcpTools) {
@@ -326,9 +309,9 @@ export function selectToolsWithMeta(message: string): ToolSelectionMeta {
     }
   }
 
-  // Cap at 16 tools to keep small models focused.
-  // Core tools (first 8) are always kept; extras are trimmed from the end.
-  const MAX_TOOLS = 16;
+  // Remote models have large contexts — raise cap to 24.
+  // Local small models stay at 16 to keep them focused.
+  const MAX_TOOLS = isRemote ? 24 : 16;
   if (tools.length > MAX_TOOLS) {
     tools.length = MAX_TOOLS;
   }

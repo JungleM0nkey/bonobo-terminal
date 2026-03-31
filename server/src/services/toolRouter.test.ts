@@ -1,6 +1,7 @@
 import { describe, it, expect } from "bun:test";
 import {
   selectTools,
+  selectToolsWithMeta,
   needsApproval,
   getRiskTier,
 } from "./toolRouter.js";
@@ -40,21 +41,21 @@ describe("selectTools", () => {
   });
 
   it("loads code search tools for find keyword", () => {
-    const tools = selectTools("find all test files");
+    const tools = selectTools("find usage of the logger module");
     const names = tools.map((t) => t.name);
     expect(names).toContain("find_files");
   });
 
-  it("loads code search tools for class/function keywords", () => {
+  it("loads code search tools for find definition/class/function keywords", () => {
     for (const kw of ["class", "function", "import", "symbol", "definition"]) {
-      const tools = selectTools(`where is the ${kw} defined`);
+      const tools = selectTools(`find ${kw} in the codebase`);
       const names = tools.map((t) => t.name);
       expect(names).toContain("search_code");
     }
   });
 
   it("does not duplicate tools", () => {
-    const tools = selectTools("search and find code patterns");
+    const tools = selectTools("search code and grep for patterns in the project");
     const names = tools.map((t) => t.name);
     const unique = new Set(names);
     expect(names.length).toBe(unique.size);
@@ -155,6 +156,50 @@ describe("selectTools", () => {
     const tools = selectTools("what is 2+2");
     const names = tools.map((t) => t.name);
     expect(names).not.toContain("check_llama_updates");
+  });
+
+  it("loads generate_video for video-related messages", () => {
+    const tools = selectTools("generate a video from this image");
+    const names = tools.map((t) => t.name);
+    expect(names).toContain("generate_video");
+  });
+});
+
+describe("selectToolsWithMeta (remote)", () => {
+  it("includes keyword-routed tools for remote models", () => {
+    const result = selectToolsWithMeta("generate a video from this image", { remote: true });
+    const names = result.tools.map((t) => t.name);
+    expect(names).toContain("generate_video");
+    expect(result.triggersFired).toContain("video");
+  });
+
+  it("injects meta-tools (find_tool, call_tool) for remote models", () => {
+    const result = selectToolsWithMeta("hello", { remote: true });
+    const names = result.tools.map((t) => t.name);
+    expect(names).toContain("find_tool");
+    expect(names).toContain("call_tool");
+  });
+
+  it("does not inject meta-tools for local models", () => {
+    const result = selectToolsWithMeta("hello", { remote: false });
+    const names = result.tools.map((t) => t.name);
+    expect(names).not.toContain("find_tool");
+    expect(names).not.toContain("call_tool");
+  });
+
+  it("raises tool cap to 24 for remote models", () => {
+    expect(selectToolsWithMeta("hello", { remote: true }).toolCap).toBe(24);
+    expect(selectToolsWithMeta("hello", { remote: false }).toolCap).toBe(16);
+  });
+
+  it("remote models get both keyword tools AND meta-tools", () => {
+    const result = selectToolsWithMeta("generate a video from this image", { remote: true });
+    const names = result.tools.map((t) => t.name);
+    // keyword-routed
+    expect(names).toContain("generate_video");
+    // meta-tools
+    expect(names).toContain("find_tool");
+    expect(names).toContain("call_tool");
   });
 });
 

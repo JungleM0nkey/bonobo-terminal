@@ -58,6 +58,7 @@ Vite proxies `/api` and `/ws` to the backend in dev mode.
 
 ```
 ChatInput → POST /api/chat → chat.ts → chatOrchestrator.ts
+  → orchestrationPrep.ts (assemble context via contextBuilders.ts)
   → systemPrompt.ts (build prompt, inject tools or use native API)
   → toolRouter.ts (select tools by keyword matching)
   → PER-ROUND LOOP (up to 10 rounds):
@@ -65,7 +66,8 @@ ChatInput → POST /api/chat → chat.ts → chatOrchestrator.ts
     → conversationCompactor.ts (Layer 2: rolling summary if >60% soft budget)
     → contextManager.ts (Layer 3: smart trim with embeddings, last resort)
     → llmService.ts (HTTP to ik_llama.cpp or remote API)
-    → streamInterceptor.ts (parse SSE, detect tool calls)
+    → roundExecutor.ts → streamReader.ts (read SSE stream)
+    → streamInterceptor.ts + toolCallParser.ts (parse chunks, detect tool calls)
     → toolExecutor.ts (dispatch tool, wait for approval if needed)
     → loop back with tool results appended
 ```
@@ -106,7 +108,7 @@ Model presets are defined in `server/src/config/modelPresets.ts`. Local presets 
 
 ### Tool System
 
-Tools are defined in `server/src/config/toolDefinitions.ts` (pure data) and implemented in `server/src/tools/`. The tool router (`toolRouter.ts`) dynamically selects which tools to include per request based on regex keyword matching against the user message. Tool cap is 16 to keep small models focused.
+Tools are defined in `server/src/config/toolDefinitions.ts` (pure data) and implemented in `server/src/tools/`. The tool router (`toolRouter.ts`) dynamically selects which tools to include per request based on regex keyword matching against the user message. Tool cap is 16 for local models, 24 for remote models (larger contexts). Remote models additionally receive meta-tools (`find_tool`, `call_tool`) as supplementary discovery for tools the keyword router missed.
 
 Tool groups and their keyword triggers:
 
@@ -136,15 +138,21 @@ Two tool injection modes (controlled by `preset.nativeToolCalling`):
 Risk tiers (`commandRisk.ts`): `read` (auto-approved), `write`/`execute`/`destructive` (require user approval via WebSocket).
 
 **Tool safety guardrails:**
-- `exec_command` timeout capped at 5 minutes (300s), sudo detected and routed to password prompt
+- `exec_command` timeout capped at 5 minutes (300s), sudo detected and routed to password prompt. Sudo password cached per-conversation with 10-minute TTL.
 - `batch_commands` does not support sudo — use `exec_command` instead
+- `download_file` pre-flight HEAD check rejects files exceeding 2 GB (configurable via `MAX_DOWNLOAD_SIZE_BYTES` env var). Streaming byte counter as fallback when Content-Length missing.
 - `download_youtube` uses `--no-playlist` by default; playlist URLs trigger a confirmation guard requiring explicit `playlist: true/false`
 - `download_deviantart` requires an explicit `limit` parameter; omitting it triggers a confirmation guard (default suggestion: 50)
+- `read_file` maxLines clamped to 2000, `read_terminal` lines clamped to 500, `search_code` maxResults clamped to 200, `find_files` maxResults clamped to 500 (all via `config/limits.ts`)
 - `searchCode`/`findFiles` subprocesses timeout after 15 seconds
-- `generate_video` image paths are sandboxed via `validatePath` to prevent path traversal
+- `generate_video` image paths are sandboxed via `validatePath` to prevent path traversal. ComfyUI WebSocket cleanup via try/finally.
 - `web_crawl` server-side caps: max 20 pages, max 3 depth (defaults: 5 pages, 1 depth)
 - `curl -o`/`-O`/`--output` detected as write operations (not auto-approved as read)
 - SSH passwords redacted from session state logs before recording
+- Screenshots route validates `id` parameter against path traversal (`..`, `/`, `\`)
+- Benchmarks route validates `baseUrl` against hostname allowlist (localhost + known LAN IPs)
+
+**Centralized configuration (`config/limits.ts`):** All safety limits, timeouts, and bounds are defined in a single file with env-var overrides where appropriate. Services import `LIMITS` rather than defining local constants.
 
 ### Sub-Agent Capability Delegation
 

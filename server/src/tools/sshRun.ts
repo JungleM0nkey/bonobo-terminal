@@ -1,18 +1,19 @@
 import { registerTool } from "../services/toolExecutor.js";
 import { sshManager } from "../services/sshManager.js";
+import { str, num } from "../utils/toolArgs.js";
 
 registerTool("ssh_run", async (args, _context) => {
-  const connectionId = String(args.connection_id ?? "");
+  const connectionId = str(args, "connection_id");
   if (!connectionId) {
     return "Error: no connection_id provided";
   }
 
-  const command = String(args.command ?? "");
+  const command = str(args, "command");
   if (!command) {
     return "Error: no command provided";
   }
 
-  const timeoutMs = args.timeout_ms ? Number(args.timeout_ms) : undefined;
+  const timeoutMs = args.timeout_ms ? num(args, "timeout_ms", 0) : undefined;
 
   const result = await sshManager.runCommand(connectionId, command, timeoutMs);
 

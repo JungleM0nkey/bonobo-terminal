@@ -2,14 +2,15 @@ import { registerTool } from "../services/toolExecutor.js";
 import { mcpClient, type McpServerConfig } from "../services/mcpClient.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
 import { createLogger } from "../utils/logger.js";
+import { str } from "../utils/toolArgs.js";
 
 const log = createLogger("connect-mcp");
 
 registerTool("connect_mcp_server", async (args) => {
-  const name = String(args.name ?? "").trim();
+  const name = str(args, "name").trim();
   if (!name) return "Error: name is required";
 
-  const transport = String(args.transport ?? "stdio").trim();
+  const transport = str(args, "transport", "stdio").trim();
   if (!["stdio", "streamable-http", "sse"].includes(transport)) {
     return `Error: transport must be "stdio", "streamable-http", or "sse" — got "${transport}"`;
   }
@@ -18,7 +19,7 @@ registerTool("connect_mcp_server", async (args) => {
   const config: McpServerConfig = { name, transport: transport as McpServerConfig["transport"] };
 
   if (transport === "stdio") {
-    const command = String(args.command ?? "").trim();
+    const command = str(args, "command").trim();
     if (!command) return "Error: command is required for stdio transport (e.g., 'npx', 'docker', 'python')";
     config.command = command;
 
@@ -36,7 +37,7 @@ registerTool("connect_mcp_server", async (args) => {
     }
   } else {
     // SSE or streamable-http — need URL
-    const url = String(args.url ?? "").trim();
+    const url = str(args, "url").trim();
     if (!url) return `Error: url is required for ${transport} transport`;
     if (!url.startsWith("http://") && !url.startsWith("https://")) {
       return `Error: url must start with http:// or https:// — got "${url}"`;

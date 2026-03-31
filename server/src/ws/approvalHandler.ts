@@ -1,6 +1,7 @@
 import type { ServerWebSocket } from "bun";
 import type { ToolCall, ToolResult } from "../types/index.js";
 import { createLogger } from "../utils/logger.js";
+import { getErrorMessage } from "../utils/errorMessage.js";
 
 const log = createLogger("approval");
 
@@ -78,9 +79,7 @@ export function handleApprovalMessage(
         pendingSudoRequests.delete(data.requestId);
       }
     }
-  } catch {
-    // Invalid JSON
-  }
+  } catch { /* expected: invalid JSON from client */ }
 }
 
 export function handleApprovalClose(
@@ -151,8 +150,8 @@ export async function requestApproval(
   for (const ws of connections) {
     try {
       ws.send(payload);
-    } catch {
-      // Dead connection
+    } catch (err) {
+      log.warn(`ws send failed: ${getErrorMessage(err)}`);
     }
   }
 
@@ -201,8 +200,8 @@ export async function requestSudoPassword(
   for (const ws of connections) {
     try {
       ws.send(payload);
-    } catch {
-      // Dead connection
+    } catch (err) {
+      log.warn(`ws send failed: ${getErrorMessage(err)}`);
     }
   }
 
@@ -243,8 +242,8 @@ export function sendToolResult(
   for (const ws of connections) {
     try {
       ws.send(payload);
-    } catch {
-      // Dead connection
+    } catch (err) {
+      log.warn(`ws send failed: ${getErrorMessage(err)}`);
     }
   }
 }

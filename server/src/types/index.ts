@@ -58,8 +58,10 @@ export interface SSEChunk {
       role?: string;
       content?: string | null;
       /** Structured reasoning/thinking content (used by DeepSeek, Synthetic, etc.)
-       *  instead of <think> tags inside content. */
+       *  instead of <think> tags inside content.
+       *  DeepSeek uses "reasoning_content", Kimi-K2.5 uses "reasoning". */
       reasoning_content?: string | null;
+      reasoning?: string | null;
       tool_calls?: Array<{
         index: number;
         id?: string;

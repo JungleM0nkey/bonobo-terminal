@@ -1,10 +1,11 @@
 import { registerTool } from "../services/toolExecutor.js";
 import { ptyManager } from "../services/ptyManager.js";
+import { LIMITS } from "../config/limits.js";
 
 registerTool(
   "read_terminal",
   async (args, context) => {
-    const lines = Math.min(Number(args.lines) || 50, 500);
+    const lines = Math.min(Number(args.lines) || 50, LIMITS.maxReadTerminalLines);
 
     const scrollback = ptyManager.getScrollback(context.convId, lines);
 

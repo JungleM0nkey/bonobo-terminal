@@ -2,11 +2,12 @@ import { registerTool } from "../services/toolExecutor.js";
 import { getSessionState } from "../services/sessionState.js";
 import { validatePath } from "./pathGuard.js";
 import { findBinaryInPath } from "../utils/findBinary.js";
+import { str, num } from "../utils/toolArgs.js";
 
 registerTool("list_symbols", async (args, context) => {
   const session = getSessionState(context.convId);
-  const targetPath = String(args.path ?? session.cwd);
-  const maxResults = Number(args.max_results ?? 100);
+  const targetPath = str(args, "path", session.cwd);
+  const maxResults = num(args, "max_results", 100);
 
   // Path traversal guard
   const pathError = validatePath(session.cwd, targetPath);
@@ -28,7 +29,7 @@ registerTool("list_symbols", async (args, context) => {
       type: "t",
       variable: "v",
     };
-    const k = kindMap[String(args.kind)];
+    const k = kindMap[str(args, "kind")];
     if (k) ctagsArgs.push(`--kinds-all=${k}`);
   }
 

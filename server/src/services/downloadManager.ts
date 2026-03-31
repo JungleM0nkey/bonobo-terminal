@@ -2,6 +2,7 @@ import EasyDl from "easydl";
 import { resolve, basename } from "path";
 import { mkdirSync, existsSync, unlinkSync, readdirSync } from "fs";
 import { EventEmitter } from "events";
+import { LIMITS } from "../config/limits.js";
 
 const MAX_CONCURRENT = 5;
 
@@ -226,6 +227,19 @@ class DownloadManager extends EventEmitter {
     dl.on("metadata", (meta) => {
       entry.total = meta.size;
       entry.destPath = meta.savedFilePath ?? entry.destPath;
+
+      if (meta.size > LIMITS.maxDownloadSizeBytes) {
+        dl.destroy();
+        this.instances.delete(id);
+        this._cleanupChunks(entry.destPath);
+        const sizeGb = (meta.size / 1024 / 1024 / 1024).toFixed(1);
+        const limitGb = (LIMITS.maxDownloadSizeBytes / 1024 / 1024 / 1024).toFixed(1);
+        entry.status = "error";
+        entry.error = `File size ${sizeGb} GB exceeds ${limitGb} GB limit. Use exec_command with wget/curl for larger files.`;
+        this.emit("update", id, entry);
+        return;
+      }
+
       entry.status = "downloading";
       this.emit("update", id, entry);
     });

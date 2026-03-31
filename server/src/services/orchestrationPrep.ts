@@ -25,18 +25,23 @@ import { endRequest, startRequest } from "./telemetryCollector.js";
 import { extractAndSaveMemories } from "./memoryExtractor.js";
 import { llamaManager } from "./llamaManager.js";
 import { findPreset, resolveApiKey, isNativeToolCalling } from "../config/modelPresets.js";
-import { selectToolsWithMeta, selectToolsForRemote } from "./toolRouter.js";
+import { selectToolsWithMeta } from "./toolRouter.js";
 import type { ToolSelectionMeta } from "./toolRouter.js";
 import { SUB_AGENT_TOOLS } from "../config/toolDefinitions.js";
 import { repomapService } from "./repomapService.js";
-import { detectSSHSessions, buildSSHContext } from "./sshDetector.js";
 import { ptyManager } from "./ptyManager.js";
 import { getSessionState } from "./sessionState.js";
 import { getConversation } from "./conversationStore.js";
 import { isCodeRelated } from "./contextManager.js";
 import { buildSystemPrompt } from "./systemPrompt.js";
-import { memoryService } from "./memoryService.js";
 import { getCliToolContext, shouldInjectCliContext } from "./cliToolLayer.js";
+import {
+  SSH_CONTEXT_PATTERN,
+  TERMINAL_CONTEXT_PATTERN,
+  buildSSHContextSection,
+  buildTerminalContextSection,
+  buildMemoryContextSection,
+} from "./contextBuilders.js";
 import { getMatchedPatterns } from "../config/taskPatterns.js";
 import type { ModelPreset } from "../config/modelPresets.js";
 import type { ChatMessage, ToolDefinition, ContentPart } from "../types/index.js";
@@ -290,9 +295,6 @@ export async function prepareOrchestration(
 
   // Context gating: only extract scrollback when the message references terminal/SSH.
   // Saves ~500-900 tokens on messages that don't need this context.
-  const SSH_CONTEXT_PATTERN = /\b(ssh|remote|server|deploy|melmbox|raidbox|tunnel|scp|sftp)\b/i;
-  const TERMINAL_CONTEXT_PATTERN = /\b(terminal|stderr|stdout|scrollback|that error|the error|the output|exit code|what it printed|what it said|the result|command output|it failed|what happened|what went wrong|segfault|core dump)\b|^!|\$ /i;
-
   const wantSSH = SSH_CONTEXT_PATTERN.test(message);
   const wantTerminal = TERMINAL_CONTEXT_PATTERN.test(message);
 
@@ -302,25 +304,10 @@ export async function prepareOrchestration(
     const scrollback = ptyManager.getScrollback(conversationId, 100);
     if (scrollback) {
       if (wantSSH) {
-        const sshSession = detectSSHSessions(scrollback);
-        if (sshSession) {
-          sshContext = buildSSHContext(sshSession);
-        }
+        sshContext = buildSSHContextSection(conversationId, scrollback);
       }
-
       if (wantTerminal) {
-        // Extract recent terminal context (last 10 lines, skip mirrored AI output)
-        const recentLines = scrollback.split("\n").slice(-10).join("\n");
-        if (recentLines) {
-          const filtered = recentLines
-            .split("\n")
-            .filter((l) => !l.includes("AI: exec_command") && !l.includes("──────────────"))
-            .join("\n")
-            .trim();
-          if (filtered && filtered.length > 20) {
-            terminalContext = filtered.slice(0, 1750); // ~500 tokens
-          }
-        }
+        terminalContext = buildTerminalContextSection(scrollback);
       }
     }
   }
@@ -333,12 +320,10 @@ export async function prepareOrchestration(
   }
   const remoteConfig = resolveRemoteConfig(preset);
 
-  // Dynamically select tools — branched on preset tier
-  // Remote models get the fixed meta-tool surface (find_tool + call_tool + run_code).
-  // Local models keep keyword-based routing.
-  const toolSelectionMeta = preset?.remote
-    ? selectToolsForRemote()
-    : selectToolsWithMeta(message);
+  // Dynamically select tools based on message keywords.
+  // Remote models additionally get meta-tools (find_tool + call_tool) for
+  // discovering tools the keyword router didn't match, and a higher tool cap.
+  const toolSelectionMeta = selectToolsWithMeta(message, { remote: !!preset?.remote });
   const tools = toolSelectionMeta.tools;
 
   // Inject vision sub-agent tool when the active model lacks native vision.
@@ -400,20 +385,7 @@ export async function prepareOrchestration(
   }
 
   // Proactive memory injection: search Qdrant for relevant past context
-  let memoryContext: string | undefined;
-  try {
-    const memories = await memoryService.search(message, 5);
-    if (memories.length > 0) {
-      const relevant = memories.filter((m) => m.score > 0.3);
-      if (relevant.length > 0) {
-        memoryContext = relevant.map((m) => `- ${m.content}`).join("\n");
-        log.info(`Injected ${relevant.length} relevant memories`);
-      }
-    }
-  } catch (err) {
-    // Memory service unavailable — degrade gracefully
-    log.debug(`Memory service unreachable, skipping injection: ${getErrorMessage(err)}`);
-  }
+  const memoryContext = await buildMemoryContextSection(message);
 
   // Match task patterns based on fired tool triggers + message keywords.
   // Remote presets use meta-tool surface (triggersFired = ["meta-tool-surface"]),

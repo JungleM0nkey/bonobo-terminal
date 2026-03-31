@@ -2,15 +2,17 @@ import { registerTool } from "../services/toolExecutor.js";
 import { getSessionState } from "../services/sessionState.js";
 import { validatePath } from "./pathGuard.js";
 import { findBinaryInPath } from "../utils/findBinary.js";
+import { LIMITS } from "../config/limits.js";
+import { str, num } from "../utils/toolArgs.js";
 
 registerTool("find_files", async (args, context) => {
-  const pattern = String(args.pattern ?? "");
+  const pattern = str(args, "pattern");
   if (!pattern) return "Error: pattern is required";
 
   const session = getSessionState(context.convId);
-  const searchPath = String(args.path ?? session.cwd);
-  const maxResults = Number(args.max_results ?? 50);
-  const maxDepth = Number(args.max_depth ?? 10);
+  const searchPath = str(args, "path", session.cwd);
+  const maxResults = Math.min(num(args, "max_results", 50), LIMITS.maxFindResults);
+  const maxDepth = num(args, "max_depth", 10);
 
   // Path traversal guard
   const pathError = validatePath(session.cwd, searchPath);
@@ -36,14 +38,14 @@ async function runFd(
   const fdArgs = [bin, "--color=never"];
 
   if (args.glob_mode) fdArgs.push("--glob");
-  if (args.extension) fdArgs.push("-e", String(args.extension));
+  if (args.extension) fdArgs.push("-e", str(args, "extension"));
   if (args.type) {
     const typeMap: Record<string, string> = {
       file: "f",
       directory: "d",
       symlink: "l",
     };
-    fdArgs.push("-t", typeMap[String(args.type)] ?? "f");
+    fdArgs.push("-t", typeMap[str(args, "type")] ?? "f");
   }
   fdArgs.push("--max-depth", String(maxDepth));
   fdArgs.push(pattern, searchPath);
@@ -66,7 +68,7 @@ async function runFd(
   let stdout: string, stderr: string, exitCode: number;
   try {
     [stdout, stderr, exitCode] = await Promise.race([readResult, timeout]);
-  } catch {
+  } catch { /* expected: search timeout */
     return "Search timed out after 15s. Try narrowing the search path or pattern.";
   }
 
@@ -95,7 +97,7 @@ async function runFind(
     "*/node_modules/*",
   ];
 
-  const typeFilter = String(args.type ?? "file");
+  const typeFilter = str(args, "type", "file");
   if (typeFilter === "file") findArgs.push("-type", "f");
   else if (typeFilter === "directory") findArgs.push("-type", "d");
   else if (typeFilter === "symlink") findArgs.push("-type", "l");
@@ -128,7 +130,7 @@ async function runFind(
   let stdout: string, exitCode: number;
   try {
     [stdout, exitCode] = await Promise.race([readResult, timeout]);
-  } catch {
+  } catch { /* expected: search timeout */
     return "Search timed out after 15s. Try narrowing the search path or pattern.";
   }
 

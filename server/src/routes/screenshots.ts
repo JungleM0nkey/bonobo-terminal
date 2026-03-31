@@ -49,6 +49,9 @@ screenshotRoutes.get("/screenshots", async (c) => {
 // GET /screenshots/:id/thumb — serve the PNG (browser can display inline)
 screenshotRoutes.get("/screenshots/:id/thumb", async (c) => {
   const id = decodeURIComponent(c.req.param("id"));
+  if (id.includes("..") || id.includes("/") || id.includes("\\")) {
+    return c.json({ error: "Invalid screenshot ID" }, 400);
+  }
   const data = await screenshotManager.read(id);
   if (!data) return c.json({ error: "Not found" }, 404);
 
@@ -69,6 +72,9 @@ screenshotRoutes.delete("/screenshots", async (c) => {
 // DELETE /screenshots/:id
 screenshotRoutes.delete("/screenshots/:id", async (c) => {
   const id = decodeURIComponent(c.req.param("id"));
+  if (id.includes("..") || id.includes("/") || id.includes("\\")) {
+    return c.json({ error: "Invalid screenshot ID" }, 400);
+  }
   const deleted = await screenshotManager.delete(id);
   if (!deleted) return c.json({ error: "Not found" }, 404);
   return c.body(null, 204);

@@ -9,23 +9,21 @@
  * into a focused, testable module.
  */
 
-import {
-  StreamInterceptor,
-  SSELineBuffer,
-} from "./streamInterceptor.js";
 import { truncateContent } from "./contextManager.js";
 import { executeTool } from "./toolExecutor.js";
 import { needsApproval, getRiskTier } from "./toolRouter.js";
+import { readLLMStream } from "./streamReader.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
 import { createLogger } from "../utils/logger.js";
 import { llamaManager } from "./llamaManager.js";
+import { LIMITS } from "../config/limits.js";
 import {
   recordTTFT,
   recordToolCall,
 } from "./telemetryCollector.js";
 import type { RoundTelemetry, RequestTelemetry } from "./telemetryCollector.js";
 import type { StuckDetector } from "./stuckDetector.js";
-import type { ChatMessage } from "../types/index.js";
+import type { ChatMessage, ToolCall } from "../types/index.js";
 
 const log = createLogger("round-executor");
 
@@ -34,14 +32,14 @@ const log = createLogger("round-executor");
 // ---------------------------------------------------------------------------
 
 /** Max characters for tool result content stored in message history. */
-export const MAX_TOOL_RESULT_CHARS = 6000;
+export const MAX_TOOL_RESULT_CHARS = LIMITS.maxToolResultChars;
 
 /** Higher limit for discovery/meta-tool results that list available tools. */
-export const MAX_DISCOVERY_RESULT_CHARS = 16000;
+export const MAX_DISCOVERY_RESULT_CHARS = LIMITS.maxDiscoveryResultChars;
 
 /** After this many tool-calling rounds, inject a wrap-up nudge asking the
  *  model to stop gathering information and present its answer. */
-export const WRAP_UP_NUDGE_ROUND = 6;
+export const WRAP_UP_NUDGE_ROUND = LIMITS.wrapUpNudgeRound;
 
 /** Tool names whose results should use the higher discovery limit. */
 export const DISCOVERY_TOOLS = new Set([
@@ -169,91 +167,26 @@ export async function executeRound(
     return { hasToolCalls: false, assistantContent: "", roundUsage: null, streamDone: true, finishReason: "error" };
   }
 
-  const interceptor = new StreamInterceptor();
-  const reader = llmResponse.body.getReader();
-  const decoder = new TextDecoder();
-  const sseBuffer = new SSELineBuffer();
-  let assistantContent = "";
-  let hasToolCalls = false;
-  let roundUsage: RoundResult["roundUsage"] = null;
-  let streamDone = false;
-
+  // --- Read the SSE stream via the extracted reader ---
+  let streamResult;
   try {
-    while (true) {
-      let done: boolean;
-      let value: Uint8Array | undefined;
+    streamResult = await readLLMStream(
+      llmResponse.body as ReadableStream,
+      stallTimeoutMs,
       {
-        let stallTimer: ReturnType<typeof setTimeout> | undefined;
-        const timeout = new Promise<never>((_, reject) => {
-          stallTimer = setTimeout(
-            () =>
-              reject(
-                new Error(
-                  `LLM stream stalled -- no data received for ${stallTimeoutMs / 1000}s`,
-                ),
-              ),
-            stallTimeoutMs,
-          );
-        });
-        try {
-          ({ done, value } = await Promise.race([reader.read(), timeout]));
-        } finally {
-          clearTimeout(stallTimer);
-        }
-      }
-
-      // Get complete SSE data lines (buffering partial lines across chunks)
-      const sseDataItems = done
-        ? sseBuffer.flush()
-        : sseBuffer.feed(decoder.decode(value, { stream: true }));
-
-      for (const dataStr of sseDataItems) {
-        if (state.streamClosed) {
-          roundAbortCtrl.abort(new Error("Client disconnected"));
-          break;
-        }
-        const result = interceptor.processChunk(dataStr);
-
-        // Forward thinking deltas to the client
-        if (result.thinkingDelta) {
+        onContentDelta: async (delta) => {
+          state.finalAssistantContent += delta;
+          state.totalContentChars += delta.length;
           await writeSSE(
-            JSON.stringify({
-              type: "thinking",
-              content: result.thinkingDelta,
-            }),
+            JSON.stringify({ type: "content", content: delta }),
           );
-          if (state.streamClosed) break;
-        }
-
-        // Usage from each round's final chunk
-        if (result.usage) {
-          roundUsage = result.usage;
-        }
-
-        // Forward content deltas to the client immediately
-        if (result.contentDelta) {
-          // Record time-to-first-token on first content delta
-          if (currentRound && currentRound.ttftMs === null) {
-            recordTTFT(reqTelemetry, currentRound.startMs);
-          }
-          if (isLocalRequest) llamaManager.markChunkReceived();
-          assistantContent += result.contentDelta;
-          state.finalAssistantContent += result.contentDelta;
-          state.totalContentChars += result.contentDelta.length;
+        },
+        onThinkingDelta: async (delta) => {
           await writeSSE(
-            JSON.stringify({
-              type: "content",
-              content: result.contentDelta,
-            }),
+            JSON.stringify({ type: "thinking", content: delta }),
           );
-          if (state.streamClosed) break;
-        }
-
-        // Tool call complete -- execute tools
-        if (result.isToolCallComplete) {
-          hasToolCalls = true;
-          const toolCalls = interceptor.flushToolCalls();
-
+        },
+        onToolCallsComplete: async (toolCalls, _interceptor, contentSoFar) => {
           // Notify frontend about tool calls
           await writeSSE(
             JSON.stringify({
@@ -265,12 +198,12 @@ export async function executeRound(
               })),
             }),
           );
-          if (state.streamClosed) break;
+          if (state.streamClosed) return false;
 
           // Append assistant message with tool calls (once)
           state.currentMessages.push({
             role: "assistant",
-            content: assistantContent || null,
+            content: contentSoFar || null,
             tool_calls: toolCalls.map((t) => ({
               id: t.id,
               type: "function" as const,
@@ -281,95 +214,14 @@ export async function executeRound(
             })),
           });
 
-          // Pre-compute approval batch info before the tool loop
-          const approvalRequired = toolCalls.filter((tc) =>
-            needsApproval(tc.name, tc.arguments),
+          // Execute tools and append results
+          await executeToolBatch(
+            toolCalls, state, toolCtx, context, roundAbortCtrl,
+            currentRound, writeSSE,
           );
-          let approvalsSeen = 0;
-
-          // Execute each tool call and append results (truncated to save tokens)
-          for (const tc of toolCalls) {
-            state.usedToolNames.add(tc.name);
-            // Notify frontend that tool execution is starting
-            await writeSSE(
-              JSON.stringify({
-                type: "tool_executing",
-                tool_call_id: tc.id,
-                name: tc.name,
-              }),
-            );
-
-            const toolStartMs = Date.now();
-            const isApprovalTool = approvalRequired.includes(tc);
-            if (isApprovalTool) approvalsSeen++;
-            const toolResult = await executeTool(
-              toolCtx.conversationId,
-              tc,
-              isApprovalTool
-                ? { index: approvalsSeen, total: approvalRequired.length }
-                : undefined,
-              {
-                onProgress: (status: string) => {
-                  writeSSE(
-                    JSON.stringify({
-                      type: "tool_executing",
-                      tool_call_id: tc.id,
-                      name: tc.name,
-                      status,
-                    }),
-                  ).catch(() => {});
-                },
-                signal: roundAbortCtrl.signal,
-                uploadedImagePath: toolCtx.uploadedImagePath,
-              },
-            );
-            // Tool completion counts as inference progress -- reset stall detector
-            if (isLocalRequest) llamaManager.markChunkReceived();
-
-            // Record tool call telemetry
-            if (currentRound) {
-              recordToolCall(currentRound, {
-                id: tc.id,
-                name: tc.name,
-                riskTier: getRiskTier(tc.name, tc.arguments),
-                approved: toolResult.status !== "denied",
-                durationMs: Date.now() - toolStartMs,
-                resultStatus: toolResult.status as "success" | "error" | "denied",
-                resultLength: toolResult.content.length,
-              });
-            }
-
-            const isDiscovery =
-              DISCOVERY_TOOLS.has(tc.name) ||
-              (tc.name === "exec_command" &&
-                isCliDiscoveryCommand(tc.arguments?.command as string));
-            const charLimit = isDiscovery
-              ? MAX_DISCOVERY_RESULT_CHARS
-              : MAX_TOOL_RESULT_CHARS;
-            state.currentMessages.push({
-              role: "tool",
-              content: truncateContent(toolResult.content, charLimit),
-              tool_call_id: tc.id,
-            });
-
-            // Notify frontend of tool result
-            await writeSSE(
-              JSON.stringify({
-                type: "tool_result",
-                tool_call_id: tc.id,
-                result: toolResult,
-              }),
-            );
-            if (state.streamClosed) break;
-          }
 
           // --- Stuck detection ---
-          processStuckDetection(
-            toolCalls,
-            state,
-            logTag,
-            toolCtx.conversationId,
-          );
+          processStuckDetection(toolCalls, state, logTag, conversationId);
 
           // Wrap-up nudge: after N tool-calling rounds, tell the model to produce output
           if (state.roundNumber >= WRAP_UP_NUDGE_ROUND) {
@@ -377,7 +229,7 @@ export async function executeRound(
             if (!stuckCheck.stuck) {
               log.warn(
                 `${logTag} Round ${state.roundNumber} -- injecting wrap-up nudge`,
-                toolCtx.conversationId,
+                conversationId,
               );
               state.currentMessages.push({
                 role: "user",
@@ -388,51 +240,149 @@ export async function executeRound(
             }
           }
 
-          // Reset for next round
-          assistantContent = "";
-        }
-
-        if (result.isDone && !hasToolCalls) {
-          // Defense-in-depth: rescue XML tool calls from content when a native-mode
-          // model falls back to emitting XML text instead of structured tool_calls.
+          return !state.streamClosed;
+        },
+        onStreamDone: async (assistantContent, interceptor) => {
           const rescued = interceptor.rescueXmlToolCalls(assistantContent);
           if (rescued.length > 0) {
             log.info(`${logTag} Rescued ${rescued.length} XML tool call(s) from content stream`);
-            // Inject rescued calls into interceptor and trigger dispatch
-            for (let i = 0; i < rescued.length; i++) {
-              const rc = rescued[i];
-              interceptor.injectToolCall(i, rc.id, rc.name, rc.arguments);
-            }
-            result.isToolCallComplete = true;
-            result.isDone = false;
-            // Fall through to the isToolCallComplete handler above
-            continue;
           }
-          streamDone = true;
-          break;
-        }
-      }
-
-      if (streamDone || done) break;
-    }
+          return rescued;
+        },
+        isStreamClosed: () => state.streamClosed,
+        onFirstContent: () => {
+          if (currentRound && currentRound.ttftMs === null) {
+            recordTTFT(reqTelemetry, currentRound.startMs);
+          }
+        },
+        markChunkReceived: isLocalRequest
+          ? () => llamaManager.markChunkReceived()
+          : undefined,
+      },
+      roundAbortCtrl,
+    );
   } catch (readErr) {
     roundAbortCtrl.abort(readErr); // Actively close the fetch connection on any error
     const errorResult = await classifyAndReportStreamError(
-      readErr, state, roundUsage, assistantContent, isRemote,
-      logTag, toolCtx.conversationId, writeSSE,
+      readErr, state, null, "", isRemote,
+      logTag, conversationId, writeSSE,
     );
     if (errorResult) {
-      // Stall / timeout / abort -- SSE error already sent, caller should finalize
-      return { hasToolCalls: false, assistantContent, roundUsage, streamDone: true, finishReason: errorResult };
+      return { hasToolCalls: false, assistantContent: "", roundUsage: null, streamDone: true, finishReason: errorResult };
     }
-    // Unknown error -- re-throw so the caller's outer catch handles it
     throw readErr;
-  } finally {
-    reader.releaseLock();
   }
 
-  const finishReason = hasToolCalls ? "tool_calls" as const : "stop" as const;
-  return { hasToolCalls, assistantContent, roundUsage, streamDone, finishReason };
+  const finishReason = streamResult.hasToolCalls ? "tool_calls" as const : "stop" as const;
+  return {
+    hasToolCalls: streamResult.hasToolCalls,
+    assistantContent: streamResult.content,
+    roundUsage: streamResult.usage,
+    streamDone: streamResult.streamDone,
+    finishReason,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Tool batch execution
+// ---------------------------------------------------------------------------
+
+/**
+ * Execute a batch of tool calls, recording results in message history and
+ * sending SSE progress events. Extracted from the inline tool-call handler
+ * to keep `executeRound` readable.
+ */
+async function executeToolBatch(
+  toolCalls: ToolCall[],
+  state: RoundState,
+  toolCtx: RoundToolContext,
+  context: RoundContext,
+  roundAbortCtrl: AbortController,
+  currentRound: RoundTelemetry | null,
+  writeSSE: (data: string) => Promise<void>,
+): Promise<void> {
+  const { isLocalRequest } = context;
+
+  // Pre-compute approval batch info before the tool loop
+  const approvalRequired = toolCalls.filter((tc) =>
+    needsApproval(tc.name, tc.arguments),
+  );
+  let approvalsSeen = 0;
+
+  for (const tc of toolCalls) {
+    state.usedToolNames.add(tc.name);
+    // Notify frontend that tool execution is starting
+    await writeSSE(
+      JSON.stringify({
+        type: "tool_executing",
+        tool_call_id: tc.id,
+        name: tc.name,
+      }),
+    );
+
+    const toolStartMs = Date.now();
+    const isApprovalTool = approvalRequired.includes(tc);
+    if (isApprovalTool) approvalsSeen++;
+    const toolResult = await executeTool(
+      toolCtx.conversationId,
+      tc,
+      isApprovalTool
+        ? { index: approvalsSeen, total: approvalRequired.length }
+        : undefined,
+      {
+        onProgress: (status: string) => {
+          writeSSE(
+            JSON.stringify({
+              type: "tool_executing",
+              tool_call_id: tc.id,
+              name: tc.name,
+              status,
+            }),
+          ).catch(() => {});
+        },
+        signal: roundAbortCtrl.signal,
+        uploadedImagePath: toolCtx.uploadedImagePath,
+      },
+    );
+    // Tool completion counts as inference progress -- reset stall detector
+    if (isLocalRequest) llamaManager.markChunkReceived();
+
+    // Record tool call telemetry
+    if (currentRound) {
+      recordToolCall(currentRound, {
+        id: tc.id,
+        name: tc.name,
+        riskTier: getRiskTier(tc.name, tc.arguments),
+        approved: toolResult.status !== "denied",
+        durationMs: Date.now() - toolStartMs,
+        resultStatus: toolResult.status as "success" | "error" | "denied",
+        resultLength: toolResult.content.length,
+      });
+    }
+
+    const isDiscovery =
+      DISCOVERY_TOOLS.has(tc.name) ||
+      (tc.name === "exec_command" &&
+        isCliDiscoveryCommand(tc.arguments?.command as string));
+    const charLimit = isDiscovery
+      ? MAX_DISCOVERY_RESULT_CHARS
+      : MAX_TOOL_RESULT_CHARS;
+    state.currentMessages.push({
+      role: "tool",
+      content: truncateContent(toolResult.content, charLimit),
+      tool_call_id: tc.id,
+    });
+
+    // Notify frontend of tool result
+    await writeSSE(
+      JSON.stringify({
+        type: "tool_result",
+        tool_call_id: tc.id,
+        result: toolResult,
+      }),
+    );
+    if (state.streamClosed) break;
+  }
 }
 
 // ---------------------------------------------------------------------------

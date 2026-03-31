@@ -5,6 +5,7 @@ import { indexToolResult } from "../services/toolResultStore.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
 import { extractMcpText } from "../utils/mcpHelpers.js";
 import { createLogger } from "../utils/logger.js";
+import { str, num } from "../utils/toolArgs.js";
 
 const log = createLogger("internet-search");
 
@@ -13,7 +14,7 @@ const VALID_TIME_RANGES = new Set(["day", "week", "month", "year"]);
 const LANGUAGE_PATTERN = /^[a-z]{2}(-[A-Z]{2})?$/;
 
 registerTool("internet_search", async (args, context) => {
-  const query = String(args.query ?? "").trim();
+  const query = str(args, "query").trim();
 
   if (!query) {
     return "Error: no search query provided";
@@ -29,21 +30,21 @@ registerTool("internet_search", async (args, context) => {
 
   const mcpArgs: Record<string, unknown> = { query };
   if (args.pageno !== undefined && args.pageno !== null) {
-    const page = Number(args.pageno);
+    const page = num(args, "pageno", 0);
     if (!Number.isFinite(page) || page < 1 || page > 20) {
       return "Error: pageno must be between 1 and 20";
     }
     mcpArgs.pageno = page;
   }
   if (args.time_range) {
-    const tr = String(args.time_range);
+    const tr = str(args, "time_range");
     if (!VALID_TIME_RANGES.has(tr)) {
       return `Error: invalid time_range "${tr}". Must be one of: day, week, month, year`;
     }
     mcpArgs.time_range = tr;
   }
   if (args.language) {
-    const lang = String(args.language);
+    const lang = str(args, "language");
     if (!LANGUAGE_PATTERN.test(lang)) {
       return `Error: invalid language code "${lang}". Expected format: "en" or "en-US"`;
     }

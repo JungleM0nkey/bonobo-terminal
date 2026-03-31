@@ -4,11 +4,12 @@ import { extractCrawl4aiMarkdown } from "./crawl4aiUtils.js";
 import { filterByIntent } from "../services/toolResultStore.js";
 import { getSessionState } from "../services/sessionState.js";
 import { extractMcpText } from "../utils/mcpHelpers.js";
+import { str, num } from "../utils/toolArgs.js";
 
 const FILTER_THRESHOLD = 8000;
 
 registerTool("web_crawl", async (args, context) => {
-  const url = String(args.url ?? "");
+  const url = str(args, "url");
 
   if (!url.startsWith("http://") && !url.startsWith("https://")) {
     return "Error: URL must start with http:// or https://";
@@ -20,10 +21,10 @@ registerTool("web_crawl", async (args, context) => {
 
   const crawlArgs: Record<string, unknown> = { url };
 
-  const maxDepth = args.max_depth !== undefined ? Math.min(Number(args.max_depth), 3) : 1;
+  const maxDepth = args.max_depth !== undefined ? Math.min(num(args, "max_depth", 1), 3) : 1;
   crawlArgs.max_depth = maxDepth;
 
-  const maxPages = args.max_pages !== undefined ? Math.min(Number(args.max_pages), 20) : 5;
+  const maxPages = args.max_pages !== undefined ? Math.min(num(args, "max_pages", 5), 20) : 5;
   crawlArgs.max_pages = maxPages;
 
   const result = await mcpClient.callTool("crawl4ai", "crawl", crawlArgs);

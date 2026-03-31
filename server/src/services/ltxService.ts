@@ -1,5 +1,6 @@
 import { createLogger } from "../utils/logger.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
+import { fireAndForget } from "../utils/fireAndForget.js";
 import { AsyncLock } from "../utils/asyncLock.js";
 import { llamaManager } from "./llamaManager.js";
 import { MELMBOX_HOST } from "../config/networkRegistry.js";
@@ -25,6 +26,7 @@ const FAILURE_WINDOW_MS = 5 * 60 * 1000;
 const VRAM_THRESHOLD_MB = 4096;
 const VRAM_MAX_AFTER_UNLOAD_MB = 6144;
 const OLLAMA_PORT = 11434;
+const RAM_MIN_AVAILABLE_MB = 8192; // Require at least 8 GB available RAM before starting
 
 // Docker containers to stop/start on melmbox for RAM headroom.
 // The text encoder runs on CPU and needs ~11 GB RAM.
@@ -204,6 +206,34 @@ class LtxService {
     }
   }
 
+  // ---- RAM pre-flight -----------------------------------------------------
+
+  /**
+   * Check available RAM on melmbox. ComfyUI's LTX-2.3 pipeline peaks at
+   * ~23 GB RSS during video generation. If available RAM (after freeRam()
+   * stops heavy containers) is too low, refuse to start.
+   */
+  private async checkRam(): Promise<void> {
+    const { stdout, exitCode } = await this.sshExec(
+      "awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo",
+    );
+    if (exitCode !== 0) {
+      log.warn("RAM check failed, proceeding anyway");
+      return;
+    }
+    const availableMb = parseInt(stdout, 10);
+    if (Number.isNaN(availableMb)) return;
+
+    log.info(`Available RAM: ${availableMb} MB (minimum: ${RAM_MIN_AVAILABLE_MB} MB)`);
+
+    if (availableMb < RAM_MIN_AVAILABLE_MB) {
+      throw new Error(
+        `Insufficient RAM on melmbox: ${availableMb} MB available, need ${RAM_MIN_AVAILABLE_MB} MB. ` +
+        `Free memory or stop services before starting LTX.`,
+      );
+    }
+  }
+
   // ---- Failure tracking ---------------------------------------------------
 
   private recordFailure(): void {
@@ -290,6 +320,9 @@ class LtxService {
       try {
         // Free RAM by stopping heavy containers
         await this.freeRam();
+
+        // RAM pre-flight (after freeing containers)
+        await this.checkRam();
 
         // VRAM pre-flight
         await this.checkVram();
@@ -459,9 +492,9 @@ ltxService.checkHealth().then((health) => {
     ltxService.scheduleShutdown();
   } else {
     // No LTX running — restore heavy containers if they were left stopped
-    ltxService.restoreContainersIfNeeded();
+    fireAndForget(ltxService.restoreContainersIfNeeded(), "ltx-restore-containers");
   }
 }).catch(() => {
   // ComfyUI unreachable — restore containers defensively
-  ltxService.restoreContainersIfNeeded().catch(() => {});
+  fireAndForget(ltxService.restoreContainersIfNeeded(), "ltx-restore-containers");
 });
