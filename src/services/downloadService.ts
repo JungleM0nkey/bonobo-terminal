@@ -114,6 +114,16 @@ export function streamProgress(
   return controller;
 }
 
+/** Fetch the JSON content of a completed dump file by download ID. */
+export async function fetchDumpContent(id: string): Promise<unknown> {
+  const res = await apiFetch(`/api/downloads/${id}/content`);
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: "Failed to load dump" }));
+    throw new Error(err.error ?? "Failed to load dump");
+  }
+  return res.json();
+}
+
 // ---------------------------------------------------------------------------
 
 function mapEntry(e: Record<string, unknown>): DownloadItem {

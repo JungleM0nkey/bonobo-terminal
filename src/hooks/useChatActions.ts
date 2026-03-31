@@ -62,47 +62,33 @@ export function useChatActions({
     [showToast, chatContentRef, setFlashKey],
   );
 
-  // --- Tab context menu: debug dump ---
+  // --- Tab context menu: debug dump (saves to server/dumps/ + appears in Downloads tab) ---
   const handleTabDump = useCallback(
     async (convId: string) => {
       try {
-        const res = await apiFetch(`/api/chat/${convId}/debug-dump`);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const serverDump = await res.json();
-
         const conv = useAppStore.getState().conversations.get(convId);
-        const dump = {
-          ...serverDump,
-          conversation: {
-            ...serverDump.conversation,
-            messageCount: conv?.messages.length ?? 0,
-            firstMessageAt: conv?.messages[0]?.timestamp
-              ? new Date(conv.messages[0].timestamp).toISOString()
-              : null,
-            lastMessageAt: conv?.messages.length
-              ? new Date(
-                  conv.messages[conv.messages.length - 1].timestamp,
-                ).toISOString()
-              : null,
-          },
-          messages: conv?.messages ?? [],
-        };
-
-        const blob = new Blob([JSON.stringify(dump, null, 2)], {
-          type: "application/json",
+        const res = await apiFetch(`/api/chat/${convId}/debug-dump`, {
+          method: "POST",
+          body: JSON.stringify({ messages: conv?.messages ?? [] }),
         });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `dump-${convId.slice(0, 8)}-${Date.now()}.json`;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(url), 200);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const result = await res.json();
 
-        const reqCount = serverDump.requests?.length ?? 0;
-        const msgCount = conv?.messages.length ?? 0;
-        showToast(
-          `Debug dump saved (${reqCount} requests, ${msgCount} messages)`,
-        );
+        // Insert into Downloads store so the entry appears immediately
+        useAppStore.getState().addDownload({
+          id: result.downloadId,
+          url: `debug-dump://${convId}`,
+          filename: result.filename,
+          status: "complete",
+          downloaded: result.totalBytes,
+          total: result.totalBytes,
+          speed: 0,
+          percent: 100,
+          path: result.path,
+        });
+
+        showToast(`Debug dump saved: ${result.filename}`);
+        useAppStore.getState().setActiveRightTab("downloads");
       } catch {
         showToast("Failed to export debug dump");
       }

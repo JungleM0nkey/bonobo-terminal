@@ -1,8 +1,11 @@
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
+import { resolve } from "path";
+import { readFileSync, existsSync } from "fs";
 import { downloadManager, type DownloadEntry } from "../services/downloadManager.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
+import { DUMPS_DIR } from "../config/paths.js";
 
 const downloadRoutes = new Hono();
 
@@ -124,6 +127,33 @@ downloadRoutes.delete("/downloads/:id", (c) => {
   const removed = downloadManager.cancelDownload(id);
   if (!removed) return c.json({ error: "Download not found" }, 404);
   return c.body(null, 204);
+});
+
+// GET /downloads/:id/content — read a completed dump file's JSON content
+downloadRoutes.get("/downloads/:id/content", (c) => {
+  const id = c.req.param("id");
+  const entry = downloadManager.getDownload(id);
+  if (!entry) return c.json({ error: "Download not found" }, 404);
+  if (entry.status !== "complete" || !entry.destPath) {
+    return c.json({ error: "Download not complete" }, 400);
+  }
+
+  // Only serve files inside the dumps directory (path traversal guard)
+  const realPath = resolve(entry.destPath);
+  if (!realPath.startsWith(resolve(DUMPS_DIR) + "/")) {
+    return c.json({ error: "Content viewing is only supported for dump files" }, 403);
+  }
+  if (!existsSync(realPath)) {
+    return c.json({ error: "File not found on disk" }, 404);
+  }
+
+  try {
+    const raw = readFileSync(realPath, "utf-8");
+    const data = JSON.parse(raw);
+    return c.json(data);
+  } catch {
+    return c.json({ error: "Failed to read dump file" }, 500);
+  }
 });
 
 // ---------------------------------------------------------------------------

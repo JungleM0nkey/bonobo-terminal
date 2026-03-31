@@ -292,8 +292,10 @@
 .loadingDots {
   display: inline-block;
   width: 1.2em;
+  min-width: 1.2em;
   text-align: left;
   vertical-align: baseline;
+  overflow: hidden;
 }
 
 .loadingDots::after {

@@ -54,8 +54,15 @@ export function StatusBar() {
 
   const toolGroups = useMemo(() => getActiveGroups(activeTools), [activeTools]);
 
+  const presetProvider = useAppStore((s) => s.presetProvider);
+
   const statusColor = presetIsRemote ? "cyan" : (LLAMA_STATUS_COLOR[llamaStatus] ?? "gray");
   const statusLabel = presetIsRemote ? "remote" : (LLAMA_STATUS_LABEL[llamaStatus] ?? llamaStatus);
+  const displayLabel = presetIsRemote
+    ? `remote: ${presetProvider ?? "api"}`
+    : llamaStatus === "running"
+      ? "local: ik_llama.cpp"
+      : statusLabel;
   const statusTooltip = presetIsRemote
     ? `Remote API: ${presetLabel}`
     : llamaError
@@ -67,7 +74,7 @@ export function StatusBar() {
       <Tooltip label={statusTooltip} withArrow>
         <span className={classes.tag}>
           <span className={classes.dot} data-color={statusColor} />
-          {presetIsRemote ? "remote" : statusLabel}
+          {displayLabel}
         </span>
       </Tooltip>
       {isStreaming && (

@@ -11,9 +11,17 @@ import {
   clearOverridesFor,
   validateOverrides,
   setActivePresetId,
+  resolvePreset,
   type OverridableFields,
 } from "../config/presetOverrides.js";
 import { findPreset } from "../config/modelPresets.js";
+import {
+  insertSpeedTest,
+  getSpeedTests,
+  getLatestSpeeds,
+  deleteSpeedTest,
+  type ConfigSnapshot,
+} from "../services/speedTestDb.js";
 
 const llamaRoutes = new Hono();
 
@@ -215,15 +223,67 @@ llamaRoutes.post("/llama/speed-test", async (c) => {
     return c.json({ error: "Speed test already in progress" }, 409);
   }
 
+  const body = await c.req.json<{ presetId?: string }>().catch(() => ({} as { presetId?: string }));
+  const presetId = body.presetId ?? llamaManager.getConfig()?.activePresetId ?? "unknown";
+  const preset = findPreset(presetId);
+  const resolved = resolvePreset(presetId);
+
   speedTestRunning = true;
   try {
     const result = await runSpeedTest();
-    return c.json(result);
+
+    // Build config snapshot from resolved preset (base + overrides)
+    const snapshot: ConfigSnapshot = {};
+    if (resolved) {
+      const src = resolved as unknown as Record<string, unknown>;
+      for (const key of [
+        "gpuLayers", "autoFit", "fitMargin", "cpuMoe",
+        "contextSize", "batchSize", "ubatchSize", "cacheTypeK", "cacheTypeV", "cacheRam",
+        "threads", "parallelSlots", "flashAttention",
+        "specType", "specNgramSizeN", "draftMin", "draftMax",
+        "nativeToolCalling", "thinkingBudget",
+      ] as const) {
+        const val = src[key];
+        if (val !== undefined) (snapshot as Record<string, unknown>)[key] = val;
+      }
+    }
+
+    const record = insertSpeedTest({
+      presetId,
+      presetLabel: preset?.label ?? presetId,
+      tokensPerSecond: result.tokensPerSecond,
+      ttftMs: result.ttftMs,
+      completionTokens: result.completionTokens,
+      promptTokens: result.promptTokens,
+      totalMs: result.totalMs,
+      configSnapshot: snapshot,
+    });
+
+    return c.json(record);
   } catch (err) {
     return c.json({ error: getErrorMessage(err) }, 500);
   } finally {
     speedTestRunning = false;
   }
+});
+
+// GET /api/llama/speed-tests/latest — latest t/s per preset (for card display)
+llamaRoutes.get("/llama/speed-tests/latest", (c) => {
+  return c.json(getLatestSpeeds());
+});
+
+// GET /api/llama/speed-tests/:presetId — full history for a preset
+llamaRoutes.get("/llama/speed-tests/:presetId", (c) => {
+  const presetId = c.req.param("presetId");
+  return c.json(getSpeedTests(presetId));
+});
+
+// DELETE /api/llama/speed-tests/:id — delete a single record
+llamaRoutes.delete("/llama/speed-tests/:id", (c) => {
+  const id = Number(c.req.param("id"));
+  if (!Number.isFinite(id)) return c.json({ error: "Invalid ID" }, 400);
+  const deleted = deleteSpeedTest(id);
+  return c.json({ deleted });
 });
 
 /** Send a short prompt to the running llama-server and measure generation speed. */

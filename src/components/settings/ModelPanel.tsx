@@ -24,6 +24,7 @@ import { useLlamaActions } from "../../hooks/useLlamaActions";
 import type { ModelPreset, LlamaConfig, SyntheticStatusData, PresetTag, CrashRecord } from "./modelPanelTypes";
 import { formatQuotaRenewal, extractTags, formatContext, extractSpeed, formatFileSize } from "./modelPanelTypes";
 import { InferenceTuning } from "./InferenceTuning";
+import { SpeedTestModal } from "./SpeedTestModal";
 import classes from "./ModelPanel.module.css";
 
 const API_KEY_INPUT_STYLES = {
@@ -77,8 +78,8 @@ export function ModelPanel({ mode }: ModelPanelProps) {
   // Per-provider usage/spending (for providers with pricing)
   const [providerUsage, setProviderUsage] = useState<Record<string, { spent: number; budget: number; inputTokens: number; outputTokens: number }>>({});
 
-  // Speed test (per-preset map so results persist across restarts)
-  const [speedTestRunning, setSpeedTestRunning] = useState(false);
+  // Speed test modal + persisted results
+  const [speedModalOpen, setSpeedModalOpen] = useState(false);
   const [measuredSpeeds, setMeasuredSpeeds] = useState<Record<string, number>>({});
 
   // Synthetic quota (kept for backward compat with appStore)
@@ -290,21 +291,17 @@ export function ModelPanel({ mode }: ModelPanelProps) {
     setTimeout(() => setTokenCopied(false), FEEDBACK_RESET_MS);
   }, [config, setAuthToken]);
 
-  const handleSpeedTest = useCallback(async () => {
-    if (speedTestRunning || llamaStatus !== "running" || !activePresetId) return;
-    setSpeedTestRunning(true);
-    try {
-      const res = await apiFetch("/api/llama/speed-test", { method: "POST" });
-      if (res.ok) {
-        const data = await res.json();
-        setMeasuredSpeeds((prev) => ({ ...prev, [activePresetId]: data.tokensPerSecond }));
-      }
-    } catch {
-      // silently fail — user can retry
-    } finally {
-      setSpeedTestRunning(false);
-    }
-  }, [speedTestRunning, llamaStatus, activePresetId]);
+  // Load persisted latest speeds on mount
+  useEffect(() => {
+    apiFetch("/api/llama/speed-tests/latest")
+      .then((res) => res.ok ? res.json() : {})
+      .then((data) => setMeasuredSpeeds(data))
+      .catch(() => {});
+  }, []);
+
+  const handleSpeedMeasured = useCallback((pid: string, tps: number) => {
+    setMeasuredSpeeds((prev) => ({ ...prev, [pid]: tps }));
+  }, []);
 
   // Auto-fill auth token on first load
   useEffect(() => {
@@ -492,14 +489,13 @@ export function ModelPanel({ mode }: ModelPanelProps) {
                           const actionsDisabled = isStopping || !!actionLoading;
                           return (
                             <span className={classes.resourceActions} data-disabled={isStopping || undefined}>
-                              <Tooltip label={speedTestRunning ? "Benchmarking..." : "Measure speed"}>
+                              <Tooltip label="Speed test">
                                 <span
                                   className={classes.presetStop}
-                                  data-loading={speedTestRunning || undefined}
                                   role="button"
-                                  onClick={actionsDisabled || speedTestRunning ? undefined : () => handleSpeedTest()}
+                                  onClick={actionsDisabled ? undefined : () => setSpeedModalOpen(true)}
                                 >
-                                  {speedTestRunning ? <Loader size={10} color="var(--mantine-color-dimmed)" /> : <IconGauge size={12} />}
+                                  <IconGauge size={12} />
                                 </span>
                               </Tooltip>
                               <Tooltip label="Restart model">
@@ -673,6 +669,7 @@ export function ModelPanel({ mode }: ModelPanelProps) {
                   {!collapsed && groupPresets.map((p) => {
                     const isActive = p.id === activePresetId;
                     const isDisabled = swapping || (!isConnected && !isActive);
+                    const isLoading = p.id === activePresetId && swapping;
                     const tags = extractTags(p);
                     const ctx = formatContext(p.contextSize);
                     const cost = p.pricing
@@ -684,6 +681,7 @@ export function ModelPanel({ mode }: ModelPanelProps) {
                         type="button"
                         className={classes.presetItem}
                         data-active={isActive || undefined}
+                        data-loading={isLoading || undefined}
                         disabled={isDisabled}
                         onClick={() => handleSwap(p.id)}
                       >
@@ -707,6 +705,7 @@ export function ModelPanel({ mode }: ModelPanelProps) {
                             <span className={classes.presetProvider}>{provider}</span>
                           </span>
                         </span>
+                        {isLoading && <span className={classes.presetLoadingBar} />}
                       </button>
                     );
                   })}
@@ -738,6 +737,17 @@ export function ModelPanel({ mode }: ModelPanelProps) {
             );
           })}
         </>
+      )}
+      {activePresetId && !activePreset?.remote && (
+        <SpeedTestModal
+          opened={speedModalOpen}
+          onClose={() => setSpeedModalOpen(false)}
+          presetId={activePresetId}
+          presetLabel={activePreset?.label ?? activePresetId}
+          isRunning={llamaStatus === "running"}
+          onRestartNeeded={() => handleAction("restart")}
+          onSpeedMeasured={handleSpeedMeasured}
+        />
       )}
     </div>
   );

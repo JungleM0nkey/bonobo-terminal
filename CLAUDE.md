@@ -367,7 +367,7 @@ Bad queries (use Grep/Glob instead):
 - **Runtime**: Bun (not Node). Tests use `bun:test`. Imports use `.js` extension for ESM compatibility.
 - **Auth**: All API/WS requests require `Authorization: Bearer <token>`. Token is in `server/.auth-token`.
 - **No emojis** in LLM output — enforced in system prompt.
-- **SSE event types**: `tools`, `content`, `thinking`, `tool_calls`, `tool_result`, `tool_executing`, `usage`, `[DONE]`.
+- **SSE event types**: `tools`, `content`, `thinking`, `tool_calls`, `tool_result`, `tool_executing`, `usage`, `fallback`, `rate_limit`, `auth_error`, `error`, `[DONE]`.
 
 ## Known Issues
 

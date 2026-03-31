@@ -136,8 +136,9 @@ export function createRoundAbortController(
  * Attempt to stream from the LLM, handling:
  * 1. Local model liveness pre-check
  * 2. Remote-to-local fallback on rate limit / 5xx
- * 3. Auto-restart retry on local model crash
- * 4. Non-recoverable error reporting
+ * 3. Auth error (401/403) — prompt user to update key or switch model
+ * 4. Auto-restart retry on local model crash
+ * 5. Non-recoverable error reporting
  *
  * Returns the Response on success, or signals that the error was already
  * communicated to the client via SSE (caller should stop the round).
@@ -211,6 +212,8 @@ export async function attemptLLMRequest(
       remoteConfig &&
       err instanceof LLMError &&
       err.status >= 400 &&
+      err.status !== 401 &&
+      err.status !== 403 &&
       hasImageContent(messages)
     ) {
       log.warn(
@@ -237,6 +240,30 @@ export async function attemptLLMRequest(
         log.warn(`${logTag} Retry without image also failed: ${getErrorMessage(retryErr)}`, conversationId);
         // Fall through to other error paths
       }
+    }
+
+    // -----------------------------------------------------------------------
+    // Path A3: Remote auth error (401/403) -- prompt user to fix key or switch model
+    // -----------------------------------------------------------------------
+    if (
+      remoteConfig &&
+      err instanceof LLMError &&
+      (err.status === 401 || err.status === 403)
+    ) {
+      const errDetail = getErrorMessage(err);
+      log.warn(
+        `${logTag} Remote auth error (${err.status}) — prompting user`,
+        conversationId,
+      );
+      await writeSSE(
+        JSON.stringify({
+          type: "auth_error",
+          error: errDetail,
+          status: err.status,
+        }),
+      );
+      await writeSSE("[DONE]");
+      return { ok: false, errorHandled: true };
     }
 
     // -----------------------------------------------------------------------

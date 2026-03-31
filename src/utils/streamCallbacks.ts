@@ -87,6 +87,18 @@ export function createStreamCallbacks(opts: StreamCallbacksOptions) {
       }
       state.pendingToolCalls.delete(data.tool_call_id);
     },
+    onAuthError: (data: { error: string; status: number }) => {
+      if (state.rafId !== null) { cancelAnimationFrame(state.rafId); state.rafId = null; }
+      const errorBlock = `\n\n<!--AUTH_ERROR:${data.error}-->`;
+      if (state.accumulated) {
+        state.accumulated += errorBlock;
+        useAppStore.getState().updateLastMessage(conversationId, state.accumulated);
+      } else {
+        useAppStore.getState().updateLastMessage(conversationId, errorBlock);
+      }
+      useAppStore.getState().setStreaming(conversationId, false);
+      abortControllers.delete(conversationId);
+    },
     onRateLimit: (data: { error: string; retryAfter?: number | null }) => {
       if (state.rafId !== null) { cancelAnimationFrame(state.rafId); state.rafId = null; }
       const retryMsg = data.retryAfter ? ` (retry in ${data.retryAfter}s)` : "";

@@ -181,7 +181,7 @@ export async function streamChatCompletion(
     }
     throw new LLMError({
       message: isRemote
-        ? `Remote API error (${response.status})`
+        ? `Remote API error (${response.status}): ${text.slice(0, 200)}`
         : `LLM server error ${response.status}: ${text.slice(0, 200)}`,
       status: response.status,
       retryAfter,

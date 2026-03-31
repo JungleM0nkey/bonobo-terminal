@@ -79,6 +79,8 @@ export interface RoundState {
   totalContentChars: number;
   /** Accumulated assistant content for post-hoc memory extraction. */
   finalAssistantContent: string;
+  /** Accumulated thinking/reasoning text (for content rescue on empty responses). */
+  accumulatedThinking: string;
   /** Tool names invoked across rounds (for pruning). */
   usedToolNames: Set<string>;
   /** Stuck detector instance. */
@@ -182,6 +184,7 @@ export async function executeRound(
           );
         },
         onThinkingDelta: async (delta) => {
+          state.accumulatedThinking += delta;
           await writeSSE(
             JSON.stringify({ type: "thinking", content: delta }),
           );

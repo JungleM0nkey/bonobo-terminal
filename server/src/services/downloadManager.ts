@@ -1,10 +1,50 @@
 import EasyDl from "easydl";
-import { resolve, basename } from "path";
-import { mkdirSync, existsSync, unlinkSync, readdirSync } from "fs";
+import { resolve, basename, join } from "path";
+import { mkdirSync, existsSync, unlinkSync, readdirSync, readFileSync, writeFileSync, renameSync, copyFileSync } from "fs";
 import { EventEmitter } from "events";
 import { LIMITS } from "../config/limits.js";
+import { createLogger } from "../utils/logger.js";
 
+const log = createLogger("downloads");
 const MAX_CONCURRENT = 5;
+const MAX_PERSISTED = 200;
+
+// ---------------------------------------------------------------------------
+// Persistence — server/data/downloads.json
+// ---------------------------------------------------------------------------
+
+const DATA_DIR = join(import.meta.dir, "../../data");
+const DOWNLOADS_PATH = join(DATA_DIR, "downloads.json");
+
+function ensureDataDir(): void {
+  if (!existsSync(DATA_DIR)) mkdirSync(DATA_DIR, { recursive: true });
+}
+
+function loadPersistedEntries(): DownloadEntry[] {
+  if (!existsSync(DOWNLOADS_PATH)) return [];
+  try {
+    const raw = readFileSync(DOWNLOADS_PATH, "utf-8");
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed as DownloadEntry[];
+  } catch (err) {
+    log.warn(`downloads.json is corrupt, starting fresh: ${err}`);
+    return [];
+  }
+}
+
+function saveEntries(entries: DownloadEntry[]): void {
+  ensureDataDir();
+  const trimmed = entries.slice(-MAX_PERSISTED);
+  const tmpPath = `${DOWNLOADS_PATH}.tmp`;
+  const bakPath = `${DOWNLOADS_PATH}.bak`;
+  const serialized = JSON.stringify(trimmed, null, 2);
+  writeFileSync(tmpPath, serialized, "utf-8");
+  if (existsSync(DOWNLOADS_PATH)) {
+    try { copyFileSync(DOWNLOADS_PATH, bakPath); } catch { /* non-fatal */ }
+  }
+  renameSync(tmpPath, DOWNLOADS_PATH);
+}
 
 /** Reject URLs targeting private/internal networks or non-HTTP schemes. */
 function validateUrl(url: string): void {
@@ -83,6 +123,25 @@ class DownloadManager extends EventEmitter {
     if (!existsSync(this.downloadDir)) {
       mkdirSync(this.downloadDir, { recursive: true });
     }
+    this._loadFromDisk();
+  }
+
+  /** Restore persisted entries; reset any interrupted downloads to error. */
+  private _loadFromDisk() {
+    const entries = loadPersistedEntries();
+    let resetCount = 0;
+    for (const entry of entries) {
+      if (entry.status === "downloading" || entry.status === "queued" || entry.status === "paused") {
+        entry.status = "error";
+        entry.error = "Server restarted";
+        entry.speed = 0;
+        resetCount++;
+      }
+      this.downloads.set(entry.id, entry);
+    }
+    if (entries.length > 0) {
+      log.info(`Loaded ${entries.length} download entries from disk${resetCount > 0 ? ` (${resetCount} interrupted)` : ""}`);
+    }
   }
 
   /** Start a new download. Returns the entry immediately (metadata resolved async). */
@@ -127,6 +186,7 @@ class DownloadManager extends EventEmitter {
     };
 
     this.downloads.set(id, entry);
+    this._persist();
     this._startInstance(id, entry);
     return entry;
   }
@@ -144,6 +204,7 @@ class DownloadManager extends EventEmitter {
 
     entry.status = "paused";
     entry.speed = 0;
+    this._persist();
     this.emit("update", id, entry);
     return entry;
   }
@@ -154,6 +215,7 @@ class DownloadManager extends EventEmitter {
     if (!entry || entry.status !== "paused") return entry ?? null;
 
     entry.status = "queued";
+    this._persist();
     this.emit("update", id, entry);
     this._startInstance(id, entry);
     return entry;
@@ -174,6 +236,7 @@ class DownloadManager extends EventEmitter {
     this._cleanupChunks(entry.destPath);
 
     this.downloads.delete(id);
+    this._persist();
     this.emit("removed", id);
     return true;
   }
@@ -196,6 +259,7 @@ class DownloadManager extends EventEmitter {
       percent: 100,
     };
     this.downloads.set(id, entry);
+    this._persist();
     this.emit("update", id, entry);
     return entry;
   }
@@ -236,6 +300,7 @@ class DownloadManager extends EventEmitter {
         const limitGb = (LIMITS.maxDownloadSizeBytes / 1024 / 1024 / 1024).toFixed(1);
         entry.status = "error";
         entry.error = `File size ${sizeGb} GB exceeds ${limitGb} GB limit. Use exec_command with wget/curl for larger files.`;
+        this._persist();
         this.emit("update", id, entry);
         return;
       }
@@ -258,6 +323,7 @@ class DownloadManager extends EventEmitter {
       entry.speed = 0;
       entry.downloaded = entry.total;
       this.instances.delete(id);
+      this._persist();
       this.emit("update", id, entry);
     });
 
@@ -266,6 +332,7 @@ class DownloadManager extends EventEmitter {
       entry.error = err.message;
       entry.speed = 0;
       this.instances.delete(id);
+      this._persist();
       this.emit("update", id, entry);
     });
 
@@ -279,6 +346,19 @@ class DownloadManager extends EventEmitter {
     }
     this.instances.clear();
     this.downloads.clear();
+  }
+
+  /** Persist current entries to disk (excludes transient fields like speed). */
+  private _persist() {
+    try {
+      const entries = Array.from(this.downloads.values()).map((e) => ({
+        ...e,
+        speed: 0, // transient — not meaningful after reload
+      }));
+      saveEntries(entries);
+    } catch (err) {
+      log.warn(`Failed to persist downloads: ${err}`);
+    }
   }
 
   /** Remove leftover chunk files (EasyDL creates .0, .1, etc.) */

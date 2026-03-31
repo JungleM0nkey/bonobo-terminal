@@ -11,6 +11,7 @@ interface SSECallbacks {
   onUsage?: (usage: { prompt_tokens: number; completion_tokens: number; total_tokens: number }) => void;
   onFallback?: (data: { from: string; reason: string; retryAfter?: number | null }) => void;
   onRateLimit?: (data: { error: string; retryAfter?: number | null }) => void;
+  onAuthError?: (data: { error: string; status: number }) => void;
   onDone: () => void;
   onError: (error: Error) => void;
 }
@@ -128,6 +129,14 @@ async function readSSEStream(
             callbacks.onRateLimit?.({
               error: parsed.error,
               retryAfter: parsed.retryAfter,
+            });
+            continue;
+          }
+
+          if (parsed.type === "auth_error") {
+            callbacks.onAuthError?.({
+              error: parsed.error ?? "Authentication failed",
+              status: parsed.status ?? 401,
             });
             continue;
           }

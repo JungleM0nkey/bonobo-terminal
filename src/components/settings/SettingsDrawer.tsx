@@ -44,6 +44,19 @@ export function SettingsDrawer() {
   const computedColorScheme = useComputedColorScheme("dark", { getInitialValueInEffect: true });
   const isDark = computedColorScheme === "dark";
   const [activeTab, setActiveTab] = useState<SettingsTab>("local");
+  const settingsRequestedTab = useAppStore((s) => s.settingsRequestedTab);
+
+  // Apply requested tab when settings opens with a specific tab target
+  useEffect(() => {
+    if (settingsOpen && settingsRequestedTab) {
+      const valid: SettingsTab[] = ["local", "remote", "toolbox", "general"];
+      if (valid.includes(settingsRequestedTab as SettingsTab)) {
+        setActiveTab(settingsRequestedTab as SettingsTab);
+      }
+      useAppStore.setState({ settingsRequestedTab: null });
+    }
+  }, [settingsOpen, settingsRequestedTab]);
+
   const [inferenceDropdownOpen, setInferenceDropdownOpen] = useState(false);
   const inferenceRef = useRef<HTMLDivElement>(null);
   const [sourceModalOpen, setSourceModalOpen] = useState(false);

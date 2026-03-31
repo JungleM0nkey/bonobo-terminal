@@ -84,7 +84,18 @@ export class StreamInterceptor {
     // Structured reasoning (Kimi-K2.5 uses "reasoning", DeepSeek uses "reasoning_content")
     const reasoning = choice.delta?.reasoning_content ?? choice.delta?.reasoning;
     if (reasoning) {
-      result.thinkingDelta = (result.thinkingDelta ?? "") + reasoning;
+      // Detect DeepSeek proprietary DSML tool-call markup leaking into reasoning.
+      // The model sometimes emits <｜DSML｜function_calls> in its thinking stream
+      // instead of using the native tool_calls API, causing empty content output.
+      if (reasoning.includes("<\uff5cDSML\uff5c")) {
+        log.warn("DSML markup detected in reasoning stream — model format confusion");
+        const cleaned = reasoning.replace(/<\uff5cDSML\uff5c[^>]*>[\s\S]*?(?:<\/\uff5cDSML\uff5c[^>]*>|$)/g, "").trim();
+        if (cleaned) {
+          result.thinkingDelta = (result.thinkingDelta ?? "") + cleaned;
+        }
+      } else {
+        result.thinkingDelta = (result.thinkingDelta ?? "") + reasoning;
+      }
     }
 
     // Content delta — parse thinking blocks, then tool call XML

@@ -8,9 +8,12 @@ server/data/api-keys.json
 server/data/provider-usage.json
 server/data/preset-overrides.json
 server/data/preset-overrides.json.bak
+server/data/downloads.json
+server/data/downloads.json.bak
 server/node_modules/
 server/dist/
 server/downloads/
+server/dumps/
 server/deviantart_download/
 server/*.png
 server/*.jpg

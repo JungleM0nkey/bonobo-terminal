@@ -161,6 +161,7 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
     isFollowUpRound: false,
     totalContentChars: 0,
     finalAssistantContent: "",
+    accumulatedThinking: "",
     usedToolNames: new Set<string>(),
     stuckDetector: new StuckDetector(),
     roundNumber: 0,
@@ -370,69 +371,67 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
     currentMessages = roundState.currentMessages;
     streamClosed = roundState.streamClosed;
 
-    // If the round ended with [DONE] and no tool calls, finalize
-    if (result.streamDone && !result.hasToolCalls) {
-      if (roundUsage) {
-        accumulatedUsage.prompt_tokens += roundUsage.prompt_tokens;
-        accumulatedUsage.completion_tokens += roundUsage.completion_tokens;
-        accumulatedUsage.total_tokens += roundUsage.total_tokens;
-      }
-      if (currentRound) endRound(currentRound, roundUsage, result.finishReason);
-      // If the round ended due to a handled error, telemetry was already reported
-      if (result.finishReason === "error" || result.finishReason === "stalled" || result.finishReason === "timeout") {
-        endRequest(reqTelemetry);
-        return;
-      }
-      await finalizeStream({
-        accumulatedUsage,
-        totalContentChars: roundState.totalContentChars,
-        reqTelemetry,
-        writeSSE,
-        userMessage,
-        finalAssistantContent: roundState.finalAssistantContent,
-        conversationId,
-      });
-      return;
-    }
-
-    // Finalize this round's telemetry
-    if (currentRound) {
-      endRound(currentRound, roundUsage, result.finishReason);
-    }
-
-    // Merge this round's usage before continuing to next tool-call round
+    // Merge usage and finalize round telemetry
     if (roundUsage) {
       accumulatedUsage.prompt_tokens += roundUsage.prompt_tokens;
       accumulatedUsage.completion_tokens += roundUsage.completion_tokens;
       accumulatedUsage.total_tokens += roundUsage.total_tokens;
     }
+    if (currentRound) endRound(currentRound, roundUsage, result.finishReason);
 
-    // If we had tool calls, continue the loop for the LLM to process results
+    // If the round ended due to a handled error, telemetry was already reported
+    if (result.finishReason === "error" || result.finishReason === "stalled" || result.finishReason === "timeout") {
+      endRequest(reqTelemetry);
+      return;
+    }
+
+    // No tool calls → either finalize or retry if content is empty
     if (!result.hasToolCalls) {
-      // If this was a follow-up round (after tool execution) and the model produced
-      // no content (thinking exhaustion), retry exactly once with thinking disabled.
+      // Follow-up round produced no content (thinking exhaustion / DSML confusion).
+      // Retry exactly once. For remote models, inject a synthesis nudge since
+      // disableThinking only affects local models.
       if (isFollowUpRound && !result.assistantContent && maxRounds > 0 && !nudgeRetried) {
         nudgeRetried = true;
         log.warn(
           `${logTag} Follow-up round produced no content, retrying once`,
           conversationId,
         );
-        // Don't push a system message -- disableThinking handles it at the template level.
-        // Just let the while loop continue for one more attempt.
+        if (remoteConfig) {
+          currentMessages.push({
+            role: "system" as const,
+            content: "You have tool results available above. Synthesize them into a clear, helpful response for the user. Do not call any more tools.",
+          });
+        }
+        // Let the while loop continue for one more attempt.
       } else {
-        // Guard: if stream ended with zero content, notify the user
+        // Guard: if stream ended with zero content, try to rescue from thinking
         if (roundState.totalContentChars === 0) {
-          log.warn(
-            `${logTag} Stream ended with zero content chars (model may have only emitted thinking tokens or returned empty)`,
-            conversationId,
-          );
-          await writeSSE(
-            JSON.stringify({
-              type: "content",
-              content:
-                "*The model returned an empty response. This can happen when the model spends its entire token budget on reasoning without producing a final answer. Try rephrasing your question or switching to a different model.*",
-            }),
-          );
+          const thinking = roundState.accumulatedThinking?.trim();
+          // Rescue substantive thinking text (strip any DSML markup)
+          const rescued = thinking && thinking.length > 50
+            ? thinking.replace(/<\uff5c[A-Z]+\uff5c[\s\S]*$/g, "").trim()
+            : "";
+          if (rescued) {
+            log.warn(
+              `${logTag} Rescuing ${rescued.length} chars from thinking as content (model misrouted output)`,
+              conversationId,
+            );
+            await writeSSE(JSON.stringify({ type: "content", content: rescued }));
+            roundState.totalContentChars = rescued.length;
+            roundState.finalAssistantContent = rescued;
+          } else {
+            log.warn(
+              `${logTag} Stream ended with zero content chars (model may have only emitted thinking tokens or returned empty)`,
+              conversationId,
+            );
+            await writeSSE(
+              JSON.stringify({
+                type: "content",
+                content:
+                  "*The model returned an empty response. This can happen when the model spends its entire token budget on reasoning without producing a final answer. Try rephrasing your question or switching to a different model.*",
+              }),
+            );
+          }
         }
         await finalizeStream({
           accumulatedUsage,

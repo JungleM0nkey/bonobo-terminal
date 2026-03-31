@@ -7,6 +7,7 @@ import { ToolCallInline } from "./ToolCallInline";
 import { ToolCallGroup } from "./ToolCallGroup";
 import { SourcesBlock } from "./SourcesBlock";
 import { ErrorBlock } from "./ErrorBlock";
+import { AuthErrorBlock } from "./AuthErrorBlock";
 import { McpServerPicker } from "./McpServerPicker";
 import type { ChatMessage as ChatMessageType, InlineToolCall } from "../../types/chat";
 import type { RiskTier } from "../../types/tools";
@@ -49,19 +50,27 @@ function formatTime(timestamp: number): string {
 
 /** Extract error message from content, supporting both new and legacy formats */
 const ERROR_RE = /\n?\n?<!--ERROR:(.+?)-->/;
+const AUTH_ERROR_RE = /\n?\n?<!--AUTH_ERROR:(.+?)-->/;
 const LEGACY_ERROR_RE = /\n?\n?\*Error:\s*(.+?)\*$/;
 
-function extractError(text: string | null): { cleanText: string | null; errorMsg: string | null } {
-  if (!text) return { cleanText: null, errorMsg: null };
+function extractError(text: string | null): { cleanText: string | null; errorMsg: string | null; authErrorMsg: string | null } {
+  if (!text) return { cleanText: null, errorMsg: null, authErrorMsg: null };
+
+  // Check for auth error first (takes priority)
+  const authMatch = text.match(AUTH_ERROR_RE);
+  if (authMatch) {
+    return { cleanText: text.replace(AUTH_ERROR_RE, "").trim() || null, errorMsg: null, authErrorMsg: authMatch[1] };
+  }
+
   let match = text.match(ERROR_RE);
   if (match) {
-    return { cleanText: text.replace(ERROR_RE, "").trim() || null, errorMsg: match[1] };
+    return { cleanText: text.replace(ERROR_RE, "").trim() || null, errorMsg: match[1], authErrorMsg: null };
   }
   match = text.match(LEGACY_ERROR_RE);
   if (match) {
-    return { cleanText: text.replace(LEGACY_ERROR_RE, "").trim() || null, errorMsg: match[1] };
+    return { cleanText: text.replace(LEGACY_ERROR_RE, "").trim() || null, errorMsg: match[1], authErrorMsg: null };
   }
-  return { cleanText: text, errorMsg: null };
+  return { cleanText: text, errorMsg: null, authErrorMsg: null };
 }
 
 /** Extract text and image URLs from content (string or ContentPart[]) */
@@ -82,7 +91,7 @@ export const ChatMessage = memo(function ChatMessage({ message, isStreaming = fa
   const username = useAppStore((s) => s.username);
   const isSystem = message.role === "system";
   const { text: rawText, images } = useMemo(() => extractContent(message.content), [message.content]);
-  const { cleanText: text, errorMsg } = useMemo(() => extractError(rawText), [rawText]);
+  const { cleanText: text, errorMsg, authErrorMsg } = useMemo(() => extractError(rawText), [rawText]);
   const hasToolCalls = (message.inlineToolCalls?.length ?? 0) > 0;
   const hasPendingApprovals = (pendingApprovals?.length ?? 0) > 0;
   const hasAnyContent = !!rawText || !!message.thinking || hasToolCalls || hasPendingApprovals;
@@ -181,6 +190,7 @@ export const ChatMessage = memo(function ChatMessage({ message, isStreaming = fa
               (no content)
             </Text>
           ) : null}
+          {authErrorMsg && <AuthErrorBlock message={authErrorMsg} />}
           {errorMsg && <ErrorBlock message={errorMsg} />}
           {!isUser && message.sources && message.sources.length > 0 && (
             <SourcesBlock sources={message.sources} />

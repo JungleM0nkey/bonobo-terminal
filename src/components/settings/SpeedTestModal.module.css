@@ -1,0 +1,223 @@
+/* ── Speed Test Modal ──────────────────────────────────────── */
+
+.modalBody {
+  padding: 0 !important;
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
+/* ── Run section ── */
+
+.runSection {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+.runBtn {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.lastResult {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--mantine-color-dimmed);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lastResultSpeed {
+  color: var(--mantine-color-text);
+  font-weight: 600;
+}
+
+/* ── History table ── */
+
+.historySection {
+  padding: 0;
+}
+
+.historyHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+.historyLabel {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--mantine-color-dimmed);
+}
+
+.historyCount {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--mantine-color-dimmed);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.table th {
+  text-align: left;
+  padding: 4px 8px;
+  font-weight: 600;
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--mantine-color-dimmed);
+  border-bottom: 1px solid var(--mantine-color-default-border);
+  user-select: none;
+  white-space: nowrap;
+
+  &:first-child {
+    padding-left: 16px;
+  }
+
+  &:last-child {
+    padding-right: 16px;
+  }
+}
+
+.table td {
+  padding: 5px 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--mantine-color-default-border) 50%, transparent);
+  white-space: nowrap;
+
+  &:first-child {
+    padding-left: 16px;
+  }
+
+  &:last-child {
+    padding-right: 16px;
+  }
+}
+
+.table tr:last-child td {
+  border-bottom: none;
+}
+
+.table tr:hover td {
+  background: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-5));
+}
+
+.speedCell {
+  font-weight: 600;
+  color: var(--mantine-color-teal-4);
+}
+
+.dateCell {
+  color: var(--mantine-color-dimmed);
+}
+
+.actionsCell {
+  text-align: right;
+}
+
+.deleteBtn {
+  opacity: 0;
+  transition: opacity 40ms ease;
+  border-radius: 2px;
+}
+
+.table tr:hover .deleteBtn {
+  opacity: 0.6;
+}
+
+.deleteBtn:hover {
+  opacity: 1 !important;
+}
+
+/* ── Config snapshot expand ── */
+
+.configToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  color: var(--mantine-color-dimmed);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  transition: color 40ms ease;
+
+  &:hover {
+    color: var(--mantine-color-text);
+  }
+}
+
+.configChevron {
+  transition: transform 80ms ease;
+
+  &[data-open] {
+    transform: rotate(90deg);
+  }
+}
+
+.configRow {
+  background: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6));
+}
+
+.configRow td {
+  padding: 6px 16px !important;
+}
+
+.configGrid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.configKey {
+  color: var(--mantine-color-dimmed);
+}
+
+.configVal {
+  color: var(--mantine-color-text);
+}
+
+/* ── Empty state ── */
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 16px;
+  gap: 6px;
+}
+
+/* ── New row highlight ── */
+
+@keyframes newRowFade {
+  from { background: color-mix(in srgb, var(--mantine-color-teal-9) 15%, transparent); }
+  to { background: transparent; }
+}
+
+.newRow td {
+  animation: newRowFade 1.5s ease-out;
+}

@@ -24,17 +24,28 @@ export function ErrorBlock({ message }: ErrorBlockProps) {
     if (!activeConversationId) return;
     setDumpStatus("loading");
     try {
-      const res = await apiFetch(`/api/chat/${activeConversationId}/debug-dump`);
+      const conv = useAppStore.getState().conversations.get(activeConversationId);
+      const res = await apiFetch(`/api/chat/${activeConversationId}/debug-dump`, {
+        method: "POST",
+        body: JSON.stringify({ messages: conv?.messages ?? [] }),
+      });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const dump = await res.json();
-      const blob = new Blob([JSON.stringify(dump, null, 2)], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `dump-${activeConversationId}-${Date.now()}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
+      const result = await res.json();
+
+      useAppStore.getState().addDownload({
+        id: result.downloadId,
+        url: `debug-dump://${activeConversationId}`,
+        filename: result.filename,
+        status: "complete",
+        downloaded: result.totalBytes,
+        total: result.totalBytes,
+        speed: 0,
+        percent: 100,
+        path: result.path,
+      });
+
       setDumpStatus("done");
+      useAppStore.getState().setActiveRightTab("downloads");
       setTimeout(() => setDumpStatus("idle"), 2000);
     } catch {
       setDumpStatus("error");

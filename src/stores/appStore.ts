@@ -38,6 +38,8 @@ interface ConversationSlice {
 interface UISlice {
   sidebarOpen: boolean;
   settingsOpen: boolean;
+  /** Tab to activate when settings drawer opens (consumed once). */
+  settingsRequestedTab: string | null;
   streamingConversations: Set<string>;
   /** Global toast message shown in the chat window. */
   toastMessage: string | null;
@@ -72,6 +74,7 @@ interface UISlice {
   closeDiagramPanel: () => void;
   toggleSidebar: () => void;
   toggleSettings: () => void;
+  openSettingsTab: (tab: string) => void;
   toggleResources: () => void;
   setStreaming: (conversationId: string, streaming: boolean) => void;
   setActiveTools: (tools: string[]) => void;
@@ -254,6 +257,7 @@ export const useAppStore = create<AppStore>()(
       // UI
       sidebarOpen: false,
       settingsOpen: false,
+      settingsRequestedTab: null,
       toastMessage: null,
       streamingConversations: new Set<string>(),
       activeTools: [],
@@ -277,6 +281,7 @@ export const useAppStore = create<AppStore>()(
       setPresetSynced: (synced) => set({ presetSynced: synced }),
       toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
       toggleSettings: () => set((s) => ({ settingsOpen: !s.settingsOpen })),
+      openSettingsTab: (tab) => set({ settingsOpen: true, settingsRequestedTab: tab }),
       toggleResources: () => set((s) => ({ resourcesOpen: !s.resourcesOpen })),
       setStreaming: (conversationId, streaming) =>
         set((s) => {

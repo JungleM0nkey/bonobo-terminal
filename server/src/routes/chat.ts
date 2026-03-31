@@ -16,6 +16,10 @@ import { getSessionState } from "../services/sessionState.js";
 import { llamaManager } from "../services/llamaManager.js";
 import { findPreset, isNativeToolCalling } from "../config/modelPresets.js";
 import { mcpClient } from "../services/mcpClient.js";
+import { DUMPS_DIR } from "../config/paths.js";
+import { downloadManager } from "../services/downloadManager.js";
+import { mkdir, writeFile } from "fs/promises";
+import { resolve } from "path";
 import {
   processUploadedFile,
   checkVisionSupport,
@@ -267,9 +271,31 @@ chatRoutes.post("/chat/upload", async (c) => {
   }
 });
 
-// GET /api/chat/:convId/debug-dump — export telemetry + session state for debugging
-chatRoutes.get("/chat/:convId/debug-dump", (c) => {
+// POST /api/chat/:convId/debug-dump — save debug dump to server/dumps/ and register in Downloads
+chatRoutes.post("/chat/:convId/debug-dump", async (c) => {
   const convId = c.req.param("convId");
+  if (!convId || convId.includes("..") || convId.includes("/") || convId.includes("\\")) {
+    return c.json({ error: "Invalid conversation ID" }, 400);
+  }
+
+  // Optional frontend messages in the body
+  let messages: unknown[] = [];
+  let messageCount = 0;
+  let firstMessageAt: string | null = null;
+  let lastMessageAt: string | null = null;
+  try {
+    const body = await c.req.json();
+    if (Array.isArray(body?.messages)) {
+      messages = body.messages;
+      messageCount = messages.length;
+      const first = (messages[0] as Record<string, unknown>)?.timestamp;
+      const last = (messages[messages.length - 1] as Record<string, unknown>)?.timestamp;
+      if (first) firstMessageAt = new Date(first as number).toISOString();
+      if (last) lastMessageAt = new Date(last as number).toISOString();
+    }
+  } catch {
+    // No body or invalid JSON — proceed with server-only dump
+  }
 
   const requests = getTelemetry(convId);
   const session = getSessionState(convId);
@@ -285,6 +311,9 @@ chatRoutes.get("/chat/:convId/debug-dump", (c) => {
     exportedAt: new Date().toISOString(),
     conversation: {
       id: convId,
+      messageCount,
+      firstMessageAt,
+      lastMessageAt,
     },
     sessionState: session.serialize() || null,
     requests,
@@ -298,9 +327,28 @@ chatRoutes.get("/chat/:convId/debug-dump", (c) => {
       llamaPid: llamaManager.pid,
       mcpServersConnected: mcpServers,
     },
+    messages,
   };
 
-  return c.json(dump);
+  // Write to server/dumps/
+  await mkdir(DUMPS_DIR, { recursive: true });
+  const filename = `dump-${convId.slice(0, 8)}-${Date.now()}.json`;
+  const destPath = resolve(DUMPS_DIR, filename);
+  const content = JSON.stringify(dump, null, 2);
+  await writeFile(destPath, content, "utf-8");
+
+  // Register in Downloads tab
+  const totalBytes = Buffer.byteLength(content, "utf-8");
+  const dlEntry = downloadManager.registerCompleted({
+    url: `debug-dump://${convId}`,
+    filename,
+    destPath,
+    totalBytes,
+  });
+
+  log.info(`Debug dump saved: ${filename} (${requests.length} requests, ${messageCount} messages)`, convId);
+
+  return c.json({ downloadId: dlEntry.id, filename, path: destPath, totalBytes });
 });
 
 export { chatRoutes };
