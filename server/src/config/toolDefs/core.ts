@@ -127,19 +127,6 @@ export const MEMORY_TOOLS: ToolDefinition[] = [
     },
     riskTier: "read",
   },
-  {
-    name: "search_web_index",
-    description: "Search previously scraped web content in local index.",
-    parameters: {
-      type: "object",
-      properties: {
-        query: { type: "string" },
-        limit: { type: "integer" },
-      },
-      required: ["query"],
-    },
-    riskTier: "read",
-  },
 ];
 
 // Sandbox code execution tool -- always available

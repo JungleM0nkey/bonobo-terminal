@@ -14,17 +14,22 @@ export const TOOL_GROUPS: Record<string, { label: string; color: string; tools: 
   memory: {
     label: "memory",
     color: "violet",
-    tools: ["save_memory", "search_memory", "search_web_index"],
+    tools: ["save_memory", "search_memory"],
   },
   web: {
     label: "web",
     color: "cyan",
-    tools: ["web_scrape", "query_url", "web_crawl", "discover_tools", "internet_search"],
+    tools: ["web_scrape", "query_url", "web_crawl", "internet_search", "search_web_index"],
   },
   download: {
     label: "download",
     color: "yellow",
-    tools: ["download_file"],
+    tools: ["download_file", "download_youtube", "download_deviantart"],
+  },
+  mcp: {
+    label: "mcp",
+    color: "grape",
+    tools: ["discover_tools", "connect_mcp_server"],
   },
   browser: {
     label: "browser",

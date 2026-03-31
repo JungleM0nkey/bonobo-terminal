@@ -14,24 +14,28 @@ export function useScreenshots() {
   const blobUrlsRef = useRef<string[]>([]);
 
   const refresh = useCallback(async () => {
-    const entries = await fetchScreenshots();
-    setScreenshots(entries);
-    setLoading(false);
+    try {
+      const entries = await fetchScreenshots();
+      setScreenshots(entries);
+      setLoading(false);
 
-    // Fetch authenticated blob URLs for each thumbnail
-    const urls: Record<string, string> = {};
-    await Promise.all(
-      entries.map(async (e) => {
-        const url = await fetchThumbBlobUrl(e.id);
-        if (url) urls[e.id] = url;
-      }),
-    );
+      // Fetch authenticated blob URLs for each thumbnail
+      const urls: Record<string, string> = {};
+      await Promise.all(
+        entries.map(async (e) => {
+          const url = await fetchThumbBlobUrl(e.id);
+          if (url) urls[e.id] = url;
+        }),
+      );
 
-    // Revoke old blob URLs
-    for (const old of blobUrlsRef.current) URL.revokeObjectURL(old);
-    blobUrlsRef.current = Object.values(urls);
+      // Revoke old blob URLs
+      for (const old of blobUrlsRef.current) URL.revokeObjectURL(old);
+      blobUrlsRef.current = Object.values(urls);
 
-    setThumbUrls(urls);
+      setThumbUrls(urls);
+    } catch {
+      /* refresh failed */
+    }
   }, []);
 
   useEffect(() => {

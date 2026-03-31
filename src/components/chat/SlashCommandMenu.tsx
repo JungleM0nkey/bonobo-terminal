@@ -1,7 +1,11 @@
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useState, useCallback, useRef, forwardRef, useImperativeHandle } from "react";
 import { Box, Text } from "@mantine/core";
 import { SLASH_COMMANDS, fetchPresets, getCachedPresets } from "../../services/slashCommands";
 import classes from "./SlashCommandMenu.module.css";
+
+export interface SlashCommandMenuHandle {
+  handleKeyDown: (e: React.KeyboardEvent) => boolean;
+}
 
 interface SlashCommandMenuProps {
   input: string;
@@ -15,7 +19,7 @@ interface MenuItem {
   description?: string;
 }
 
-export function SlashCommandMenu({ input, onSelect, visible }: SlashCommandMenuProps) {
+export const SlashCommandMenu = forwardRef<SlashCommandMenuHandle, SlashCommandMenuProps>(function SlashCommandMenu({ input, onSelect, visible }, ref) {
   const [items, setItems] = useState<MenuItem[]>([]);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -115,12 +119,10 @@ export function SlashCommandMenu({ input, onSelect, visible }: SlashCommandMenuP
     [visible, items, selectedIndex, onSelect],
   );
 
-  // Expose handleKeyDown via ref
-  useEffect(() => {
-    if (menuRef.current) {
-      (menuRef.current as unknown as { handleKeyDown: typeof handleKeyDown }).handleKeyDown = handleKeyDown;
-    }
-  }, [handleKeyDown]);
+  // Expose handleKeyDown via imperative handle
+  useImperativeHandle(ref, () => ({
+    handleKeyDown,
+  }), [handleKeyDown]);
 
   if (!visible || items.length === 0) return null;
 
@@ -145,4 +147,4 @@ export function SlashCommandMenu({ input, onSelect, visible }: SlashCommandMenuP
       ))}
     </Box>
   );
-}
+});

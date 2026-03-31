@@ -42,7 +42,7 @@ export const TOOL_GUIDELINES = `
 - read_terminal before suggesting commands. Explain before executing. Never rm -rf without warning.
 - search_code for text patterns (default mode="files"). find_files instead of exec_command with find/ls.
 - PROACTIVE MEMORY: save_memory/search_memory always available — use without being asked.
-- search_web_index before scraping. ssh_list_connections before new SSH connections.
+- ssh_list_connections before new SSH connections. search_web_index before re-scraping a site you already visited.
 - If tool fails after 2-3 attempts, switch strategy or fall back to exec_command.
 - run_code for multi-step data processing, file transformations, or calculations. Inputs at /input/, write results to /output/. Prefer over chaining 3+ exec_command calls.
 - General knowledge questions (weather, explanations) — answer directly, no tools.

@@ -19,7 +19,7 @@ export function useConversations() {
   useEffect(() => {
     let cancelled = false;
     const loadStart = performance.now();
-    storageService.listConversations().then(async (stored) => {
+    storageService.listConversations().catch(() => [] as Awaited<ReturnType<typeof storageService.listConversations>>).then(async (stored) => {
       console.debug(`[useConversations] loading ${stored.length} conversations from IndexedDB`);
       const convs = [];
       for (const conv of stored) {

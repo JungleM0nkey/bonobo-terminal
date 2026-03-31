@@ -1,3 +1,4 @@
+import { memo, useMemo } from "react";
 import { Paper, Group, Text, ThemeIcon, Box, Image } from "@mantine/core";
 import { IconUser } from "@tabler/icons-react";
 import { StreamingMarkdown } from "./StreamingMarkdown";
@@ -76,12 +77,12 @@ function extractContent(content: ChatMessageType["content"]) {
   return { text: text || null, images };
 }
 
-export function ChatMessage({ message, isStreaming = false, model, pendingApprovals }: ChatMessageProps) {
+export const ChatMessage = memo(function ChatMessage({ message, isStreaming = false, model, pendingApprovals }: ChatMessageProps) {
   const isUser = message.role === "user";
   const username = useAppStore((s) => s.username);
   const isSystem = message.role === "system";
-  const { text: rawText, images } = extractContent(message.content);
-  const { cleanText: text, errorMsg } = extractError(rawText);
+  const { text: rawText, images } = useMemo(() => extractContent(message.content), [message.content]);
+  const { cleanText: text, errorMsg } = useMemo(() => extractError(rawText), [rawText]);
   const hasToolCalls = (message.inlineToolCalls?.length ?? 0) > 0;
   const hasPendingApprovals = (pendingApprovals?.length ?? 0) > 0;
   const hasAnyContent = !!rawText || !!message.thinking || hasToolCalls || hasPendingApprovals;
@@ -189,4 +190,4 @@ export function ChatMessage({ message, isStreaming = false, model, pendingApprov
       {isStreaming && !isUser && <div className={classes.streamingBar} />}
     </Paper>
   );
-}
+});

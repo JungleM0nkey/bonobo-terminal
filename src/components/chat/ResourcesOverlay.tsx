@@ -139,8 +139,8 @@ function MetricRow({
       </div>
       {expandable && expanded && (
         <div className={classes.processList}>
-          {processes.map((proc, i) => (
-            <div key={i} className={classes.processRow}>
+          {processes.map((proc) => (
+            <div key={proc.name} className={classes.processRow}>
               <span className={classes.processName}>{proc.name}</span>
               <span className={classes.processValue}>{formatProcessValue(proc)}</span>
             </div>

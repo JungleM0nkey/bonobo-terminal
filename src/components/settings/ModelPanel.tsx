@@ -26,6 +26,10 @@ import { formatQuotaRenewal, extractTags, formatContext, extractSpeed, formatFil
 import { InferenceTuning } from "./InferenceTuning";
 import classes from "./ModelPanel.module.css";
 
+const API_KEY_INPUT_STYLES = {
+  input: { fontFamily: "var(--font-mono)", fontSize: "10px", borderRadius: 0 },
+} as const;
+
 const TAG_META: Record<PresetTag, { cls: string; icon: React.ReactNode }> = {
   thinking: { cls: classes.tagThinking, icon: <IconBulb size={11} stroke={2} /> },
   coding: { cls: classes.tagCoding, icon: <IconBraces size={11} stroke={2} /> },
@@ -92,7 +96,6 @@ export function ModelPanel({ mode }: ModelPanelProps) {
   // Store
   const authToken = useAppStore((s) => s.authToken);
   const [debouncedToken] = useDebouncedValue(authToken, 500);
-  const setModel = useAppStore((s) => s.setModel);
   const setAuthToken = useAppStore((s) => s.setAuthToken);
 
   // Llama status from global store (SSE subscription runs in AppLayout)
@@ -230,27 +233,22 @@ export function ModelPanel({ mode }: ModelPanelProps) {
     setSyntheticQuota(syntheticStatus?.quota ?? null);
   }, [syntheticStatus, setSyntheticQuota]);
 
-  // Sync model identity + remote flag + vision flag + context size to appStore
-  const setPresetIsRemote = useAppStore((s) => s.setPresetIsRemote);
-  const setPresetSupportsVision = useAppStore((s) => s.setPresetSupportsVision);
-  const setPresetProvider = useAppStore((s) => s.setPresetProvider);
-  const setPresetPricing = useAppStore((s) => s.setPresetPricing);
-  const setStreamingStats = useAppStore((s) => s.setStreamingStats);
+  // Sync preset metadata to appStore in a single batch update
+  const setActivePresetMeta = useAppStore((s) => s.setActivePresetMeta);
   useEffect(() => {
     if (!activePreset) return;
-    setPresetIsRemote(activePreset.remote === true);
-    setPresetSupportsVision(activePreset.vision === true);
-    setPresetProvider(activePreset.provider ?? null);
-    setPresetPricing(activePreset.pricing ?? null);
-    if (activePreset.remote && activePreset.remoteModelId) {
-      setModel(activePreset.remoteModelId, activePreset.label);
-    } else {
-      setModel(activePreset.id, activePreset.label);
-    }
-    if (activePreset.contextSize) {
-      setStreamingStats({ contextMax: activePreset.contextSize });
-    }
-  }, [activePreset, setModel, setPresetIsRemote, setPresetSupportsVision, setPresetProvider, setPresetPricing, setStreamingStats]);
+    setActivePresetMeta({
+      isRemote: activePreset.remote === true,
+      supportsVision: activePreset.vision === true,
+      provider: activePreset.provider ?? null,
+      pricing: activePreset.pricing ?? null,
+      contextSize: activePreset.contextSize ?? null,
+      modelId: activePreset.remote && activePreset.remoteModelId
+        ? activePreset.remoteModelId
+        : activePreset.id,
+      label: activePreset.label,
+    });
+  }, [activePreset, setActivePresetMeta]);
 
   /* ── Actions ───────────────────────────────────────────────── */
 
@@ -726,13 +724,7 @@ export function ModelPanel({ mode }: ModelPanelProps) {
                       }}
                       size="xs"
                       style={{ flex: 1 }}
-                      styles={{
-                        input: {
-                          fontFamily: "var(--font-mono)",
-                          fontSize: "10px",
-                          borderRadius: 0,
-                        },
-                      }}
+                      styles={API_KEY_INPUT_STYLES}
                     />
                     {apiKeySaving[provider] && <Loader size={12} />}
                   </div>

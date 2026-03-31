@@ -96,9 +96,9 @@ export function RightPanel() {
 
   useEffect(() => {
     apiFetch("/api/system/distro")
-      .then((r) => r.json())
-      .then((data: { distro: string }) => {
-        setLocalDistro((data.distro as DistroId) || "unknown");
+      .then((r) => r.ok ? r.json() : null)
+      .then((data: { distro: string } | null) => {
+        if (data) setLocalDistro((data.distro as DistroId) || "unknown");
       })
       .catch(() => {});
   }, []);

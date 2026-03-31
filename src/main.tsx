@@ -76,13 +76,16 @@ const theme = createTheme({
   },
 });
 
-createRoot(document.getElementById("root")!).render(
+const root = document.getElementById("root");
+if (!root) throw new Error("Root element not found");
+
+createRoot(root).render(
   <StrictMode>
-    <MantineProvider defaultColorScheme="dark" theme={theme}>
-      <Notifications position="top-right" />
-      <ErrorBoundary>
+    <ErrorBoundary>
+      <MantineProvider defaultColorScheme="dark" theme={theme}>
+        <Notifications position="top-right" />
         <App />
-      </ErrorBoundary>
-    </MantineProvider>
+      </MantineProvider>
+    </ErrorBoundary>
   </StrictMode>
 );

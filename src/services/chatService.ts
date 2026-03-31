@@ -38,7 +38,7 @@ async function readSSEStream(
   try {
     while (true) {
       let readResult: ReadableStreamReadResult<Uint8Array>;
-      let staleTimerId: ReturnType<typeof setTimeout>;
+      let staleTimerId: ReturnType<typeof setTimeout> | undefined;
       const staleTimer = new Promise<never>((_, reject) => {
         staleTimerId = setTimeout(
           () => reject(new Error("No data from server for 90s — stream may be dead")),
@@ -51,7 +51,7 @@ async function readSSEStream(
         callbacks.onError(staleErr instanceof Error ? staleErr : new Error(String(staleErr)));
         return;
       } finally {
-        clearTimeout(staleTimerId!);
+        if (staleTimerId != null) clearTimeout(staleTimerId);
       }
       const { done, value } = readResult;
       if (done) break;

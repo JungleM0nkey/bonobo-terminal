@@ -4,7 +4,7 @@
 **Updated**: 2026-03-10 (post-implementation)
 **Scope**: Compare llama.cpp documented capabilities vs Bonobo Terminal server features
 **llama.cpp source**: ~/llama.cpp (latest)
-**Bonobo Terminal**: ~/terminal-assistant/server
+**Bonobo Terminal**: ~/bonobo-terminal/server
 
 > **Implementation note**: Items #1 (thinking budget), #2 (sampling params), #4 (auto-parser), and #5 (router mode) from the Priority Recommendations have been implemented. See `docs/llm-features-implementation.md` for details.
 

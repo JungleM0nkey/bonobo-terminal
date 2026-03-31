@@ -56,7 +56,7 @@ function parseTreeOutput(text: string): FileNode[] {
     let depth: number;
 
     if (connectorMatch) {
-      prefix = connectorMatch[1]!;
+      prefix = connectorMatch?.[1] ?? "";
       name = line.slice(prefix.length).trim();
       // Depth: count how many "levels" of indentation (│ or spaces groups of ~4)
       const leadPart = prefix.replace(/[├└─]/g, " ");

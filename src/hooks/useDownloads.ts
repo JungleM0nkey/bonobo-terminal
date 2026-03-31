@@ -20,7 +20,7 @@ export function useDownloads() {
           connectSSE(item.id);
         }
       }
-    });
+    }).catch(() => {});
 
     return () => {
       // Abort all SSE connections on unmount

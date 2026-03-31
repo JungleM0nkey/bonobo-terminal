@@ -15,7 +15,7 @@ export function ErrorBlock({ message }: ErrorBlockProps) {
   const activeConversationId = useAppStore((s) => s.activeConversationId);
 
   const handleCopy = useCallback(() => {
-    navigator.clipboard.writeText(message);
+    navigator.clipboard.writeText(message).catch(() => {});
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   }, [message]);

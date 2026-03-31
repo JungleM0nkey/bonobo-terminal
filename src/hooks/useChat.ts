@@ -91,6 +91,9 @@ export function useChat() {
 
       const historyForWire = [...conv.messages];
 
+      const ctrl = abortControllers.get(conversationId);
+      if (!ctrl) return;
+
       try {
         if (file) {
           await streamChatWithFile(
@@ -100,7 +103,7 @@ export function useChat() {
             state.model,
             file,
             callbacks,
-            abortControllers.get(conversationId)!.signal
+            ctrl.signal
           );
         } else {
           await streamChat(
@@ -109,7 +112,7 @@ export function useChat() {
             historyForWire,
             state.model,
             callbacks,
-            abortControllers.get(conversationId)!.signal
+            ctrl.signal
           );
         }
       } catch (err) {

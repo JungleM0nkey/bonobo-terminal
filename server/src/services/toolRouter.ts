@@ -21,6 +21,7 @@ import {
   MCP_TOOLS,
   RUN_CODE_TOOLS,
   META_TOOLS,
+  TOOL_RESULT_TOOLS,
 } from "../config/toolDefinitions.js";
 
 // Memory tools are always available (not gated behind keywords).
@@ -56,7 +57,7 @@ export const TOOL_TRIGGERS: Array<{
     label: "download",
     pattern:
       /download|fetch.*file|save.*file|pull.*model|\.gguf|\.safetensors|huggingface\.co.*resolve|grab.*file|get.*rom|rom.*download/i,
-    tools: [...DOWNLOAD_TOOLS, ...YOUTUBE_TOOLS, ...DEVIANTART_TOOLS],
+    tools: DOWNLOAD_TOOLS,
   },
   {
     label: "youtube",
@@ -100,7 +101,7 @@ export const TOOL_TRIGGERS: Array<{
     label: "discover",
     pattern:
       /find.*tool|discover|what can you|is there a way|available tools|mcp/i,
-    tools: WEB_TOOLS.filter((t) => t.name === "discover_tools"),
+    tools: MCP_TOOLS,
   },
   {
     label: "browser",
@@ -137,6 +138,12 @@ export const TOOL_TRIGGERS: Array<{
     pattern:
       /knowledge|document|uploaded|saved|knowledge base|check my files|my documents|what I uploaded|from the file|from my notes/i,
     tools: KNOWLEDGE_TOOLS,
+  },
+  {
+    label: "tool-results",
+    pattern:
+      /previous.*result|earlier.*result|recall.*(?:result|output)|from before|what did.*(?:return|output|show)|past.*(?:result|output)/i,
+    tools: TOOL_RESULT_TOOLS,
   },
   {
     label: "mcp",

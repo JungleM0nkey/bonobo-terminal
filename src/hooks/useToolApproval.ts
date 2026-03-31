@@ -90,6 +90,7 @@ export function useToolApproval(conversationId: string | null) {
 
     return () => {
       cancelled = true;
+      setSudoPrompt(null);
       // Drain any orphaned pending approvals — auto-deny them so the backend
       // isn't left waiting for a response on a dead WebSocket.
       const pending = useAppStore.getState().pendingApprovals;

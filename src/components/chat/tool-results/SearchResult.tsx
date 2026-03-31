@@ -105,8 +105,8 @@ export function SearchResult({ text, isError, args }: SearchResultProps) {
     const paths = text.split("\n").filter((l) => l.trim() !== "");
     return (
       <Box className={classes.list}>
-        {paths.map((p, i) => (
-          <Box key={i} mb={2}>
+        {paths.map((p) => (
+          <Box key={p} mb={2}>
             <PathChip path={p} full copyable />
           </Box>
         ))}
@@ -118,11 +118,11 @@ export function SearchResult({ text, isError, args }: SearchResultProps) {
   if (parsed) {
     return (
       <Box className={classes.list}>
-        {parsed.map((group, gi) => (
-          <div key={gi} className={classes.group}>
+        {parsed.map((group) => (
+          <div key={group.filePath} className={classes.group}>
             <PathChip path={group.filePath} full copyable />
             {group.matches.map((m, mi) => (
-              <div key={mi} className={classes.matchRow}>
+              <div key={`${m.lineNum}-${mi}`} className={classes.matchRow}>
                 <span className={classes.lineNum}>{m.lineNum}</span>
                 <span className={classes.matchContent}>
                   {highlightPattern(m.content, pattern)}

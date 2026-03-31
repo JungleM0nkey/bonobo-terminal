@@ -41,7 +41,7 @@ export function ChatMessages({ messages, streamingMessageId, model, pendingAppro
     }
     if (userScrolledUp.current) return;
     vp.scrollTo({ top: vp.scrollHeight, behavior: streamingMessageId ? "instant" : "smooth" });
-  }, [messages.length, messages[messages.length - 1]?.content, messages[messages.length - 1]?.inlineToolCalls, streamingMessageId, approvalCount]);
+  }, [messages.length, messages[messages.length - 1]?.content, messages[messages.length - 1]?.inlineToolCalls?.length, streamingMessageId, approvalCount]);
 
   // Listen for scroll-to-message events from the 3D memory graph
   useEffect(() => {

@@ -2,12 +2,20 @@ const TOKEN_KEY = "ta-auth-token";
 
 /** Get the stored auth token. */
 export function getAuthToken(): string {
-  return localStorage.getItem(TOKEN_KEY) ?? "";
+  try {
+    return localStorage.getItem(TOKEN_KEY) ?? "";
+  } catch {
+    return "";
+  }
 }
 
 /** Set the auth token. */
 export function setAuthToken(token: string): void {
-  localStorage.setItem(TOKEN_KEY, token);
+  try {
+    localStorage.setItem(TOKEN_KEY, token);
+  } catch {
+    // localStorage unavailable (private browsing, storage full, etc.)
+  }
 }
 
 /** Wrapper around fetch() that adds Authorization header. */

@@ -89,8 +89,19 @@ export const DIAGRAM_TOOLS: ToolDefinition[] = [
   },
 ];
 
-// MCP management tools -- loaded when message mentions mcp/connect/add tool/add server
+// MCP management tools -- loaded when message mentions mcp/connect/add tool/discover tools
 export const MCP_TOOLS: ToolDefinition[] = [
+  {
+    name: "discover_tools",
+    description: "List available tools from connected MCP servers.",
+    parameters: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Filter by name/description" },
+      },
+    },
+    riskTier: "read",
+  },
   {
     name: "connect_mcp_server",
     description:

@@ -21,6 +21,24 @@ declare module "react-force-graph-3d" {
     [key: string]: unknown;
   }
 
+  /** Imperative handle exposed by ForceGraph3D via ref. */
+  export interface ForceGraph3DInstance {
+    cameraPosition(
+      position?: { x?: number; y?: number; z?: number },
+      lookAt?: { x: number; y: number; z: number },
+      transitionMs?: number,
+    ): void;
+    zoomToFit(durationMs?: number, padding?: number): void;
+    scene(): object;
+    camera(): object;
+    renderer(): object;
+    controls(): object;
+    refresh(): void;
+    d3Force(forceName: string, force?: object): object | undefined;
+    d3ReheatSimulation(): void;
+    emitParticle(link: LinkObject): void;
+  }
+
   interface ForceGraph3DProps {
     // Data
     graphData?: { nodes: NodeObject[]; links: LinkObject[] };
@@ -82,9 +100,13 @@ declare module "react-force-graph-3d" {
 
   export default class ForceGraph3D extends Component<ForceGraph3DProps> {
     // Imperative methods available via ref
-    cameraPosition(position?: { x?: number; y?: number; z?: number }, lookAt?: { x: number; y: number; z: number }, transitionMs?: number): void;
+    cameraPosition(
+      position?: { x?: number; y?: number; z?: number },
+      lookAt?: { x: number; y: number; z: number },
+      transitionMs?: number,
+    ): void;
     zoomToFit(durationMs?: number, padding?: number): void;
-    scene(): import("three").Scene;
+    scene(): object;
     camera(): object;
     renderer(): object;
     controls(): object;

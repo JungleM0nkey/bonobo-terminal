@@ -1,8 +1,9 @@
-import { useCallback, useState, forwardRef, useImperativeHandle } from "react";
+import { useCallback, useState, useRef, forwardRef, useImperativeHandle } from "react";
 import { Textarea, ActionIcon, Group, Box, Text, Tooltip, CopyButton } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { IconSend2, IconPaperclip, IconPlayerStop, IconCopy, IconCheck, IconDownload, IconRefresh, IconPlayerPlay, IconChevronDown, IconSettings } from "@tabler/icons-react";
 import { SlashCommandMenu } from "./SlashCommandMenu";
+import type { SlashCommandMenuHandle } from "./SlashCommandMenu";
 import { FileAttachmentChip } from "./FileAttachmentChip";
 import { ModelPicker } from "./ModelPicker";
 import { isSlashCommand } from "../../services/slashCommands";
@@ -11,6 +12,7 @@ import { exportMessageAsMarkdown } from "../../services/exportService";
 import { uploadDocument } from "../../services/knowledgeService";
 import { apiFetch } from "../../services/api";
 import { useAppStore } from "../../stores/appStore";
+import { useShallow } from "zustand/react/shallow";
 import { useLlamaActions } from "../../hooks/useLlamaActions";
 import { useInputHistory } from "../../hooks/useInputHistory";
 import { useFileAttachment } from "../../hooks/useFileAttachment";
@@ -38,13 +40,17 @@ export interface ChatInputHandle {
 
 export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
   function ChatInput({ onSend, onStop, disabled = false, isStreaming = false, history = [], lastAssistantText, lastAssistantTimestamp, onRegenerate }, ref) {
-    const speed = useAppStore((s) => s.streamingSpeed);
-    const llamaStatus = useAppStore((s) => s.llamaStatus);
-    const llamaError = useAppStore((s) => s.llamaError);
-    const presetIsRemote = useAppStore((s) => s.presetIsRemote);
-    const presetLabel = useAppStore((s) => s.presetLabel);
-    const syntheticQuota = useAppStore((s) => s.syntheticQuota);
+    const { speed, llamaStatus, llamaError, presetIsRemote, presetLabel, syntheticQuota } =
+      useAppStore(useShallow((s) => ({
+        speed: s.streamingSpeed,
+        llamaStatus: s.llamaStatus,
+        llamaError: s.llamaError,
+        presetIsRemote: s.presetIsRemote,
+        presetLabel: s.presetLabel,
+        syntheticQuota: s.syntheticQuota,
+      })));
     const modelReady = presetIsRemote || llamaStatus === "running";
+    const slashMenuRef = useRef<SlashCommandMenuHandle>(null);
     const [value, setValue] = useState("");
     const [showSlashMenu, setShowSlashMenu] = useState(false);
     const [bannerFlash, setBannerFlash] = useState(false);
@@ -84,7 +90,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
           setModel(presetId, data.label);
           setPresetIsRemote(data.remote);
         }
-      } catch { /* ignore */ }
+      } catch (e) { console.debug("[ChatInput] preset fetch failed:", e); }
     }, [setModel, setPresetIsRemote]);
 
     // Expose attachFile for parent (drag-and-drop from ChatPanel)
@@ -189,12 +195,8 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
     const handleKeyDown = useCallback(
       (e: React.KeyboardEvent) => {
         // Let slash menu handle navigation keys first
-        if (showSlashMenu) {
-          const menuEl = document.querySelector("[data-slash-menu]") as HTMLElement | null;
-          if (menuEl) {
-            const handler = (menuEl as unknown as { handleKeyDown?: (e: React.KeyboardEvent) => boolean }).handleKeyDown;
-            if (handler?.(e)) return;
-          }
+        if (showSlashMenu && slashMenuRef.current) {
+          if (slashMenuRef.current.handleKeyDown(e)) return;
         }
 
         // Shell-style history: up/down cycle through previous messages
@@ -227,6 +229,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       <Box className={classes.wrapper} style={{ position: "relative" }}>
         {/* Slash command autocomplete menu — outside container to avoid overflow:hidden clip */}
         <SlashCommandMenu
+          ref={slashMenuRef}
           input={value}
           visible={showSlashMenu}
           onSelect={handleSlashSelect}

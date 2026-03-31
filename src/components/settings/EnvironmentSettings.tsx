@@ -57,11 +57,12 @@ export function EnvironmentSettings({ addModalOpen, onCloseAddModal }: Environme
     fetchData();
   }, [fetchData]);
 
-  const disconnectSsh = async (id: string) => {
-    await apiFetch(`/api/ssh/connections/${encodeURIComponent(id)}`, {
+  const disconnectSsh = (id: string) => {
+    apiFetch(`/api/ssh/connections/${encodeURIComponent(id)}`, {
       method: "DELETE",
-    });
-    await fetchData();
+    })
+      .then(() => fetchData())
+      .catch(() => {});
   };
 
   const handleAddHost = (host: EnvironmentHost) => {

@@ -114,12 +114,14 @@ Tool groups and their keyword triggers:
 
 | Group | Trigger keywords | Tools |
 |-------|-----------------|-------|
-| Core (always on) | — | `exec_command`, `read_terminal`, `read_file`, `write_file`, `get_working_directory`, `web_scrape`, `query_url`, `batch_commands`, `save_memory`, `search_memory` |
+| Core (always on) | — | `exec_command`, `read_terminal`, `read_file`, `write_file`, `get_working_directory`, `web_scrape`, `query_url`, `batch_commands`, `save_memory`, `search_memory`, `run_code` |
 | Code search | find, grep, class, function, definition... | `search_code`, `find_files`, `search_code_structural`, `list_symbols` |
-| Web | URL, browse, scrape, research... | `web_crawl`, `discover_tools`, `internet_search`, `search_web_index` |
-| Download | download, .gguf, huggingface... | `download_file`, `download_deviantart` |
+| Web | URL, browse, scrape, research... | `web_crawl`, `internet_search`, `search_web_index` |
+| Download | download, .gguf, huggingface... | `download_file` |
 | DeviantArt | deviantart, artwork download, art gallery... | `download_deviantart` |
 | YouTube | youtube, video download, playlist... | `download_youtube` |
+| Tool results | previous result, earlier result, recall output... | `search_tool_results` |
+| MCP | connect mcp, add tools, discover, available tools... | `discover_tools`, `connect_mcp_server` |
 | SSH | \bssh\b, \bscp\b, remote host/server, deploy to/on... | `ssh_connect`, `ssh_run`, `ssh_read_file`, `ssh_write_file`, `ssh_tunnel`, `ssh_list_connections`, `ssh_disconnect` |
 | Browser | click, form, navigate... | `browse_web` |
 | System info | gpu, vram, hardware, specs, topology... | `get_system_info` |
@@ -127,8 +129,6 @@ Tool groups and their keyword triggers:
 | Video | generate video, ltx, animate... | `generate_video` |
 | Diagram | network diagram, topology diagram... | `generate_network_diagram` |
 | Knowledge | knowledge, document, uploaded... | `search_knowledge` |
-| MCP | connect mcp, add tools... | `connect_mcp_server` |
-| Tool results | previous, earlier, recall result... | `search_tool_results` |
 | Sub-agent (conditional) | image, photo, screenshot... (only when `!preset.vision`) | `analyze_image` |
 
 Two tool injection modes (controlled by `preset.nativeToolCalling`):

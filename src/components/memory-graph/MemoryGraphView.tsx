@@ -1,6 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import ForceGraph3D from "react-force-graph-3d";
-import * as THREE from "three";
+import {
+  BoxGeometry,
+  BufferGeometry,
+  CanvasTexture,
+  Color,
+  DodecahedronGeometry,
+  GridHelper,
+  Group,
+  IcosahedronGeometry,
+  Mesh,
+  MeshPhongMaterial,
+  OctahedronGeometry,
+  SphereGeometry,
+  Sprite,
+  SpriteMaterial,
+  TorusGeometry,
+} from "three";
 import { Loader, Text } from "@mantine/core";
 import { GRAPH_DEBOUNCE_MS, GRAPH_POST_RESPONSE_MS } from "../../config/timing";
 import { useAppStore } from "../../stores/appStore";
@@ -32,18 +48,26 @@ function easeOut(t: number): number {
   return 1 - Math.pow(1 - t, 3);
 }
 
-// ── Icon sprite factory (cached per node type) ──────────────
+// ── Type-safe cast helpers (avoid double `as unknown as` casts) ──
+
+function asNode(node: { [key: string]: unknown }): MemoryGraphNode {
+  return node as MemoryGraphNode;
+}
+
+function asLink(link: { [key: string]: unknown }): MemoryGraphLink {
+  return link as MemoryGraphLink;
+}
+
+// ── Icon sprite factory ────────────────────────────────────
 
 const ICON_SIZE = 128;
 
-/** Draw a simple icon for each node type on a canvas. Cached globally. */
-const iconTextureCache = new Map<string, THREE.CanvasTexture>();
-
+/** Draw a simple icon for each node type on a canvas. */
 function drawNodeIcon(ctx: CanvasRenderingContext2D, type: MemoryGraphNode["type"]) {
   const S = ICON_SIZE;
   const cx = S / 2;
   const cy = S / 2;
-  // Scale factor — icons designed at 64px base, scale for current canvas
+  // Scale factor -- icons designed at 64px base, scale for current canvas
   const k = S / 64;
   ctx.clearRect(0, 0, S, S);
   ctx.strokeStyle = "#fff";
@@ -143,42 +167,24 @@ function drawNodeIcon(ctx: CanvasRenderingContext2D, type: MemoryGraphNode["type
   }
 }
 
-function getIconTexture(type: MemoryGraphNode["type"]): THREE.CanvasTexture {
-  const cached = iconTextureCache.get(type);
-  if (cached) return cached;
-
-  const canvas = document.createElement("canvas");
-  canvas.width = ICON_SIZE;
-  canvas.height = ICON_SIZE;
-  const ctx = canvas.getContext("2d")!;
-  drawNodeIcon(ctx, type);
-  const tex = new THREE.CanvasTexture(canvas);
-  iconTextureCache.set(type, tex);
-  return tex;
-}
-
-function makeIconSprite(type: MemoryGraphNode["type"], size: number): THREE.Sprite {
-  const mat = new THREE.SpriteMaterial({
-    map: getIconTexture(type),
-    transparent: true,
-    depthWrite: false,
-    depthTest: false,
-    sizeAttenuation: true,
-  });
-  const sprite = new THREE.Sprite(mat);
-  sprite.renderOrder = 999;
-  // Scale sprite to be clearly visible — fill most of the node
-  const s = size * 1.1;
-  sprite.scale.set(s, s, 1);
-  return sprite;
+/** Create the appropriate geometry for each node type (pure, no closures). */
+function makeGeometry(type: MemoryGraphNode["type"], r: number): BufferGeometry {
+  switch (type) {
+    case "system":    return new OctahedronGeometry(r, 0);               // diamond
+    case "user":      return new BoxGeometry(r * 1.4, r * 1.4, r * 1.4); // cube
+    case "assistant": return new IcosahedronGeometry(r, 1);              // smooth 20-face
+    case "tool":      return new TorusGeometry(r, r * 0.35, 12, 24);    // ring
+    case "memory":    return new DodecahedronGeometry(r, 0);             // crystal
+    default:          return new SphereGeometry(r, 16, 12);
+  }
 }
 
 // ── Animated node helpers ────────────────────────────────────
 
 interface AnimEntry {
-  mesh: THREE.Mesh;
+  mesh: Mesh;
   startTime: number;
-  group?: THREE.Group;
+  group?: Group;
 }
 
 function MemoryGraphInner() {
@@ -193,14 +199,18 @@ function MemoryGraphInner() {
   const containerRef = useRef<HTMLDivElement>(null);
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const graphRef = useRef<any>(null);
+  const graphRef = useRef<ForceGraph3D | null>(null);
+
+  /** Texture cache for icon sprites -- disposed on unmount. */
+  const textureCacheRef = useRef(new Map<string, CanvasTexture>());
+  /** Tracked geometries -- disposed on unmount. */
+  const geometriesRef = useRef(new Set<BufferGeometry>());
 
   /** Set of node IDs currently animating in. */
   const newNodeIds = useRef<Set<string>>(new Set());
   /** Active scale-in animations keyed by node ID. */
   const animating = useRef<Map<string, AnimEntry>>(new Map());
-  /** Previous node ID set — used to detect new arrivals. */
+  /** Previous node ID set -- used to detect new arrivals. */
   const prevNodeIds = useRef<Set<string>>(new Set());
 
   const activeConversationId = useAppStore((s) => s.activeConversationId);
@@ -208,6 +218,19 @@ function MemoryGraphInner() {
     const conv = s.conversations.get(s.activeConversationId ?? "");
     return conv?.messages ?? EMPTY_MESSAGES;
   });
+
+  // ── GPU resource disposal on unmount ──────────────────────
+  const materialsRef = useRef(new Set<MeshPhongMaterial | SpriteMaterial>());
+  useEffect(() => {
+    return () => {
+      for (const geo of geometriesRef.current) geo.dispose();
+      geometriesRef.current.clear();
+      for (const mat of materialsRef.current) mat.dispose();
+      materialsRef.current.clear();
+      for (const tex of textureCacheRef.current.values()) tex.dispose();
+      textureCacheRef.current.clear();
+    };
+  }, []);
 
   // Track container dimensions
   useEffect(() => {
@@ -228,8 +251,10 @@ function MemoryGraphInner() {
     if (!fg || gridAdded.current) return;
     try {
       const scene = fg.scene();
-      if (scene) {
-        // Enclosed grid cube — 6 faces so every angle has a grid backdrop
+      if (scene && "add" in scene) {
+        const addToScene = (obj: object) => (scene as { add: (o: object) => void }).add(obj);
+
+        // Enclosed grid cube -- 6 faces so every angle has a grid backdrop
         const S = 2000;
         const D = 80;
         const center = 0x222238;
@@ -237,48 +262,82 @@ function MemoryGraphInner() {
         const H = S / 2;
 
         // Floor + Ceiling (XZ planes)
-        const floor = new THREE.GridHelper(S, D, center, line);
+        const floor = new GridHelper(S, D, center, line);
         floor.position.y = -H;
-        scene.add(floor);
-        const ceil = new THREE.GridHelper(S, D, center, line);
+        addToScene(floor);
+        const ceil = new GridHelper(S, D, center, line);
         ceil.position.y = H;
-        scene.add(ceil);
+        addToScene(ceil);
 
         // Back + Front walls (XY planes)
-        const back = new THREE.GridHelper(S, D, center, line);
+        const back = new GridHelper(S, D, center, line);
         back.rotation.x = Math.PI / 2;
         back.position.z = -H;
-        scene.add(back);
-        const front = new THREE.GridHelper(S, D, center, line);
+        addToScene(back);
+        const front = new GridHelper(S, D, center, line);
         front.rotation.x = Math.PI / 2;
         front.position.z = H;
-        scene.add(front);
+        addToScene(front);
 
         // Left + Right walls (YZ planes)
-        const left = new THREE.GridHelper(S, D, center, line);
+        const left = new GridHelper(S, D, center, line);
         left.rotation.z = Math.PI / 2;
         left.position.x = -H;
-        scene.add(left);
-        const right = new THREE.GridHelper(S, D, center, line);
+        addToScene(left);
+        const right = new GridHelper(S, D, center, line);
         right.rotation.z = Math.PI / 2;
         right.position.x = H;
-        scene.add(right);
+        addToScene(right);
         gridAdded.current = true;
       }
       // Increase charge repulsion so nodes spread apart
       const charge = fg.d3Force("charge");
-      if (charge && typeof charge.strength === "function") {
-        charge.strength(-150);
+      if (charge && typeof (charge as { strength?: unknown }).strength === "function") {
+        (charge as { strength: (v: number) => void }).strength(-150);
       }
       // Increase link distance
       const link = fg.d3Force("link");
-      if (link && typeof link.distance === "function") {
-        link.distance(60);
+      if (link && typeof (link as { distance?: unknown }).distance === "function") {
+        (link as { distance: (v: number) => void }).distance(60);
       }
     } catch {
       // Graph ref not ready yet
     }
-  });
+  }, []);
+
+  // ── Icon texture (instance-scoped cache) ──────────────────
+
+  const getIconTexture = useCallback((type: MemoryGraphNode["type"]): CanvasTexture => {
+    const cache = textureCacheRef.current;
+    const cached = cache.get(type);
+    if (cached) return cached;
+
+    const canvas = document.createElement("canvas");
+    canvas.width = ICON_SIZE;
+    canvas.height = ICON_SIZE;
+    const ctx = canvas.getContext("2d")!;
+    drawNodeIcon(ctx, type);
+    const tex = new CanvasTexture(canvas);
+    cache.set(type, tex);
+    return tex;
+  }, []);
+
+  const makeIconSprite = useCallback((type: MemoryGraphNode["type"], size: number): Sprite => {
+    const mat = new SpriteMaterial({
+      map: getIconTexture(type),
+      transparent: true,
+      depthWrite: false,
+      depthTest: false,
+      sizeAttenuation: true,
+    });
+    materialsRef.current.add(mat);
+    const sprite = new Sprite(mat);
+    sprite.renderOrder = 999;
+    // Scale sprite to be clearly visible -- fill most of the node
+    const s = size * 1.1;
+    sprite.scale.set(s, s, 1);
+    return sprite;
+  }, [getIconTexture]);
 
   // ── Merge graph data with position preservation ──────────
 
@@ -303,7 +362,7 @@ function MemoryGraphInner() {
             // Preserve current force-engine position
             return { ...node, x: existing.x, y: existing.y, z: existing.z };
           }
-          // New node — mark it
+          // New node -- mark it
           fresh.add(node.id);
           // Pre-position near its sequence predecessor
           const idx = incoming.nodes.indexOf(node);
@@ -323,15 +382,15 @@ function MemoryGraphInner() {
         return { nodes: merged, links: incoming.links };
       });
 
-      // Dampen simulation — gentle reheat instead of violent restart
+      // Dampen simulation -- gentle reheat instead of violent restart
       requestAnimationFrame(() => {
         const fg = graphRef.current;
         if (!fg) return;
         try {
           // Access the d3 force simulation and set a low alpha
           const sim = fg.d3Force?.("simulation");
-          if (sim?.alpha) {
-            sim.alpha(0.15);
+          if (sim && typeof (sim as { alpha?: unknown }).alpha === "function") {
+            (sim as { alpha: (v: number) => void }).alpha(0.15);
           }
         } catch {
           // Fallback: library handles reheat internally
@@ -403,11 +462,11 @@ function MemoryGraphInner() {
     return () => window.removeEventListener("ta:message-complete", handler);
   }, [fetchGraph]);
 
-  // ── Node click → select + scroll chat ─────────────────────
+  // ── Node click -> select + scroll chat ─────────────────────
 
   const handleNodeClick = useCallback(
     (node: { [key: string]: unknown }) => {
-      const n = node as unknown as MemoryGraphNode;
+      const n = asNode(node);
       setSelectedNode((prev) => (prev?.id === n.id ? null : n));
       if (n.messageIndex != null && n.messageIndex >= 0) {
         window.dispatchEvent(
@@ -428,28 +487,17 @@ function MemoryGraphInner() {
 
   const NODE_REL_SIZE = 4;
 
-  /** Create the appropriate geometry for each node type. */
-  function makeGeometry(type: MemoryGraphNode["type"], r: number): THREE.BufferGeometry {
-    switch (type) {
-      case "system":    return new THREE.OctahedronGeometry(r, 0);       // diamond
-      case "user":      return new THREE.BoxGeometry(r * 1.4, r * 1.4, r * 1.4); // cube
-      case "assistant": return new THREE.IcosahedronGeometry(r, 1);      // smooth 20-face
-      case "tool":      return new THREE.TorusGeometry(r, r * 0.35, 12, 24); // ring
-      case "memory":    return new THREE.DodecahedronGeometry(r, 0);     // crystal
-      default:          return new THREE.SphereGeometry(r, 16, 12);
-    }
-  }
-
   const nodeThreeObject = useCallback((node: { [key: string]: unknown }) => {
-    const n = node as unknown as MemoryGraphNode;
+    const n = asNode(node);
     const radius = nodeSize(n.tokens) * NODE_REL_SIZE;
     const baseColor = NODE_COLORS[n.type] ?? "#64748b";
     const opacity = n.kept || n.type === "memory" ? 0.9 : 0.3;
-    const color = new THREE.Color(baseColor);
+    const color = new Color(baseColor);
 
     // Solid core mesh
     const geo = makeGeometry(n.type, radius);
-    const mat = new THREE.MeshPhongMaterial({
+    geometriesRef.current.add(geo);
+    const mat = new MeshPhongMaterial({
       color,
       transparent: true,
       opacity,
@@ -457,22 +505,25 @@ function MemoryGraphInner() {
       emissiveIntensity: 0,
       shininess: 30,
     });
-    const core = new THREE.Mesh(geo, mat);
+    materialsRef.current.add(mat);
+    const core = new Mesh(geo, mat);
 
-    // Wireframe halo — slightly larger, semi-transparent
+    // Wireframe halo -- slightly larger, semi-transparent
     const haloGeo = makeGeometry(n.type, radius * 1.25);
-    const haloMat = new THREE.MeshPhongMaterial({
+    geometriesRef.current.add(haloGeo);
+    const haloMat = new MeshPhongMaterial({
       color,
       transparent: true,
       opacity: opacity * 0.15,
       wireframe: true,
     });
-    const halo = new THREE.Mesh(haloGeo, haloMat);
+    materialsRef.current.add(haloMat);
+    const halo = new Mesh(haloGeo, haloMat);
 
-    // Icon sprite — billboard that always faces camera, renders on top
+    // Icon sprite -- billboard that always faces camera, renders on top
     const icon = makeIconSprite(n.type, radius);
 
-    const group = new THREE.Group();
+    const group = new Group();
     group.add(core);
     group.add(halo);
     group.add(icon);
@@ -484,7 +535,7 @@ function MemoryGraphInner() {
     }
 
     return group;
-  }, []);
+  }, [makeIconSprite]);
 
   // ── Engine tick: drive scale-in + glow animations ─────────
 
@@ -502,7 +553,7 @@ function MemoryGraphInner() {
       target.scale.set(s, s, s);
 
       // Bright glow that fades out
-      const mat = entry.mesh.material as THREE.MeshPhongMaterial;
+      const mat = entry.mesh.material as MeshPhongMaterial;
       mat.emissiveIntensity = (1 - t) * 1.2;
 
       if (t >= 1) {
@@ -515,7 +566,7 @@ function MemoryGraphInner() {
   // ── Accessors ─────────────────────────────────────────────
 
   const getNodeLabel = useCallback((node: { [key: string]: unknown }) => {
-    const n = node as unknown as MemoryGraphNode;
+    const n = asNode(node);
     const typeLabel = NODE_TYPE_LABELS[n.type] ?? n.type;
     const kept = n.kept ? "Kept" : "Trimmed";
     const relevance = n.relevance > 0 ? ` | Relevance: ${(n.relevance * 100).toFixed(0)}%` : "";
@@ -529,19 +580,19 @@ function MemoryGraphInner() {
   }, []);
 
   const getLinkColor = useCallback((link: { [key: string]: unknown }) => {
-    const l = link as unknown as MemoryGraphLink;
+    const l = asLink(link);
     return LINK_COLORS[l.type] ?? "rgba(100,116,139,0.2)";
   }, []);
 
   const getLinkWidth = useCallback((link: { [key: string]: unknown }) => {
-    const l = link as unknown as MemoryGraphLink;
+    const l = asLink(link);
     if (l.type === "sequence") return 0.3;
     if (l.type === "memory-link") return Math.max(0.4, l.similarity * 1.5);
     return Math.max(0.5, l.similarity * 2.5);
   }, []);
 
   const getLinkParticles = useCallback((link: { [key: string]: unknown }) => {
-    const l = link as unknown as MemoryGraphLink;
+    const l = asLink(link);
     return l.type === "similarity" ? 2 : 0;
   }, []);
 

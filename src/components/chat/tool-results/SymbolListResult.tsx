@@ -38,12 +38,12 @@ function parseSymbolOutput(text: string): FileGroup[] | null {
   for (const line of lines) {
     const match = line.match(SYMBOL_RE);
     if (!match) continue;
-    const [, path, lineStr, kind, rest] = match;
+    const [, path = "", lineStr = "0", kind = "", rest = ""] = match;
     entries.push({
-      path: path!,
-      line: parseInt(lineStr!, 10),
-      kind: kind!,
-      name: rest!,
+      path,
+      line: parseInt(lineStr, 10),
+      kind,
+      name: rest,
       signature: "",
     });
   }

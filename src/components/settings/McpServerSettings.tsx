@@ -42,11 +42,12 @@ export function McpServerSettings({ addModalOpen, onCloseAddModal }: McpServerSe
     fetchServers();
   }, [fetchServers]);
 
-  const disconnectServer = async (serverName: string) => {
-    await apiFetch(`/api/mcp/servers/${encodeURIComponent(serverName)}`, {
+  const disconnectServer = (serverName: string) => {
+    apiFetch(`/api/mcp/servers/${encodeURIComponent(serverName)}`, {
       method: "DELETE",
-    });
-    await fetchServers();
+    })
+      .then(() => fetchServers())
+      .catch(() => {});
   };
 
   const testServer = async (serverName: string) => {

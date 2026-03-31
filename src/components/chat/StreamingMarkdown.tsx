@@ -4,7 +4,21 @@ import { IconExternalLink, IconCopy, IconX } from "@tabler/icons-react";
 import { Streamdown } from "streamdown";
 import type { DiagramPlugin } from "streamdown";
 import type { MermaidConfig } from "mermaid";
-import mermaid from "mermaid";
+
+type MermaidAPI = typeof import("mermaid").default;
+let mermaidInstance: MermaidAPI | null = null;
+let mermaidLoading: Promise<MermaidAPI> | null = null;
+
+function getMermaid(): Promise<MermaidAPI> {
+  if (mermaidInstance) return Promise.resolve(mermaidInstance);
+  if (!mermaidLoading) {
+    mermaidLoading = import("mermaid").then((m) => {
+      mermaidInstance = m.default;
+      return mermaidInstance;
+    });
+  }
+  return mermaidLoading;
+}
 import "streamdown/styles.css";
 import classes from "./StreamingMarkdown.module.css";
 import { preprocessMermaid } from "./mermaidSanitizer";
@@ -48,7 +62,7 @@ interface LinkModalProps {
 
 function LinkConfirmModal({ isOpen, onClose, onConfirm, url }: LinkModalProps) {
   const handleCopy = useCallback(() => {
-    navigator.clipboard.writeText(url);
+    navigator.clipboard.writeText(url).catch(() => {});
     showToast(`Copied: ${url}`);
     onClose();
   }, [url, onClose]);
@@ -113,7 +127,7 @@ function MermaidErrorFallback({ chart, error, retry }: MermaidErrorProps) {
   const [showSource, setShowSource] = useState(false);
 
   const handleCopy = useCallback(() => {
-    navigator.clipboard.writeText(chart);
+    navigator.clipboard.writeText(chart).catch(() => {});
   }, [chart]);
 
   return (
@@ -153,6 +167,14 @@ export function StreamingMarkdown({
 }: StreamingMarkdownProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const openDiagramPanel = useAppStore((s) => s.openDiagramPanel);
+  const [mermaidReady, setMermaidReady] = useState(() => mermaidInstance !== null);
+
+  // Trigger lazy-load of mermaid on first mount
+  useEffect(() => {
+    if (!mermaidInstance) {
+      getMermaid().then(() => setMermaidReady(true));
+    }
+  }, []);
   // normalizeMarkdown fixes broken formatting (missing blank lines before headers,
   // headers without spaces after #, fences glued to text). Runs during streaming too
   // (lightweight — ~6 regex passes on a string, <0.1ms even at 10KB).
@@ -214,7 +236,7 @@ export function StreamingMarkdown({
               if (allEls[i] === el) { idx = i; break; }
             }
             const block = mermaidBlocks[idx];
-            if (block) navigator.clipboard.writeText(block.replace(/^```mermaid\n/, "").replace(/```$/, ""));
+            if (block) navigator.clipboard.writeText(block.replace(/^```mermaid\n/, "").replace(/```$/, "")).catch(() => {});
           }
         });
         toolbar.appendChild(copyBtn);
@@ -278,11 +300,12 @@ export function StreamingMarkdown({
       type: "diagram" as const,
       language: "mermaid",
       getMermaid: (config?: MermaidConfig) => {
-        mermaid.initialize({ startOnLoad: false, ...MERMAID_CONFIG, ...config });
-        return mermaid;
+        if (!mermaidInstance) throw new Error("Mermaid not loaded");
+        mermaidInstance.initialize({ startOnLoad: false, ...MERMAID_CONFIG, ...config });
+        return mermaidInstance;
       },
     }),
-    []
+    [mermaidReady]
   );
   const linkSafety = useMemo(
     () => ({
@@ -307,9 +330,10 @@ export function StreamingMarkdown({
   // Don't pass the mermaid plugin while streaming — partial code blocks
   // cause constant parse errors that flash red error containers.
   // Mermaid renders once streaming completes and mode switches to "static".
+  // Also skip when mermaid hasn't lazy-loaded yet.
   const plugins = useMemo(
-    () => (isStreaming ? {} : { mermaid: mermaidPlugin }),
-    [isStreaming, mermaidPlugin]
+    () => (isStreaming || !mermaidReady ? {} : { mermaid: mermaidPlugin }),
+    [isStreaming, mermaidReady, mermaidPlugin]
   );
 
   // ── URL right-click context menu ──────────────────────────
@@ -363,7 +387,7 @@ export function StreamingMarkdown({
 
   const handleUrlCopy = useCallback(() => {
     if (urlMenu) {
-      navigator.clipboard.writeText(urlMenu.url);
+      navigator.clipboard.writeText(urlMenu.url).catch(() => {});
       showToast(`Copied: ${urlMenu.url}`);
     }
     setUrlMenu(null);

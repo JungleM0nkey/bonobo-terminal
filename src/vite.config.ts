@@ -19,6 +19,7 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
+          if (id.includes("mermaid")) return "vendor-mermaid";
           if (id.includes("@mantine/core") || id.includes("@mantine/hooks")) return "vendor-mantine";
           if (id.includes("@xterm/xterm") || id.includes("@xterm/addon-fit") || id.includes("@xterm/addon-web-links")) return "vendor-xterm";
           if (id.includes("streamdown")) return "vendor-streamdown";

@@ -18,17 +18,6 @@ export const WEB_TOOLS: ToolDefinition[] = [
     riskTier: "read",
   },
   {
-    name: "discover_tools",
-    description: "List available tools from connected MCP servers.",
-    parameters: {
-      type: "object",
-      properties: {
-        query: { type: "string", description: "Filter by name/description" },
-      },
-    },
-    riskTier: "read",
-  },
-  {
     name: "internet_search",
     description: "Search the internet via SearXNG. Returns titles, URLs, snippets.",
     parameters: {
@@ -43,6 +32,23 @@ export const WEB_TOOLS: ToolDefinition[] = [
     },
     riskTier: "read",
   },
+  {
+    name: "search_web_index",
+    description: "Search previously scraped web content in local index.",
+    parameters: {
+      type: "object",
+      properties: {
+        query: { type: "string" },
+        limit: { type: "integer" },
+      },
+      required: ["query"],
+    },
+    riskTier: "read",
+  },
+];
+
+// Tool result recall -- loaded when message references past results
+export const TOOL_RESULT_TOOLS: ToolDefinition[] = [
   {
     name: "search_tool_results",
     description: "Recall details from earlier tool results in this conversation without re-fetching.",

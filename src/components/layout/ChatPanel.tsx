@@ -26,6 +26,14 @@ export function ChatPanel() {
   const isStreaming = activeConversationId ? streamingConversations.has(activeConversationId) : false;
   const { regenerate, stopStreaming } = useChat();
 
+  const handleStop = useCallback(() => {
+    if (activeConversationId) stopStreaming(activeConversationId);
+  }, [activeConversationId, stopStreaming]);
+
+  const handleRegenerate = useCallback(() => {
+    if (activeConversationId) regenerate(activeConversationId);
+  }, [activeConversationId, regenerate]);
+
   const activeConversation = activeConversationId
     ? conversations.get(activeConversationId)
     : null;
@@ -172,12 +180,12 @@ export function ChatPanel() {
           <ChatInput
             ref={chatInputRef}
             onSend={handleSend}
-            onStop={activeConversationId ? () => stopStreaming(activeConversationId) : undefined}
+            onStop={isStreaming ? handleStop : undefined}
             isStreaming={isStreaming}
             history={inputHistory}
             lastAssistantText={lastAssistantText}
             lastAssistantTimestamp={lastAssistantMessage?.timestamp}
-            onRegenerate={activeConversationId && !isStreaming && modelReady ? () => regenerate(activeConversationId) : undefined}
+            onRegenerate={activeConversationId && !isStreaming && modelReady ? handleRegenerate : undefined}
           />
         </div>
       </div>

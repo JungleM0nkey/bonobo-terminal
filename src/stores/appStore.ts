@@ -84,6 +84,15 @@ interface UISlice {
   setPresetSupportsVision: (vision: boolean) => void;
   setPresetProvider: (provider: string | null) => void;
   setPresetPricing: (pricing: { inputPerMillion: number; outputPerMillion: number } | null) => void;
+  setActivePresetMeta: (meta: {
+    isRemote: boolean;
+    supportsVision: boolean;
+    provider: string | null;
+    pricing: { inputPerMillion: number; outputPerMillion: number } | null;
+    contextSize: number | null;
+    modelId: string;
+    label: string;
+  }) => void;
   setSyntheticQuota: (quota: { limit: number; requests: number; renewsAt: string } | null) => void;
   setRecording: (active: boolean) => void;
   showToast: (message: string) => void;
@@ -295,6 +304,16 @@ export const useAppStore = create<AppStore>()(
       setPresetSupportsVision: (vision) => set({ presetSupportsVision: vision }),
       setPresetProvider: (provider) => set({ presetProvider: provider }),
       setPresetPricing: (pricing) => set({ presetPricing: pricing }),
+      setActivePresetMeta: (meta) =>
+        set({
+          presetIsRemote: meta.isRemote,
+          presetSupportsVision: meta.supportsVision,
+          presetProvider: meta.provider,
+          presetPricing: meta.pricing,
+          model: meta.modelId,
+          presetLabel: meta.label,
+          ...(meta.contextSize ? { contextMax: meta.contextSize } : {}),
+        }),
       setSyntheticQuota: (quota) => set({ syntheticQuota: quota }),
       setRecording: (active) => set({ recording: active }),
       showToast: (message) => set({ toastMessage: message }),
@@ -356,7 +375,6 @@ export const useAppStore = create<AppStore>()(
         model: state.model,
         presetLabel: state.presetLabel,
         authToken: state.authToken,
-        activeConversationId: state.activeConversationId,
       }),
       onRehydrateStorage: () => (state) => {
         // Sync persisted auth token to the key api.ts reads
