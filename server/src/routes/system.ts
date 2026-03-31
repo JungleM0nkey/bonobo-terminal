@@ -9,17 +9,28 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { chatMessageSchema } from "../schemas/chatMessage.js";
 import { getLocalDistro } from "../services/distroDetector.js";
-import { collectAllMetrics, getVramUsage } from "../services/resourceCollector.js";
+import { collectAllMetrics, getVramUsage, getProcessMemory } from "../services/resourceCollector.js";
 import {
   isEmbeddingAvailable,
+  getEmbeddingStats,
 } from "../services/embeddingService.js";
+import { memoryService } from "../services/memoryService.js";
 import { isSummarizerAvailable } from "../services/summarizerService.js";
 import { mcpClient } from "../services/mcpClient.js";
 import { llamaManager } from "../services/llamaManager.js";
 import { findPreset, isNativeToolCalling } from "../config/modelPresets.js";
 import { computePromptBudget } from "../services/contextManager.js";
 import { getRegisteredToolNames } from "../services/toolExecutor.js";
+import { getLastToolSelection } from "../services/sessionState.js";
 import { buildMemoryGraph } from "../services/memoryGraphService.js";
+import { TOOL_TRIGGERS } from "../services/toolRouter.js";
+import {
+  CORE_TOOL_DEFINITIONS,
+  MEMORY_TOOLS,
+  RUN_CODE_TOOLS,
+  SUB_AGENT_TOOLS,
+  META_TOOLS,
+} from "../config/toolDefinitions.js";
 import type { ChatMessage } from "../types/index.js";
 
 export const systemRoutes = new Hono();
@@ -44,9 +55,11 @@ systemRoutes.get("/system/services", async (c) => {
 
 /** Knowledge map: aggregated view of all knowledge sources and their status. */
 systemRoutes.get("/system/knowledge-map", async (c) => {
-  const [embedding, summarizer] = await Promise.all([
+  const [embedding, summarizer, embeddingStats, qdrantStats] = await Promise.all([
     isEmbeddingAvailable(),
     isSummarizerAvailable(),
+    getEmbeddingStats(),
+    memoryService.getCollectionStats(),
   ]);
 
   const mcpServers = mcpClient.getConnectedServers();
@@ -82,6 +95,8 @@ systemRoutes.get("/system/knowledge-map", async (c) => {
       summarizer,
       embeddingModel: process.env.EMBEDDING_MODEL ?? "argus-ai/pplx-embed-v1-0.6b:q8_0",
       summarizerModel: process.env.SUMMARIZER_MODEL ?? "qwen3:8b-q4_K_M",
+      embeddingStats: embeddingStats ?? undefined,
+      qdrantStats: qdrantStats ?? undefined,
     },
     mcp: mcpServers.map((name) => ({
       name,
@@ -93,6 +108,7 @@ systemRoutes.get("/system/knowledge-map", async (c) => {
       registered: registeredTools,
       count: registeredTools.length,
     },
+    lastToolSelection: getLastToolSelection(),
   });
 });
 
@@ -139,22 +155,70 @@ systemRoutes.post("/system/memory-graph", async (c) => {
 
 /** Lightweight GPU VRAM + system RAM stats (~20ms). */
 systemRoutes.get("/system/vram", async (c) => {
-  const vram = await getVramUsage();
+  const pid = llamaManager.pid;
+
+  // Run system-wide + per-process queries in parallel
+  const [vram, procMem, meminfo] = await Promise.all([
+    getVramUsage(),
+    pid ? getProcessMemory(pid) : Promise.resolve(null),
+    Bun.file("/proc/meminfo").text().catch(() => ""),
+  ]);
 
   // Quick RAM read from /proc/meminfo
   let ramUsedMB: number | null = null;
   let ramTotalMB: number | null = null;
-  try {
-    const meminfo = await Bun.file("/proc/meminfo").text();
-    const total = meminfo.match(/MemTotal:\s+(\d+)/)?.[1];
-    const avail = meminfo.match(/MemAvailable:\s+(\d+)/)?.[1];
-    if (total && avail) {
-      ramTotalMB = Math.round(parseInt(total, 10) / 1024);
-      ramUsedMB = ramTotalMB - Math.round(parseInt(avail, 10) / 1024);
-    }
-  } catch { /* non-Linux or unreadable */ }
+  const total = meminfo.match(/MemTotal:\s+(\d+)/)?.[1];
+  const avail = meminfo.match(/MemAvailable:\s+(\d+)/)?.[1];
+  if (total && avail) {
+    ramTotalMB = Math.round(parseInt(total, 10) / 1024);
+    ramUsedMB = ramTotalMB - Math.round(parseInt(avail, 10) / 1024);
+  }
 
-  return c.json({ ...vram, ramUsedMB, ramTotalMB });
+  return c.json({
+    ...vram,
+    ramUsedMB,
+    ramTotalMB,
+    modelVramMB: procMem?.vramMB ?? null,
+    modelRamMB: procMem?.ramMB ?? null,
+  });
+});
+
+/** Built-in tool groups for the Toolbox UI. All static data. */
+systemRoutes.get("/system/tool-groups", (c) => {
+  // Always-on tools (core + memory subset + run_code)
+  const alwaysOnNames = [
+    ...CORE_TOOL_DEFINITIONS,
+    ...MEMORY_TOOLS.filter((t) => t.name === "save_memory" || t.name === "search_memory"),
+    ...RUN_CODE_TOOLS,
+  ].map((t) => t.name);
+
+  // Keyword-triggered tool groups
+  const triggered = TOOL_TRIGGERS.map((trigger) => ({
+    label: trigger.label,
+    tools: trigger.tools.map((t) => t.name),
+  }));
+
+  // Conditional sub-agent tools
+  const conditional = [
+    {
+      label: "sub-agent",
+      tools: SUB_AGENT_TOOLS.map((t) => t.name),
+      condition: "Active model lacks vision",
+    },
+  ];
+
+  // Meta-tools (remote models only)
+  const meta = {
+    label: "meta",
+    tools: META_TOOLS.map((t) => t.name),
+  };
+
+  return c.json({
+    alwaysOn: { label: "core", tools: alwaysOnNames },
+    triggered,
+    conditional,
+    meta,
+  });
 });
 
 /** Live system resource metrics (local + remote hosts). */

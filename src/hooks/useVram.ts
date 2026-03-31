@@ -7,6 +7,8 @@ export interface ResourceStats {
   totalMB: number;
   ramUsedMB: number | null;
   ramTotalMB: number | null;
+  modelVramMB: number | null;
+  modelRamMB: number | null;
 }
 
 // --- Singleton poller ---
@@ -29,6 +31,8 @@ function poll() {
           totalMB: data.totalMB,
           ramUsedMB: data.ramUsedMB ?? null,
           ramTotalMB: data.ramTotalMB ?? null,
+          modelVramMB: data.modelVramMB ?? null,
+          modelRamMB: data.modelRamMB ?? null,
         };
         subscribers.forEach((cb) => cb(lastStats!));
       }

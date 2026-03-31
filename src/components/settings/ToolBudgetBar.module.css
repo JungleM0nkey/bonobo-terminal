@@ -1,0 +1,62 @@
+/* ── Tool budget bar ──────────────────────────────────────── */
+
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.barRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.barTrack {
+  flex: 1;
+  height: 4px;
+  background: light-dark(
+    var(--mantine-color-gray-2),
+    rgba(255, 255, 255, 0.06)
+  );
+  overflow: hidden;
+}
+
+.barFill {
+  height: 100%;
+  background: var(--mantine-primary-color-filled);
+  transition: width 200ms ease;
+
+  &[data-full] {
+    background: var(--mantine-color-yellow-6);
+  }
+}
+
+.barLabel {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--mantine-color-dimmed);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* ── Trigger badges ──────────────────────────────────────── */
+
+.triggers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.triggerBadge {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  padding: 1px 5px;
+  border-radius: 0;
+  white-space: nowrap;
+  color: var(--mantine-color-teal-4);
+  background: color-mix(in srgb, var(--mantine-color-teal-9) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--mantine-color-teal-9) 20%, transparent);
+}

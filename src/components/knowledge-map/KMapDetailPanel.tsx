@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { IconX } from "@tabler/icons-react";
+import { IconX, IconRefresh } from "@tabler/icons-react";
 import {
   PolyBrain,
   PolyFile,
@@ -61,9 +61,11 @@ const STATUS_LABEL: Record<string, string> = {
 export function KMapDetailPanel({
   nodeData,
   onClose,
+  onRefresh,
 }: {
   nodeData: KMapNodeData;
   onClose: () => void;
+  onRefresh?: () => void;
 }) {
   const catColor = CATEGORY_COLOR[nodeData.category] ?? "#64748b";
   const catColors = CATEGORY_COLORS[nodeData.category] ?? CATEGORY_COLORS.tools;
@@ -74,6 +76,11 @@ export function KMapDetailPanel({
 
   return (
     <div className={classes.detailPanel}>
+      {onRefresh && (
+        <button className={classes.detailRefresh} onClick={onRefresh} title="Refresh">
+          <IconRefresh size={14} />
+        </button>
+      )}
       <button className={classes.detailClose} onClick={onClose} title="Close">
         <IconX size={14} />
       </button>
@@ -113,22 +120,51 @@ export function KMapDetailPanel({
         </>
       )}
 
-      {nodeData.items && nodeData.items.length > 0 && (
-        <>
-          <div className={classes.detailSeparator} />
-          <div className={classes.detailItemsLabel}>
-            {nodeData.category === "mcp" ? "Tools" : "Components"}
-          </div>
-          <ul
-            className={classes.detailItemsList}
-            style={{ "--panel-cat-color": catColor } as React.CSSProperties}
-          >
-            {nodeData.items.map((item, i) => (
-              <li key={i} className={classes.detailItem}>{item}</li>
-            ))}
-          </ul>
-        </>
-      )}
+      {nodeData.items && nodeData.items.length > 0 && (() => {
+        // If most items have "key: value" format, render as table; otherwise bullet list
+        const kvItems = nodeData.items.map((item) => {
+          const idx = item.indexOf(": ");
+          return idx > 0 ? { key: item.slice(0, idx), value: item.slice(idx + 2) } : null;
+        });
+        const isTable = kvItems.filter(Boolean).length > nodeData.items.length / 2;
+
+        return (
+          <>
+            <div className={classes.detailSeparator} />
+            <div className={classes.detailItemsLabel}>
+              {nodeData.category === "mcp" ? "Tools" : isTable ? "Details" : "Components"}
+            </div>
+            {isTable ? (
+              <table className={classes.detailTable}>
+                <tbody>
+                  {nodeData.items.map((item, i) => {
+                    const kv = kvItems[i];
+                    return kv ? (
+                      <tr key={i}>
+                        <td>{kv.key}</td>
+                        <td>{kv.value}</td>
+                      </tr>
+                    ) : (
+                      <tr key={i}>
+                        <td colSpan={2}>{item}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            ) : (
+              <ul
+                className={classes.detailItemsList}
+                style={{ "--panel-cat-color": catColor } as React.CSSProperties}
+              >
+                {nodeData.items.map((item, i) => (
+                  <li key={i} className={classes.detailItem}>{item}</li>
+                ))}
+              </ul>
+            )}
+          </>
+        );
+      })()}
     </div>
   );
 }

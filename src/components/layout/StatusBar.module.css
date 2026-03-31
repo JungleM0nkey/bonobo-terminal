@@ -39,9 +39,7 @@
 .dot[data-color="yellow"] { background: var(--mantine-color-yellow-5); }
 .dot[data-color="red"] { background: var(--mantine-color-red-5); }
 
-.modelActions {
-  margin-left: -8px;
-}
+
 
 .sep {
   flex: 1;

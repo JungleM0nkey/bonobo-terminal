@@ -3,25 +3,25 @@ import { Drawer, PasswordInput, Switch, useMantineColorScheme, useComputedColorS
 import {
   IconCpu,
   IconKey,
-  IconPlug,
   IconServer,
-  IconCode,
   IconSun,
   IconMoon,
-  IconPlugConnected,
   IconSettings,
   IconPlus,
   IconChevronDown,
+  IconChevronRight,
   IconCloud,
+  IconTools,
 } from "@tabler/icons-react";
 import { ModelPanel } from "./ModelPanel";
-import { McpServerSettings } from "./McpServerSettings";
-import { EnvironmentSettings } from "./EnvironmentSettings";
-import { CliToolSettings } from "./CliToolSettings";
+import { ExternalSourceSettings } from "./ExternalSourceSettings";
+import { InfrastructureSettings } from "./InfrastructureSettings";
+import { BuiltinToolsSection } from "./BuiltinToolsSection";
+import { ToolBudgetBar } from "./ToolBudgetBar";
 import { useAppStore } from "../../stores/appStore";
 import classes from "./SettingsDrawer.module.css";
 
-type SettingsTab = "local" | "remote" | "connections" | "general";
+type SettingsTab = "local" | "remote" | "toolbox" | "general";
 
 type TabDef = { id: SettingsTab; label: string; icon: React.ReactNode };
 
@@ -31,7 +31,7 @@ const INFERENCE_TABS: TabDef[] = [
 ];
 
 const OTHER_TABS: TabDef[] = [
-  { id: "connections", label: "Connections", icon: <IconPlugConnected size={14} /> },
+  { id: "toolbox", label: "Toolbox", icon: <IconTools size={14} /> },
   { id: "general", label: "General", icon: <IconSettings size={14} /> },
 ];
 
@@ -46,9 +46,10 @@ export function SettingsDrawer() {
   const [activeTab, setActiveTab] = useState<SettingsTab>("local");
   const [inferenceDropdownOpen, setInferenceDropdownOpen] = useState(false);
   const inferenceRef = useRef<HTMLDivElement>(null);
-  const [mcpModalOpen, setMcpModalOpen] = useState(false);
-  const [envModalOpen, setEnvModalOpen] = useState(false);
-  const [cliModalOpen, setCliModalOpen] = useState(false);
+  const [sourceModalOpen, setSourceModalOpen] = useState(false);
+  const [infraModalOpen, setInfraModalOpen] = useState(false);
+  const [infraCollapsed, setInfraCollapsed] = useState(true);
+  const [activeTriggers, setActiveTriggers] = useState<string[]>([]);
 
   const isInferenceTab = activeTab === "local" || activeTab === "remote";
   const activeInferenceTab = INFERENCE_TABS.find((t) => t.id === activeTab) ?? INFERENCE_TABS[0];
@@ -68,6 +69,10 @@ export function SettingsDrawer() {
   const handleInferenceSelect = useCallback((id: SettingsTab) => {
     setActiveTab(id);
     setInferenceDropdownOpen(false);
+  }, []);
+
+  const handleTriggersLoaded = useCallback((triggers: string[]) => {
+    setActiveTriggers(triggers);
   }, []);
 
   // Open settings drawer when auth is required (401 from any API call)
@@ -157,68 +162,82 @@ export function SettingsDrawer() {
         {activeTab === "local" && <ModelPanel mode="local" />}
         {activeTab === "remote" && <ModelPanel mode="remote" />}
 
-        {activeTab === "connections" && (
+        {activeTab === "toolbox" && (
           <>
+            {/* Tool Budget Bar */}
+            <ToolBudgetBar onTriggersLoaded={handleTriggersLoaded} />
+
+            <div className={classes.sectionDivider} />
+
+            {/* Built-in Tools */}
             <div className={classes.sectionRow}>
               <div className={classes.sectionLabel}>
-                <span className={classes.sectionLabelIcon}><IconPlug size={13} /></span>
-                MCP Servers
+                <span className={classes.sectionLabelIcon}><IconTools size={13} /></span>
+                Built-in Tools
+              </div>
+            </div>
+            <BuiltinToolsSection activeTriggers={activeTriggers} />
+
+            <div className={classes.sectionDivider} />
+
+            {/* External Sources (merged MCP + CLI) */}
+            <div className={classes.sectionRow}>
+              <div className={classes.sectionLabel}>
+                <span className={classes.sectionLabelIcon}><IconCloud size={13} /></span>
+                External Sources
               </div>
               <button
                 type="button"
                 className={classes.addIconBtn}
-                onClick={() => setMcpModalOpen(true)}
-                title="Add MCP server"
+                onClick={() => setSourceModalOpen(true)}
+                title="Add tool source"
               >
                 <IconPlus size={12} />
               </button>
             </div>
-            <McpServerSettings
-              addModalOpen={mcpModalOpen}
-              onCloseAddModal={() => setMcpModalOpen(false)}
+            <ExternalSourceSettings
+              addModalOpen={sourceModalOpen}
+              onCloseAddModal={() => setSourceModalOpen(false)}
             />
 
             <div className={classes.sectionDivider} />
 
+            {/* Infrastructure (SSH) — collapsed by default */}
             <div className={classes.sectionRow}>
-              <div className={classes.sectionLabel}>
+              <div
+                className={classes.sectionLabel}
+                style={{ cursor: "pointer" }}
+                onClick={() => setInfraCollapsed((c) => !c)}
+              >
+                <span className={classes.sectionLabelIcon}>
+                  <IconChevronRight
+                    size={10}
+                    style={{
+                      transition: "transform 80ms ease",
+                      transform: infraCollapsed ? "none" : "rotate(90deg)",
+                    }}
+                  />
+                </span>
                 <span className={classes.sectionLabelIcon}><IconServer size={13} /></span>
-                Environment
+                Infrastructure
               </div>
-              <button
-                type="button"
-                className={classes.addIconBtn}
-                onClick={() => setEnvModalOpen(true)}
-                title="Add server"
-              >
-                <IconPlus size={12} />
-              </button>
+              {!infraCollapsed && (
+                <button
+                  type="button"
+                  className={classes.addIconBtn}
+                  onClick={() => setInfraModalOpen(true)}
+                  title="Add server"
+                >
+                  <IconPlus size={12} />
+                </button>
+              )}
             </div>
-            <EnvironmentSettings
-              addModalOpen={envModalOpen}
-              onCloseAddModal={() => setEnvModalOpen(false)}
-            />
-
-            <div className={classes.sectionDivider} />
-
-            <div className={classes.sectionRow}>
-              <div className={classes.sectionLabel}>
-                <span className={classes.sectionLabelIcon}><IconCode size={13} /></span>
-                CLI Tools
-              </div>
-              <button
-                type="button"
-                className={classes.addIconBtn}
-                onClick={() => setCliModalOpen(true)}
-                title="Add CLI source"
-              >
-                <IconPlus size={12} />
-              </button>
-            </div>
-            <CliToolSettings
-              addModalOpen={cliModalOpen}
-              onCloseAddModal={() => setCliModalOpen(false)}
-            />
+            {!infraCollapsed && (
+              <InfrastructureSettings
+                addModalOpen={infraModalOpen}
+                onCloseAddModal={() => setInfraModalOpen(false)}
+              />
+            )}
           </>
         )}
 

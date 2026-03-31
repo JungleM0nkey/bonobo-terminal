@@ -1,0 +1,128 @@
+import { useState, useEffect, useCallback } from "react";
+import { Loader } from "@mantine/core";
+import { IconCpu, IconCloud } from "@tabler/icons-react";
+import { apiFetch } from "../../services/api";
+import { useAppStore } from "../../stores/appStore";
+import type { ModelPreset } from "../settings/modelPanelTypes";
+import { formatContext } from "../settings/modelPanelTypes";
+import classes from "./ModelPicker.module.css";
+
+interface ModelPickerProps {
+  onSelect: (presetId: string) => void;
+}
+
+export function ModelPicker({ onSelect }: ModelPickerProps) {
+  const [tab, setTab] = useState<"local" | "remote">("local");
+  const [presets, setPresets] = useState<ModelPreset[]>([]);
+  const [swappingId, setSwappingId] = useState<string | null>(null);
+  const llamaStatus = useAppStore((s) => s.llamaStatus);
+
+  const [activeId, setActiveId] = useState<string | null>(null);
+
+  useEffect(() => {
+    Promise.all([
+      apiFetch("/api/llama/presets").then((r) => (r.ok ? r.json() : [])),
+      apiFetch("/api/llama/config").then((r) => (r.ok ? r.json() : null)),
+    ]).then(([presetData, configData]) => {
+      setPresets(presetData);
+      if (configData?.activePresetId) setActiveId(configData.activePresetId);
+    }).catch(() => {});
+  }, []);
+
+  const localPresets = presets.filter((p) => !p.remote);
+  const remotePresets = presets.filter((p) => p.remote);
+
+  // Group remote presets by provider
+  const providerGroups: { provider: string; presets: ModelPreset[] }[] = [];
+  if (tab === "remote") {
+    const seen = new Set<string>();
+    for (const p of remotePresets) {
+      const prov = p.provider ?? "Unknown";
+      if (!seen.has(prov)) {
+        seen.add(prov);
+        providerGroups.push({ provider: prov, presets: remotePresets.filter((r) => (r.provider ?? "Unknown") === prov) });
+      }
+    }
+  }
+
+  const handleSelect = useCallback((id: string) => {
+    setSwappingId(id);
+    onSelect(id);
+  }, [onSelect]);
+
+  const isRunningOrStarting = llamaStatus === "running" || llamaStatus === "starting";
+
+  const renderItem = (p: ModelPreset) => {
+    const isActive = p.id === activeId && isRunningOrStarting;
+    const isLoading = p.id === swappingId;
+    const ctx = formatContext(p.contextSize);
+    return (
+      <button
+        key={p.id}
+        type="button"
+        className={classes.pickerItem}
+        data-active={isActive || undefined}
+        data-loading={isLoading || undefined}
+        disabled={!!swappingId}
+        onClick={() => handleSelect(p.id)}
+      >
+        {isLoading && <Loader size={8} color="var(--mantine-color-dimmed)" />}
+        <span className={classes.pickerItemInfo}>
+          <span className={classes.pickerItemName}>{p.label}</span>
+          {(p.briefDescription || ctx) && (
+            <span className={classes.pickerItemMeta}>
+              {ctx && <>{ctx}</>}
+              {ctx && p.briefDescription && " \u00b7 "}
+              {p.briefDescription}
+            </span>
+          )}
+        </span>
+      </button>
+    );
+  };
+
+  return (
+    <div className={classes.pickerBody}>
+      <div className={classes.pickerTabs}>
+        <button
+          type="button"
+          className={classes.pickerTab}
+          data-active={tab === "local" || undefined}
+          onClick={() => setTab("local")}
+        >
+          <IconCpu size={11} /> Local
+        </button>
+        <button
+          type="button"
+          className={classes.pickerTab}
+          data-active={tab === "remote" || undefined}
+          onClick={() => setTab("remote")}
+        >
+          <IconCloud size={11} /> Remote
+        </button>
+      </div>
+
+      <div className={classes.pickerList}>
+        {tab === "local" ? (
+          localPresets.length === 0 ? (
+            <div className={classes.pickerEmpty}>No local models configured</div>
+          ) : (
+            localPresets.map(renderItem)
+          )
+        ) : (
+          providerGroups.length === 0 ? (
+            <div className={classes.pickerEmpty}>No remote providers configured</div>
+          ) : (
+            providerGroups.map(({ provider, presets: groupPresets }) => (
+              <div key={provider}>
+                <div className={classes.pickerProviderLabel}>{provider}</div>
+                {groupPresets.map(renderItem)}
+              </div>
+            ))
+          )
+        )}
+      </div>
+
+    </div>
+  );
+}

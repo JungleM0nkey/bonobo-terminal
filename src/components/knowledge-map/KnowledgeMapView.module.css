@@ -219,6 +219,26 @@
   margin-left: 4px;
 }
 
+.detailRefresh {
+  position: absolute;
+  top: 10px;
+  right: 30px;
+  background: none;
+  border: none;
+  color: var(--mantine-color-dimmed);
+  cursor: pointer;
+  padding: 2px;
+  line-height: 1;
+  font-size: 16px;
+  border-radius: 0;
+  transition: color 40ms ease, background 40ms ease;
+}
+
+.detailRefresh:hover {
+  color: var(--mantine-color-text);
+  background: rgba(255, 255, 255, 0.06);
+}
+
 .detailClose {
   position: absolute;
   top: 10px;
@@ -272,6 +292,27 @@
   border-left: 2px solid color-mix(in srgb, var(--panel-cat-color, var(--mantine-color-dark-4)) 40%, transparent);
   border-radius: 0 2px 2px 0;
   font-family: var(--font-mono);
+}
+
+.detailTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.detailTable td {
+  padding: 2px 0;
+  vertical-align: top;
+  color: var(--mantine-color-gray-5);
+}
+
+.detailTable td:first-child {
+  color: var(--mantine-color-dimmed);
+  white-space: nowrap;
+  padding-right: 12px;
+  opacity: 0.7;
+  width: 1%;
 }
 
 .detailSeparator {

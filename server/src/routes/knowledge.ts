@@ -17,6 +17,8 @@ import {
   getExtension,
   type ChatMessage,
 } from "../services/knowledgeService.js";
+import { getEmbeddingStats } from "../services/embeddingService.js";
+import { memoryService } from "../services/memoryService.js";
 
 const log = createLogger("knowledge-routes");
 
@@ -150,13 +152,20 @@ knowledgeRoutes.delete("/knowledge/memories/:id", async (c) => {
   }
 });
 
-// GET /knowledge/status — Qdrant + embedding connectivity check
+// GET /knowledge/status — Qdrant + embedding connectivity and stats
 knowledgeRoutes.get("/knowledge/status", async (c) => {
-  const [qdrant, embedding] = await Promise.all([
+  const [qdrant, embedding, embeddingStats, qdrantStats] = await Promise.all([
     isQdrantAvailable(),
     getEmbeddingInfo(),
+    getEmbeddingStats(),
+    memoryService.getCollectionStats(),
   ]);
-  return c.json({ qdrant, embedding });
+  return c.json({
+    qdrant,
+    embedding,
+    embeddingStats: embeddingStats ?? undefined,
+    qdrantStats: qdrantStats ?? undefined,
+  });
 });
 
 export { knowledgeRoutes };

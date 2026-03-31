@@ -105,9 +105,31 @@ export async function deleteMemory(id: string): Promise<void> {
   }
 }
 
+export interface KbQdrantStats {
+  collectionName: string;
+  host: string;
+  pointCount: number;
+  segmentCount: number;
+  vectorSize: number;
+  distance: string;
+  diskUsageBytes: number;
+}
+
+export interface KbEmbeddingStats {
+  model: string;
+  host: string;
+  dimensions: number;
+  quantization: string | null;
+  parameterSize: string | null;
+  family: string | null;
+  cache: { size: number; maxSize: number; hits: number; misses: number; hitRate: number };
+}
+
 export interface KbStatus {
   qdrant: boolean;
   embedding: { online: boolean; model: string };
+  qdrantStats?: KbQdrantStats;
+  embeddingStats?: KbEmbeddingStats;
 }
 
 export async function fetchKbStatus(): Promise<KbStatus> {

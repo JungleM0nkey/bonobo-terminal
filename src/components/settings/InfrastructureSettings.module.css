@@ -1,0 +1,316 @@
+/* -- Loading bar ---------------------------------------------------- */
+
+.loadingBar {
+  height: 2px;
+  background: var(--mantine-color-default-border);
+  overflow: hidden;
+  border-radius: 1px;
+}
+
+.loadingFill {
+  height: 100%;
+  width: 40%;
+  background: var(--mantine-primary-color-filled);
+  animation: loadingSlide 1.2s ease-in-out infinite;
+}
+
+@keyframes loadingSlide {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(350%); }
+}
+
+/* -- Host list ------------------------------------------------------ */
+
+.hostList {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  background: var(--mantine-color-default-border);
+  border: var(--border-default);
+}
+
+.hostCard {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  background: light-dark(
+    var(--mantine-color-white),
+    var(--mantine-color-dark-7)
+  );
+}
+
+.statusDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+
+  &[data-reachable="true"] {
+    background: var(--mantine-color-green-6);
+    box-shadow: 0 0 4px var(--mantine-color-green-6);
+  }
+
+  &[data-reachable="false"] {
+    background: var(--mantine-color-gray-6);
+  }
+}
+
+.hostInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+
+.hostName {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--mantine-color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hostMeta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hostDetail {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--mantine-color-dimmed);
+  white-space: nowrap;
+}
+
+.hostJump {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  color: var(--mantine-color-yellow-5);
+  border: 1px solid light-dark(var(--mantine-color-yellow-2), rgba(234, 179, 8, 0.25));
+  padding: 0 4px;
+  white-space: nowrap;
+}
+
+.portBadge {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: var(--mantine-color-dimmed);
+  border: var(--border-default);
+  padding: 1px 5px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* -- Empty / loading ----------------------------------------------- */
+
+.empty {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--mantine-color-dimmed);
+  text-align: center;
+  padding: 8px 0;
+}
+
+/* -- Active connections header ------------------------------------- */
+
+.connectionCard {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  background: light-dark(
+    var(--mantine-color-white),
+    var(--mantine-color-dark-7)
+  );
+}
+
+.connectionInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.connectionName {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--mantine-color-text);
+}
+
+.connectionDetail {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--mantine-color-dimmed);
+}
+
+.disconnectBtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 0;
+  background: none;
+  cursor: pointer;
+  color: var(--mantine-color-dimmed);
+  transition: background 40ms ease, color 40ms ease;
+
+  &:hover {
+    background: light-dark(
+      var(--mantine-color-gray-2),
+      rgba(255, 255, 255, 0.06)
+    );
+    color: var(--mantine-color-red-6);
+  }
+}
+
+/* -- Modal --------------------------------------------------------- */
+
+.modalOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 400;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: modalFadeIn 120ms ease-out;
+}
+
+@keyframes modalFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.modal {
+  background: light-dark(
+    var(--mantine-color-gray-0),
+    var(--mantine-color-dark-7)
+  );
+  border: var(--border-default);
+  border-radius: 0;
+  min-width: 360px;
+  max-width: 420px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+  animation: modalSlideIn 120ms ease-out;
+}
+
+@keyframes modalSlideIn {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.modalHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+.modalTitle {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mantine-color-text);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.modalClose {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 0;
+  background: none;
+  cursor: pointer;
+  color: var(--mantine-color-dimmed);
+  transition: background 40ms ease, color 40ms ease;
+
+  &:hover {
+    background: light-dark(
+      var(--mantine-color-gray-3),
+      rgba(255, 255, 255, 0.08)
+    );
+    color: var(--mantine-color-text);
+  }
+}
+
+.modalBody {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+}
+
+.modalError {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--mantine-color-red-6);
+  padding: 6px 8px;
+  border: 1px solid light-dark(var(--mantine-color-red-2), rgba(239, 68, 68, 0.2));
+  background: light-dark(var(--mantine-color-red-0), rgba(239, 68, 68, 0.05));
+}
+
+.modalActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 0 14px 14px;
+}
+
+.modalBtn {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  padding: 6px 14px;
+  border: var(--border-default);
+  border-radius: 0;
+  cursor: pointer;
+  transition: background 40ms ease, color 40ms ease, border-color 40ms ease;
+  letter-spacing: 0.01em;
+}
+
+.modalBtnCancel {
+  composes: modalBtn;
+  background: none;
+  color: var(--mantine-color-dimmed);
+
+  &:hover {
+    background: light-dark(
+      var(--mantine-color-gray-2),
+      rgba(255, 255, 255, 0.05)
+    );
+    color: var(--mantine-color-text);
+  }
+}
+
+.modalBtnPrimary {
+  composes: modalBtn;
+  background: var(--mantine-primary-color-filled);
+  border-color: var(--mantine-primary-color-filled);
+  color: #fff;
+
+  &:hover {
+    background: var(--mantine-color-blue-7);
+    border-color: var(--mantine-color-blue-7);
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+}

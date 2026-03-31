@@ -311,6 +311,20 @@
   overflow: hidden;
 }
 
+.resourceSegModelVram {
+  height: 100%;
+  background: var(--mantine-color-orange-5);
+  transition: width 300ms ease;
+  min-width: 2px;
+}
+
+.resourceSegModelRam {
+  height: 100%;
+  background: var(--mantine-color-yellow-5);
+  transition: width 300ms ease;
+  min-width: 2px;
+}
+
 .resourceSegVram {
   height: 100%;
   background: var(--mantine-color-teal-6);
@@ -336,6 +350,23 @@
   align-items: center;
   gap: 3px;
   margin-left: auto;
+
+  &[data-disabled] {
+    opacity: 0.5;
+    pointer-events: none;
+  }
+}
+
+.resourceLabelModelVram {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--mantine-color-orange-5);
+}
+
+.resourceLabelModelRam {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--mantine-color-yellow-5);
 }
 
 .resourceLabelVram {
@@ -922,6 +953,8 @@
   .inactiveGroup { transition: none; }
   .tuningBodyWrap { transition: none; }
   .resourceBar { animation: none; }
+  .resourceSegModelVram,
+  .resourceSegModelRam,
   .resourceSegVram,
   .resourceSegRam { transition: none; }
   .collapseChevron,

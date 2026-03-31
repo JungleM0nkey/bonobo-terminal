@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { KMAP_POLL_MS } from "../../config/timing";
 import {
   ReactFlow,
   Background,
@@ -27,7 +26,6 @@ import classes from "./KnowledgeMapView.module.css";
 
 const nodeTypes: NodeTypes = { kmap: KMapNode };
 
-const POLL_INTERVAL = KMAP_POLL_MS;
 const FIT_VIEW_OPTS = { padding: 0.25, duration: 400 };
 
 /* ── Main knowledge map ── */
@@ -37,7 +35,6 @@ function KnowledgeMapInner({ legendOpen }: { legendOpen: boolean }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const hasFitRef = useRef(false);
   const baseEdgesRef = useRef<Edge[]>([]);
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -94,10 +91,8 @@ function KnowledgeMapInner({ legendOpen }: { legendOpen: boolean }) {
 
   useEffect(() => {
     fetchData();
-    intervalRef.current = setInterval(fetchData, POLL_INTERVAL);
-    return () => {
-      if (intervalRef.current) clearInterval(intervalRef.current);
-    };
+    // No polling — data fetched once on mount, then via manual refresh button
+    // or on model state changes (ta:llama-online / ta:preset-changed events below).
   }, [fetchData]);
 
   // ── Instant refresh on model state changes ──
@@ -285,7 +280,7 @@ function KnowledgeMapInner({ legendOpen }: { legendOpen: boolean }) {
       {legendOpen && <KMapLegend />}
 
       {selectedNodeData && (
-        <KMapDetailPanel nodeData={selectedNodeData} onClose={closeDetail} />
+        <KMapDetailPanel nodeData={selectedNodeData} onClose={closeDetail} onRefresh={fetchData} />
       )}
     </div>
   );

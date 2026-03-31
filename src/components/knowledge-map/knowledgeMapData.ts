@@ -1,5 +1,25 @@
 import type { Node, Edge } from "@xyflow/react";
 
+export interface QdrantStats {
+  collectionName: string;
+  host: string;
+  pointCount: number;
+  segmentCount: number;
+  vectorSize: number;
+  distance: string;
+  diskUsageBytes: number;
+}
+
+export interface EmbeddingStatsData {
+  model: string;
+  host: string;
+  dimensions: number;
+  quantization: string | null;
+  parameterSize: string | null;
+  family: string | null;
+  cache: { size: number; maxSize: number; hits: number; misses: number; hitRate: number };
+}
+
 export interface KnowledgeMapResponse {
   llm: {
     status: string;
@@ -14,6 +34,8 @@ export interface KnowledgeMapResponse {
     summarizer: boolean;
     embeddingModel: string;
     summarizerModel: string;
+    embeddingStats?: EmbeddingStatsData;
+    qdrantStats?: QdrantStats;
   };
   mcp: Array<{ name: string; tools: string[] }>;
   tools: {
@@ -351,19 +373,55 @@ export function buildGraph(data: KnowledgeMapResponse): {
     description: "Layer 2 — rolling conversation summary when history exceeds 60% of soft context budget",
     items: ["Absorbs previous summaries", "Preserves key decisions", "Summarizer fallback chain"],
   });
+  // Build dynamic embeddings items from live stats
+  const es = data.melmbox.embeddingStats;
+  const embItems: string[] = [];
+  if (es) {
+    embItems.push(`Model: ${es.model}`);
+    if (es.family) embItems.push(`Family: ${es.family}`);
+    if (es.quantization) embItems.push(`Quantization: ${es.quantization}`);
+    if (es.parameterSize) embItems.push(`Parameters: ${es.parameterSize}`);
+    embItems.push(`Dimensions: ${es.dimensions}`);
+    embItems.push(`Host: ${es.host.replace(/^https?:\/\//, "")}`);
+    embItems.push(`Cache: ${es.cache.size}/${es.cache.maxSize} entries`);
+    const hitPct = (es.cache.hitRate * 100).toFixed(1);
+    embItems.push(`Hit rate: ${hitPct}% (${es.cache.hits} hits, ${es.cache.misses} misses)`);
+  } else {
+    embItems.push("LRU cache (500 entries)", "~50ms latency", "Batch embedding support");
+  }
   add("embed", "Embeddings", embOnline ? "online" : "offline", {
     icon: "vector-bezier-2",
     category: "context",
     detail: data.melmbox.embeddingModel ?? "embeddings",
-    description: "1024-dim semantic vectors via Ollama on melmbox for cosine similarity scoring",
-    items: ["LRU cache (500 entries)", "~50ms latency", "Batch embedding support"],
+    description: es
+      ? `${es.dimensions}-dim semantic vectors via Ollama for cosine similarity scoring`
+      : "1024-dim semantic vectors via Ollama on melmbox for cosine similarity scoring",
+    items: embItems,
   });
-  add("knowledgebase", "Knowledge Base", "idle", {
+
+  // Build dynamic Qdrant items from live stats
+  const qs = data.melmbox.qdrantStats;
+  const kbItems: string[] = [];
+  const kbStatus: "online" | "offline" | "idle" = qs ? "online" : embOnline ? "idle" : "offline";
+  if (qs) {
+    kbItems.push(`Collection: ${qs.collectionName}`);
+    kbItems.push(`Host: ${qs.host.replace(/^https?:\/\//, "")}`);
+    kbItems.push(`Points: ${qs.pointCount.toLocaleString()}`);
+    kbItems.push(`Segments: ${qs.segmentCount}`);
+    kbItems.push(`Vectors: ${qs.vectorSize}-dim ${qs.distance}`);
+    const diskMB = (qs.diskUsageBytes / (1024 * 1024)).toFixed(2);
+    kbItems.push(`Disk usage: ${diskMB} MB`);
+  } else {
+    kbItems.push("Chunked document storage", "Content hash tracking", "Semantic search");
+  }
+  add("knowledgebase", "Knowledge Base", kbStatus, {
     icon: "file-description",
     category: "context",
-    detail: "Qdrant + SQLite",
-    description: "Document ingestion with semantic chunking, SHA-256 dedup, and vector search via Qdrant",
-    items: ["Chunked document storage", "Content hash tracking", "Semantic search"],
+    detail: qs ? `${qs.pointCount.toLocaleString()} points` : "Qdrant + SQLite",
+    description: qs
+      ? `Qdrant vector database with ${qs.pointCount.toLocaleString()} points across ${qs.segmentCount} segment${qs.segmentCount !== 1 ? "s" : ""}`
+      : "Document ingestion with semantic chunking, SHA-256 dedup, and vector search via Qdrant",
+    items: kbItems,
   });
   edge("context", "ager");
   edge("context", "compactor");

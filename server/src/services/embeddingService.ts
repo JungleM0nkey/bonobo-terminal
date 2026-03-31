@@ -26,6 +26,8 @@ const MAX_BATCH_TIMEOUT_MS = 10000;
 class EmbeddingCache {
   private cache = new Map<string, number[]>();
   private maxSize: number;
+  private _hits = 0;
+  private _misses = 0;
 
   constructor(maxSize = 500) {
     this.maxSize = maxSize;
@@ -34,9 +36,12 @@ class EmbeddingCache {
   get(key: string): number[] | undefined {
     const val = this.cache.get(key);
     if (val !== undefined) {
+      this._hits++;
       // Move to end (most recently used)
       this.cache.delete(key);
       this.cache.set(key, val);
+    } else {
+      this._misses++;
     }
     return val;
   }
@@ -49,6 +54,17 @@ class EmbeddingCache {
       if (firstKey !== undefined) this.cache.delete(firstKey);
     }
     this.cache.set(key, value);
+  }
+
+  stats() {
+    const total = this._hits + this._misses;
+    return {
+      size: this.cache.size,
+      maxSize: this.maxSize,
+      hits: this._hits,
+      misses: this._misses,
+      hitRate: total > 0 ? this._hits / total : 0,
+    };
   }
 }
 
@@ -104,6 +120,39 @@ class EmbeddingServiceClient extends RemoteServiceClient {
       log.warn(`Unreachable: ${getErrorMessage(err)}`);
       return null;
     }
+  }
+
+  /** Fetch model details from Ollama /api/show and combine with cache stats. */
+  async getStats(): Promise<EmbeddingStats | null> {
+    const cacheStats = this.cache.stats();
+    let quantization: string | null = null;
+    let parameterSize: string | null = null;
+    let family: string | null = null;
+
+    try {
+      const res = await this.fetch("/api/show", {
+        method: "POST",
+        body: JSON.stringify({ name: EMBEDDING_MODEL }),
+      }, 2000);
+      if (res.ok) {
+        const info = (await res.json()) as {
+          details?: { quantization_level?: string; parameter_size?: string; family?: string };
+        };
+        quantization = info.details?.quantization_level ?? null;
+        parameterSize = info.details?.parameter_size ?? null;
+        family = info.details?.family ?? null;
+      }
+    } catch { /* model info is best-effort */ }
+
+    return {
+      model: EMBEDDING_MODEL,
+      host: EMBEDDING_BASE_URL,
+      dimensions: 1024,
+      quantization,
+      parameterSize,
+      family,
+      cache: cacheStats,
+    };
   }
 
   /**
@@ -210,4 +259,19 @@ export function cosineSimilarity(a: number[], b: number[]): number {
 /** Check if the embedding service is reachable. */
 export async function isEmbeddingAvailable(): Promise<boolean> {
   return client.isAvailable("/v1/models");
+}
+
+export interface EmbeddingStats {
+  model: string;
+  host: string;
+  dimensions: number;
+  quantization: string | null;
+  parameterSize: string | null;
+  family: string | null;
+  cache: { size: number; maxSize: number; hits: number; misses: number; hitRate: number };
+}
+
+/** Return live embedding service stats including cache and model info. */
+export async function getEmbeddingStats(): Promise<EmbeddingStats | null> {
+  return client.getStats();
 }

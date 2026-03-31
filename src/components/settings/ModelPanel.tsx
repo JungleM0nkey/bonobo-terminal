@@ -345,7 +345,7 @@ export function ModelPanel({ mode }: ModelPanelProps) {
     }
   }, [debouncedApiKeys]);
 
-  const isRunning = llamaStatus === "running" || llamaStatus === "starting";
+  const isRunning = llamaStatus === "running" || llamaStatus === "starting" || llamaStatus === "stopping";
 
   /* ── Render ────────────────────────────────────────────────── */
 
@@ -386,7 +386,7 @@ export function ModelPanel({ mode }: ModelPanelProps) {
           const staticSpeed = extractSpeed(p.description);
           const fileSize = formatFileSize(p.modelFileSize);
           const isActive = p.id === effectiveActiveId;
-          const isLoading = p.id === activePresetId && (swapping || llamaStatus === "starting");
+          const isLoading = p.id === activePresetId && (swapping || llamaStatus === "starting" || llamaStatus === "stopping");
           const presetMeasured = measuredSpeeds[p.id];
           const displaySpeed = isActive && presetMeasured ? `${presetMeasured} t/s` : staticSpeed;
           return (
@@ -395,7 +395,7 @@ export function ModelPanel({ mode }: ModelPanelProps) {
               className={classes.presetItem}
               data-active={isActive || undefined}
               data-loading={isLoading || undefined}
-              disabled={swapping}
+              disabled={swapping || llamaStatus === "stopping"}
               onClick={() => { handleSwap(p.id); setLocalCollapsed(true); }}
             >
               <span className={classes.presetInfo}>
@@ -448,6 +448,32 @@ export function ModelPanel({ mode }: ModelPanelProps) {
                   {renderCard(activeLocal)}
                   {resources && (
                     <div className={classes.resourceBar}>
+                      {/* Model process usage (orange VRAM, yellow RAM) */}
+                      {(resources.modelVramMB != null || resources.modelRamMB != null) && (
+                        <>
+                          <div className={classes.resourceTrack}>
+                            {resources.modelVramMB != null && (
+                              <Tooltip label={`Model VRAM: ${(resources.modelVramMB / 1024).toFixed(1)} / ${(resources.totalMB / 1024).toFixed(0)} GB`}>
+                                <div className={classes.resourceSegModelVram} style={{ width: `${Math.min(100, (resources.modelVramMB / resources.totalMB) * 100)}%` }} />
+                              </Tooltip>
+                            )}
+                            {resources.modelRamMB != null && resources.ramTotalMB != null && (
+                              <Tooltip label={`Model RAM: ${(resources.modelRamMB / 1024).toFixed(1)} / ${(resources.ramTotalMB / 1024).toFixed(0)} GB`}>
+                                <div className={classes.resourceSegModelRam} style={{ width: `${Math.min(100, (resources.modelRamMB / resources.ramTotalMB) * 100)}%` }} />
+                              </Tooltip>
+                            )}
+                          </div>
+                          <span className={classes.resourceLabels}>
+                            {resources.modelVramMB != null && (
+                              <span className={classes.resourceLabelModelVram}>model VRAM {(resources.modelVramMB / 1024).toFixed(1)}G</span>
+                            )}
+                            {resources.modelRamMB != null && (
+                              <span className={classes.resourceLabelModelRam}>model RAM {(resources.modelRamMB / 1024).toFixed(1)}G</span>
+                            )}
+                          </span>
+                        </>
+                      )}
+                      {/* System-wide usage (teal VRAM, blue RAM) */}
                       <div className={classes.resourceTrack}>
                         <Tooltip label={`VRAM: ${(resources.usedMB / 1024).toFixed(1)} / ${(resources.totalMB / 1024).toFixed(0)} GB`}>
                           <div className={classes.resourceSegVram} style={{ width: `${Math.min(100, (resources.usedMB / resources.totalMB) * 100)}%` }} />
@@ -463,40 +489,44 @@ export function ModelPanel({ mode }: ModelPanelProps) {
                         {resources.ramUsedMB != null && resources.ramTotalMB != null && (
                           <span className={classes.resourceLabelRam}>RAM {(resources.ramUsedMB / 1024).toFixed(0)}/{(resources.ramTotalMB / 1024).toFixed(0)}G</span>
                         )}
-                        {isRunning && (
-                          <span className={classes.resourceActions}>
-                            <Tooltip label={speedTestRunning ? "Benchmarking..." : "Measure speed"}>
-                              <span
-                                className={classes.presetStop}
-                                data-loading={speedTestRunning || undefined}
-                                role="button"
-                                onClick={speedTestRunning ? undefined : () => handleSpeedTest()}
-                              >
-                                {speedTestRunning ? <Loader size={10} color="var(--mantine-color-dimmed)" /> : <IconGauge size={12} />}
-                              </span>
-                            </Tooltip>
-                            <Tooltip label="Restart model">
-                              <span
-                                className={classes.presetStop}
-                                data-loading={actionLoading === "restart" || undefined}
-                                role="button"
-                                onClick={actionLoading ? undefined : () => handleAction("restart")}
-                              >
-                                {actionLoading === "restart" ? <Loader size={10} color="var(--mantine-color-dimmed)" /> : <IconRefresh size={12} />}
-                              </span>
-                            </Tooltip>
-                            <Tooltip label="Stop model">
-                              <span
-                                className={classes.presetStop}
-                                data-loading={actionLoading === "stop" || undefined}
-                                role="button"
-                                onClick={actionLoading ? undefined : () => handleAction("stop")}
-                              >
-                                {actionLoading === "stop" ? <Loader size={10} color="var(--mantine-color-dimmed)" /> : <IconPower size={12} />}
-                              </span>
-                            </Tooltip>
-                          </span>
-                        )}
+                        {isRunning && (() => {
+                          const isStopping = llamaStatus === "stopping" || actionLoading === "stop";
+                          const actionsDisabled = isStopping || !!actionLoading;
+                          return (
+                            <span className={classes.resourceActions} data-disabled={isStopping || undefined}>
+                              <Tooltip label={speedTestRunning ? "Benchmarking..." : "Measure speed"}>
+                                <span
+                                  className={classes.presetStop}
+                                  data-loading={speedTestRunning || undefined}
+                                  role="button"
+                                  onClick={actionsDisabled || speedTestRunning ? undefined : () => handleSpeedTest()}
+                                >
+                                  {speedTestRunning ? <Loader size={10} color="var(--mantine-color-dimmed)" /> : <IconGauge size={12} />}
+                                </span>
+                              </Tooltip>
+                              <Tooltip label="Restart model">
+                                <span
+                                  className={classes.presetStop}
+                                  data-loading={actionLoading === "restart" || undefined}
+                                  role="button"
+                                  onClick={actionsDisabled ? undefined : () => handleAction("restart")}
+                                >
+                                  {actionLoading === "restart" ? <Loader size={10} color="var(--mantine-color-dimmed)" /> : <IconRefresh size={12} />}
+                                </span>
+                              </Tooltip>
+                              <Tooltip label={isStopping ? "Stopping..." : "Stop model"}>
+                                <span
+                                  className={classes.presetStop}
+                                  data-loading={isStopping || undefined}
+                                  role="button"
+                                  onClick={actionsDisabled ? undefined : () => handleAction("stop")}
+                                >
+                                  {isStopping ? <Loader size={10} color="var(--mantine-color-dimmed)" /> : <IconPower size={12} />}
+                                </span>
+                              </Tooltip>
+                            </span>
+                          );
+                        })()}
                       </span>
                     </div>
                   )}

@@ -1,13 +1,15 @@
 import { useCallback, useState, forwardRef, useImperativeHandle } from "react";
-import { Textarea, ActionIcon, Group, Box, Text, Tooltip, CopyButton, Button } from "@mantine/core";
+import { Textarea, ActionIcon, Group, Box, Text, Tooltip, CopyButton } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { IconSend2, IconPaperclip, IconPlayerStop, IconCopy, IconCheck, IconDownload, IconRefresh, IconPlayerPlay } from "@tabler/icons-react";
+import { IconSend2, IconPaperclip, IconPlayerStop, IconCopy, IconCheck, IconDownload, IconRefresh, IconPlayerPlay, IconChevronDown, IconSettings } from "@tabler/icons-react";
 import { SlashCommandMenu } from "./SlashCommandMenu";
 import { FileAttachmentChip } from "./FileAttachmentChip";
+import { ModelPicker } from "./ModelPicker";
 import { isSlashCommand } from "../../services/slashCommands";
 import { isImageFile, getAcceptTypes } from "../../utils/fileValidation";
 import { exportMessageAsMarkdown } from "../../services/exportService";
 import { uploadDocument } from "../../services/knowledgeService";
+import { apiFetch } from "../../services/api";
 import { useAppStore } from "../../stores/appStore";
 import { useLlamaActions } from "../../hooks/useLlamaActions";
 import { useInputHistory } from "../../hooks/useInputHistory";
@@ -46,7 +48,9 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
     const [value, setValue] = useState("");
     const [showSlashMenu, setShowSlashMenu] = useState(false);
     const [bannerFlash, setBannerFlash] = useState(false);
-    const { handleAction: startModel, actionLoading: startActionLoading } = useLlamaActions();
+    const [pickerOpen, setPickerOpen] = useState(false);
+    const { handleAction, actionLoading } = useLlamaActions();
+    const toggleSettings = useAppStore((s) => s.toggleSettings);
 
     // --- Extracted hooks ---
     const {
@@ -64,6 +68,24 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       setBannerFlash(true);
       setTimeout(() => setBannerFlash(false), 600);
     }, []);
+
+    // Select preset from picker (does not auto-start)
+    const setModel = useAppStore((s) => s.setModel);
+    const setPresetIsRemote = useAppStore((s) => s.setPresetIsRemote);
+    const handlePickerSelect = useCallback(async (presetId: string) => {
+      setPickerOpen(false);
+      try {
+        const resp = await apiFetch("/api/llama/select", {
+          method: "POST",
+          body: JSON.stringify({ presetId }),
+        });
+        if (resp.ok) {
+          const data = await resp.json() as { presetId: string; label: string; remote: boolean };
+          setModel(presetId, data.label);
+          setPresetIsRemote(data.remote);
+        }
+      } catch { /* ignore */ }
+    }, [setModel, setPresetIsRemote]);
 
     // Expose attachFile for parent (drag-and-drop from ChatPanel)
     useImperativeHandle(ref, () => ({ attachFile: doAttachFile }), [doAttachFile]);
@@ -210,6 +232,19 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
           onSelect={handleSlashSelect}
         />
 
+        <div className={classes.containerWrap}>
+          {/* Model picker overlay — outside container to escape overflow:hidden */}
+          {pickerOpen && (
+            <>
+              <div className={classes.pickerBackdrop} onClick={() => setPickerOpen(false)} />
+              <div className={classes.pickerOverlay}>
+                <ModelPicker
+                  onSelect={handlePickerSelect}
+                />
+              </div>
+            </>
+          )}
+
         <Box className={classes.container}>
           {/* Model loading progress bar */}
           {llamaStatus === "starting" && <div className={classes.loadingBar} />}
@@ -231,39 +266,66 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
             </Text>
           )}
 
-          {/* Model status banner — always visible */}
-          {presetIsRemote ? (
-            <div className={classes.modelBanner}>
-              <Text size="xs" c="dimmed" span>{presetLabel || "Remote model"}</Text>
-            </div>
-          ) : llamaStatus === "starting" ? (
-            <div className={classes.modelBanner}>
-              <Text size="xs" c="dimmed" span>{presetLabel ? `${presetLabel} — starting` : "Starting model"}<span className={classes.loadingDots} /></Text>
-            </div>
-          ) : llamaStatus === "running" ? (
-            <div className={classes.modelBanner}>
-              <Text size="xs" c="dimmed" span>{presetLabel || "Model ready"}</Text>
-            </div>
-          ) : (
-            <div className={`${classes.modelBanner} ${bannerFlash ? classes.modelBannerFlash : ""}`}>
-              <Text size="xs" c="dimmed" span>
-                {llamaStatus === "error"
-                  ? `Model error${llamaError ? `: ${llamaError.length > 80 ? llamaError.slice(0, 80) + "..." : llamaError}` : ""}`
-                  : "No model loaded"}
-              </Text>
-              <Button
-                size="compact-xs"
-                variant="light"
-                color="green"
-                leftSection={<IconPlayerPlay size={11} />}
-                onClick={() => startModel("start")}
-                loading={startActionLoading === "start"}
-                className={classes.startBtn}
-              >
-                Start
-              </Button>
-            </div>
-          )}
+          {/* Model status banner — clickable model name + actions */}
+          {(() => {
+            const isStopped = llamaStatus === "stopped" || llamaStatus === "error";
+            const isRunning = llamaStatus === "running";
+            const isStopping = llamaStatus === "stopping" || actionLoading === "stop";
+            const isStarting = llamaStatus === "starting";
+            const actionsDisabled = isStopping || !!actionLoading;
+
+            let statusText: string;
+            if (presetIsRemote) statusText = presetLabel || "Remote model";
+            else if (isStarting) statusText = presetLabel ? `${presetLabel} — starting` : "Starting model";
+            else if (isStopping) statusText = presetLabel ? `${presetLabel} — stopping` : "Stopping model";
+            else if (isRunning) statusText = presetLabel || "Model ready";
+            else if (llamaStatus === "error") statusText = `Model error${llamaError ? `: ${llamaError.length > 60 ? llamaError.slice(0, 60) + "..." : llamaError}` : ""}`;
+            else statusText = presetLabel ? `${presetLabel} — stopped` : "No model loaded";
+
+            return (
+              <div className={`${classes.modelBanner} ${bannerFlash ? classes.modelBannerFlash : ""}`}>
+                <button
+                  type="button"
+                  className={classes.modelBannerLabel}
+                  onClick={() => setPickerOpen((o) => !o)}
+                >
+                  <Text size="xs" c="dimmed" span>{statusText}</Text>
+                  {(isStarting || isStopping) && <span className={classes.loadingDots} />}
+                  <IconChevronDown size={10} className={classes.modelBannerChevron} data-open={pickerOpen || undefined} />
+                </button>
+
+                {/* Action buttons */}
+                <span className={classes.modelBannerActions}>
+                  <Tooltip label="Model settings" withArrow>
+                    <ActionIcon size={18} variant="subtle" color="gray" onClick={() => { setPickerOpen(false); toggleSettings(); }}>
+                      <IconSettings size={11} />
+                    </ActionIcon>
+                  </Tooltip>
+                  {isStopped && !presetIsRemote && (
+                    <Tooltip label="Start model" withArrow>
+                      <ActionIcon size={18} variant="subtle" color="green" onClick={() => handleAction("start")} loading={actionLoading === "start"} disabled={!!actionLoading}>
+                        <IconPlayerPlay size={11} />
+                      </ActionIcon>
+                    </Tooltip>
+                  )}
+                  {(isRunning || isStopping) && !presetIsRemote && (
+                    <>
+                      <Tooltip label="Restart model" withArrow>
+                        <ActionIcon size={18} variant="subtle" color="gray" onClick={() => handleAction("restart")} loading={actionLoading === "restart"} disabled={actionsDisabled}>
+                          <IconRefresh size={11} />
+                        </ActionIcon>
+                      </Tooltip>
+                      <Tooltip label={isStopping ? "Stopping..." : "Stop model"} withArrow>
+                        <ActionIcon size={18} variant="subtle" color="red" onClick={() => handleAction("stop")} loading={isStopping} disabled={actionsDisabled}>
+                          <IconPlayerStop size={11} />
+                        </ActionIcon>
+                      </Tooltip>
+                    </>
+                  )}
+                </span>
+              </div>
+            );
+          })()}
 
           {/* Input row */}
           <Group gap={0} align="flex-end" wrap="nowrap" className={classes.inputRow} data-muted={llamaStatus === "starting" || undefined}>
@@ -399,6 +461,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
             </div>
           </div>
         </Box>
+        </div>
       </Box>
     );
   }

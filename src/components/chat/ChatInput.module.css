@@ -221,6 +221,29 @@
   transition: background 200ms ease;
 }
 
+/* ── Model picker overlay ────────────────────────────── */
+
+.pickerBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+}
+
+.containerWrap {
+  position: relative;
+}
+
+.pickerOverlay {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  border: 1px solid var(--mantine-color-default-border);
+  border-bottom: none;
+  background: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-7));
+}
+
 .modelBannerFlash {
   animation: bannerPulse 600ms ease;
 }
@@ -230,10 +253,47 @@
   30% { background: light-dark(var(--mantine-color-yellow-1), rgba(234, 179, 8, 0.12)); }
 }
 
+.modelBannerLabel {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+  transition: opacity 80ms ease;
+
+  &:hover {
+    opacity: 0.8;
+  }
+}
+
+.modelBannerChevron {
+  color: var(--mantine-color-dimmed);
+  transition: transform 120ms ease;
+
+  &[data-open] {
+    transform: rotate(180deg);
+  }
+}
+
+.modelBannerActions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
 .startBtn {
   font-family: var(--font-mono);
   font-size: 11px;
   border-radius: 2px;
+}
+
+.loadingDots {
+  display: inline-block;
+  width: 1.2em;
+  text-align: left;
+  vertical-align: baseline;
 }
 
 .loadingDots::after {

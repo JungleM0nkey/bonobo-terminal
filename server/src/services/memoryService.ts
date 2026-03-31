@@ -99,6 +99,38 @@ class MemoryService {
   }
 
   /**
+   * Return collection-level stats from Qdrant for the knowledge map.
+   */
+  async getCollectionStats(): Promise<{
+    collectionName: string;
+    host: string;
+    pointCount: number;
+    segmentCount: number;
+    vectorSize: number;
+    distance: string;
+    diskUsageBytes: number;
+  } | null> {
+    try {
+      const info = await qdrant.getCollection(COLLECTION_NAME);
+      // disk_data_size is returned by Qdrant REST but not typed in the JS client
+      const rawInfo = info as Record<string, unknown>;
+      const diskBytes = typeof rawInfo.disk_data_size === "number" ? rawInfo.disk_data_size : 0;
+      return {
+        collectionName: COLLECTION_NAME,
+        host: QDRANT_URL,
+        pointCount: info.points_count ?? 0,
+        segmentCount: info.segments_count ?? 0,
+        vectorSize: VECTOR_SIZE,
+        distance: "Cosine",
+        diskUsageBytes: diskBytes,
+      };
+    } catch (err) {
+      log.error(`Failed to get collection stats: ${getErrorMessage(err)}`);
+      return null;
+    }
+  }
+
+  /**
    * Save a memory entry. Returns the ID of the stored entry.
    */
   async save(entry: MemoryEntry): Promise<string> {

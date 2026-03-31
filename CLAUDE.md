@@ -86,7 +86,7 @@ ChatInput → POST /api/chat → chat.ts → chatOrchestrator.ts
 | `mcp.ts` | `/api/mcp` | MCP server config and tool discovery |
 | `cliTools.ts` | `/api/cli-tools` | CLI-as-Tool-Layer (ocli/mcp2cli profiles) |
 | `synthetic.ts` | `/api/synthetic` | Remote API status/quota |
-| `system.ts` | `/api/system` | Health, knowledge map, memory graph, env context, whoami |
+| `system.ts` | `/api/system` | Health, knowledge map, memory graph, tool groups, env context, whoami |
 | `ssh.ts` | `/api/ssh` | SSH connection management |
 | `knowledge.ts` | `/api/knowledge` | Document ingestion for RAG knowledge base |
 | `benchmarks.ts` | `/api/benchmarks` | Streaming performance benchmarks |
@@ -294,6 +294,12 @@ Key hooks (many extracted during 2026-03-17 frontend refactoring):
 
 Extracted components: `FileAttachmentChip`, `DiagramPanelView` (pan/zoom SVG viewer).
 Extracted utils: `toolGroups.ts` (StatusBar tool categorization), `streamCallbacks.ts` (SSE callback factory).
+
+**Settings Toolbox tab** (`SettingsDrawer.tsx` → "Toolbox" tab, replaces "Connections"):
+- `ToolBudgetBar` — progress bar showing loaded/cap tool count + trigger badges from last message
+- `BuiltinToolsSection` — expandable list of keyword-triggered tool groups with `[active]`/`[cond.]`/`[remote]` badges
+- `ExternalSourceSettings` — unified MCP servers + CLI tools list with consistent card design, single add modal with type toggle
+- `InfrastructureSettings` — SSH hosts + active connections (collapsed by default)
 
 ### External Services
 

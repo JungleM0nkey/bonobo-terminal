@@ -10,6 +10,7 @@ import {
   setOverridesFor,
   clearOverridesFor,
   validateOverrides,
+  setActivePresetId,
   type OverridableFields,
 } from "../config/presetOverrides.js";
 import { findPreset } from "../config/modelPresets.js";
@@ -124,6 +125,15 @@ llamaRoutes.post("/llama/restart", async (c) => {
       500
     );
   }
+});
+
+// POST /api/llama/select — set the active preset without starting the model
+llamaRoutes.post("/llama/select", async (c) => {
+  const { presetId } = await c.req.json<{ presetId: string }>();
+  const preset = findPreset(presetId);
+  if (!preset) return c.json({ error: `Unknown preset: ${presetId}` }, 400);
+  setActivePresetId(presetId);
+  return c.json({ presetId, label: preset.label, remote: !!preset.remote });
 });
 
 // POST /api/llama/swap — swap to a different model preset

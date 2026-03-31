@@ -1,0 +1,123 @@
+/* ── Group list ───────────────────────────────────────────── */
+
+.groupList {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  background: var(--mantine-color-default-border);
+  border: var(--border-default);
+}
+
+.groupCard {
+  background: light-dark(
+    var(--mantine-color-white),
+    var(--mantine-color-dark-7)
+  );
+  padding: 6px 10px;
+}
+
+.groupHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.groupChevron {
+  display: flex;
+  align-items: center;
+  color: var(--mantine-color-dimmed);
+  transition: transform 80ms ease;
+  flex-shrink: 0;
+
+  &[data-open] {
+    transform: rotate(90deg);
+  }
+}
+
+.groupName {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--mantine-color-text);
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.groupToolCount {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--mantine-color-dimmed);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* ── Badges ─────────────────────────────────────────────── */
+
+.badge {
+  font-family: var(--font-mono);
+  font-size: 7px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 1px 4px;
+  border-radius: 0;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.badgeActive {
+  composes: badge;
+  color: var(--mantine-color-green-4);
+  background: color-mix(in srgb, var(--mantine-color-green-9) 15%, transparent);
+}
+
+.badgeConditional {
+  composes: badge;
+  color: var(--mantine-color-yellow-4);
+  background: color-mix(in srgb, var(--mantine-color-yellow-9) 15%, transparent);
+}
+
+.badgeRemote {
+  composes: badge;
+  color: var(--mantine-color-grape-4);
+  background: color-mix(in srgb, var(--mantine-color-grape-9) 15%, transparent);
+}
+
+.badgeAlways {
+  composes: badge;
+  color: var(--mantine-color-blue-4);
+  background: color-mix(in srgb, var(--mantine-color-blue-9) 15%, transparent);
+}
+
+/* ── Expanded tool list ─────────────────────────────────── */
+
+.toolList {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-top: 6px;
+  background: var(--mantine-color-default-border);
+  border: var(--border-default);
+}
+
+.toolRow {
+  padding: 3px 8px;
+  background: light-dark(
+    var(--mantine-color-gray-0),
+    color-mix(in srgb, var(--mantine-color-dark-7) 70%, var(--mantine-color-dark-8))
+  );
+}
+
+.toolName {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--mantine-color-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

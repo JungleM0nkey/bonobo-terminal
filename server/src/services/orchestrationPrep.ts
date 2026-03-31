@@ -30,7 +30,7 @@ import type { ToolSelectionMeta } from "./toolRouter.js";
 import { SUB_AGENT_TOOLS } from "../config/toolDefinitions.js";
 import { repomapService } from "./repomapService.js";
 import { ptyManager } from "./ptyManager.js";
-import { getSessionState } from "./sessionState.js";
+import { getSessionState, setLastToolSelection } from "./sessionState.js";
 import { getConversation } from "./conversationStore.js";
 import { isCodeRelated } from "./contextManager.js";
 import { buildSystemPrompt } from "./systemPrompt.js";
@@ -325,6 +325,14 @@ export async function prepareOrchestration(
   // discovering tools the keyword router didn't match, and a higher tool cap.
   const toolSelectionMeta = selectToolsWithMeta(message, { remote: !!preset?.remote });
   const tools = toolSelectionMeta.tools;
+
+  // Store last tool selection for the Toolbox UI
+  setLastToolSelection({
+    triggersFired: toolSelectionMeta.triggersFired,
+    toolCount: tools.length,
+    toolCap: toolSelectionMeta.toolCap,
+    mcpToolsCount: toolSelectionMeta.mcpToolsCount,
+  });
 
   // Inject vision sub-agent tool when the active model lacks native vision.
   // Always inject when an image is attached (the model needs the tool to see it).

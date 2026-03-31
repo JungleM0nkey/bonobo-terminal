@@ -1,11 +1,9 @@
 import { useEffect, useMemo } from "react";
-import { ActionIcon, Group, Tooltip } from "@mantine/core";
-import { IconPlayerPlay, IconPlayerStop, IconRefresh } from "@tabler/icons-react";
+import { Group, Tooltip } from "@mantine/core";
 import { useAppStore } from "../../stores/appStore";
 import { apiFetch } from "../../services/api";
 import { useVram } from "../../hooks/useVram";
 import { useMelmboxStatus } from "../../hooks/useMelmboxStatus";
-import { useLlamaActions } from "../../hooks/useLlamaActions";
 import { getActiveGroups } from "../../utils/toolGroups";
 import classes from "./StatusBar.module.css";
 
@@ -28,7 +26,6 @@ const LLAMA_STATUS_LABEL: Record<string, string> = {
 export function StatusBar() {
   useMelmboxStatus();
   const vram = useVram();
-  const { handleAction: handleLlamaAction, actionLoading } = useLlamaActions();
 
   useEffect(() => {
     apiFetch("/api/llama/updates/check")
@@ -65,10 +62,6 @@ export function StatusBar() {
       ? `${statusLabel}: ${llamaError}`
       : `${statusLabel}${presetLabel ? ` (${presetLabel})` : ""}`;
 
-  const isStopped = llamaStatus === "stopped" || llamaStatus === "error";
-  const isRunning = llamaStatus === "running";
-  const isTransitioning = llamaStatus === "starting" || llamaStatus === "stopping";
-
   return (
     <Group gap="md" className={classes.root}>
       <Tooltip label={statusTooltip} withArrow>
@@ -77,31 +70,6 @@ export function StatusBar() {
           {presetIsRemote ? "remote" : statusLabel}
         </span>
       </Tooltip>
-      {!presetIsRemote && (
-        <Group gap={0} className={classes.modelActions}>
-          {isStopped && (
-            <Tooltip label="Start model" withArrow>
-              <ActionIcon size={16} variant="subtle" color="green" onClick={() => handleLlamaAction("start")} loading={actionLoading === "start"} disabled={isTransitioning || actionLoading !== null}>
-                <IconPlayerPlay size={10} />
-              </ActionIcon>
-            </Tooltip>
-          )}
-          {isRunning && (
-            <>
-              <Tooltip label="Restart model" withArrow>
-                <ActionIcon size={16} variant="subtle" color="gray" onClick={() => handleLlamaAction("restart")} loading={actionLoading === "restart"} disabled={isTransitioning || actionLoading !== null}>
-                  <IconRefresh size={10} />
-                </ActionIcon>
-              </Tooltip>
-              <Tooltip label="Stop model" withArrow>
-                <ActionIcon size={16} variant="subtle" color="red" onClick={() => handleLlamaAction("stop")} loading={actionLoading === "stop"} disabled={isTransitioning || actionLoading !== null}>
-                  <IconPlayerStop size={10} />
-                </ActionIcon>
-              </Tooltip>
-            </>
-          )}
-        </Group>
-      )}
       {isStreaming && (
         <span className={classes.tag}>
           <span className={classes.dot} data-color="green" />

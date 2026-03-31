@@ -63,6 +63,96 @@
   box-shadow: 0 0 4px var(--mantine-color-green-6);
 }
 
+/* ── Stats toggle button ─────────────────────────────────── */
+
+.statsToggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: none;
+  color: var(--mantine-color-dimmed);
+  cursor: pointer;
+  padding: 2px;
+  line-height: 1;
+  transition: color 40ms ease;
+}
+
+.statsToggle:hover {
+  color: var(--mantine-color-text);
+}
+
+/* ── Expandable stats panel ──────────────────────────────── */
+
+.statsPanel {
+  border-bottom: 1px solid var(--mantine-color-default-border);
+  padding: 6px 12px 8px;
+  flex-shrink: 0;
+}
+
+.statsPanelHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.statsPanelTitle {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--mantine-color-dimmed);
+}
+
+.statsRefresh {
+  background: none;
+  border: none;
+  color: var(--mantine-color-dimmed);
+  cursor: pointer;
+  padding: 2px;
+  line-height: 1;
+  transition: color 40ms ease;
+}
+
+.statsRefresh:hover {
+  color: var(--mantine-color-text);
+}
+
+.statsSection {
+  margin-top: 4px;
+}
+
+.statsSectionTitle {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--mantine-color-blue-4);
+  margin-bottom: 2px;
+}
+
+.statsTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--mantine-color-dimmed);
+}
+
+.statsTable td {
+  padding: 1px 0;
+  vertical-align: top;
+  color: var(--mantine-color-dimmed);
+}
+
+.statsTable td:first-child {
+  white-space: nowrap;
+  padding-right: 12px;
+  opacity: 0.7;
+  width: 1%;
+}
+
 /* ── List ─────────────────────────────────────────────────── */
 
 .list {

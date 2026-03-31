@@ -148,3 +148,24 @@ export function getSessionState(
 export function destroySessionState(conversationId: string): void {
   sessions.delete(conversationId);
 }
+
+// ---------------------------------------------------------------------------
+// Last tool selection (global, for Toolbox UI)
+// ---------------------------------------------------------------------------
+
+export interface LastToolSelection {
+  triggersFired: string[];
+  toolCount: number;
+  toolCap: number;
+  mcpToolsCount: number;
+}
+
+let lastToolSelection: LastToolSelection | null = null;
+
+export function setLastToolSelection(meta: LastToolSelection): void {
+  lastToolSelection = meta;
+}
+
+export function getLastToolSelection(): LastToolSelection | null {
+  return lastToolSelection;
+}

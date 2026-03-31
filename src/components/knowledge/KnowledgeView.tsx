@@ -13,6 +13,8 @@ import {
   IconNote,
   IconChecklist,
   IconBell,
+  IconChevronDown,
+  IconRefresh,
 } from "@tabler/icons-react";
 import {
   fetchDocuments,
@@ -180,6 +182,7 @@ export function KnowledgeView({ onUploadRef }: Props = {}) {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [kbStatus, setKbStatus] = useState<KbStatus | null>(null);
+  const [statsOpen, setStatsOpen] = useState(false);
   const [deleting, setDeleting] = useState<Set<string>>(new Set());
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -191,6 +194,12 @@ export function KnowledgeView({ onUploadRef }: Props = {}) {
 
   const handleUploadClick = useCallback(() => {
     fileInputRef.current?.click();
+  }, []);
+
+  const handleRefreshStatus = useCallback(() => {
+    fetchKbStatus()
+      .then(setKbStatus)
+      .catch(() => {});
   }, []);
 
   // Expose upload trigger to parent tab bar
@@ -360,9 +369,63 @@ export function KnowledgeView({ onUploadRef }: Props = {}) {
               <span className={classes.serviceDot} />
               {kbStatus.embedding.model || "embeddings"}
             </span>
+            <button
+              className={classes.statsToggle}
+              onClick={() => setStatsOpen((o) => !o)}
+              title={statsOpen ? "Hide details" : "Show details"}
+            >
+              <IconChevronDown size={12} style={{ transform: statsOpen ? "rotate(180deg)" : "none", transition: "transform 150ms ease" }} />
+            </button>
           </div>
         )}
       </div>
+
+      {/* ── Expandable service details ── */}
+      {statsOpen && kbStatus && (
+        <div className={classes.statsPanel}>
+          <div className={classes.statsPanelHeader}>
+            <span className={classes.statsPanelTitle}>Service Details</span>
+            <button className={classes.statsRefresh} onClick={handleRefreshStatus} title="Refresh">
+              <IconRefresh size={12} />
+            </button>
+          </div>
+          {kbStatus.qdrantStats && (
+            <div className={classes.statsSection}>
+              <div className={classes.statsSectionTitle}>Qdrant</div>
+              <table className={classes.statsTable}>
+                <tbody>
+                  <tr><td>Collection</td><td>{kbStatus.qdrantStats.collectionName}</td></tr>
+                  <tr><td>Host</td><td>{kbStatus.qdrantStats.host.replace(/^https?:\/\//, "")}</td></tr>
+                  <tr><td>Points</td><td>{kbStatus.qdrantStats.pointCount.toLocaleString()}</td></tr>
+                  <tr><td>Segments</td><td>{kbStatus.qdrantStats.segmentCount}</td></tr>
+                  <tr><td>Vectors</td><td>{kbStatus.qdrantStats.vectorSize}-dim {kbStatus.qdrantStats.distance}</td></tr>
+                  <tr><td>Disk</td><td>{(kbStatus.qdrantStats.diskUsageBytes / (1024 * 1024)).toFixed(2)} MB</td></tr>
+                </tbody>
+              </table>
+            </div>
+          )}
+          {kbStatus.embeddingStats && (
+            <div className={classes.statsSection}>
+              <div className={classes.statsSectionTitle}>Embeddings</div>
+              <table className={classes.statsTable}>
+                <tbody>
+                  <tr><td>Model</td><td>{kbStatus.embeddingStats.model}</td></tr>
+                  {kbStatus.embeddingStats.family && <tr><td>Family</td><td>{kbStatus.embeddingStats.family}</td></tr>}
+                  {kbStatus.embeddingStats.quantization && <tr><td>Quantization</td><td>{kbStatus.embeddingStats.quantization}</td></tr>}
+                  {kbStatus.embeddingStats.parameterSize && <tr><td>Parameters</td><td>{kbStatus.embeddingStats.parameterSize}</td></tr>}
+                  <tr><td>Dimensions</td><td>{kbStatus.embeddingStats.dimensions}</td></tr>
+                  <tr><td>Host</td><td>{kbStatus.embeddingStats.host.replace(/^https?:\/\//, "")}</td></tr>
+                  <tr><td>Cache</td><td>{kbStatus.embeddingStats.cache.size}/{kbStatus.embeddingStats.cache.maxSize} entries</td></tr>
+                  <tr><td>Hit rate</td><td>{(kbStatus.embeddingStats.cache.hitRate * 100).toFixed(1)}% ({kbStatus.embeddingStats.cache.hits}h / {kbStatus.embeddingStats.cache.misses}m)</td></tr>
+                </tbody>
+              </table>
+            </div>
+          )}
+          {!kbStatus.qdrantStats && !kbStatus.embeddingStats && (
+            <Text size="xs" c="dimmed" style={{ padding: "8px 0" }}>Service stats unavailable</Text>
+          )}
+        </div>
+      )}
 
       {/* ── Unified list ── */}
       <div className={classes.list}>
