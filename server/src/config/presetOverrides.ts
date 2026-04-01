@@ -10,13 +10,13 @@
 
 import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync, copyFileSync } from "node:fs";
 import { join } from "node:path";
+import { SERVER_DATA_DIR } from "./paths.js";
 import { createLogger } from "../utils/logger.js";
 import { findPreset, type ModelPreset } from "./modelPresets.js";
 
 const log = createLogger("overrides");
 
-const DATA_DIR = join(import.meta.dir, "../../data");
-const OVERRIDES_PATH = join(DATA_DIR, "preset-overrides.json");
+const OVERRIDES_PATH = join(SERVER_DATA_DIR, "preset-overrides.json");
 
 /** Fields that can be overridden from the UI. */
 export type OverridableFields = Pick<ModelPreset,
@@ -58,8 +58,8 @@ export type OverrideMap = Record<string, Partial<OverridableFields>>;
 let cached: OverrideMap | null = null;
 
 function ensureDataDir(): void {
-  if (!existsSync(DATA_DIR)) {
-    mkdirSync(DATA_DIR, { recursive: true });
+  if (!existsSync(SERVER_DATA_DIR)) {
+    mkdirSync(SERVER_DATA_DIR, { recursive: true });
   }
 }
 

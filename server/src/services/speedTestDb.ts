@@ -8,11 +8,13 @@
 
 import { Database } from "bun:sqlite";
 import { join } from "path";
+import { USER_DATA_DIR } from "../config/paths.js";
 import { createLogger } from "../utils/logger.js";
+import { createSqliteStore } from "./sqliteStore.js";
 
 const log = createLogger("speed-test-db");
 
-const DB_PATH = join(process.env.HOME ?? "/tmp", ".bonobo-terminal", "speed-tests.db");
+const DB_PATH = join(USER_DATA_DIR, "speed-tests.db");
 
 /** Fields captured in the config snapshot at test time. */
 export interface ConfigSnapshot {
@@ -64,23 +66,9 @@ interface RawRow {
   created_at: string;
 }
 
-let db: Database | null = null;
-
-function getDb(): Database {
-  if (db) return db;
-
-  const dir = join(process.env.HOME ?? "/tmp", ".bonobo-terminal");
-  try {
-    Bun.spawnSync({ cmd: ["mkdir", "-p", dir] });
-  } catch { /* may already exist */ }
-
-  db = new Database(DB_PATH);
-  db.run("PRAGMA journal_mode=WAL");
-  db.run("PRAGMA synchronous=NORMAL");
-
-  const version = db.query("PRAGMA user_version").get() as { user_version: number };
-
-  if (version.user_version < 1) {
+const store = createSqliteStore(DB_PATH, {
+  currentVersion: 1,
+  migrate(db: Database, _fromVersion: number) {
     db.run(`
       CREATE TABLE IF NOT EXISTS speed_tests (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -97,12 +85,11 @@ function getDb(): Database {
     `);
     db.run("CREATE INDEX IF NOT EXISTS idx_st_preset ON speed_tests(preset_id)");
     db.run("CREATE INDEX IF NOT EXISTS idx_st_created ON speed_tests(created_at)");
-    db.run("PRAGMA user_version = 1");
     log.info("Created speed_tests table (v1)");
-  }
+  },
+});
 
-  return db;
-}
+const { getDb } = store;
 
 function rowToRecord(row: RawRow): SpeedTestRecord {
   let configSnapshot: ConfigSnapshot = {};
@@ -181,9 +168,4 @@ export function deleteSpeedTest(id: number): boolean {
 }
 
 /** Close the database handle for graceful shutdown. */
-export function closeSpeedTestDb(): void {
-  if (db) {
-    db.close();
-    db = null;
-  }
-}
+export const closeSpeedTestDb = store.close;

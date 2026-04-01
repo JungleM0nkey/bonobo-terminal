@@ -50,11 +50,11 @@ function resolveResolution(input: string): [number, number] {
   return RESOLUTION_PRESETS.hd; // fallback
 }
 
-function resolveDuration(input: string): number {
+function resolveDuration(input: string, maxSec = 10): number {
   const preset = DURATION_PRESETS[input];
-  if (preset) return preset;
+  if (preset) return Math.min(preset, maxSec);
   const num = parseFloat(input);
-  return isNaN(num) ? 5 : Math.max(1, Math.min(10, num));
+  return isNaN(num) ? 5 : Math.max(1, Math.min(maxSec, num));
 }
 
 // ---------------------------------------------------------------------------
@@ -68,7 +68,6 @@ export interface WorkflowOptions {
   height: number;
   numFrames: number;
   seed: number;
-  audio: boolean;
 }
 
 /**
@@ -79,7 +78,7 @@ export interface WorkflowOptions {
  *   -> SamplerCustomAdvanced -> VAEDecodeTiled -> CreateVideo -> SaveVideo
  *
  * Model files (on melmbox /mnt/fast/comfyui/models/):
- *   unet/ltx-2.3-22b-distilled-UD-Q2_K.gguf
+ *   unet/ltx-2.3-22b-distilled-UD-Q4_K_M.gguf
  *   text_encoders/gemma_3_12B_it_fp4_mixed.safetensors
  *   text_encoders/ltx-2.3-22b-distilled_embeddings_connectors.safetensors (also in checkpoints/)
  *   vae/LTX23_video_vae_bf16.safetensors
@@ -87,7 +86,7 @@ export interface WorkflowOptions {
 function buildWorkflow(opts: WorkflowOptions): Record<string, unknown> {
   return {
     "1": { class_type: "LoadImage", inputs: { image: opts.imageFilename } },
-    "2": { class_type: "UnetLoaderGGUF", inputs: { unet_name: "ltx-2.3-22b-distilled-UD-Q2_K.gguf" } },
+    "2": { class_type: "UnetLoaderGGUF", inputs: { unet_name: "ltx-2.3-22b-distilled-UD-Q4_K_M.gguf" } },
     "3": {
       class_type: "LTXAVTextEncoderLoader",
       inputs: {
@@ -98,7 +97,7 @@ function buildWorkflow(opts: WorkflowOptions): Record<string, unknown> {
     },
     "4": { class_type: "VAELoader", inputs: { vae_name: "LTX23_video_vae_bf16.safetensors" } },
     "5": { class_type: "CLIPTextEncode", inputs: { text: opts.prompt, clip: ["3", 0] } },
-    "6": { class_type: "CLIPTextEncode", inputs: { text: "", clip: ["3", 0] } },
+    "6": { class_type: "CLIPTextEncode", inputs: { text: "static image, still photo, no motion, frozen, slideshow, pan and zoom, Ken Burns effect", clip: ["3", 0] } },
     "7": {
       class_type: "LTXVImgToVideo",
       inputs: {

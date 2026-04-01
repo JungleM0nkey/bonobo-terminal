@@ -31,6 +31,11 @@ import {
   SUB_AGENT_TOOLS,
   META_TOOLS,
 } from "../config/toolDefinitions.js";
+import {
+  VIDEO_MODELS,
+  getActiveVideoModelId,
+  setActiveVideoModel,
+} from "../config/videoModels.js";
 import type { ChatMessage } from "../types/index.js";
 
 export const systemRoutes = new Hono();
@@ -225,4 +230,31 @@ systemRoutes.get("/system/tool-groups", (c) => {
 systemRoutes.get("/system/resources", async (c) => {
   const payload = await collectAllMetrics();
   return c.json(payload);
+});
+
+// ---------------------------------------------------------------------------
+// Video model selection
+// ---------------------------------------------------------------------------
+
+/** List available video models and which is active. */
+systemRoutes.get("/system/video-model", (c) => {
+  return c.json({
+    models: VIDEO_MODELS,
+    activeModelId: getActiveVideoModelId(),
+  });
+});
+
+/** Set the active video model. */
+systemRoutes.put("/system/video-model", async (c) => {
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "Invalid JSON body" }, 400);
+  }
+  const { modelId } = body as { modelId?: string };
+  if (!modelId) return c.json({ error: "modelId is required" }, 400);
+  const ok = setActiveVideoModel(modelId);
+  if (!ok) return c.json({ error: `Unknown video model: ${modelId}` }, 400);
+  return c.json({ activeModelId: modelId });
 });

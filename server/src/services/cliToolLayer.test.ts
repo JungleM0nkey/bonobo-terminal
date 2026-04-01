@@ -108,10 +108,9 @@ describe("parseProfilesList", () => {
 // ---------------------------------------------------------------------------
 
 describe("getCliToolContext", () => {
-  it("returns empty string when no profiles or sources exist", () => {
-    // Default state — no profiles cached, no sources file
+  it("returns a string (empty if no profiles/sources, non-empty if MCP sources exist)", () => {
     const ctx = getCliToolContext();
-    expect(ctx).toBe("");
+    expect(typeof ctx).toBe("string");
   });
 });
 

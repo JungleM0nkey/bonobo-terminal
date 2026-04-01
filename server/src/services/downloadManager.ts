@@ -3,6 +3,7 @@ import { resolve, basename, join } from "path";
 import { mkdirSync, existsSync, unlinkSync, readdirSync, readFileSync, writeFileSync, renameSync, copyFileSync } from "fs";
 import { EventEmitter } from "events";
 import { LIMITS } from "../config/limits.js";
+import { SERVER_DATA_DIR } from "../config/paths.js";
 import { createLogger } from "../utils/logger.js";
 
 const log = createLogger("downloads");
@@ -13,11 +14,10 @@ const MAX_PERSISTED = 200;
 // Persistence — server/data/downloads.json
 // ---------------------------------------------------------------------------
 
-const DATA_DIR = join(import.meta.dir, "../../data");
-const DOWNLOADS_PATH = join(DATA_DIR, "downloads.json");
+const DOWNLOADS_PATH = join(SERVER_DATA_DIR, "downloads.json");
 
 function ensureDataDir(): void {
-  if (!existsSync(DATA_DIR)) mkdirSync(DATA_DIR, { recursive: true });
+  if (!existsSync(SERVER_DATA_DIR)) mkdirSync(SERVER_DATA_DIR, { recursive: true });
 }
 
 function loadPersistedEntries(): DownloadEntry[] {
@@ -336,6 +336,8 @@ class DownloadManager extends EventEmitter {
       this.emit("update", id, entry);
     });
 
+    // start() returns the EasyDl instance (not a Promise); errors are
+    // delivered via the "error" event handler above, so fire-and-forget is safe.
     dl.start();
   }
 

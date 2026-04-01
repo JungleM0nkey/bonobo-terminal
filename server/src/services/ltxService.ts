@@ -2,7 +2,6 @@ import { createLogger } from "../utils/logger.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
 import { fireAndForget } from "../utils/fireAndForget.js";
 import { AsyncLock } from "../utils/asyncLock.js";
-import { llamaManager } from "./llamaManager.js";
 import { MELMBOX_HOST } from "../config/networkRegistry.js";
 
 const log = createLogger("ltx-service");
@@ -65,6 +64,12 @@ class LtxService {
   private _idleTimer: ReturnType<typeof setTimeout> | null = null;
   private _failures: number[] = [];
   private _errorCooldownUntil = 0;
+  private _heartbeat?: () => void;
+
+  /** Set an external heartbeat callback (e.g. llamaManager.markChunkReceived). */
+  setHeartbeat(fn: () => void): void {
+    this._heartbeat = fn;
+  }
 
   // ---- Public getters -----------------------------------------------------
 
@@ -349,7 +354,7 @@ class LtxService {
           }
 
           // Heartbeat to prevent health monitor false-positive on llama side
-          llamaManager.markChunkReceived();
+          this._heartbeat?.();
 
           const health = await this.checkHealth();
 

@@ -6,7 +6,9 @@ import { getErrorMessage } from "../utils/errorMessage.js";
 import { createLogger } from "../utils/logger.js";
 import { DOWNLOADS_DIR } from "../config/paths.js";
 import { validatePath } from "./pathGuard.js";
-import { resolveResolution, resolveDuration, buildWorkflow } from "./comfyuiWorkflow.js";
+import { resolveResolution, resolveDuration, buildWorkflow, NODE_STAGES } from "./comfyuiWorkflow.js";
+import { buildFramePackWorkflow, FRAMEPACK_NODE_STAGES } from "./framepackWorkflow.js";
+import { getActiveVideoModel } from "../config/videoModels.js";
 import { str } from "../utils/toolArgs.js";
 import { monitorComfyUIProgress } from "./comfyuiProgress.js";
 
@@ -68,19 +70,18 @@ registerTool("generate_video", async (args, context) => {
   const prompt = str(args, "prompt");
   if (!prompt) return "Error: prompt is required";
 
+  const videoModel = getActiveVideoModel();
+  log.info(`Using video model: ${videoModel.label} (${videoModel.id})`);
+
   // Resolve parameters
   const resolutionInput = str(args, "resolution", "hd");
   const [width, height] = resolveResolution(resolutionInput);
   const durationInput = str(args, "duration", "medium");
-  const durationSec = resolveDuration(durationInput);
-  const fps = 24;
-  // LTX requires frame count as (N*8 + 1): 9, 17, 25, 33, 41, 49, ...
-  const rawFrames = Math.round(durationSec * fps);
-  const numFrames = Math.round((rawFrames - 1) / 8) * 8 + 1;
+  const durationSec = Math.min(resolveDuration(durationInput, videoModel.maxDuration), videoModel.maxDuration);
   const seed = typeof args.seed === "number" ? args.seed : Math.floor(Math.random() * 2 ** 32);
 
-  // Ensure container is running
-  context.onProgress?.("Starting ComfyUI service...");
+  // Ensure ComfyUI is running
+  context.onProgress?.(`Starting ComfyUI service (${videoModel.label})...`);
   try {
     await ltxService.ensureRunning(signal);
   } catch (err) {
@@ -112,17 +113,37 @@ registerTool("generate_video", async (args, context) => {
     return `Error: Image upload failed: ${getErrorMessage(err)}`;
   }
 
-  // Build and submit ComfyUI workflow
-  context.onProgress?.("Starting generation...");
-  const workflow = buildWorkflow({
-    imageFilename,
-    prompt,
-    width,
-    height,
-    numFrames,
-    seed,
-    audio: args.audio !== false,
-  });
+  // Build workflow based on selected model
+  context.onProgress?.(`Starting generation (${videoModel.label})...`);
+  let workflow: Record<string, unknown>;
+  let nodeStages: Record<string, string>;
+
+  if (videoModel.id === "framepack") {
+    workflow = buildFramePackWorkflow({
+      imageFilename,
+      prompt,
+      width,
+      height,
+      durationSec,
+      seed,
+    });
+    nodeStages = FRAMEPACK_NODE_STAGES;
+  } else {
+    // LTX-2.3
+    const fps = videoModel.fps;
+    const rawFrames = Math.round(durationSec * fps);
+    // LTX requires frame count as (N*8 + 1)
+    const numFrames = Math.round((rawFrames - 1) / 8) * 8 + 1;
+    workflow = buildWorkflow({
+      imageFilename,
+      prompt,
+      width,
+      height,
+      numFrames,
+      seed,
+    });
+    nodeStages = NODE_STAGES;
+  }
 
   const clientId = crypto.randomUUID();
   let promptId: string;
@@ -139,7 +160,7 @@ registerTool("generate_video", async (args, context) => {
     }
     const promptData = await promptResp.json() as { prompt_id: string };
     promptId = promptData.prompt_id;
-    log.info(`ComfyUI prompt submitted: ${promptId}`);
+    log.info(`ComfyUI prompt submitted: ${promptId} (${videoModel.label})`);
   } catch (err) {
     return `Error: ComfyUI prompt submission failed: ${getErrorMessage(err)}`;
   }
@@ -154,6 +175,8 @@ registerTool("generate_video", async (args, context) => {
       promptId,
       (stage) => context.onProgress?.(stage),
       signal,
+      undefined,
+      nodeStages,
     );
 
     // Download the video
@@ -200,9 +223,9 @@ registerTool("generate_video", async (args, context) => {
     const sizeMb = (fileStat.size / 1024 / 1024).toFixed(1);
 
     return [
-      "Video generated successfully.",
+      `Video generated successfully (${videoModel.label}).`,
       `Path: ${destPath}`,
-      `Duration: ${durationSec}s | Resolution: ${width}x${height} | Frames: ${numFrames}`,
+      `Duration: ${durationSec}s | Resolution: ${width}x${height}`,
       `Size: ${sizeMb} MB | Generation time: ${genTime}s | Seed: ${seed}`,
       `Use seed ${seed} to reproduce this result.`,
     ].join("\n");

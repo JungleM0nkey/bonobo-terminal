@@ -11,12 +11,12 @@
 
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
+import { SERVER_DATA_DIR } from "./paths.js";
 import { createLogger } from "../utils/logger.js";
 
 const log = createLogger("task-patterns");
 
-const DATA_DIR = join(import.meta.dir, "../../data");
-const PATTERNS_PATH = join(DATA_DIR, "task-patterns.json");
+const PATTERNS_PATH = join(SERVER_DATA_DIR, "task-patterns.json");
 
 /** Hard cap on total pattern tokens injected per request.
  *  Prevents accidental context overflow when multiple patterns fire.

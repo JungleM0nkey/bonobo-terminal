@@ -53,6 +53,7 @@ import { destroyResourceCollector } from "./services/resourceCollector.js";
 import { sudoCache } from "./services/sudoCache.js";
 import { repomapService } from "./services/repomapService.js";
 import { screenshotManager } from "./services/screenshotManager.js";
+import { ltxService } from "./services/ltxService.js";
 
 const log = createLogger("server");
 
@@ -76,6 +77,9 @@ if (process.env.LLAMA_AUTO_START === "1" || process.env.LLAMA_AUTO_START === "tr
   // Just probe to detect if it's already running externally
   llamaManager.probe().catch((err) => log.debug(`llama probe failed: ${err.message}`));
 }
+
+// Wire LTX heartbeat to llamaManager (decoupled dependency)
+ltxService.setHeartbeat(() => llamaManager.markChunkReceived());
 
 for (const cfg of DEFAULT_MCP_SERVERS) {
   if (cfg.enabled !== false) {

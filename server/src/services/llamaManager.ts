@@ -81,6 +81,9 @@ class LlamaManagerImpl extends EventEmitter {
   /** True when an auto-restart is scheduled but hasn't fired yet. */
   private _autoRestartPending = false;
 
+  /** Handle for the auto-restart timer so it can be cancelled on stop. */
+  private _autoRestartTimer: ReturnType<typeof setTimeout> | undefined;
+
   /** Ring buffer of recent crash records (max 10). */
   private _crashes = new CrashTracker();
 
@@ -568,6 +571,10 @@ class LlamaManagerImpl extends EventEmitter {
     }
 
     this._autoRestartPending = false; // Cancel any pending auto-restart
+    if (this._autoRestartTimer) {
+      clearTimeout(this._autoRestartTimer);
+      this._autoRestartTimer = undefined;
+    }
     this.setStatus("stopping");
     this.healthMonitor.stop();
 
@@ -615,6 +622,10 @@ class LlamaManagerImpl extends EventEmitter {
     this.healthMonitor.stop();
     this._stopAdoptedPollLoop();
     this._adoptedPid = null;
+    if (this._autoRestartTimer) {
+      clearTimeout(this._autoRestartTimer);
+      this._autoRestartTimer = undefined;
+    }
     if (this.proc) {
       try { this.proc.kill(); } catch { /* expected: process already dead */ }
       this.proc = null;
@@ -630,6 +641,10 @@ class LlamaManagerImpl extends EventEmitter {
     this._adoptedPid = null;
     this.proc = null;
     this._autoRestartPending = false;
+    if (this._autoRestartTimer) {
+      clearTimeout(this._autoRestartTimer);
+      this._autoRestartTimer = undefined;
+    }
   }
 
   /**
@@ -700,8 +715,9 @@ class LlamaManagerImpl extends EventEmitter {
 
     this._autoRestartPending = true;
     log.info(`auto-restarting in ${AUTO_RESTART_COOLDOWN_MS / 1000}s (crash ${recentCrashes}/${CRASH_LOOP_THRESHOLD} in window)`);
-    setTimeout(() => {
+    this._autoRestartTimer = setTimeout(() => {
       this._autoRestartPending = false;
+      this._autoRestartTimer = undefined;
       if (this._status === "error") {
         this.start().catch((err) =>
           log.error(`auto-restart failed: ${getErrorMessage(err)}`),

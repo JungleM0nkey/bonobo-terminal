@@ -12,12 +12,14 @@ import {
   IconChevronRight,
   IconCloud,
   IconTools,
+  IconVideo,
 } from "@tabler/icons-react";
 import { ModelPanel } from "./ModelPanel";
 import { ExternalSourceSettings } from "./ExternalSourceSettings";
 import { InfrastructureSettings } from "./InfrastructureSettings";
 import { BuiltinToolsSection } from "./BuiltinToolsSection";
 import { ToolBudgetBar } from "./ToolBudgetBar";
+import { VideoModelSelector } from "./VideoModelSelector";
 import { useAppStore } from "../../stores/appStore";
 import classes from "./SettingsDrawer.module.css";
 
@@ -179,6 +181,17 @@ export function SettingsDrawer() {
           <>
             {/* Tool Budget Bar */}
             <ToolBudgetBar onTriggersLoaded={handleTriggersLoaded} />
+
+            <div className={classes.sectionDivider} />
+
+            {/* Video Model */}
+            <div className={classes.sectionRow}>
+              <div className={classes.sectionLabel}>
+                <span className={classes.sectionLabelIcon}><IconVideo size={13} /></span>
+                Video Model
+              </div>
+            </div>
+            <VideoModelSelector />
 
             <div className={classes.sectionDivider} />
 

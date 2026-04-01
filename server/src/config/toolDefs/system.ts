@@ -45,7 +45,7 @@ export const BROWSER_TOOLS: ToolDefinition[] = [
 export const VIDEO_TOOLS: ToolDefinition[] = [
   {
     name: "generate_video",
-    description: "Generate video from a local image via LTX-2.3. Takes 1-3 min. Download URL images first.",
+    description: "Generate video from a local image. Takes 2-15 min depending on model (LTX-2.3 fast, FramePack high quality). Download URL images first.",
     parameters: {
       type: "object",
       properties: {
@@ -58,7 +58,6 @@ export const VIDEO_TOOLS: ToolDefinition[] = [
         },
         duration: { type: "string", enum: ["short", "medium", "long"], description: "3s/5s/8s, default: medium" },
         seed: { type: "integer" },
-        audio: { type: "boolean", description: "Default: true" },
       },
       required: ["image_path", "prompt"],
     },

@@ -329,7 +329,7 @@ This is the second section with enough content to form another valid standalone 
       expect(deletedIds).toHaveLength(0);
     });
 
-    test("partial delete failure: throws and preserves index for retry", async () => {
+    test("partial Qdrant failure: removes index entry, orphans vectors", async () => {
       const content =
         "Content to partially delete. This paragraph is long enough to form a valid chunk in the document chunker.";
 
@@ -340,11 +340,11 @@ This is the second section with enough content to form another valid standalone 
       const savedId = `mock-mem-1`;
       failDeleteForId = savedId;
 
-      // Should throw so the SQLite index is preserved for retry
-      await expect(deleteDocument(result.documentId)).rejects.toThrow(/Failed to delete/);
+      // Should resolve — SQLite index is always cleaned up even when Qdrant fails
+      await expect(deleteDocument(result.documentId)).resolves.toBeUndefined();
 
-      // Document is still in the index — preserved for retry
-      expect(listDocuments()).toHaveLength(1);
+      // Document is removed from the index (orphaned Qdrant vectors are harmless)
+      expect(listDocuments()).toHaveLength(0);
     });
   });
 

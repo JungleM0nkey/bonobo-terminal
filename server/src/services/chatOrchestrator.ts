@@ -148,7 +148,6 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
 
   let currentMessages = [...params.messages];
   let maxRounds = 10; // prevent infinite loops
-  let streamClosed = false;
   const isLocalRequest = !remoteConfig;
   const accumulatedUsage = { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 };
   let isFollowUpRound = false; // Track if we're in a post-tool-execution round
@@ -186,12 +185,11 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
   let currentRound: RoundTelemetry | null = null;
 
   const writeSSE = async (data: string) => {
-    if (streamClosed) return;
+    if (roundState.streamClosed) return;
     try {
       await rawWriteSSE(data);
     } catch (err) {
       log.warn(`${logTag} SSE write failed, closing stream: ${getErrorMessage(err)}`, conversationId);
-      streamClosed = true;
       roundState.streamClosed = true;
     }
   };
@@ -203,14 +201,14 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
       names: tools.map((t) => t.name),
     }),
   );
-  if (streamClosed) return;
+  if (roundState.streamClosed) return;
 
   // Track in-flight requests for frozen process detection (local models only)
   if (isLocalRequest) llamaManager.markRequestStart();
   let roundUsage: { prompt_tokens: number; completion_tokens: number; total_tokens: number } | null = null;
   try {
 
-  while (maxRounds-- > 0 && !streamClosed) {
+  while (maxRounds-- > 0 && !roundState.streamClosed) {
     roundNumber++;
     roundState.roundNumber = roundNumber;
     roundState.currentMessages = currentMessages;
@@ -369,7 +367,6 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
 
     // Sync mutable state back from roundState
     currentMessages = roundState.currentMessages;
-    streamClosed = roundState.streamClosed;
 
     // Merge usage and finalize round telemetry
     if (roundUsage) {
@@ -463,7 +460,7 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
   } catch (err) {
     const msg = getErrorMessage(err);
     log.error(`${logTag} Unhandled orchestration error (round ${roundNumber}): ${msg}`, conversationId);
-    if (streamClosed) {
+    if (roundState.streamClosed) {
       log.error(`${logTag} Cannot deliver error to client -- stream already closed`, conversationId);
     }
     try {

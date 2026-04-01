@@ -34,6 +34,7 @@ export async function monitorComfyUIProgress(
   onProgress: (stage: string) => void,
   signal?: AbortSignal,
   timeoutMs = 600_000,
+  nodeStages: Record<string, string> = NODE_STAGES,
 ): Promise<ComfyUIOutputs> {
   const wsUrl = baseUrl.replace(/^http/, "ws") + `/ws?clientId=${clientId}`;
   let currentStage = "Queued";
@@ -52,7 +53,7 @@ export async function monitorComfyUIProgress(
       if (msg.type === "executing") {
         const nodeId = msg.data.node as string | null;
         if (nodeId !== null) {
-          currentStage = NODE_STAGES[nodeId] ?? `Node ${nodeId}`;
+          currentStage = nodeStages[nodeId] ?? `Node ${nodeId}`;
           samplingStep = "";
         }
       } else if (msg.type === "progress") {

@@ -1,7 +1,8 @@
 import { Hono } from "hono";
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { ALL_PRESETS, resolveApiKey } from "../config/modelPresets.js";
+import { SERVER_DATA_DIR } from "../config/paths.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
 import { createLogger } from "../utils/logger.js";
 
@@ -28,8 +29,7 @@ const PROVIDERS: Record<string, { apiKeyEnv: string; healthUrl: (baseUrl: string
 // API key persistence — survives server restarts
 // ---------------------------------------------------------------------------
 
-const DATA_DIR = join(import.meta.dir, "../../data");
-const KEYS_PATH = join(DATA_DIR, "api-keys.json");
+const KEYS_PATH = join(SERVER_DATA_DIR, "api-keys.json");
 
 /** Load saved API keys from disk and inject into process.env. */
 function loadSavedApiKeys(): void {
@@ -52,8 +52,8 @@ function loadSavedApiKeys(): void {
 /** Persist an API key to disk. */
 function saveApiKey(envVar: string, key: string): void {
   try {
-    if (!existsSync(DATA_DIR)) {
-      mkdirSync(DATA_DIR, { recursive: true });
+    if (!existsSync(SERVER_DATA_DIR)) {
+      mkdirSync(SERVER_DATA_DIR, { recursive: true });
     }
     let saved: Record<string, string> = {};
     if (existsSync(KEYS_PATH)) {
@@ -62,7 +62,9 @@ function saveApiKey(envVar: string, key: string): void {
       } catch { /* start fresh */ }
     }
     saved[envVar] = key;
-    writeFileSync(KEYS_PATH, JSON.stringify(saved, null, 2), "utf-8");
+    const tmpPath = KEYS_PATH + ".tmp";
+    writeFileSync(tmpPath, JSON.stringify(saved, null, 2), "utf-8");
+    renameSync(tmpPath, KEYS_PATH);
   } catch (err) {
     log.warn(`Failed to save API key: ${err}`);
   }
@@ -237,7 +239,7 @@ syntheticRoutes.put("/synthetic/api-key", async (c) => {
 // Provider usage / cost tracking — persisted to disk
 // ---------------------------------------------------------------------------
 
-const USAGE_PATH = join(DATA_DIR, "provider-usage.json");
+const USAGE_PATH = join(SERVER_DATA_DIR, "provider-usage.json");
 
 interface ProviderUsage {
   /** Total USD spent so far. */
@@ -260,8 +262,10 @@ function loadUsage(): Record<string, ProviderUsage> {
 }
 
 function saveUsage(data: Record<string, ProviderUsage>): void {
-  if (!existsSync(DATA_DIR)) mkdirSync(DATA_DIR, { recursive: true });
-  writeFileSync(USAGE_PATH, JSON.stringify(data, null, 2), "utf-8");
+  if (!existsSync(SERVER_DATA_DIR)) mkdirSync(SERVER_DATA_DIR, { recursive: true });
+  const tmpPath = USAGE_PATH + ".tmp";
+  writeFileSync(tmpPath, JSON.stringify(data, null, 2), "utf-8");
+  renameSync(tmpPath, USAGE_PATH);
 }
 
 // GET /api/synthetic/usage/:provider — get usage/spending for a provider

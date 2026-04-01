@@ -8,6 +8,7 @@
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "fs";
 import { join } from "path";
 import { NETWORK_HOSTS } from "../config/networkRegistry.js";
+import { SERVER_DATA_DIR } from "../config/paths.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
 import { createLogger } from "../utils/logger.js";
 import { findBinaryInPath } from "../utils/findBinary.js";
@@ -56,11 +57,9 @@ export interface CliToolLayerStatus {
 // Config paths
 // ---------------------------------------------------------------------------
 
-const DATA_DIR = join(import.meta.dir, "../../data");
+const MCP2CLI_SOURCES_PATH = join(SERVER_DATA_DIR, "mcp2cli-sources.json");
 
-const MCP2CLI_SOURCES_PATH = join(DATA_DIR, "mcp2cli-sources.json");
-
-const PROFILE_ACCESS_PATH = join(DATA_DIR, "profile-access.json");
+const PROFILE_ACCESS_PATH = join(SERVER_DATA_DIR, "profile-access.json");
 
 // ---------------------------------------------------------------------------
 // State
@@ -90,8 +89,8 @@ async function commandExists(cmd: string): Promise<boolean> {
 }
 
 function ensureDataDir(): void {
-  if (!existsSync(DATA_DIR)) {
-    mkdirSync(DATA_DIR, { recursive: true });
+  if (!existsSync(SERVER_DATA_DIR)) {
+    mkdirSync(SERVER_DATA_DIR, { recursive: true });
   }
 }
 

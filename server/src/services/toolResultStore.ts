@@ -12,8 +12,10 @@
 
 import { Database } from "bun:sqlite";
 import { join } from "path";
+import { USER_DATA_DIR } from "../config/paths.js";
+import { createSqliteStore } from "./sqliteStore.js";
 
-const DB_PATH = join(process.env.HOME ?? "/tmp", ".bonobo-terminal", "tool-results.db");
+const DB_PATH = join(USER_DATA_DIR, "tool-results.db");
 const TTL_DAYS = 7;
 
 /** Minimum content size (chars) to bother indexing — small results don't benefit. */
@@ -28,27 +30,9 @@ interface SearchResult {
   score: number;
 }
 
-let db: Database | null = null;
-
-function getDb(): Database {
-  if (db) return db;
-
-  // Ensure parent directory exists
-  const dir = join(process.env.HOME ?? "/tmp", ".bonobo-terminal");
-  try {
-    Bun.spawnSync({ cmd: ["mkdir", "-p", dir] });
-  } catch {
-    // Directory may already exist
-  }
-
-  db = new Database(DB_PATH);
-  db.run("PRAGMA journal_mode=WAL");
-  db.run("PRAGMA synchronous=NORMAL");
-
-  // Schema migration via user_version
-  const version = db.query("PRAGMA user_version").get() as { user_version: number };
-
-  if (version.user_version < 1) {
+const store = createSqliteStore(DB_PATH, {
+  currentVersion: 1,
+  migrate(db: Database, _fromVersion: number) {
     db.run(`
       CREATE TABLE IF NOT EXISTS tool_results (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -65,33 +49,26 @@ function getDb(): Database {
     `);
     db.run("CREATE INDEX IF NOT EXISTS idx_tr_conv ON tool_results(conversation_id)");
     db.run("CREATE INDEX IF NOT EXISTS idx_tr_ts ON tool_results(timestamp)");
-    db.run("PRAGMA user_version = 1");
-  }
-
-  // TTL cleanup — delete entries older than 7 days
-  const cutoff = Date.now() - TTL_DAYS * 24 * 60 * 60 * 1000;
-  const oldRows = db.query("SELECT id FROM tool_results WHERE timestamp < ?").all(cutoff) as { id: number }[];
-  if (oldRows.length > 0) {
-    const ids = oldRows.map((r) => r.id);
-    // Delete from FTS first (content table), then metadata
-    for (const id of ids) {
-      db.run("DELETE FROM tool_results_fts WHERE rowid = ?", [id]);
+  },
+  onReady(db: Database) {
+    // TTL cleanup — delete entries older than 7 days
+    const cutoff = Date.now() - TTL_DAYS * 24 * 60 * 60 * 1000;
+    const oldRows = db.query("SELECT id FROM tool_results WHERE timestamp < ?").all(cutoff) as { id: number }[];
+    if (oldRows.length > 0) {
+      for (const { id } of oldRows) {
+        db.run("DELETE FROM tool_results_fts WHERE rowid = ?", [id]);
+      }
+      db.run("DELETE FROM tool_results WHERE timestamp < ?", [cutoff]);
     }
-    db.run(`DELETE FROM tool_results WHERE timestamp < ?`, [cutoff]);
-  }
+  },
+});
 
-  return db;
-}
+const { getDb } = store;
 
 /**
  * Close the SQLite database handle. Called during graceful shutdown.
  */
-export function closeToolResultStore(): void {
-  if (db) {
-    db.close();
-    db = null;
-  }
-}
+export const closeToolResultStore = store.close;
 
 /**
  * Split content into chunks by markdown headers, then by paragraphs for large sections.
