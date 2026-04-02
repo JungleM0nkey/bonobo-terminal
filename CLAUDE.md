@@ -79,7 +79,7 @@ ChatInput → POST /api/chat → chat.ts → chatOrchestrator.ts
 | `chat.ts` | `/api/chat` | SSE streaming chat |
 | `conversations.ts` | `/api/conversations` | CRUD for conversations |
 | `llama.ts` | `/api/llama` | llama-server control (start/stop/status/speed-test) |
-| `llamaUpdate.ts` | `/api/llama/updates` | ik_llama.cpp update check/install/rollback/progress |
+| `llamaUpdate.ts` | `/api/llama/updates` | ik_llama.cpp update check/install/rollback/progress/builds/switch |
 | `models.ts` | `/api/models` | Proxy to llama-server `/v1/models` |
 | `screenshots.ts` | `/api/screenshots` | Screenshot save/list/thumb/delete |
 | `downloads.ts` | `/api/downloads` | File download manager with SSE progress |
@@ -108,7 +108,7 @@ Model presets are defined in `server/src/config/modelPresets.ts`. Local presets 
 
 ### Tool System
 
-Tools are defined in `server/src/config/toolDefinitions.ts` (pure data) and implemented in `server/src/tools/`. The tool router (`toolRouter.ts`) dynamically selects which tools to include per request based on regex keyword matching against the user message. Tool cap is 16 for local models, 24 for remote models (larger contexts). Remote models additionally receive meta-tools (`find_tool`, `call_tool`) as supplementary discovery for tools the keyword router missed.
+Tools are defined in `server/src/config/toolDefinitions.ts` (pure data) and implemented in `server/src/tools/`. The tool router (`toolRouter.ts`) dynamically selects which tools to include per request based on regex keyword matching against the user message. Tool cap is 16 for local models, 24 for remote models (larger contexts). Meta-tools (`find_tool`, `call_tool`) are always-on for all models — they allow the model to discover and invoke tools that were not included in the initial `<tools>` block.
 
 Tool groups and their keyword triggers:
 
@@ -117,19 +117,28 @@ Tool groups and their keyword triggers:
 | Core (always on) | — | `exec_command`, `read_terminal`, `read_file`, `write_file`, `get_working_directory`, `web_scrape`, `query_url`, `batch_commands`, `save_memory`, `search_memory`, `run_code` |
 | Code search | find, grep, class, function, definition... | `search_code`, `find_files`, `search_code_structural`, `list_symbols` |
 | Web | URL, browse, scrape, research... | `web_crawl`, `internet_search`, `search_web_index` |
-| Download | download, .gguf, huggingface... | `download_file` |
-| DeviantArt | deviantart, artwork download, art gallery... | `download_deviantart` |
-| YouTube | youtube, video download, playlist... | `download_youtube` |
 | Tool results | previous result, earlier result, recall output... | `search_tool_results` |
 | MCP | connect mcp, add tools, discover, available tools... | `discover_tools`, `connect_mcp_server` |
 | SSH | \bssh\b, \bscp\b, remote host/server, deploy to/on... | `ssh_connect`, `ssh_run`, `ssh_read_file`, `ssh_write_file`, `ssh_tunnel`, `ssh_list_connections`, `ssh_disconnect` |
 | Browser | click, form, navigate... | `browse_web` |
-| System info | gpu, vram, hardware, specs, topology... | `get_system_info` |
-| Llama updates | update, upgrade, version, build... | `check_llama_updates` |
-| Video | generate video, ltx, animate... | `generate_video` |
-| Diagram | network diagram, topology diagram... | `generate_network_diagram` |
 | Knowledge | knowledge, document, uploaded... | `search_knowledge` |
 | Sub-agent (conditional) | image, photo, screenshot... (only when `!preset.vision`) | `analyze_image` |
+
+### Discoverable Tools (via `find_tool` → `call_tool`)
+
+Tools registered but not included in the `<tools>` block — the model discovers them on demand via `find_tool`, then invokes via `call_tool`. Frees tool cap slots for high-frequency tools.
+
+| Tool | Former trigger | Category |
+|------|---------------|----------|
+| `generate_video` | video keywords | Video generation (LTX/ComfyUI) |
+| `download_youtube` | youtube keywords | YouTube/media download |
+| `download_deviantart` | deviantart keywords | DeviantArt gallery download |
+| `download_file` | download keywords | General file download |
+| `get_system_info` | hardware/GPU keywords | System diagnostics |
+| `check_llama_updates` | update/version keywords | ik_llama.cpp updater |
+| `generate_network_diagram` | diagram keywords | Mermaid network diagram |
+
+`find_tool` and `call_tool` are always-on (both local and remote models). The `DISCOVERABLE_TOOL_NAMES` set in `toolRouter.ts` controls which tools are discoverable — removing a name instantly restores keyword routing.
 
 Two tool injection modes (controlled by `preset.nativeToolCalling`):
 - **Native**: tools passed via OpenAI tools API body, grammar-constrained output
@@ -320,6 +329,8 @@ All optional — the app works without them but loses smart trimming, memory, an
 **Other:**
 - **Airis MCP Gateway** (9400) — unified gateway for 25+ MCP servers
 
+**CLI auto-provisioning:** On startup, `cliToolLayer.init()` auto-provisions `ocli` profiles for any network service with an `apiSpecPath` that passes a health check and has a valid OpenAPI spec. Auto-provisioned profiles are read-only by default and cleaned up when their service becomes unreachable. Currently provisions: Gitea (raidbox), Meilisearch (melmbox), Qdrant (melmbox).
+
 ## Preferred Tools (MCP)
 
 **IMPORTANT:** When editing files in this project, prefer Morph MCP tools over built-in equivalents for speed and accuracy.
@@ -380,7 +391,7 @@ Bad queries (use Grep/Glob instead):
 - **Tool result ager summarizer blocking (FIXED 2026-03-18)**: `toolResultAger.ts` called melmbox summarizer (15s timeout) + local 9B (10s timeout) between rounds, adding 25s+ blocking when services were cold. Fixed: replaced with instant `truncateContent()` — the model already consumed the full result in the previous round.
 - **Frontend SSE reader connection leak (FIXED 2026-03-20)**: `chatService.ts:readSSEStream` never called `reader.cancel()` on abort/error. Aborted streams leaked TCP connections; after ~6 leaks the browser's per-origin connection limit caused all subsequent `fetch("/api/chat")` to hang forever. Fixed: added `reader.cancel()` in a `finally` block.
 - **Remote stream hangs forever (FIXED 2026-03-20)**: `chatOrchestrator.ts` had no stall timeout or round timeout for remote API requests. A stalled remote API permanently locked the conversation. Fixed: added `REMOTE_STALL_TIMEOUT_MS=120s` and `REMOTE_ROUND_TIMEOUT_MS=300s`.
-- **VRAM overflow on Q8 65K presets (FIXED 2026-03-20)**: Q8_0 presets with `contextSize: 65536` and `gpuLayers: 40` could exceed 16GB VRAM when KV cache fills, causing CUDA OOM (SIGABRT exit 134). Fixed: reduced `gpuLayers` to 33 on Q8 65K presets — 7 layers offloaded to CPU RAM, freeing ~1.5GB VRAM headroom. ~10-15% speed impact.
+- **VRAM overflow on Q8 65K presets (FIXED 2026-03-20, REVISED 2026-04-01)**: Q8_0 presets with `contextSize: 65536` and `gpuLayers: 40` exceeded 16GB VRAM when KV cache fills. Original fix: reduced `gpuLayers` to 28 via `Q8_65K_OVERRIDES` — but this offloaded 12 layers to CPU, dropping generation from ~80 t/s to ~5 t/s (unacceptable). Revised fix: reduced `contextSize` to 32768 instead, keeping all 40 layers on GPU. `Q8_65K_OVERRIDES` still used by omnicoder-9b-q8.
 - **Approval timeout causes false restart (FIXED 2026-03-20)**: Tool approval timeout was 300s (5 min) but health monitor stall detection fires at 30s. Users taking >34s to approve would trigger a false-positive llama-server restart. Fixed: reduced timeout to 60s, added 10s heartbeat interval calling `markChunkReceived()` during the approval wait.
 - **Delete conversation doesn't abort stream (FIXED 2026-03-20)**: Deleting a conversation while streaming left the SSE stream running, leaking connections and writing to deleted state. Fixed: `deleteConversation` and `clearAllConversations` now call `abortStream()`/`abortAllStreams()` before removing.
 - **Retry/fallback omits AbortSignal (FIXED 2026-03-20)**: Auto-restart retry and local fallback `streamChatCompletion` calls didn't pass `roundAbortCtrl.signal`, bypassing the round timeout. Fixed: signal now passed on all retry paths.
@@ -394,6 +405,9 @@ Bad queries (use Grep/Glob instead):
 - **Non-atomic preset-overrides.json writes (FIXED 2026-03-30)**: `writeFileSync()` with no backup — partial write corrupts all config. Fixed: write-to-tmp → backup → atomic `renameSync` pattern, plus corrupt JSON recovery in `loadOverrides()`.
 
 - **MCP fetchTools timeout (FIXED 2026-03-30)**: `mcpClient.ts` `fetchTools()` had no timeout. Fixed: 30s `Promise.race` timeout (`FETCH_TOOLS_TIMEOUT_MS`) with graceful degradation (returns empty tool list on timeout).
+
+- **Frontend stale timeout kills ComfyUI startup (FIXED 2026-04-01)**: Frontend `readSSEStream` stale detection was 90s — shorter than ComfyUI startup (90-150s). `ltxService.ensureRunning()` emitted only one progress event before the entire startup sequence, so no SSE data arrived for 90s+. Fixed: `ensureRunning()` now accepts `onProgress` callback with heartbeats every 15s during health polling. Frontend stale timeout bumped to 180s.
+- **Round timeout kills video generation (FIXED 2026-04-01)**: `LOCAL_ROUND_TIMEOUT_MS` (120s) aborted the signal passed to `generate_video` during ComfyUI inference (which takes 2-5 minutes). The model retried 5+ times, each attempt cancelled at 120s. Fixed: `createRoundAbortController` now exposes `resetTimer()`. Tool progress heartbeats (via `onProgress`) reset the round timeout countdown, so long-running tools that prove liveness extend their deadline. `generate_video` risk tier also changed from `execute` to `read` (auto-approved) since it runs in a sandboxed ComfyUI container.
 
 ### Remaining Known Issues
 
