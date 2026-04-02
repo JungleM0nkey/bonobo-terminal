@@ -44,6 +44,7 @@ describe("parseRelease", () => {
   it("parses a standard release tag", () => {
     const release: GitHubRelease = {
       tag_name: "ik_llama-v1.0.0-b5678-abc1234",
+      published_at: "2026-04-01T00:00:00Z",
       assets: SAMPLE_ASSETS,
     };
 
@@ -57,6 +58,7 @@ describe("parseRelease", () => {
   it("parses a tag with different prefix format", () => {
     const release: GitHubRelease = {
       tag_name: "v2.3.1-b999-deadbeef",
+      published_at: "2026-04-01T00:00:00Z",
       assets: [],
     };
 
@@ -68,6 +70,7 @@ describe("parseRelease", () => {
   it("throws on unparseable tag", () => {
     const release: GitHubRelease = {
       tag_name: "not-a-valid-tag",
+      published_at: "2026-04-01T00:00:00Z",
       assets: [],
     };
 
@@ -77,6 +80,7 @@ describe("parseRelease", () => {
   it("throws on tag missing build number", () => {
     const release: GitHubRelease = {
       tag_name: "ik_llama-v1.0.0-abc1234",
+      published_at: "2026-04-01T00:00:00Z",
       assets: [],
     };
 

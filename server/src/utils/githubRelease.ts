@@ -27,6 +27,7 @@ export interface GitHubAsset {
 
 export interface GitHubRelease {
   tag_name: string;
+  published_at: string;
   assets: GitHubAsset[];
 }
 
@@ -38,6 +39,7 @@ export function parseRelease(release: GitHubRelease): {
   build: number;
   commit: string;
   tag: string;
+  publishedAt: string;
   assets: GitHubAsset[];
 } {
   const match = release.tag_name.match(/(?:ik_llama-)?[\w._-]+-b(\d+)-([a-f0-9]+)/);
@@ -48,6 +50,7 @@ export function parseRelease(release: GitHubRelease): {
     build: parseInt(match[1], 10),
     commit: match[2],
     tag: release.tag_name,
+    publishedAt: release.published_at ?? "",
     assets: release.assets,
   };
 }

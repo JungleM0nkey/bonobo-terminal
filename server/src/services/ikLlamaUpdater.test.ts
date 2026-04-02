@@ -178,6 +178,7 @@ describe("detectAvxLevel", () => {
 
 const SAMPLE_RELEASE = {
   tag_name: "ik_llama-main-b4300-abc1234",
+  published_at: "2026-04-01T00:00:00Z",
   assets: [
     {
       name: "ik_llama-main-b4300-abc1234-bin-ubuntu-cuda-12.8-x64-avx512_vnni_vbmi_bf16.zip",

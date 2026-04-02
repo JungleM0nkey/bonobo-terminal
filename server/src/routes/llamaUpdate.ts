@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
-import { ikLlamaUpdater, detectVariant, GITHUB_REPO, type BinaryVariant } from "../services/ikLlamaUpdater.js";
+import { ikLlamaUpdater, detectVariant, detectSourceBuild, GITHUB_REPO, type BinaryVariant } from "../services/ikLlamaUpdater.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
 import { createLogger } from "../utils/logger.js";
 
@@ -10,7 +10,7 @@ const llamaUpdateRoutes = new Hono();
 
 let cachedVariant: BinaryVariant | null = null;
 
-// GET /llama/updates/info — static info (repo, variant, binary path)
+// GET /llama/updates/info — static info (repo, variant, binary path, source build)
 llamaUpdateRoutes.get("/llama/updates/info", async (c) => {
   try {
     const { llamaManager } = await import("../services/llamaManager.js");
@@ -19,7 +19,8 @@ llamaUpdateRoutes.get("/llama/updates/info", async (c) => {
     }
     const binaryPath = llamaManager.binaryPath;
     const managed = binaryPath.startsWith(ikLlamaUpdater.baseDir);
-    return c.json({ repo: GITHUB_REPO, variant: cachedVariant, binaryPath, managed });
+    const sourceBuild = !managed ? await detectSourceBuild() : null;
+    return c.json({ repo: GITHUB_REPO, variant: cachedVariant, binaryPath, managed, sourceBuild });
   } catch (err) {
     return c.json({ error: getErrorMessage(err) }, 500);
   }
@@ -110,6 +111,42 @@ llamaUpdateRoutes.post("/llama/updates/rollback", async (c) => {
     await ikLlamaUpdater.rollback();
     const meta = ikLlamaUpdater.getVersionMetadata();
     return c.json({ success: true, current: meta?.current ?? null });
+  } catch (err) {
+    return c.json({ error: getErrorMessage(err) }, 400);
+  }
+});
+
+// GET /llama/updates/builds — list installed builds on disk
+llamaUpdateRoutes.get("/llama/updates/builds", (c) => {
+  const builds = ikLlamaUpdater.listInstalledBuilds();
+  return c.json({ builds });
+});
+
+// POST /llama/updates/switch — switch to a different installed build
+llamaUpdateRoutes.post("/llama/updates/switch", async (c) => {
+  try {
+    const body = await c.req.json();
+    const build = body.build;
+    if (typeof build !== "number") {
+      return c.json({ error: "build (number) is required" }, 400);
+    }
+    await ikLlamaUpdater.switchBuild(build);
+    const meta = ikLlamaUpdater.getVersionMetadata();
+    return c.json({ success: true, current: meta?.current ?? null });
+  } catch (err) {
+    return c.json({ error: getErrorMessage(err) }, 400);
+  }
+});
+
+// DELETE /llama/updates/builds/:build — delete an installed build
+llamaUpdateRoutes.delete("/llama/updates/builds/:build", async (c) => {
+  try {
+    const build = parseInt(c.req.param("build"), 10);
+    if (!Number.isFinite(build)) {
+      return c.json({ error: "Invalid build number" }, 400);
+    }
+    await ikLlamaUpdater.deleteBuild(build);
+    return c.json({ success: true });
   } catch (err) {
     return c.json({ error: getErrorMessage(err) }, 400);
   }
