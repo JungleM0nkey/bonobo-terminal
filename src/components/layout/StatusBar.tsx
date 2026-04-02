@@ -2,7 +2,7 @@ import { useEffect, useMemo } from "react";
 import { Group, Tooltip } from "@mantine/core";
 import { useUIStore } from "../../stores/uiStore.js";
 import { useSettingsStore } from "../../stores/settingsStore.js";
-import { apiFetch } from "../../services/api";
+import { fetchJson } from "../../services/api.js";
 import { useVram } from "../../hooks/useVram";
 import { useMelmboxStatus } from "../../hooks/useMelmboxStatus";
 import { getActiveGroups } from "../../utils/toolGroups";
@@ -29,10 +29,9 @@ export function StatusBar() {
   const vram = useVram();
 
   useEffect(() => {
-    apiFetch("/api/llama/updates/check")
-      .then((res) => res.json())
+    fetchJson<{ available: boolean; latest?: { build: number }; current?: { build: number } }>("/api/llama/updates/check")
       .then((data) => {
-        if (data.available && data.latest) {
+        if (data?.available && data.latest) {
           const currentBuild = data.current?.build ?? "none";
           window.dispatchEvent(new CustomEvent("ta:update-available", {
             detail: { latestBuild: data.latest.build, currentBuild },

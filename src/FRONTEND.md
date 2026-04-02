@@ -39,7 +39,12 @@ src/
 │   └── react-force-graph-3d.d.ts         # Force graph type shim
 │
 ├── stores/
-│   └── appStore.ts                       # Zustand store (multiple slices)
+│   ├── settingsStore.ts                  # Auth, model, preset label
+│   ├── conversationStore.ts              # Conversations + message mutations
+│   ├── uiStore.ts                        # UI state, llama status, signals
+│   ├── toolStore.ts                      # Approvals, tool results, sudo
+│   ├── downloadStore.ts                  # Downloads CRUD
+│   └── index.ts                          # Barrel re-export
 │
 ├── services/
 │   ├── api.ts                            # Auth token + apiFetch + wsUrl
@@ -207,7 +212,7 @@ User types message + optional image/file
         |
         v
   useChat.sendMessage()
-  +-- Reads fresh state via useAppStore.getState()
+  +-- Reads fresh state via useConversationStore.getState()
   +-- Builds ContentPart[] if file attached
   +-- Adds user message to store
   +-- Adds empty assistant placeholder to store
@@ -271,9 +276,19 @@ Token source: server/.auth-token
 
 ## State Management (Zustand)
 
-Single store (`appStore.ts`) with DRY mutation helpers (`updateConv`, `updateLastMsg`). Client-side persistence via Dexie (IndexedDB).
+Five focused stores (split from the original monolithic appStore):
 
-**Persisted fields** (localStorage `"bonobo-terminal-settings"`): `model`, `llmBaseUrl`, `authToken`, `sidebarOpen`
+| Store | File | Purpose |
+|-------|------|---------|
+| `useSettingsStore` | `settingsStore.ts` | Auth, model ID, preset label (persisted to localStorage) |
+| `useConversationStore` | `conversationStore.ts` | Conversations Map, message mutations (DRY helpers) |
+| `useUIStore` | `uiStore.ts` | UI state, llama status, preset meta, signal counters |
+| `useToolStore` | `toolStore.ts` | Tool approvals, results, sudo prompt |
+| `useDownloadStore` | `downloadStore.ts` | Downloads CRUD |
+
+Client-side persistence via Dexie (IndexedDB) for conversations. Settings persisted via Zustand `persist` middleware to localStorage `"bonobo-terminal-settings"`.
+
+**Persisted fields** (localStorage): `model`, `presetLabel`, `authToken`
 
 ### Access Patterns
 

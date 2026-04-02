@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { Loader } from "@mantine/core";
 import { IconCpu, IconCloud } from "@tabler/icons-react";
-import { apiFetch } from "../../services/api";
+import { fetchJson } from "../../services/api.js";
 import { useUIStore } from "../../stores/uiStore.js";
 import type { ModelPreset } from "../settings/modelPanelTypes";
 import { formatContext } from "../settings/modelPanelTypes";
@@ -21,10 +21,10 @@ export function ModelPicker({ onSelect }: ModelPickerProps) {
 
   useEffect(() => {
     Promise.all([
-      apiFetch("/api/llama/presets").then((r) => (r.ok ? r.json() : [])),
-      apiFetch("/api/llama/config").then((r) => (r.ok ? r.json() : null)),
+      fetchJson<ModelPreset[]>("/api/llama/presets"),
+      fetchJson<{ activePresetId?: string }>("/api/llama/config"),
     ]).then(([presetData, configData]) => {
-      setPresets(presetData);
+      if (presetData) setPresets(presetData);
       if (configData?.activePresetId) setActiveId(configData.activePresetId);
     }).catch(() => {});
   }, []);
