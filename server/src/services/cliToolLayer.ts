@@ -404,10 +404,15 @@ async function autoProvisionProfiles(): Promise<void> {
         if (!specText.includes('"openapi"') && !specText.includes('"swagger"')) return null;
 
         const proc = Bun.spawn(
-          ["ocli", "profiles", "add", "--name", c.name, "--base-url", c.baseUrl, "--spec-url", specUrl],
+          ["ocli", "profiles", "add", c.name, "--api-base-url", c.baseUrl, "--openapi-spec", specUrl],
           { stdout: "pipe", stderr: "pipe" },
         );
-        await proc.exited;
+        const exitCode = await proc.exited;
+        if (exitCode !== 0) {
+          const stderr = await new Response(proc.stderr).text();
+          log.debug(`auto-provision failed for ${c.name} (exit ${exitCode}): ${stderr.trim()}`);
+          return null;
+        }
 
         const raw = loadAccessLevelsRaw();
         raw[c.name] = { access: "read-only", autoProvisioned: true };
