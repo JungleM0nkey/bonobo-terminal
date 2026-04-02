@@ -2,53 +2,21 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { Button, Tooltip, Loader } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { FEEDBACK_RESET_MS } from "../../config/timing";
-import {
-  IconPower,
-  IconCopy,
-  IconBulb,
-  IconBraces,
-  IconRoute,
-  IconTool,
-  IconRobot,
-  IconShieldOff,
-  IconHexagons,
-  IconEye,
-  IconChevronDown,
-  IconRefresh,
-  IconGauge,
-  IconPlayerPlay,
-  IconCheck,
-} from "@tabler/icons-react";
+import { IconCopy, IconChevronDown } from "@tabler/icons-react";
 import { useVram } from "../../hooks/useVram";
 import { apiFetch } from "../../services/api";
 import { useSettingsStore } from "../../stores/settingsStore.js";
 import { useUIStore } from "../../stores/uiStore.js";
 import { useLlamaActions } from "../../hooks/useLlamaActions";
-import type { ModelPreset, LlamaConfig, SyntheticStatusData, PresetTag, CrashRecord } from "./modelPanelTypes";
-import { formatQuotaRenewal, extractTags, formatContext, extractSpeed, formatFileSize } from "./modelPanelTypes";
+import type { ModelPreset, LlamaConfig, SyntheticStatusData, CrashRecord } from "./modelPanelTypes";
 import { InferenceTuning } from "./InferenceTuning";
 import { SpeedTestModal } from "./SpeedTestModal";
+import { PresetCard } from "./PresetCard.js";
+import { ResourceBar } from "./ResourceBar.js";
+import { CrashHistoryPanel } from "./CrashHistoryPanel.js";
+import { ProviderGroup } from "./ProviderGroup.js";
+import type { ProviderStatus } from "./ProviderGroup.js";
 import classes from "./ModelPanel.module.css";
-
-const TAG_META: Record<PresetTag, { cls: string; icon: React.ReactNode }> = {
-  thinking: { cls: classes.tagThinking, icon: <IconBulb size={11} stroke={2} /> },
-  coding: { cls: classes.tagCoding, icon: <IconBraces size={11} stroke={2} /> },
-  reasoning: { cls: classes.tagReasoning, icon: <IconRoute size={11} stroke={2} /> },
-  "tool use": { cls: classes.tagToolUse, icon: <IconTool size={11} stroke={2} /> },
-  agentic: { cls: classes.tagAgentic, icon: <IconRobot size={11} stroke={2} /> },
-  uncensored: { cls: classes.tagUncensored, icon: <IconShieldOff size={11} stroke={2} /> },
-  moe: { cls: classes.tagMoe, icon: <IconHexagons size={11} stroke={2} /> },
-  vision: { cls: classes.tagVision, icon: <IconEye size={11} stroke={2} /> },
-};
-
-/* ── Provider status type ──────────────────────────────────────── */
-
-interface ProviderStatus {
-  connected: boolean;
-  error?: string;
-  needsKey?: boolean;
-  quota?: { limit: number; requests: number; renewsAt: string } | null;
-}
 
 /* ── ModelPanel ─────────────────────────────────────────────────── */
 
@@ -87,7 +55,6 @@ export function ModelPanel({ mode }: ModelPanelProps) {
 
   // Crash history
   const [crashHistory, setCrashHistory] = useState<CrashRecord[]>([]);
-  const [crashExpanded, setCrashExpanded] = useState(false);
 
   // Fetch error state
   const [fetchError, setFetchError] = useState(false);
@@ -154,7 +121,6 @@ export function ModelPanel({ mode }: ModelPanelProps) {
     const remotePresets = presets.filter((p) => p.remote);
     const providers = [...new Set(remotePresets.map((p) => p.provider).filter(Boolean))] as string[];
 
-    // Synthetic uses the legacy endpoint (has quota data)
     const results: Record<string, ProviderStatus> = {};
 
     await Promise.all(
@@ -211,7 +177,6 @@ export function ModelPanel({ mode }: ModelPanelProps) {
   // Refresh usage after streaming completes
   const streamingCount = useUIStore((s) => s.streamingConversations.size);
   useEffect(() => {
-    // When streaming count drops (a response finished), refresh usage
     if (streamingCount === 0 && presets.length > 0) {
       const pricedProviders = [...new Set(
         presets.filter((p) => p.remote && p.pricing).map((p) => p.provider).filter(Boolean),
@@ -246,8 +211,6 @@ export function ModelPanel({ mode }: ModelPanelProps) {
       pricing: activePreset.pricing ?? null,
       contextSize: activePreset.contextSize ?? null,
     });
-    // Always use preset.id so findPreset() can match it on the backend.
-    // Previously remote presets sent remoteModelId which findPreset() couldn't resolve.
     setModel(activePreset.id, activePreset.label);
   }, [activePreset, setActivePresetMeta, setModel]);
 
@@ -255,8 +218,6 @@ export function ModelPanel({ mode }: ModelPanelProps) {
 
   const handleSwap = useCallback(
     async (presetId: string) => {
-      // Skip if already running/starting with this preset (no-op swap).
-      // Allow re-selection when stopped so clicking a persisted preset starts it.
       const running = llamaStatus === "running" || llamaStatus === "starting" || llamaStatus === "stopping";
       if (!presetId || (presetId === activePresetId && running)) return;
       setSwapping(true);
@@ -355,50 +316,9 @@ export function ModelPanel({ mode }: ModelPanelProps) {
         const inactivePresets = activeLocal ? localPresets.filter((p) => p.id !== effectiveActiveId) : localPresets;
         const showOthers = !localCollapsed || !activeLocal;
 
-        const renderCard = (p: ModelPreset) => {
-          const tags = extractTags(p);
-          const ctx = formatContext(p.contextSize);
-          const staticSpeed = extractSpeed(p.description);
-          const fileSize = formatFileSize(p.modelFileSize);
-          const isActive = p.id === effectiveActiveId;
-          const isLoading = p.id === activePresetId && (swapping || llamaStatus === "starting" || llamaStatus === "stopping");
-          const presetMeasured = measuredSpeeds[p.id];
-          const displaySpeed = isActive && presetMeasured ? `${presetMeasured} t/s` : staticSpeed;
-          return (
-            <button
-              type="button"
-              className={classes.presetItem}
-              data-active={isActive || undefined}
-              data-loading={isLoading || undefined}
-              disabled={swapping || llamaStatus === "stopping"}
-              onClick={() => { handleSwap(p.id); setLocalCollapsed(true); }}
-            >
-              <span className={classes.presetInfo}>
-                <span className={classes.presetHeader}>
-                  <span className={classes.presetNameRow}>
-                    <span className={classes.presetName}>{p.label}</span>
-                    {isActive && llamaStatus === "running" && <span className={classes.activeBadge}><IconCheck size={9} stroke={2.5} /> Active</span>}
-                    {fileSize && <span className={classes.presetFileSize}>{fileSize}</span>}
-                  </span>
-                  <span className={classes.presetMeta}>
-                    {displaySpeed && <span className={classes.presetSpeed}>{displaySpeed}</span>}
-                    {ctx && <span className={classes.presetCtx}>{ctx}</span>}
-                  </span>
-                </span>
-                {isLoading
-                  ? <span className={classes.presetPhase}>{llamaStatus === "stopping" ? "Stopping previous model..." : llamaStatus === "starting" ? "Loading model..." : "Switching..."}</span>
-                  : p.briefDescription && <span className={classes.presetDesc}>{p.briefDescription}</span>}
-                {tags.length > 0 && (
-                  <span className={classes.presetTags}>
-                    {tags.map((t) => (
-                      <Tooltip key={t} label={t} position="top" withArrow openDelay={300}><span className={TAG_META[t].cls}>{TAG_META[t].icon}</span></Tooltip>
-                    ))}
-                  </span>
-                )}
-              </span>
-              {isLoading && <span className={classes.presetLoadingBar} />}
-            </button>
-          );
+        const handleLocalSelect = (presetId: string) => {
+          handleSwap(presetId);
+          setLocalCollapsed(true);
         };
 
         return (
@@ -423,103 +343,25 @@ export function ModelPanel({ mode }: ModelPanelProps) {
               {/* Active preset — always visible at top */}
               {activeLocal && (
                 <>
-                  {renderCard(activeLocal)}
+                  <PresetCard
+                    preset={activeLocal}
+                    mode="local"
+                    isActive
+                    isLoading={swapping || llamaStatus === "starting" || llamaStatus === "stopping"}
+                    disabled={swapping || llamaStatus === "stopping"}
+                    llamaStatus={llamaStatus}
+                    measuredSpeed={measuredSpeeds[activeLocal.id]}
+                    onSelect={handleLocalSelect}
+                  />
                   {resources && (
-                    <div className={classes.resourceBar}>
-                      {/* Model process usage (orange VRAM, yellow RAM) */}
-                      {(resources.modelVramMB != null || resources.modelRamMB != null) && (
-                        <>
-                          <div className={classes.resourceTrack}>
-                            {resources.modelVramMB != null && (
-                              <Tooltip label={`Model VRAM: ${(resources.modelVramMB / 1024).toFixed(1)} / ${(resources.totalMB / 1024).toFixed(0)} GB`}>
-                                <div className={classes.resourceSegModelVram} style={{ width: `${Math.min(100, (resources.modelVramMB / resources.totalMB) * 100)}%` }} />
-                              </Tooltip>
-                            )}
-                            {resources.modelRamMB != null && resources.ramTotalMB != null && (
-                              <Tooltip label={`Model RAM: ${(resources.modelRamMB / 1024).toFixed(1)} / ${(resources.ramTotalMB / 1024).toFixed(0)} GB`}>
-                                <div className={classes.resourceSegModelRam} style={{ width: `${Math.min(100, (resources.modelRamMB / resources.ramTotalMB) * 100)}%` }} />
-                              </Tooltip>
-                            )}
-                          </div>
-                          <span className={classes.resourceLabels}>
-                            {resources.modelVramMB != null && (
-                              <span className={classes.resourceLabelModelVram}>model VRAM {(resources.modelVramMB / 1024).toFixed(1)}G</span>
-                            )}
-                            {resources.modelRamMB != null && (
-                              <span className={classes.resourceLabelModelRam}>model RAM {(resources.modelRamMB / 1024).toFixed(1)}G</span>
-                            )}
-                          </span>
-                        </>
-                      )}
-                      {/* System-wide usage (teal VRAM, blue RAM) */}
-                      <div className={classes.resourceTrack}>
-                        <Tooltip label={`VRAM: ${(resources.usedMB / 1024).toFixed(1)} / ${(resources.totalMB / 1024).toFixed(0)} GB`}>
-                          <div className={classes.resourceSegVram} style={{ width: `${Math.min(100, (resources.usedMB / resources.totalMB) * 100)}%` }} />
-                        </Tooltip>
-                        {resources.ramUsedMB != null && resources.ramTotalMB != null && (
-                          <Tooltip label={`RAM: ${(resources.ramUsedMB / 1024).toFixed(1)} / ${(resources.ramTotalMB / 1024).toFixed(0)} GB`}>
-                            <div className={classes.resourceSegRam} style={{ width: `${Math.min(100, (resources.ramUsedMB / resources.ramTotalMB) * 100)}%` }} />
-                          </Tooltip>
-                        )}
-                      </div>
-                      <span className={classes.resourceLabels}>
-                        <span className={classes.resourceLabelVram}>VRAM {(resources.usedMB / 1024).toFixed(1)}/{(resources.totalMB / 1024).toFixed(0)}G</span>
-                        {resources.ramUsedMB != null && resources.ramTotalMB != null && (
-                          <span className={classes.resourceLabelRam}>RAM {(resources.ramUsedMB / 1024).toFixed(0)}/{(resources.ramTotalMB / 1024).toFixed(0)}G</span>
-                        )}
-                        {isRunning ? (() => {
-                          const isStopping = llamaStatus === "stopping" || actionLoading === "stop";
-                          const actionsDisabled = isStopping || !!actionLoading;
-                          return (
-                            <span className={classes.resourceActions} data-disabled={isStopping || undefined}>
-                              <Tooltip label="Speed test">
-                                <span
-                                  className={classes.presetStop}
-                                  role="button"
-                                  onClick={actionsDisabled ? undefined : () => setSpeedModalOpen(true)}
-                                >
-                                  <IconGauge size={12} />
-                                </span>
-                              </Tooltip>
-                              <Tooltip label="Restart model">
-                                <span
-                                  className={classes.presetStop}
-                                  data-loading={actionLoading === "restart" || undefined}
-                                  role="button"
-                                  onClick={actionsDisabled ? undefined : () => handleAction("restart")}
-                                >
-                                  {actionLoading === "restart" ? <Loader size={10} color="var(--mantine-color-dimmed)" /> : <IconRefresh size={12} />}
-                                </span>
-                              </Tooltip>
-                              <Tooltip label={isStopping ? "Stopping..." : "Stop model"}>
-                                <span
-                                  className={classes.presetStop}
-                                  data-loading={isStopping || undefined}
-                                  role="button"
-                                  onClick={actionsDisabled ? undefined : () => handleAction("stop")}
-                                >
-                                  {isStopping ? <Loader size={10} color="var(--mantine-color-dimmed)" /> : <IconPower size={12} />}
-                                </span>
-                              </Tooltip>
-                            </span>
-                          );
-                        })() : (llamaStatus === "stopped" || llamaStatus === "error") && (
-                          <span className={classes.resourceActions}>
-                            <Tooltip label="Start model">
-                              <span
-                                className={classes.presetStart}
-                                role="button"
-                                onClick={actionLoading ? undefined : () => handleAction("start")}
-                              >
-                                {actionLoading === "start"
-                                  ? <Loader size={10} color="var(--mantine-color-dimmed)" />
-                                  : <><IconPlayerPlay size={12} /> Start</>}
-                              </span>
-                            </Tooltip>
-                          </span>
-                        )}
-                      </span>
-                    </div>
+                    <ResourceBar
+                      resources={resources}
+                      llamaStatus={llamaStatus}
+                      actionLoading={actionLoading}
+                      isRunning={isRunning}
+                      onAction={handleAction}
+                      onSpeedTest={() => setSpeedModalOpen(true)}
+                    />
                   )}
                 </>
               )}
@@ -529,7 +371,18 @@ export function ModelPanel({ mode }: ModelPanelProps) {
                 <div className={classes.inactiveGroup} data-open={showOthers || undefined}>
                   <div className={classes.inactiveGroupInner}>
                     {inactivePresets.map((p) => (
-                      <div key={p.id}>{renderCard(p)}</div>
+                      <div key={p.id}>
+                        <PresetCard
+                          preset={p}
+                          mode="local"
+                          isActive={false}
+                          isLoading={p.id === activePresetId && (swapping || llamaStatus === "starting" || llamaStatus === "stopping")}
+                          disabled={swapping || llamaStatus === "stopping"}
+                          llamaStatus={llamaStatus}
+                          measuredSpeed={measuredSpeeds[p.id]}
+                          onSelect={handleLocalSelect}
+                        />
+                      </div>
                     ))}
                   </div>
                 </div>
@@ -541,55 +394,10 @@ export function ModelPanel({ mode }: ModelPanelProps) {
             )}
 
             {llamaStatus === "error" && (
-              <>
-                {llamaError && (
-                  <div className={classes.errorText}>{llamaError}</div>
-                )}
-                {crashHistory.length > 0 && (() => {
-                  const latest = crashHistory[crashHistory.length - 1];
-                  const uptimeSec = Math.round(latest.uptimeMs / 1000);
-                  const uptimeLabel = uptimeSec < 60
-                    ? `${uptimeSec}s`
-                    : `${Math.floor(uptimeSec / 60)}m ${uptimeSec % 60}s`;
-                  return (
-                    <div className={classes.crashDetail}>
-                      <div className={classes.crashSummary}>
-                        <span className={classes.crashSignal}>{latest.signal}</span>
-                        <span className={classes.crashMeta}>
-                          uptime {uptimeLabel}
-                          {latest.presetId && ` \u00b7 ${latest.presetId}`}
-                          {latest.autoRestarted && " \u00b7 auto-restarted"}
-                        </span>
-                        {crashHistory.length > 1 && (
-                          <button
-                            type="button"
-                            className={classes.crashToggle}
-                            onClick={() => setCrashExpanded((v) => !v)}
-                          >
-                            {crashExpanded ? "hide" : `+${crashHistory.length - 1} more`}
-                          </button>
-                        )}
-                      </div>
-                      {crashExpanded && (
-                        <div className={classes.crashList}>
-                          {[...crashHistory].reverse().slice(1).map((cr) => {
-                            const s = Math.round(cr.uptimeMs / 1000);
-                            const ul = s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`;
-                            return (
-                              <div key={cr.timestamp} className={classes.crashListItem}>
-                                <span>{new Date(cr.timestamp).toLocaleTimeString()}</span>
-                                <span>{cr.signal}</span>
-                                <span>up {ul}</span>
-                                {cr.presetId && <span>{cr.presetId}</span>}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })()}
-              </>
+              <CrashHistoryPanel
+                crashHistory={crashHistory}
+                llamaError={llamaError}
+              />
             )}
 
             {config?.authToken && !authToken && (
@@ -623,102 +431,21 @@ export function ModelPanel({ mode }: ModelPanelProps) {
       {/* ── Remote mode ── */}
       {mode === "remote" && (
         <>
-          {providerGroups.map(({ provider, presets: groupPresets }) => {
-            const status = providerStatuses[provider];
-            const isConnected = status?.connected === true;
-            const collapsed = collapsedProviders[provider] ?? false;
-            const synQuota = provider === "Synthetic" ? syntheticStatus?.quota : null;
-            const usage = providerUsage[provider];
-
-            // Build usage summary for the header
-            let usageSummary: string | null = null;
-            if (synQuota) {
-              usageSummary = `${synQuota.requests}/${synQuota.limit} \u00b7 ${formatQuotaRenewal(synQuota.renewsAt)}`;
-            } else if (usage && usage.budget > 0) {
-              const remaining = Math.max(0, usage.budget - usage.spent);
-              usageSummary = `$${usage.spent.toFixed(2)} / $${usage.budget.toFixed(0)} \u00b7 $${remaining.toFixed(2)} left`;
-            }
-
-            return (
-              <div key={provider} className={classes.providerSection}>
-                <div className={classes.presetList}>
-                  {/* Collapsible provider header with usage */}
-                  <button
-                    type="button"
-                    className={classes.presetGroupLabel}
-                    onClick={() => setCollapsedProviders((s) => ({ ...s, [provider]: !collapsed }))}
-                  >
-                    <span className={classes.groupLabelLeft}>
-                      <span
-                        className={classes.statusPulse}
-                        data-status={isConnected ? "connected" : "offline"}
-                      />
-                      {provider}
-                    </span>
-                    <span className={classes.groupStatus}>
-                      {usageSummary && <span className={classes.quotaText}>{usageSummary}</span>}
-                      {!usageSummary && (
-                        <span className={classes.statusTextMuted}>
-                          {isConnected ? "connected" : status?.needsKey ? "no key" : "offline"}
-                        </span>
-                      )}
-                      <IconChevronDown size={10} className={classes.groupChevron} data-open={!collapsed || undefined} />
-                    </span>
-                  </button>
-
-                  {/* Collapsible model list */}
-                  {!collapsed && groupPresets.map((p) => {
-                    const isActive = p.id === activePresetId;
-                    const isDisabled = swapping || (!isConnected && !isActive);
-                    const isLoading = p.id === activePresetId && swapping;
-                    const tags = extractTags(p);
-                    const ctx = formatContext(p.contextSize);
-                    const cost = p.pricing
-                      ? `$${p.pricing.inputPerMillion}/$${p.pricing.outputPerMillion} per M`
-                      : null;
-                    return (
-                      <button
-                        key={p.id}
-                        type="button"
-                        className={classes.presetItem}
-                        data-active={isActive || undefined}
-                        data-loading={isLoading || undefined}
-                        disabled={isDisabled}
-                        onClick={() => handleSwap(p.id)}
-                      >
-                        <span className={classes.presetInfo}>
-                          <span className={classes.presetHeader}>
-                            <span className={classes.presetName}>{p.label}</span>
-                            <span className={classes.presetMeta}>
-                              {cost && <Tooltip label="Input / Output per million tokens" openDelay={400}><span className={classes.presetCost}>{cost}</span></Tooltip>}
-                              {ctx && <span className={classes.presetCtx}>{ctx}</span>}
-                            </span>
-                          </span>
-                          {p.briefDescription && <span className={classes.presetDesc}>{p.briefDescription}</span>}
-                          <span className={classes.presetBottomRow}>
-                            {tags.length > 0 && (
-                              <span className={classes.presetTags}>
-                                {tags.map((t) => (
-                                  <Tooltip key={t} label={t} position="top" withArrow openDelay={300}><span className={TAG_META[t].cls}>{TAG_META[t].icon}</span></Tooltip>
-                                ))}
-                              </span>
-                            )}
-                            <span className={classes.presetProvider}>{provider}</span>
-                          </span>
-                        </span>
-                        {isLoading && <span className={classes.presetLoadingBar} />}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Error display (hide when it's just "no key set") */}
-                {!collapsed && status && !isConnected && status.error && !status.needsKey && (
-                  <div className={classes.errorText}>{status.error}</div>
-                )}
-              </div>
-            );
-          })}
+          {providerGroups.map(({ provider, presets: groupPresets }) => (
+            <ProviderGroup
+              key={provider}
+              provider={provider}
+              presets={groupPresets}
+              status={providerStatuses[provider]}
+              usage={providerUsage[provider]}
+              syntheticQuota={provider === "Synthetic" ? syntheticStatus?.quota ?? null : null}
+              activePresetId={activePresetId}
+              swapping={swapping}
+              collapsed={collapsedProviders[provider] ?? false}
+              onToggleCollapse={() => setCollapsedProviders((s) => ({ ...s, [provider]: !(s[provider] ?? false) }))}
+              onSwap={handleSwap}
+            />
+          ))}
         </>
       )}
       {activePresetId && !activePreset?.remote && (
