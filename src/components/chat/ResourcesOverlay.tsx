@@ -3,53 +3,12 @@ import { createPortal } from "react-dom";
 import { IconX, IconActivity, IconChevronRight } from "@tabler/icons-react";
 import { useUIStore } from "../../stores/uiStore.js";
 import { apiFetch } from "../../services/api";
+import type { ProcessInfo, HostMetrics } from "../../types/api.js";
 import classes from "./ResourcesOverlay.module.css";
 
 // ---------------------------------------------------------------------------
-// Types (mirrors backend SystemResourcesPayload)
+// Types
 // ---------------------------------------------------------------------------
-
-interface ProcessInfo {
-  name: string;
-  value: number;
-  unit: "KB" | "MiB";
-}
-
-interface HostMetrics {
-  label: string;
-  hostname?: string;
-  error?: string;
-  cpu?: {
-    usagePercent: number;
-    loadAvg1: number;
-    cores: number;
-    tempC?: number;
-  };
-  memory?: {
-    usedBytes: number;
-    totalBytes: number;
-    usedPercent: number;
-    topProcesses?: ProcessInfo[];
-  };
-  gpu?: {
-    name: string;
-    vramUsedMB: number;
-    vramTotalMB: number;
-    utilPercent: number;
-    tempC: number;
-    topProcesses?: ProcessInfo[];
-  };
-  disk?: {
-    usedGB: number;
-    totalGB: number;
-    usedPercent: number;
-  };
-  network?: {
-    rxBytesTotal: number;
-    txBytesTotal: number;
-  };
-  collectedAt: number;
-}
 
 interface ResourcesPayload {
   hosts: HostMetrics[];

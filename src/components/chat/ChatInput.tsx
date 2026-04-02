@@ -1,11 +1,12 @@
 import { useCallback, useState, useRef, forwardRef, useImperativeHandle } from "react";
 import { Textarea, ActionIcon, Group, Box, Text, Tooltip, CopyButton } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { IconSend2, IconPaperclip, IconPlayerStop, IconCopy, IconCheck, IconDownload, IconRefresh, IconPlayerPlay, IconChevronDown, IconSettings } from "@tabler/icons-react";
+import { IconSend2, IconPaperclip, IconPlayerStop, IconCopy, IconCheck, IconDownload, IconRefresh } from "@tabler/icons-react";
 import { SlashCommandMenu } from "./SlashCommandMenu";
 import type { SlashCommandMenuHandle } from "./SlashCommandMenu";
 import { FileAttachmentChip } from "./FileAttachmentChip";
 import { ModelPicker } from "./ModelPicker";
+import { ModelStatusBanner } from "./ModelStatusBanner.js";
 import { isSlashCommand } from "../../services/slashCommands";
 import { isImageFile, getAcceptTypes } from "../../utils/fileValidation";
 import { exportMessageAsMarkdown } from "../../services/exportService";
@@ -271,65 +272,18 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
           )}
 
           {/* Model status banner — clickable model name + actions */}
-          {(() => {
-            const isStopped = llamaStatus === "stopped" || llamaStatus === "error";
-            const isRunning = llamaStatus === "running";
-            const isStopping = llamaStatus === "stopping" || actionLoading === "stop";
-            const isStarting = llamaStatus === "starting";
-            const actionsDisabled = isStopping || !!actionLoading;
-
-            let statusText: string;
-            if (presetIsRemote) statusText = presetLabel || "Remote model";
-            else if (isStarting) statusText = presetLabel ? `${presetLabel} — starting` : "Starting model";
-            else if (isStopping) statusText = presetLabel ? `${presetLabel} — stopping` : "Stopping model";
-            else if (isRunning) statusText = presetLabel || "Model ready";
-            else if (llamaStatus === "error") statusText = `Model error${llamaError ? `: ${llamaError.length > 60 ? llamaError.slice(0, 60) + "..." : llamaError}` : ""}`;
-            else statusText = presetLabel ? `${presetLabel} — stopped` : "No model loaded";
-
-            return (
-              <div className={`${classes.modelBanner} ${bannerFlash ? classes.modelBannerFlash : ""}`}>
-                <button
-                  type="button"
-                  className={classes.modelBannerLabel}
-                  onClick={() => setPickerOpen((o) => !o)}
-                >
-                  <Text size="xs" c="dimmed" span>{statusText}</Text>
-                  {(isStarting || isStopping) && <span className={classes.loadingDots} />}
-                  <IconChevronDown size={10} className={classes.modelBannerChevron} data-open={pickerOpen || undefined} />
-                </button>
-
-                {/* Action buttons */}
-                <span className={classes.modelBannerActions}>
-                  <Tooltip label="Model settings" withArrow>
-                    <ActionIcon size={18} variant="subtle" color="gray" onClick={() => { setPickerOpen(false); toggleSettings(); }}>
-                      <IconSettings size={11} />
-                    </ActionIcon>
-                  </Tooltip>
-                  {isStopped && !presetIsRemote && (
-                    <Tooltip label="Start model" withArrow>
-                      <ActionIcon size={18} variant="subtle" color="green" onClick={() => handleAction("start")} loading={actionLoading === "start"} disabled={!!actionLoading}>
-                        <IconPlayerPlay size={11} />
-                      </ActionIcon>
-                    </Tooltip>
-                  )}
-                  {(isRunning || isStopping) && !presetIsRemote && (
-                    <>
-                      <Tooltip label="Restart model" withArrow>
-                        <ActionIcon size={18} variant="subtle" color="gray" onClick={() => handleAction("restart")} loading={actionLoading === "restart"} disabled={actionsDisabled}>
-                          <IconRefresh size={11} />
-                        </ActionIcon>
-                      </Tooltip>
-                      <Tooltip label={isStopping ? "Stopping..." : "Stop model"} withArrow>
-                        <ActionIcon size={18} variant="subtle" color="red" onClick={() => handleAction("stop")} loading={isStopping} disabled={actionsDisabled}>
-                          <IconPlayerStop size={11} />
-                        </ActionIcon>
-                      </Tooltip>
-                    </>
-                  )}
-                </span>
-              </div>
-            );
-          })()}
+          <ModelStatusBanner
+            llamaStatus={llamaStatus}
+            llamaError={llamaError}
+            presetIsRemote={presetIsRemote}
+            presetLabel={presetLabel}
+            bannerFlash={bannerFlash}
+            pickerOpen={pickerOpen}
+            actionLoading={actionLoading}
+            onTogglePicker={() => setPickerOpen((o) => !o)}
+            onToggleSettings={() => { setPickerOpen(false); toggleSettings(); }}
+            onAction={handleAction}
+          />
 
           {/* Input row */}
           <Group gap={0} align="flex-end" wrap="nowrap" className={classes.inputRow} data-muted={llamaStatus === "starting" || undefined}>
