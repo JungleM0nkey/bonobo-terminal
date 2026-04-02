@@ -65,9 +65,11 @@ registerTool("call_tool", async (args, context) => {
     arguments: innerArgs,
   };
 
-  // Dispatch with skipApproval (meta-tool already approved by the outer flow)
+  // Dispatch without skipping approval — inner tools must go through normal approval
+  // flow. call_tool is now always-on (local models too), so dangerous operations like
+  // write_file and exec_command invoked through call_tool must still require user approval.
   const result = await executeTool(context.convId, innerToolCall, undefined, {
-    skipApproval: true,
+    skipApproval: false,
     onProgress: context.onProgress,
     signal: context.signal,
     uploadedImagePath: context.uploadedImagePath,

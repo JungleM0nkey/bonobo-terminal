@@ -6,6 +6,8 @@
  * Integration dispatch is tested indirectly via the commandRisk delegation tests.
  */
 import { describe, it, expect } from "bun:test";
+import { readFileSync } from "fs";
+import { join } from "path";
 
 // Replicate the Levenshtein function from callTool.ts for direct testing
 function levenshtein(a: string, b: string): number {
@@ -114,5 +116,33 @@ describe("call_tool guards", () => {
     const otherName: string = "find_tool";
     expect(selfName === "call_tool").toBe(true);
     expect(otherName === "call_tool").toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Source-code guards: skipApproval and context propagation
+// ---------------------------------------------------------------------------
+
+const CALLTOOL_SRC = readFileSync(join(import.meta.dir, "callTool.ts"), "utf-8");
+
+describe("callTool source code — approval and context propagation", () => {
+  it("does not pass skipApproval: true to executeTool", () => {
+    expect(CALLTOOL_SRC).not.toContain("skipApproval: true");
+  });
+
+  it("passes skipApproval: false to executeTool", () => {
+    expect(CALLTOOL_SRC).toContain("skipApproval: false");
+  });
+
+  it("passes context.onProgress to executeTool", () => {
+    expect(CALLTOOL_SRC).toContain("onProgress: context.onProgress");
+  });
+
+  it("passes context.signal to executeTool", () => {
+    expect(CALLTOOL_SRC).toContain("signal: context.signal");
+  });
+
+  it("passes context.uploadedImagePath to executeTool", () => {
+    expect(CALLTOOL_SRC).toContain("uploadedImagePath: context.uploadedImagePath");
   });
 });
