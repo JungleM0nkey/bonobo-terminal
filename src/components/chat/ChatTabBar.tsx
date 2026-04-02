@@ -13,7 +13,7 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import { useConversations } from "../../hooks/useConversations";
-import { useAppStore } from "../../stores/appStore";
+import { useUIStore } from "../../stores/uiStore.js";
 import { exportAsJSON, exportAsMarkdown } from "../../services/exportService";
 import type { Conversation } from "../../types/chat";
 import classes from "./ChatTabBar.module.css";
@@ -249,7 +249,7 @@ export function ChatTabBar({
     renameConversation,
     clearAllConversations,
   } = useConversations();
-  const streamingConversations = useAppStore((s) => s.streamingConversations);
+  const streamingConversations = useUIStore((s) => s.streamingConversations);
   const activeTabRef = useRef<HTMLButtonElement>(null);
   const [clearModalOpen, setClearModalOpen] = useState(false);
 
@@ -347,7 +347,19 @@ export function ChatTabBar({
               </button>
             </div>
             <div className={classes.modalBody}>
-              This will permanently delete all {conversations.length} conversation{conversations.length !== 1 ? "s" : ""}. This action cannot be undone.
+              <div className={classes.modalWarning}>
+                This will permanently delete all {conversations.length} conversation{conversations.length !== 1 ? "s" : ""}. This action cannot be undone.
+              </div>
+              <div className={classes.modalList}>
+                {conversations.map((conv) => (
+                  <div key={conv.id} className={classes.modalListRow}>
+                    <span className={classes.modalListTitle}>{conv.title || "Untitled"}</span>
+                    <span className={classes.modalListMeta}>
+                      {conv.messages.length} msg{conv.messages.length !== 1 ? "s" : ""}
+                    </span>
+                  </div>
+                ))}
+              </div>
             </div>
             <div className={classes.modalActions}>
               <button

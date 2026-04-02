@@ -22,7 +22,8 @@ import { BuiltinToolsSection } from "./BuiltinToolsSection";
 import { ToolBudgetBar } from "./ToolBudgetBar";
 import { VideoModelSelector } from "./VideoModelSelector";
 import { ApiKeysSection } from "./ApiKeysSection";
-import { useAppStore } from "../../stores/appStore";
+import { useUIStore } from "../../stores/uiStore.js";
+import { useSettingsStore } from "../../stores/settingsStore.js";
 import { onAuthRequired } from "../../utils/events.js";
 import classes from "./SettingsDrawer.module.css";
 
@@ -41,15 +42,15 @@ const OTHER_TABS: TabDef[] = [
 ];
 
 export function SettingsDrawer() {
-  const settingsOpen = useAppStore((s) => s.settingsOpen);
-  const toggleSettings = useAppStore((s) => s.toggleSettings);
-  const authToken = useAppStore((s) => s.authToken);
-  const setAuthToken = useAppStore((s) => s.setAuthToken);
+  const settingsOpen = useUIStore((s) => s.settingsOpen);
+  const toggleSettings = useUIStore((s) => s.toggleSettings);
+  const authToken = useSettingsStore((s) => s.authToken);
+  const setAuthToken = useSettingsStore((s) => s.setAuthToken);
   const { setColorScheme } = useMantineColorScheme();
   const computedColorScheme = useComputedColorScheme("dark", { getInitialValueInEffect: true });
   const isDark = computedColorScheme === "dark";
   const [activeTab, setActiveTab] = useState<SettingsTab>("local");
-  const settingsRequestedTab = useAppStore((s) => s.settingsRequestedTab);
+  const settingsRequestedTab = useUIStore((s) => s.settingsRequestedTab);
 
   // Apply requested tab when settings opens with a specific tab target
   useEffect(() => {
@@ -58,7 +59,7 @@ export function SettingsDrawer() {
       if (valid.includes(settingsRequestedTab as SettingsTab)) {
         setActiveTab(settingsRequestedTab as SettingsTab);
       }
-      useAppStore.setState({ settingsRequestedTab: null });
+      useUIStore.setState({ settingsRequestedTab: null });
     }
   }, [settingsOpen, settingsRequestedTab]);
 
@@ -96,8 +97,8 @@ export function SettingsDrawer() {
   // Open settings drawer on General tab when auth is required (401 from any API call)
   useEffect(() => {
     return onAuthRequired(() => {
-      useAppStore.setState({ settingsRequestedTab: "general" });
-      if (!useAppStore.getState().settingsOpen) {
+      useUIStore.setState({ settingsRequestedTab: "general" });
+      if (!useUIStore.getState().settingsOpen) {
         toggleSettings();
       }
     });

@@ -4,7 +4,9 @@ import { ChatInput } from "../chat/ChatInput";
 import type { ChatInputHandle } from "../chat/ChatInput";
 import { ChatMessages } from "../chat/ChatMessages";
 import { ChatTabBar } from "../chat/ChatTabBar";
-import { useAppStore } from "../../stores/appStore";
+import { useConversationStore } from "../../stores/conversationStore.js";
+import { useUIStore } from "../../stores/uiStore.js";
+import { useToolStore } from "../../stores/toolStore.js";
 import { useChat } from "../../hooks/useChat";
 import { useToolApproval } from "../../hooks/useToolApproval";
 import { useChatActions } from "../../hooks/useChatActions";
@@ -17,11 +19,11 @@ import logoSrc from "../../assets/bonobo_laptop-no-bg.png";
 import classes from "./ChatPanel.module.css";
 
 export function ChatPanel() {
-  const activeConversationId = useAppStore((s) => s.activeConversationId);
-  const conversations = useAppStore((s) => s.conversations);
-  const streamingConversations = useAppStore((s) => s.streamingConversations);
-  const llamaStatus = useAppStore((s) => s.llamaStatus);
-  const presetIsRemote = useAppStore((s) => s.presetIsRemote);
+  const activeConversationId = useConversationStore((s) => s.activeConversationId);
+  const conversations = useConversationStore((s) => s.conversations);
+  const streamingConversations = useUIStore((s) => s.streamingConversations);
+  const llamaStatus = useUIStore((s) => s.llamaStatus);
+  const presetIsRemote = useUIStore((s) => s.presetIsRemote);
   const modelReady = presetIsRemote || llamaStatus === "running";
   const isStreaming = activeConversationId ? streamingConversations.has(activeConversationId) : false;
   const { regenerate, stopStreaming } = useChat();
@@ -66,7 +68,7 @@ export function ChatPanel() {
     return extractTextContent(lastAssistantMessage.content) || null;
   }, [lastAssistantMessage]);
 
-  const pendingApprovals = useAppStore((s) => s.pendingApprovals);
+  const pendingApprovals = useToolStore((s) => s.pendingApprovals);
   const { approve, deny } = useToolApproval(activeConversationId);
 
   // Convert pending approvals to inline format for ChatMessages
@@ -106,8 +108,8 @@ export function ChatPanel() {
   useEffect(() => () => clearTimeout(toastTimer.current), []);
 
   // --- Bridge store toasts into local toast state ---
-  const storeToast = useAppStore((s) => s.toastMessage);
-  const clearStoreToast = useAppStore((s) => s.clearToast);
+  const storeToast = useUIStore((s) => s.toastMessage);
+  const clearStoreToast = useUIStore((s) => s.clearToast);
   useEffect(() => {
     if (storeToast) {
       showToast(storeToast);

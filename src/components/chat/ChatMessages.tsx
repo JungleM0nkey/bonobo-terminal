@@ -3,7 +3,7 @@ import { Stack, ScrollArea } from "@mantine/core";
 import { ChatMessage } from "./ChatMessage";
 import type { ChatMessage as ChatMessageType, InlineToolCall } from "../../types/chat";
 import type { RiskTier } from "../../types/tools";
-import { useAppStore } from "../../stores/appStore";
+import { useUIStore } from "../../stores/uiStore.js";
 
 interface PendingApprovalEntry {
   toolCall: InlineToolCall & { riskTier?: RiskTier; approvalIndex?: number; approvalTotal?: number };
@@ -45,8 +45,8 @@ export function ChatMessages({ messages, streamingMessageId, model, pendingAppro
   }, [messages.length, messages[messages.length - 1]?.content, messages[messages.length - 1]?.inlineToolCalls?.length, streamingMessageId, approvalCount]);
 
   // Listen for scroll-to-message signals from the 3D memory graph (via store)
-  const scrollToMessageIndex = useAppStore((s) => s.scrollToMessageIndex);
-  const clearScrollToMessage = useAppStore((s) => s.clearScrollToMessage);
+  const scrollToMessageIndex = useUIStore((s) => s.scrollToMessageIndex);
+  const clearScrollToMessage = useUIStore((s) => s.clearScrollToMessage);
   useEffect(() => {
     if (scrollToMessageIndex == null) return;
     const index = scrollToMessageIndex;

@@ -39,6 +39,11 @@ export async function cancelDownload(id: string): Promise<void> {
   await apiFetch(`/api/downloads/${id}`, { method: "DELETE" });
 }
 
+/** Cancel and remove all downloads. */
+export async function cancelAllDownloads(): Promise<void> {
+  await apiFetch("/api/downloads", { method: "DELETE" });
+}
+
 /** Fetch the list of all current downloads. */
 export async function fetchDownloads(): Promise<DownloadItem[]> {
   const res = await apiFetch("/api/downloads");

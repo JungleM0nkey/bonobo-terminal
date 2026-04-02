@@ -8,6 +8,8 @@ import {
   IconCheck,
   IconLoader2,
   IconX,
+  IconTrash,
+  IconPlayerPlay,
 } from "@tabler/icons-react";
 import { apiFetch } from "../../services/api";
 import { formatBytes, formatDate, basename } from "../../utils/formatters";
@@ -36,18 +38,36 @@ interface BinaryVariant {
   avx: string;
 }
 
+interface SourceBuildInfo {
+  commit: string;
+  tag: string;
+  date: string | null;
+  path: string;
+}
+
 interface UpdateInfo {
   repo: string;
   variant: BinaryVariant;
   binaryPath: string;
   managed: boolean;
+  sourceBuild: SourceBuildInfo | null;
 }
 
 interface UpdateCheckResult {
   available: boolean;
   current: VersionInfo | null;
-  latest: { build: number; commit: string; tag: string } | null;
+  latest: { build: number; commit: string; tag: string; publishedAt: string } | null;
   asset: { name: string; url: string; size: number } | null;
+}
+
+interface InstalledBuild {
+  build: number;
+  commit: string;
+  dir: string;
+  active: boolean;
+  installedAt: string | null;
+  asset: string | null;
+  sizeBytes: number | null;
 }
 
 type Phase =
@@ -102,6 +122,10 @@ export function UpdatePanel() {
   const [rollingBack, setRollingBack] = useState(false);
   const cancelledRef = useRef(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [builds, setBuilds] = useState<InstalledBuild[]>([]);
+  const [buildsOpen, setBuildsOpen] = useState(false);
+  const [switching, setSwitching] = useState<number | null>(null);
+  const [deleting, setDeleting] = useState<number | null>(null);
 
   /* ── Data fetching ──────────────────────────────────────────── */
 
@@ -110,6 +134,16 @@ export function UpdatePanel() {
       const res = await apiFetch("/api/llama/updates/status");
       if (res.ok) setMeta(await res.json());
     } catch { /* unreachable */ }
+  }, []);
+
+  const fetchBuilds = useCallback(async () => {
+    try {
+      const res = await apiFetch("/api/llama/updates/builds");
+      if (res.ok) {
+        const data = await res.json();
+        setBuilds(data.builds ?? []);
+      }
+    } catch { /* ignore */ }
   }, []);
 
   // Mount: fetch /info + /check in parallel, then transition to idle
@@ -129,12 +163,12 @@ export function UpdatePanel() {
         setCheckResult(result);
       }
 
-      // Also fetch metadata (includes lastCheckAt)
-      await fetchMeta();
+      // Also fetch metadata and builds
+      await Promise.all([fetchMeta(), fetchBuilds()]);
       if (!cancelled) setPhase("idle");
     })();
     return () => { cancelled = true; };
-  }, [fetchMeta]);
+  }, [fetchMeta, fetchBuilds]);
 
   /* ── Check for updates ──────────────────────────────────────── */
 
@@ -144,7 +178,6 @@ export function UpdatePanel() {
     setInstallError(null);
     setFeedbackMsg(null);
 
-    // Use a local "checking" indicator without changing phase
     const res = await apiFetch("/api/llama/updates/check").catch(() => null);
     if (res?.ok) {
       setCheckResult(await res.json());
@@ -163,7 +196,6 @@ export function UpdatePanel() {
     setDownloadProgress(0);
     cancelledRef.current = false;
 
-    // 1. Fire install request
     try {
       const res = await apiFetch("/api/llama/updates/install", { method: "POST" });
       if (!res.ok) {
@@ -176,9 +208,8 @@ export function UpdatePanel() {
       return;
     }
 
-    // 2. Poll install progress every 2s until complete or error
     const pollInterval = 2000;
-    const maxPolls = 150; // 5 min max
+    const maxPolls = 150;
     let consecutiveFailures = 0;
 
     for (let i = 0; i < maxPolls; i++) {
@@ -192,12 +223,11 @@ export function UpdatePanel() {
 
         const progress: { phase: string; percent: number; error: string | null } = await res.json();
 
-        // Update UI from poll
         if (progress.phase === "downloading") setDownloadProgress(progress.percent);
         setPhase(progress.phase as Phase);
 
         if (progress.phase === "complete") {
-          await fetchMeta();
+          await Promise.all([fetchMeta(), fetchBuilds()]);
           const freshCheck = await apiFetch("/api/llama/updates/check").catch(() => null);
           if (freshCheck?.ok) setCheckResult(await freshCheck.json());
           setFeedbackMsg("Update installed \u2014 server restarted");
@@ -209,9 +239,7 @@ export function UpdatePanel() {
         }
       } catch {
         consecutiveFailures++;
-        // Server may be restarting — tolerate up to 15 consecutive failures (30s)
         if (consecutiveFailures > 15) {
-          // Check if version changed (install may have completed during restart)
           try {
             const statusRes = await apiFetch("/api/llama/updates/status");
             if (statusRes.ok) {
@@ -220,6 +248,7 @@ export function UpdatePanel() {
               if (freshMeta.current?.build && freshMeta.current.build !== (meta?.current?.build ?? 0)) {
                 setPhase("complete");
                 setFeedbackMsg(`Updated to b${freshMeta.current.build} \u2014 server restarted`);
+                await fetchBuilds();
                 return;
               }
             }
@@ -233,7 +262,7 @@ export function UpdatePanel() {
 
     setPhase("error");
     setInstallError("Install timed out \u2014 click Check to verify");
-  }, [fetchMeta, meta]);
+  }, [fetchMeta, fetchBuilds, meta]);
 
   const handleCancel = useCallback(() => {
     cancelledRef.current = true;
@@ -254,7 +283,7 @@ export function UpdatePanel() {
         throw new Error(body.error ?? "Rollback failed");
       }
       const result = await res.json();
-      await fetchMeta();
+      await Promise.all([fetchMeta(), fetchBuilds()]);
       setCheckResult(null);
       setPhase("idle");
       const buildNum = result.current?.build;
@@ -264,7 +293,54 @@ export function UpdatePanel() {
     } finally {
       setRollingBack(false);
     }
-  }, [fetchMeta]);
+  }, [fetchMeta, fetchBuilds]);
+
+  /* ── Switch build ───────────────────────────────────────────── */
+
+  const handleSwitch = useCallback(async (buildNumber: number) => {
+    setSwitching(buildNumber);
+    setInstallError(null);
+    setFeedbackMsg(null);
+    try {
+      const res = await apiFetch("/api/llama/updates/switch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ build: buildNumber }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({ error: "Switch failed" }));
+        throw new Error(body.error ?? "Switch failed");
+      }
+      await Promise.all([fetchMeta(), fetchBuilds()]);
+      // Re-fetch info since binary path changed
+      const infoRes = await apiFetch("/api/llama/updates/info").catch(() => null);
+      if (infoRes?.ok) setInfo(await infoRes.json());
+      setFeedbackMsg(`Switched to b${buildNumber}`);
+    } catch (err) {
+      setInstallError(err instanceof Error ? err.message : "Switch failed");
+    } finally {
+      setSwitching(null);
+    }
+  }, [fetchMeta, fetchBuilds]);
+
+  /* ── Delete build ───────────────────────────────────────────── */
+
+  const handleDelete = useCallback(async (buildNumber: number) => {
+    setDeleting(buildNumber);
+    setInstallError(null);
+    try {
+      const res = await apiFetch(`/api/llama/updates/builds/${buildNumber}`, { method: "DELETE" });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({ error: "Delete failed" }));
+        throw new Error(body.error ?? "Delete failed");
+      }
+      await fetchBuilds();
+    } catch (err) {
+      setInstallError(err instanceof Error ? err.message : "Delete failed");
+    } finally {
+      setDeleting(null);
+    }
+  }, [fetchBuilds]);
 
   /* ── Derived state ──────────────────────────────────────────── */
 
@@ -278,7 +354,7 @@ export function UpdatePanel() {
 
   /* ── Render ─────────────────────────────────────────────────── */
 
-  // E6: Loading state
+  // Loading state
   if (phase === "loading") {
     return (
       <div className={classes.loadingContainer}>
@@ -289,7 +365,7 @@ export function UpdatePanel() {
 
   return (
     <div className={classes.root}>
-      {/* ── E5/E7: Version comparison table ── */}
+      {/* ── Version comparison table ── */}
       <div className={classes.versionTable}>
         {/* Installed */}
         <div className={classes.versionRow}>
@@ -298,7 +374,20 @@ export function UpdatePanel() {
             <span className={classes.versionValue}>
               b{current.build}
               <span className={classes.commitHash}>{shortCommit(current.commit)}</span>
+              {current.installedAt && (
+                <span className={classes.dateHint}>{formatDate(current.installedAt)}</span>
+              )}
             </span>
+          ) : info?.sourceBuild ? (
+            <Tooltip label={info.sourceBuild.tag}>
+              <span className={classes.versionValue}>
+                source
+                <span className={classes.commitHash}>{shortCommit(info.sourceBuild.commit)}</span>
+                {info.sourceBuild.date && (
+                  <span className={classes.dateHint}>{formatDate(info.sourceBuild.date)}</span>
+                )}
+              </span>
+            </Tooltip>
           ) : (
             <span className={classes.versionMeta}>
               {info?.managed === false ? "source build" : "none"}
@@ -318,19 +407,14 @@ export function UpdatePanel() {
             >
               b{latest.build}
               <span className={classes.commitHash}>{shortCommit(latest.commit)}</span>
+              {latest.publishedAt && (
+                <span className={classes.dateHint}>{formatDate(latest.publishedAt)}</span>
+              )}
             </a>
           ) : (
             <span className={classes.versionMeta}>checking...</span>
           )}
         </div>
-
-        {/* Installed at */}
-        {current?.installedAt && (
-          <div className={classes.versionRow}>
-            <span className={classes.versionLabel}>installed at</span>
-            <span className={classes.versionMeta}>{formatDate(current.installedAt)}</span>
-          </div>
-        )}
 
         {/* Binary */}
         {info?.binaryPath && (
@@ -342,7 +426,7 @@ export function UpdatePanel() {
           </div>
         )}
 
-        {/* E4: Variant */}
+        {/* Variant */}
         {info?.variant && (
           <div className={classes.versionRow}>
             <span className={classes.versionLabel}>variant</span>
@@ -350,7 +434,7 @@ export function UpdatePanel() {
           </div>
         )}
 
-        {/* Last check + E14 stale indicator */}
+        {/* Last check + stale indicator */}
         {meta?.lastCheckAt && (
           <div className={classes.versionRow}>
             <span className={classes.versionLabel}>last check</span>
@@ -372,7 +456,6 @@ export function UpdatePanel() {
             </div>
           )}
 
-          {/* E14: update available with asset filename */}
           {updateAvailable && phase === "idle" && latest && !feedbackMsg && (
             <div className={classes.updateAvailable}>
               <div>
@@ -386,7 +469,7 @@ export function UpdatePanel() {
         </>
       )}
 
-      {/* ── E9: Confirmation panel ── */}
+      {/* ── Confirmation panel ── */}
       {phase === "confirm" && checkResult?.latest && (
         <div className={classes.confirmPanel}>
           <div className={classes.confirmTitle}>
@@ -435,7 +518,7 @@ export function UpdatePanel() {
         </div>
       )}
 
-      {/* ── E11/E12: Progress ── */}
+      {/* ── Progress ── */}
       {isInstalling && (
         <div className={classes.progressBlock}>
           <div className={classes.progressRow}>
@@ -451,7 +534,6 @@ export function UpdatePanel() {
               <div className={classes.progressFill} style={{ width: `${downloadProgress}%` }} />
             </div>
           )}
-          {/* E10: Cancel button */}
           {canCancel && (
             <Button
               className={classes.cancelBtn}
@@ -467,7 +549,7 @@ export function UpdatePanel() {
         </div>
       )}
 
-      {/* ── E13: Feedback messages ── */}
+      {/* ── Feedback messages ── */}
       {feedbackMsg && phase !== "confirm" && !isInstalling && (
         <div className={classes.feedbackMsg}>
           <IconCheck size={12} />
@@ -526,6 +608,83 @@ export function UpdatePanel() {
                 Rollback
               </Button>
             </Tooltip>
+          )}
+        </div>
+      )}
+
+      {/* ── Installed builds (collapsible) ── */}
+      {builds.length > 0 && (
+        <div className={classes.detailsSection}>
+          <button
+            className={classes.detailsHeader}
+            onClick={() => setBuildsOpen((o) => !o)}
+            type="button"
+          >
+            <span>Builds ({builds.length})</span>
+            <IconChevronRight
+              size={11}
+              className={classes.detailsChevron}
+              data-open={buildsOpen || undefined}
+            />
+          </button>
+          {buildsOpen && (
+            <div className={classes.buildsBlock}>
+              {builds.map((b) => (
+                <div
+                  key={b.build}
+                  className={`${classes.buildRow} ${b.active ? classes.buildRowActive : ""}`}
+                >
+                  <div className={classes.buildInfo}>
+                    <span className={classes.buildLabel}>
+                      b{b.build}
+                      <span className={classes.commitHash}>{shortCommit(b.commit)}</span>
+                    </span>
+                    {b.active && <span className={classes.activeBadge}>active</span>}
+                    {b.installedAt && (
+                      <span className={classes.buildSize}>{formatDate(b.installedAt)}</span>
+                    )}
+                    {b.sizeBytes != null && (
+                      <span className={classes.buildSize}>{formatBytes(b.sizeBytes)}</span>
+                    )}
+                  </div>
+                  <div className={classes.buildActions}>
+                    {!b.active && (
+                      <Tooltip label={`Switch to b${b.build}`}>
+                        <button
+                          className={classes.buildActionBtn}
+                          onClick={() => handleSwitch(b.build)}
+                          disabled={switching !== null || deleting !== null}
+                          type="button"
+                        >
+                          {switching === b.build ? (
+                            <IconLoader2 size={11} className={classes.spinIcon} />
+                          ) : (
+                            <IconPlayerPlay size={11} />
+                          )}
+                        </button>
+                      </Tooltip>
+                    )}
+                    {!b.active && (
+                      <Tooltip label={`Delete b${b.build}`}>
+                        <button
+                          className={classes.buildActionBtn}
+                          onClick={() => handleDelete(b.build)}
+                          disabled={deleting !== null || switching !== null}
+                          type="button"
+                          data-danger
+                        >
+                          {deleting === b.build ? (
+                            <IconLoader2 size={11} className={classes.spinIcon} />
+                          ) : (
+                            <IconTrash size={11} />
+                          )}
+                        </button>
+                      </Tooltip>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
           )}
         </div>
       )}

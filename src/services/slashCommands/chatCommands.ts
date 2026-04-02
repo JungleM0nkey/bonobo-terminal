@@ -2,12 +2,12 @@
  * Chat management commands: /clear
  */
 
-import { useAppStore } from "../../stores/appStore";
+import { useConversationStore } from "../../stores/conversationStore.js";
 import type { CommandResult } from "./types";
 
 export function handleClearCommand(conversationId: string | null): CommandResult {
   if (conversationId) {
-    useAppStore.getState().removeConversation(conversationId);
+    useConversationStore.getState().removeConversation(conversationId);
   }
   return { systemMessage: "Conversation cleared." };
 }

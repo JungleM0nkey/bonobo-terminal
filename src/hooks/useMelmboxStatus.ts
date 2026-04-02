@@ -1,12 +1,13 @@
 import { useEffect, useRef } from "react";
 import { apiFetch } from "../services/api";
 import { HEALTH_POLL_MS } from "../config/timing";
-import { useAppStore } from "../stores/appStore";
+import { useUIStore } from "../stores/uiStore.js";
+import { useSettingsStore } from "../stores/settingsStore.js";
 
 /** Poll melmbox service health every 30s. */
 export function useMelmboxStatus(): void {
-  const setMelmboxOnline = useAppStore((s) => s.setMelmboxOnline);
-  const authToken = useAppStore((s) => s.authToken);
+  const setMelmboxOnline = useUIStore((s) => s.setMelmboxOnline);
+  const authToken = useSettingsStore((s) => s.authToken);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {

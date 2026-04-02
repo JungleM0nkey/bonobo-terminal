@@ -11,7 +11,8 @@ import { isImageFile, getAcceptTypes } from "../../utils/fileValidation";
 import { exportMessageAsMarkdown } from "../../services/exportService";
 import { uploadDocument } from "../../services/knowledgeService";
 import { apiFetch } from "../../services/api";
-import { useAppStore } from "../../stores/appStore";
+import { useUIStore } from "../../stores/uiStore.js";
+import { useSettingsStore } from "../../stores/settingsStore.js";
 import { useShallow } from "zustand/react/shallow";
 import { useLlamaActions } from "../../hooks/useLlamaActions";
 import { useInputHistory } from "../../hooks/useInputHistory";
@@ -40,15 +41,15 @@ export interface ChatInputHandle {
 
 export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
   function ChatInput({ onSend, onStop, disabled = false, isStreaming = false, history = [], lastAssistantText, lastAssistantTimestamp, onRegenerate }, ref) {
-    const { speed, llamaStatus, llamaError, presetIsRemote, presetLabel, syntheticQuota } =
-      useAppStore(useShallow((s) => ({
+    const { speed, llamaStatus, llamaError, presetIsRemote, syntheticQuota } =
+      useUIStore(useShallow((s) => ({
         speed: s.streamingSpeed,
         llamaStatus: s.llamaStatus,
         llamaError: s.llamaError,
         presetIsRemote: s.presetIsRemote,
-        presetLabel: s.presetLabel,
         syntheticQuota: s.syntheticQuota,
       })));
+    const presetLabel = useSettingsStore((s) => s.presetLabel);
     const modelReady = presetIsRemote || llamaStatus === "running";
     const slashMenuRef = useRef<SlashCommandMenuHandle>(null);
     const [value, setValue] = useState("");
@@ -56,7 +57,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
     const [bannerFlash, setBannerFlash] = useState(false);
     const [pickerOpen, setPickerOpen] = useState(false);
     const { handleAction, actionLoading } = useLlamaActions();
-    const toggleSettings = useAppStore((s) => s.toggleSettings);
+    const toggleSettings = useUIStore((s) => s.toggleSettings);
 
     // --- Extracted hooks ---
     const {
@@ -76,8 +77,8 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
     }, []);
 
     // Select preset from picker (does not auto-start)
-    const setModel = useAppStore((s) => s.setModel);
-    const setPresetIsRemote = useAppStore((s) => s.setPresetIsRemote);
+    const setModel = useSettingsStore((s) => s.setModel);
+    const setPresetIsRemote = useUIStore((s) => s.setPresetIsRemote);
     const handlePickerSelect = useCallback(async (presetId: string) => {
       setPickerOpen(false);
       try {

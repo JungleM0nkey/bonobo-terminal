@@ -2,7 +2,8 @@
  * Knowledge base commands: /save-knowledge
  */
 
-import { useAppStore } from "../../stores/appStore";
+import { useConversationStore } from "../../stores/conversationStore.js";
+import { useUIStore } from "../../stores/uiStore.js";
 import { exportChat } from "../knowledgeService";
 import type { CommandResult } from "./types";
 
@@ -11,7 +12,7 @@ export async function handleSaveKnowledgeCommand(args: string, conversationId: s
     return { systemMessage: "No active conversation to export." };
   }
 
-  const conv = useAppStore.getState().conversations.get(conversationId);
+  const conv = useConversationStore.getState().conversations.get(conversationId);
   if (!conv || !conv.messages || conv.messages.length === 0) {
     return { systemMessage: "Conversation has no messages to export." };
   }
@@ -48,7 +49,7 @@ export async function handleSaveKnowledgeCommand(args: string, conversationId: s
       return { systemMessage: "This conversation is already in the knowledge base.", toast: true };
     }
     // Notify KnowledgeView to refresh its document list
-    useAppStore.getState().signalKnowledgeUpdated();
+    useUIStore.getState().signalKnowledgeUpdated();
     return {
       systemMessage: `Saved to knowledge base: **${result.filename}** (${result.chunkCount} chunks)`,
       toast: true,

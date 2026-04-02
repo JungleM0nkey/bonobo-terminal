@@ -1,5 +1,7 @@
 import { useCallback } from "react";
-import { useAppStore } from "../stores/appStore";
+import { useConversationStore } from "../stores/conversationStore.js";
+import { useUIStore } from "../stores/uiStore.js";
+import { useSettingsStore } from "../stores/settingsStore.js";
 import { streamChat, streamChatWithFile } from "../services/chatService";
 import { storageService } from "../services/storageService";
 import type { ChatMessage, ContentPart } from "../types/chat";
@@ -14,14 +16,14 @@ const abortControllers = new Map<string, AbortController>();
 export function abortStream(conversationId: string): void {
   abortControllers.get(conversationId)?.abort();
   abortControllers.delete(conversationId);
-  useAppStore.getState().setStreaming(conversationId, false);
+  useUIStore.getState().setStreaming(conversationId, false);
 }
 
 /** Abort all in-flight streams. Used when clearing all conversations. */
 export function abortAllStreams(): void {
   for (const [id, ctrl] of abortControllers) {
     ctrl.abort();
-    useAppStore.getState().setStreaming(id, false);
+    useUIStore.getState().setStreaming(id, false);
   }
   abortControllers.clear();
 }
@@ -30,7 +32,7 @@ export function useChat() {
   const sendMessage = useCallback(
     async (conversationId: string, message: string, file?: File) => {
       // Read fresh state at call time to avoid stale closures
-      const state = useAppStore.getState();
+      const state = useConversationStore.getState();
       const conv = state.conversations.get(conversationId);
       if (!conv) return;
 
@@ -65,7 +67,7 @@ export function useChat() {
       };
       state.addMessage(conversationId, assistantMsg);
 
-      state.setStreaming(conversationId, true);
+      useUIStore.getState().setStreaming(conversationId, true);
       // Abort any in-flight request for this conversation (prevents orphaned streams on rapid re-send)
       abortControllers.get(conversationId)?.abort();
       abortControllers.set(conversationId, new AbortController());
@@ -100,7 +102,7 @@ export function useChat() {
             message,
             conversationId,
             historyForWire,
-            state.model,
+            useSettingsStore.getState().model,
             file,
             callbacks,
             ctrl.signal
@@ -110,7 +112,7 @@ export function useChat() {
             message,
             conversationId,
             historyForWire,
-            state.model,
+            useSettingsStore.getState().model,
             callbacks,
             ctrl.signal
           );
@@ -125,7 +127,7 @@ export function useChat() {
 
   const regenerate = useCallback(
     async (conversationId: string) => {
-      const state = useAppStore.getState();
+      const state = useConversationStore.getState();
       const conv = state.conversations.get(conversationId);
       if (!conv || conv.messages.length < 2) return;
 
@@ -152,7 +154,7 @@ export function useChat() {
     if (conversationId) {
       abortControllers.get(conversationId)?.abort();
       abortControllers.delete(conversationId);
-      useAppStore.getState().setStreaming(conversationId, false);
+      useUIStore.getState().setStreaming(conversationId, false);
     }
   }, []);
 

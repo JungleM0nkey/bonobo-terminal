@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 import { Group, Loader, Modal, Text } from "@mantine/core";
 import { IconDownload } from "@tabler/icons-react";
 import { useDownloads } from "../../hooks/useDownloads";
@@ -8,15 +8,21 @@ import { DownloadItemRow } from "./DownloadItem";
 import { AddDownloadModal } from "./AddDownloadModal";
 import classes from "./DownloadsView.module.css";
 
+export interface DownloadsRefHandle {
+  cancelAll: () => Promise<void>;
+}
+
 interface Props {
   addModalOpen?: boolean;
   onAddModalClose?: () => void;
+  onHandleRef?: MutableRefObject<DownloadsRefHandle | null>;
+  onCountChange?: (count: number) => void;
 }
 
 const statusOrder: Record<string, number> = { downloading: 0, queued: 0, paused: 1, error: 2, complete: 3 };
 
-export function DownloadsView({ addModalOpen = false, onAddModalClose }: Props) {
-  const { downloads, start, pause, resume, cancel } = useDownloads();
+export function DownloadsView({ addModalOpen = false, onAddModalClose, onHandleRef, onCountChange }: Props) {
+  const { downloads, start, pause, resume, cancel, cancelAll } = useDownloads();
   const [deletingSet, setDeletingSet] = useState<Set<string>>(new Set());
   const [toast, setToast] = useState<string | null>(null);
   const [toastVisible, setToastVisible] = useState(false);
@@ -75,6 +81,16 @@ export function DownloadsView({ addModalOpen = false, onAddModalClose }: Props) 
     }
   };
 
+  // Expose handle ref for parent (clear all button)
+  useEffect(() => {
+    if (onHandleRef) onHandleRef.current = { cancelAll };
+    return () => { if (onHandleRef) onHandleRef.current = null; };
+  }, [onHandleRef, cancelAll]);
+
+  useEffect(() => {
+    onCountChange?.(downloads.length);
+  }, [downloads.length, onCountChange]);
+
   const handleAnimatedDelete = useCallback((id: string) => {
     setDeletingSet((prev) => new Set(prev).add(id));
     cancel(id);
@@ -84,9 +100,15 @@ export function DownloadsView({ addModalOpen = false, onAddModalClose }: Props) 
     setDeletingSet((prev) => { const next = new Set(prev); next.delete(id); return next; });
   }, []);
 
-  const sorted = [...downloads].sort((a, b) =>
-    (statusOrder[a.status] ?? 4) - (statusOrder[b.status] ?? 4)
-  );
+  // Active downloads first (by status priority), then newest-first within each group
+  const sorted = [...downloads]
+    .map((d, i) => ({ d, i }))
+    .sort((a, b) => {
+      const statusDiff = (statusOrder[a.d.status] ?? 4) - (statusOrder[b.d.status] ?? 4);
+      if (statusDiff !== 0) return statusDiff;
+      return b.i - a.i; // newest (later insertion) first
+    })
+    .map(({ d }) => d);
 
   const totalBytes = downloads.reduce((sum, d) => sum + (d.total || 0), 0);
 

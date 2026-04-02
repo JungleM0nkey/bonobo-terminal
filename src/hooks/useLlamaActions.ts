@@ -1,10 +1,10 @@
 import { useCallback, useState } from "react";
 import { apiFetch } from "../services/api";
-import { useAppStore } from "../stores/appStore";
+import { useUIStore } from "../stores/uiStore.js";
 
 /** Shared llama start/stop/restart handler used by StatusBar and ModelPanel. */
 export function useLlamaActions() {
-  const setLlamaStatus = useAppStore((s) => s.setLlamaStatus);
+  const setLlamaStatus = useUIStore((s) => s.setLlamaStatus);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
 
   const handleAction = useCallback(async (action: "start" | "stop" | "restart") => {

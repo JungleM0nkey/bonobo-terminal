@@ -2,7 +2,7 @@ import { ActionIcon, Button, Menu, NavLink, ScrollArea, Stack, Text, TextInput }
 import { IconDots, IconDownload, IconFileText, IconSearch, IconTrash, IconTrashX } from "@tabler/icons-react";
 import { useState, useMemo, useEffect } from "react";
 import { useConversations } from "../../hooks/useConversations";
-import { useAppStore } from "../../stores/appStore";
+import { useUIStore } from "../../stores/uiStore.js";
 import { exportAsJSON, exportAsMarkdown } from "../../services/exportService";
 import { SEARCH_DEBOUNCE_MS, CONFIRM_RESET_MS } from "../../config/timing";
 
@@ -28,7 +28,7 @@ export function ChatSidebar() {
     deleteConversation,
     clearAllConversations,
   } = useConversations();
-  const toggleSidebar = useAppStore((s) => s.toggleSidebar);
+  const toggleSidebar = useUIStore((s) => s.toggleSidebar);
   const [search, setSearch] = useState("");
   const [confirmClear, setConfirmClear] = useState(false);
   const [debouncedSearch, setDebouncedSearch] = useState("");

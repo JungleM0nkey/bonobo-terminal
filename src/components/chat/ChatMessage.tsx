@@ -13,7 +13,7 @@ import type { ChatMessage as ChatMessageType, InlineToolCall } from "../../types
 import type { RiskTier } from "../../types/tools";
 import { extractTextContent } from "../../utils/content";
 import { groupToolCalls } from "../../utils/groupToolCalls";
-import { useAppStore } from "../../stores/appStore";
+import { useSettingsStore } from "../../stores/settingsStore.js";
 import classes from "./ChatMessage.module.css";
 
 function ModelIcon({ size = 14 }: { size?: number }) {
@@ -88,7 +88,7 @@ function extractContent(content: ChatMessageType["content"]) {
 
 export const ChatMessage = memo(function ChatMessage({ message, isStreaming = false, model, pendingApprovals }: ChatMessageProps) {
   const isUser = message.role === "user";
-  const username = useAppStore((s) => s.username);
+  const username = useSettingsStore((s) => s.username);
   const isSystem = message.role === "system";
   const { text: rawText, images } = useMemo(() => extractContent(message.content), [message.content]);
   const { cleanText: text, errorMsg, authErrorMsg } = useMemo(() => extractError(rawText), [rawText]);

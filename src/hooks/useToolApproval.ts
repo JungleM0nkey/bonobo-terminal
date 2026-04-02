@@ -1,13 +1,13 @@
 import { useEffect, useRef, useCallback } from "react";
-import { useAppStore } from "../stores/appStore";
+import { useToolStore } from "../stores/toolStore.js";
 import { wsUrl, getAuthToken } from "../services/api";
 import type { ToolCall } from "../types/tools";
 
 export function useToolApproval(conversationId: string | null) {
   const wsRef = useRef<WebSocket | null>(null);
-  const addPendingApproval = useAppStore((s) => s.addPendingApproval);
-  const removePendingApproval = useAppStore((s) => s.removePendingApproval);
-  const setSudoPrompt = useAppStore((s) => s.setSudoPrompt);
+  const addPendingApproval = useToolStore((s) => s.addPendingApproval);
+  const removePendingApproval = useToolStore((s) => s.removePendingApproval);
+  const setSudoPrompt = useToolStore((s) => s.setSudoPrompt);
 
   useEffect(() => {
     if (!conversationId) return;
@@ -93,7 +93,7 @@ export function useToolApproval(conversationId: string | null) {
       setSudoPrompt(null);
       // Drain any orphaned pending approvals — auto-deny them so the backend
       // isn't left waiting for a response on a dead WebSocket.
-      const pending = useAppStore.getState().pendingApprovals;
+      const pending = useToolStore.getState().pendingApprovals;
       for (const [, entry] of pending) {
         entry.resolve(false);
       }
@@ -105,7 +105,7 @@ export function useToolApproval(conversationId: string | null) {
 
   const approve = useCallback(
     (toolCallId: string) => {
-      const pending = useAppStore.getState().pendingApprovals.get(toolCallId);
+      const pending = useToolStore.getState().pendingApprovals.get(toolCallId);
       pending?.resolve(true);
     },
     []
@@ -113,7 +113,7 @@ export function useToolApproval(conversationId: string | null) {
 
   const deny = useCallback(
     (toolCallId: string) => {
-      const pending = useAppStore.getState().pendingApprovals.get(toolCallId);
+      const pending = useToolStore.getState().pendingApprovals.get(toolCallId);
       pending?.resolve(false);
     },
     []

@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef } from "react";
-import { useAppStore } from "../stores/appStore";
+import { useDownloadStore } from "../stores/downloadStore.js";
 import * as dlService from "../services/downloadService";
 
 export function useDownloads() {
-  const downloads = useAppStore((s) => s.downloads);
-  const addDownload = useAppStore((s) => s.addDownload);
-  const updateDownload = useAppStore((s) => s.updateDownload);
-  const removeDownload = useAppStore((s) => s.removeDownload);
+  const downloads = useDownloadStore((s) => s.downloads);
+  const addDownload = useDownloadStore((s) => s.addDownload);
+  const updateDownload = useDownloadStore((s) => s.updateDownload);
+  const removeDownload = useDownloadStore((s) => s.removeDownload);
+  const clearDownloads = useDownloadStore((s) => s.clearDownloads);
 
   // Track active SSE controllers so we can clean up
   const sseControllers = useRef(new Map<string, AbortController>());
@@ -103,11 +104,24 @@ export function useDownloads() {
     [removeDownload]
   );
 
+  const cancelAll = useCallback(async () => {
+    try {
+      // Abort all SSE connections
+      for (const ctrl of sseControllers.current.values()) {
+        ctrl.abort();
+      }
+      sseControllers.current.clear();
+      await dlService.cancelAllDownloads();
+      clearDownloads();
+    } catch (e) { console.debug("[useDownloads] cancel all failed:", e); }
+  }, [clearDownloads]);
+
   return {
     downloads: Array.from(downloads.values()),
     start,
     pause,
     resume,
     cancel,
+    cancelAll,
   };
 }

@@ -1,0 +1,173 @@
+import { create } from "zustand";
+
+export interface UIStore {
+  sidebarOpen: boolean;
+  settingsOpen: boolean;
+  /** Tab to activate when settings drawer opens (consumed once). */
+  settingsRequestedTab: string | null;
+  streamingConversations: Set<string>;
+  /** Global toast message shown in the chat window. */
+  toastMessage: string | null;
+  activeTools: string[];
+  streamingTokens: number;
+  streamingSpeed: number;
+  contextUsed: number;
+  contextMax: number;
+  melmboxOnline: boolean | null;
+  terminalHasNewOutput: boolean;
+  resourcesOpen: boolean;
+  recording: boolean;
+  activeRightTab: string;
+  /** Current llama-server status (from SSE stream). */
+  llamaStatus: "stopped" | "starting" | "running" | "stopping" | "error";
+  llamaError: string | null;
+  /** Whether the active preset is a remote API (llama status doesn't matter). */
+  presetIsRemote: boolean;
+  /** Whether the active preset supports image/vision input. */
+  presetSupportsVision: boolean;
+  /** Active preset's provider name and per-token pricing (for cost tracking). */
+  presetProvider: string | null;
+  presetPricing: { inputPerMillion: number; outputPerMillion: number } | null;
+  /** Remote API quota (set by ModelPanel when synthetic status is fetched). */
+  syntheticQuota: { limit: number; requests: number; renewsAt: string } | null;
+  /** Whether usePresetSync has successfully fetched and applied server state. */
+  presetSynced: boolean;
+  /** SVG string for the diagram currently open in the right panel. */
+  diagramPanelSvg: string | null;
+  /** Signal counters — replace ta:* custom window events. Consumers useEffect on value. */
+  memorySavedSeq: number;
+  messageCompleteSeq: number;
+  presetChangedSeq: number;
+  knowledgeUpdatedSeq: number;
+  llamaOnlineSeq: number;
+  scrollToMessageIndex: number | null;
+
+  // Actions
+  setPresetSynced: (synced: boolean) => void;
+  toggleSidebar: () => void;
+  toggleSettings: () => void;
+  openSettingsTab: (tab: string) => void;
+  toggleResources: () => void;
+  setStreaming: (conversationId: string, streaming: boolean) => void;
+  setActiveTools: (tools: string[]) => void;
+  setStreamingStats: (stats: { tokens?: number; speed?: number; contextUsed?: number; contextMax?: number }) => void;
+  setMelmboxOnline: (online: boolean | null) => void;
+  setTerminalHasNewOutput: (has: boolean) => void;
+  setActiveRightTab: (tab: string) => void;
+  setLlamaStatus: (status: "stopped" | "starting" | "running" | "stopping" | "error", error?: string | null) => void;
+  setPresetIsRemote: (remote: boolean) => void;
+  setPresetSupportsVision: (vision: boolean) => void;
+  setPresetProvider: (provider: string | null) => void;
+  setPresetPricing: (pricing: { inputPerMillion: number; outputPerMillion: number } | null) => void;
+  setActivePresetMeta: (meta: {
+    isRemote: boolean;
+    supportsVision: boolean;
+    provider: string | null;
+    pricing: { inputPerMillion: number; outputPerMillion: number } | null;
+    contextSize: number | null;
+  }) => void;
+  setSyntheticQuota: (quota: { limit: number; requests: number; renewsAt: string } | null) => void;
+  setRecording: (active: boolean) => void;
+  showToast: (message: string) => void;
+  clearToast: () => void;
+  openDiagramPanel: (svg: string) => void;
+  closeDiagramPanel: () => void;
+  signalMemorySaved: () => void;
+  signalMessageComplete: () => void;
+  signalPresetChanged: () => void;
+  signalKnowledgeUpdated: () => void;
+  signalLlamaOnline: () => void;
+  scrollToMessage: (index: number) => void;
+  clearScrollToMessage: () => void;
+}
+
+export const useUIStore = create<UIStore>()(
+  (set) => ({
+    sidebarOpen: false,
+    settingsOpen: false,
+    settingsRequestedTab: null,
+    toastMessage: null,
+    streamingConversations: new Set<string>(),
+    activeTools: [],
+    streamingTokens: 0,
+    streamingSpeed: 0,
+    contextUsed: 0,
+    contextMax: 0,
+    melmboxOnline: null,
+    terminalHasNewOutput: false,
+    resourcesOpen: false,
+    recording: false,
+    activeRightTab: "terminal",
+    llamaStatus: "stopped",
+    llamaError: null,
+    presetIsRemote: false,
+    presetSupportsVision: false,
+    presetProvider: null,
+    presetPricing: null,
+    syntheticQuota: null,
+    presetSynced: false,
+    diagramPanelSvg: null,
+    memorySavedSeq: 0,
+    messageCompleteSeq: 0,
+    presetChangedSeq: 0,
+    knowledgeUpdatedSeq: 0,
+    llamaOnlineSeq: 0,
+    scrollToMessageIndex: null,
+
+    setPresetSynced: (synced) => set({ presetSynced: synced }),
+    toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
+    toggleSettings: () => set((s) => ({ settingsOpen: !s.settingsOpen })),
+    openSettingsTab: (tab) => set({ settingsOpen: true, settingsRequestedTab: tab }),
+    toggleResources: () => set((s) => ({ resourcesOpen: !s.resourcesOpen })),
+    setStreaming: (conversationId, streaming) =>
+      set((s) => {
+        const next = new Set(s.streamingConversations);
+        if (streaming) {
+          next.add(conversationId);
+        } else {
+          next.delete(conversationId);
+        }
+        return { streamingConversations: next };
+      }),
+    setActiveTools: (tools) => set({ activeTools: tools }),
+    setMelmboxOnline: (online) => set({ melmboxOnline: online }),
+    setTerminalHasNewOutput: (has) => set({ terminalHasNewOutput: has }),
+    setActiveRightTab: (tab) => set({ activeRightTab: tab, ...(tab === "terminal" ? { terminalHasNewOutput: false } : {}) }),
+    setStreamingStats: (stats) =>
+      set((s) => ({
+        streamingTokens: stats.tokens ?? s.streamingTokens,
+        streamingSpeed: stats.speed ?? s.streamingSpeed,
+        contextUsed: stats.contextUsed ?? s.contextUsed,
+        contextMax: stats.contextMax ?? s.contextMax,
+      })),
+    setLlamaStatus: (status, error) => set({ llamaStatus: status, llamaError: error ?? null }),
+    setPresetIsRemote: (remote) => set({ presetIsRemote: remote }),
+    setPresetSupportsVision: (vision) => set({ presetSupportsVision: vision }),
+    setPresetProvider: (provider) => set({ presetProvider: provider }),
+    setPresetPricing: (pricing) => set({ presetPricing: pricing }),
+    setActivePresetMeta: (meta) =>
+      set({
+        presetIsRemote: meta.isRemote,
+        presetSupportsVision: meta.supportsVision,
+        presetProvider: meta.provider,
+        presetPricing: meta.pricing,
+        ...(meta.contextSize ? { contextMax: meta.contextSize } : {}),
+      }),
+    setSyntheticQuota: (quota) => set({ syntheticQuota: quota }),
+    setRecording: (active) => set({ recording: active }),
+    showToast: (message) => set({ toastMessage: message }),
+    clearToast: () => set({ toastMessage: null }),
+    openDiagramPanel: (svg) => set({ diagramPanelSvg: svg, activeRightTab: "diagram" }),
+    closeDiagramPanel: () => set((s) => ({
+      diagramPanelSvg: null,
+      activeRightTab: s.activeRightTab === "diagram" ? "terminal" : s.activeRightTab,
+    })),
+    signalMemorySaved: () => set((s) => ({ memorySavedSeq: s.memorySavedSeq + 1 })),
+    signalMessageComplete: () => set((s) => ({ messageCompleteSeq: s.messageCompleteSeq + 1 })),
+    signalPresetChanged: () => set((s) => ({ presetChangedSeq: s.presetChangedSeq + 1 })),
+    signalKnowledgeUpdated: () => set((s) => ({ knowledgeUpdatedSeq: s.knowledgeUpdatedSeq + 1 })),
+    signalLlamaOnline: () => set((s) => ({ llamaOnlineSeq: s.llamaOnlineSeq + 1 })),
+    scrollToMessage: (index) => set({ scrollToMessageIndex: index }),
+    clearScrollToMessage: () => set({ scrollToMessageIndex: null }),
+  })
+);

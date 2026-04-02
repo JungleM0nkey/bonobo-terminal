@@ -23,9 +23,9 @@ import "streamdown/styles.css";
 import classes from "./StreamingMarkdown.module.css";
 import { preprocessMermaid } from "./mermaidSanitizer";
 import { normalizeMarkdown, autolinkUrls } from "./markdownNormalizer";
-import { useAppStore } from "../../stores/appStore";
+import { useUIStore } from "../../stores/uiStore.js";
 
-const showToast = (msg: string) => useAppStore.getState().showToast(msg);
+const showToast = (msg: string) => useUIStore.getState().showToast(msg);
 
 const MERMAID_CONFIG: MermaidConfig = {
   theme: "dark",
@@ -166,7 +166,7 @@ export function StreamingMarkdown({
   isStreaming = false,
 }: StreamingMarkdownProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const openDiagramPanel = useAppStore((s) => s.openDiagramPanel);
+  const openDiagramPanel = useUIStore((s) => s.openDiagramPanel);
   const [mermaidReady, setMermaidReady] = useState(() => mermaidInstance !== null);
 
   // Trigger lazy-load of mermaid on first mount

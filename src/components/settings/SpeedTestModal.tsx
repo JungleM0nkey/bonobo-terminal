@@ -6,9 +6,9 @@
  */
 import { useState, useEffect, useCallback, Fragment } from "react";
 import { Modal, Button, Loader, Text, ActionIcon, Tooltip } from "@mantine/core";
-import { IconGauge, IconTrash, IconChevronRight } from "@tabler/icons-react";
+import { IconGauge, IconTrash, IconChevronRight, IconWand, IconRefresh } from "@tabler/icons-react";
 import { apiFetch } from "../../services/api";
-import { useAppStore } from "../../stores/appStore";
+import { useUIStore } from "../../stores/uiStore.js";
 import { InferenceTuning } from "./InferenceTuning";
 import classes from "./SpeedTestModal.module.css";
 
@@ -98,11 +98,14 @@ function formatDate(iso: string): string {
 }
 
 export function SpeedTestModal({ opened, onClose, presetId, presetLabel, isRunning, onRestartNeeded, onSpeedMeasured }: Props) {
-  const llamaStatus = useAppStore((s) => s.llamaStatus);
+  const llamaStatus = useUIStore((s) => s.llamaStatus);
   const [history, setHistory] = useState<SpeedTestRecord[]>([]);
   const [running, setRunning] = useState(false);
   const [newRecordId, setNewRecordId] = useState<number | null>(null);
   const [expandedConfig, setExpandedConfig] = useState<number | null>(null);
+  const [tuning, setTuning] = useState(false);
+  const [tuneResult, setTuneResult] = useState<{ suggestions: Record<string, unknown>; reasoning: Record<string, string>; summary: string; currentConfig: Record<string, unknown> } | null>(null);
+  const [tuneApplied, setTuneApplied] = useState(false);
 
   const fetchHistory = useCallback(async () => {
     if (!presetId) return;
@@ -143,6 +146,47 @@ export function SpeedTestModal({ opened, onClose, presetId, presetLabel, isRunni
     } catch { /* ignore */ }
   }, []);
 
+  const handleAutoTune = useCallback(async () => {
+    if (tuning) return;
+    setTuning(true);
+    setTuneResult(null);
+    try {
+      const res = await apiFetch("/api/llama/auto-tune", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ presetId }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setTuneResult(data);
+      }
+    } catch { /* ignore */ }
+    finally { setTuning(false); }
+  }, [tuning, presetId]);
+
+  const handleApplyTune = useCallback(async () => {
+    if (!tuneResult?.suggestions || !presetId) return;
+    try {
+      await apiFetch(`/api/llama/overrides/${presetId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(tuneResult.suggestions),
+      });
+      setTuneResult(null);
+      setTuneApplied(true);
+      onRestartNeeded();
+    } catch { /* ignore */ }
+  }, [tuneResult, presetId, onRestartNeeded]);
+
+  const handleResetDefaults = useCallback(async () => {
+    if (!presetId) return;
+    try {
+      await apiFetch(`/api/llama/overrides/${presetId}`, { method: "DELETE" });
+      setTuneApplied(false);
+      onRestartNeeded();
+    } catch { /* ignore */ }
+  }, [presetId, onRestartNeeded]);
+
   const toggleConfig = (id: number) => {
     setExpandedConfig((prev) => prev === id ? null : id);
   };
@@ -156,23 +200,30 @@ export function SpeedTestModal({ opened, onClose, presetId, presetLabel, isRunni
           Speed Test — {presetLabel}
         </Text>
       }
-      size="lg"
+      size="xl"
       radius={0}
       classNames={{ body: classes.modalBody }}
     >
       <div className={classes.content}>
-        {/* ── Run section ── */}
+        {/* ── Run section (top bar) ── */}
         <div className={classes.runSection}>
-          <Button
-            className={classes.runBtn}
-            size="compact-sm"
-            variant="light"
-            leftSection={running ? <Loader size={12} /> : <IconGauge size={14} />}
-            onClick={handleRun}
-            disabled={running || llamaStatus !== "running"}
+          <Tooltip
+            label={llamaStatus !== "running" ? `Model is ${llamaStatus} — start it first` : ""}
+            disabled={llamaStatus === "running"}
           >
-            {running ? "Running..." : "Run Speed Test"}
-          </Button>
+            <span>
+              <Button
+                className={classes.runBtn}
+                size="compact-sm"
+                variant="light"
+                leftSection={running ? <Loader size={12} /> : <IconGauge size={14} />}
+                onClick={handleRun}
+                disabled={running || llamaStatus !== "running"}
+              >
+                {running ? "Running..." : "Run Speed Test"}
+              </Button>
+            </span>
+          </Tooltip>
           {history.length > 0 && !running && (
             <span className={classes.lastResult}>
               latest: <span className={classes.lastResultSpeed}>{history[0].tokensPerSecond} t/s</span>
@@ -181,105 +232,150 @@ export function SpeedTestModal({ opened, onClose, presetId, presetLabel, isRunni
           )}
         </div>
 
-        {/* ── Tuning parameters ── */}
-        <InferenceTuning
-          presetId={presetId}
-          isRemote={false}
-          isRunning={isRunning}
-          onRestartNeeded={onRestartNeeded}
-        />
+        {/* ── Two-column body ── */}
+        <div className={classes.columns}>
+          {/* Left: History */}
+          <div className={classes.leftCol}>
+            <div className={classes.historySection}>
+              <div className={classes.historyHeader}>
+                <span className={classes.historyLabel}>History</span>
+                <span className={classes.historyCount}>{history.length} test{history.length !== 1 ? "s" : ""}</span>
+              </div>
 
-        {/* ── History ── */}
-        <div className={classes.historySection}>
-          <div className={classes.historyHeader}>
-            <span className={classes.historyLabel}>History</span>
-            <span className={classes.historyCount}>{history.length} test{history.length !== 1 ? "s" : ""}</span>
+              {history.length === 0 ? (
+                <div className={classes.empty}>
+                  <Text size="xs" c="dimmed" ff="var(--font-mono)">
+                    No speed tests yet
+                  </Text>
+                  <Text size="xs" c="dimmed" ff="var(--font-mono)">
+                    Run a speed test to measure inference speed
+                  </Text>
+                </div>
+              ) : (
+                <table className={classes.table}>
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Speed</th>
+                      <th>TTFT</th>
+                      <th>Tokens</th>
+                      <th>Duration</th>
+                      <th>Config</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {history.map((r) => {
+                      const configEntries = formatConfig(r.configSnapshot);
+                      const isExpanded = expandedConfig === r.id;
+                      return (
+                        <Fragment key={r.id}>
+                          <tr className={r.id === newRecordId ? classes.newRow : undefined}>
+                            <td className={classes.dateCell}>{formatDate(r.createdAt)}</td>
+                            <td className={classes.speedCell}>{r.tokensPerSecond} t/s</td>
+                            <td>{r.ttftMs}ms</td>
+                            <td>{r.completionTokens}/{r.promptTokens}</td>
+                            <td>{(r.totalMs / 1000).toFixed(1)}s</td>
+                            <td>
+                              {configEntries.length > 0 && (
+                                <button
+                                  type="button"
+                                  className={classes.configToggle}
+                                  onClick={() => toggleConfig(r.id)}
+                                >
+                                  <IconChevronRight
+                                    size={10}
+                                    className={classes.configChevron}
+                                    data-open={isExpanded || undefined}
+                                  />
+                                  {configEntries.length}
+                                </button>
+                              )}
+                            </td>
+                            <td className={classes.actionsCell}>
+                              <Tooltip label="Delete" withArrow>
+                                <ActionIcon
+                                  size="xs"
+                                  variant="subtle"
+                                  color="gray"
+                                  className={classes.deleteBtn}
+                                  onClick={() => handleDelete(r.id)}
+                                >
+                                  <IconTrash size={12} />
+                                </ActionIcon>
+                              </Tooltip>
+                            </td>
+                          </tr>
+                          {isExpanded && (
+                            <tr className={classes.configRow}>
+                              <td colSpan={7}>
+                                <div className={classes.configGrid}>
+                                  {configEntries.map((e) => (
+                                    <span key={e.key}>
+                                      <span className={classes.configKey}>{e.key}=</span>
+                                      <span className={classes.configVal}>{e.val}</span>
+                                    </span>
+                                  ))}
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </Fragment>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+            </div>
           </div>
 
-          {history.length === 0 ? (
-            <div className={classes.empty}>
-              <Text size="xs" c="dimmed" ff="var(--font-mono)">
-                No speed tests yet
-              </Text>
-              <Text size="xs" c="dimmed" ff="var(--font-mono)">
-                Click "Run Speed Test" to measure inference speed
-              </Text>
+          {/* Right: Tuning parameters */}
+          <div className={classes.rightCol}>
+            <div className={classes.rightColHeader}>
+              <span className={classes.rightColHeaderLabel}>Tuning</span>
+              <Tooltip label={tuning ? "Analyzing..." : "Auto-Tune (LLM-powered)"} withArrow>
+                <ActionIcon
+                  size="xs"
+                  variant="subtle"
+                  color="violet"
+                  className={classes.autoTuneIconBtn}
+                  onClick={handleAutoTune}
+                  disabled={tuning || history.length < 1}
+                  loading={tuning}
+                >
+                  <IconWand size={12} />
+                </ActionIcon>
+              </Tooltip>
+              {tuneResult && Object.keys(tuneResult.suggestions).length > 0 && (
+                <Button size="compact-xs" variant="light" color="violet" radius={0} onClick={handleApplyTune}>
+                  Apply & Restart
+                </Button>
+              )}
+              {tuneApplied && !tuneResult && (
+                <Tooltip label="Reset to model defaults" withArrow>
+                  <ActionIcon
+                    size="xs"
+                    variant="subtle"
+                    color="gray"
+                    className={classes.autoTuneIconBtn}
+                    onClick={handleResetDefaults}
+                  >
+                    <IconRefresh size={12} />
+                  </ActionIcon>
+                </Tooltip>
+              )}
             </div>
-          ) : (
-            <table className={classes.table}>
-              <thead>
-                <tr>
-                  <th>Date</th>
-                  <th>Speed</th>
-                  <th>TTFT</th>
-                  <th>Tokens</th>
-                  <th>Duration</th>
-                  <th>Config</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {history.map((r) => {
-                  const configEntries = formatConfig(r.configSnapshot);
-                  const isExpanded = expandedConfig === r.id;
-                  return (
-                    <Fragment key={r.id}>
-                      <tr className={r.id === newRecordId ? classes.newRow : undefined}>
-                        <td className={classes.dateCell}>{formatDate(r.createdAt)}</td>
-                        <td className={classes.speedCell}>{r.tokensPerSecond} t/s</td>
-                        <td>{r.ttftMs}ms</td>
-                        <td>{r.completionTokens}/{r.promptTokens}</td>
-                        <td>{(r.totalMs / 1000).toFixed(1)}s</td>
-                        <td>
-                          {configEntries.length > 0 && (
-                            <button
-                              type="button"
-                              className={classes.configToggle}
-                              onClick={() => toggleConfig(r.id)}
-                            >
-                              <IconChevronRight
-                                size={10}
-                                className={classes.configChevron}
-                                data-open={isExpanded || undefined}
-                              />
-                              {configEntries.length}
-                            </button>
-                          )}
-                        </td>
-                        <td className={classes.actionsCell}>
-                          <Tooltip label="Delete" withArrow>
-                            <ActionIcon
-                              size="xs"
-                              variant="subtle"
-                              color="gray"
-                              className={classes.deleteBtn}
-                              onClick={() => handleDelete(r.id)}
-                            >
-                              <IconTrash size={12} />
-                            </ActionIcon>
-                          </Tooltip>
-                        </td>
-                      </tr>
-                      {isExpanded && (
-                        <tr className={classes.configRow}>
-                          <td colSpan={7}>
-                            <div className={classes.configGrid}>
-                              {configEntries.map((e) => (
-                                <span key={e.key}>
-                                  <span className={classes.configKey}>{e.key}=</span>
-                                  <span className={classes.configVal}>{e.val}</span>
-                                </span>
-                              ))}
-                            </div>
-                          </td>
-                        </tr>
-                      )}
-                    </Fragment>
-                  );
-                })}
-              </tbody>
-            </table>
-          )}
+            <div className={classes.rightColScroll}>
+              <InferenceTuning
+                presetId={presetId}
+                isRemote={false}
+                isRunning={isRunning}
+                onRestartNeeded={onRestartNeeded}
+                headless
+                suggestedChanges={tuneResult?.suggestions}
+              />
+            </div>
+          </div>
         </div>
       </div>
     </Modal>

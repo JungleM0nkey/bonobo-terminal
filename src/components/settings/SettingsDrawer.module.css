@@ -118,9 +118,41 @@
   overflow-y: auto;
   flex: 1;
   min-height: 0;
+
+  /* Reserve scrollbar gutter so content doesn't shift when scrollbar appears.
+     Overlay-scrollbar systems (GTK overlay) ignore scrollbar-gutter, so we
+     also force a classic (non-overlay) scrollbar via ::-webkit-scrollbar. */
   scrollbar-gutter: stable;
+
+  /* Firefox */
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.1) transparent;
+  scrollbar-color: rgba(255, 255, 255, 0.08) transparent;
+
+  /* Webkit — forces classic (non-overlay) scrollbar, prevents layout shift */
+  &::-webkit-scrollbar {
+    width: 6px;
+  }
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  &::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.06);
+    border-radius: 0;
+  }
+  &::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.15);
+  }
+
+  @media (prefers-color-scheme: light) {
+    scrollbar-color: rgba(0, 0, 0, 0.1) transparent;
+
+    &::-webkit-scrollbar-thumb {
+      background: rgba(0, 0, 0, 0.08);
+    }
+    &::-webkit-scrollbar-thumb:hover {
+      background: rgba(0, 0, 0, 0.2);
+    }
+  }
 }
 
 /* ── Connection sections ──────────────────────────────────── */

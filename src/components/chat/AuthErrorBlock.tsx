@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import { IconKey, IconArrowsShuffle2 } from "@tabler/icons-react";
-import { useAppStore } from "../../stores/appStore";
+import { useUIStore } from "../../stores/uiStore.js";
 import classes from "./AuthErrorBlock.module.css";
 
 interface AuthErrorBlockProps {
@@ -9,11 +9,11 @@ interface AuthErrorBlockProps {
 
 export function AuthErrorBlock({ message }: AuthErrorBlockProps) {
   const handleUpdateKey = useCallback(() => {
-    useAppStore.getState().openSettingsTab("remote");
+    useUIStore.getState().openSettingsTab("remote");
   }, []);
 
   const handleSwitchModel = useCallback(() => {
-    useAppStore.getState().openSettingsTab("local");
+    useUIStore.getState().openSettingsTab("local");
   }, []);
 
   return (

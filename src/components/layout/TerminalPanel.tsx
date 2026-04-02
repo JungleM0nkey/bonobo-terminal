@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Loader, Text } from "@mantine/core";
-import { useAppStore } from "../../stores/appStore";
+import { useConversationStore } from "../../stores/conversationStore.js";
 import { apiFetch } from "../../services/api";
 import type { DistroId } from "../terminal/distroIcons";
 import classes from "./TerminalPanel.module.css";
@@ -10,7 +10,7 @@ const TerminalView = lazy(() =>
 );
 
 export function TerminalPanel() {
-  const activeConversationId = useAppStore((s) => s.activeConversationId);
+  const activeConversationId = useConversationStore((s) => s.activeConversationId);
   const [localDistro, setLocalDistro] = useState<DistroId>("unknown");
 
   useEffect(() => {

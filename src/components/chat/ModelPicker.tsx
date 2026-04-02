@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { Loader } from "@mantine/core";
 import { IconCpu, IconCloud } from "@tabler/icons-react";
 import { apiFetch } from "../../services/api";
-import { useAppStore } from "../../stores/appStore";
+import { useUIStore } from "../../stores/uiStore.js";
 import type { ModelPreset } from "../settings/modelPanelTypes";
 import { formatContext } from "../settings/modelPanelTypes";
 import classes from "./ModelPicker.module.css";
@@ -15,7 +15,7 @@ export function ModelPicker({ onSelect }: ModelPickerProps) {
   const [tab, setTab] = useState<"local" | "remote">("local");
   const [presets, setPresets] = useState<ModelPreset[]>([]);
   const [swappingId, setSwappingId] = useState<string | null>(null);
-  const llamaStatus = useAppStore((s) => s.llamaStatus);
+  const llamaStatus = useUIStore((s) => s.llamaStatus);
 
   const [activeId, setActiveId] = useState<string | null>(null);
 

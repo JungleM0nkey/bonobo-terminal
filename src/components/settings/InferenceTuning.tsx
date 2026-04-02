@@ -46,6 +46,10 @@ interface Props {
   isRemote: boolean;
   isRunning: boolean;
   onRestartNeeded?: () => void;
+  /** When true, hides the collapsible header and shows controls directly. */
+  headless?: boolean;
+  /** Fields suggested by auto-tune — highlighted purple in the UI. */
+  suggestedChanges?: Record<string, unknown>;
 }
 
 /** Section header inside the tuning body. */
@@ -53,13 +57,15 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
   return <div className={classes.tuningSectionLabel}>{children}</div>;
 }
 
-/** Label column with name + inline description. */
+/** Label column with name + inline description (desc also shown as tooltip for compact modes). */
 function Label({ name, desc, changed }: { name: string; desc: string; changed?: true }) {
   return (
-    <div className={classes.tuningLabelCol}>
-      <span className={classes.tuningLabel} data-changed={changed}>{name}</span>
-      <span className={classes.tuningDesc}>{desc}</span>
-    </div>
+    <Tooltip label={desc} withArrow multiline w={220} fz={10}>
+      <div className={classes.tuningLabelCol}>
+        <span className={classes.tuningLabel} data-changed={changed}>{name}</span>
+        <span className={classes.tuningDesc}>{desc}</span>
+      </div>
+    </Tooltip>
   );
 }
 
@@ -142,8 +148,8 @@ function selectToNum(v: string | null | undefined): number | undefined {
   return v ? Number(v) : undefined;
 }
 
-export function InferenceTuning({ presetId, isRemote, isRunning, onRestartNeeded }: Props) {
-  const [open, setOpen] = useState(false);
+export function InferenceTuning({ presetId, isRemote, isRunning, onRestartNeeded, headless, suggestedChanges }: Props) {
+  const [open, setOpen] = useState(!!headless);
   const [overrides, setOverrides] = useState<OverrideValues>({});
   const [saved, setSaved] = useState<OverrideValues>({});
   const [base, setBase] = useState<Partial<OverrideValues>>({});
@@ -222,6 +228,8 @@ export function InferenceTuning({ presetId, isRemote, isRunning, onRestartNeeded
 
   const hasOverrides = Object.keys(saved).length > 0;
   const ch = (field: keyof OverrideValues) => overrides[field] !== undefined || undefined;
+  /** True (as data attr) when auto-tune suggests changing this field. */
+  const sg = (field: string) => suggestedChanges?.[field] !== undefined || undefined;
   /** Show base preset value as placeholder when no override is set. */
   const bp = (field: keyof OverrideValues) => {
     const v = base[field];
@@ -233,9 +241,9 @@ export function InferenceTuning({ presetId, isRemote, isRunning, onRestartNeeded
   const effectiveCpuMoe = overrides.cpuMoe ?? (base.cpuMoe as boolean | undefined) ?? false;
 
   return (
-    <div className={classes.tuningSection}>
-      {/* ── Header ── */}
-      <button
+    <div className={headless ? undefined : classes.tuningSection}>
+      {/* ── Header (hidden in headless mode) ── */}
+      {!headless && <button
         className={classes.tuningHeader}
         onClick={() => setOpen(!open)}
         type="button"
@@ -253,16 +261,16 @@ export function InferenceTuning({ presetId, isRemote, isRunning, onRestartNeeded
           className={classes.tuningChevron}
           data-open={open || undefined}
         />
-      </button>
+      </button>}
 
-      <div className={classes.tuningBodyWrap} data-open={open || undefined}>
+      <div className={headless ? undefined : classes.tuningBodyWrap} data-open={headless || open || undefined}>
         <div className={classes.tuningBody}>
           <div className={classes.tuningControls}>
 
             {/* ── GPU / Offloading ── */}
             <SectionLabel>GPU / Offloading</SectionLabel>
 
-            <div className={classes.tuningRow} data-changed={ch("autoFit")}>
+            <div className={classes.tuningRow} data-changed={ch("autoFit")} data-suggested={sg("autoFit")}>
               <Label name="Auto-fit VRAM" desc="Probe free GPU memory and place tensors optimally. Overrides GPU layers." changed={ch("autoFit")} />
               <Switch
                 size="xs"
@@ -272,7 +280,7 @@ export function InferenceTuning({ presetId, isRemote, isRunning, onRestartNeeded
             </div>
 
             {!effectiveAutoFit && (
-              <div className={classes.tuningRow} data-changed={ch("gpuLayers")}>
+              <div className={classes.tuningRow} data-changed={ch("gpuLayers")} data-suggested={sg("gpuLayers")}>
                 <Label name="GPU layers" desc="Layers offloaded to GPU. 999 = all. Lower uses more CPU RAM." changed={ch("gpuLayers")} />
                 <NumberInput size="xs" w={100} radius={0} min={0} max={999}
                   value={overrides.gpuLayers ?? ""} onChange={(v) => update("gpuLayers", v === "" ? undefined : Number(v))}
@@ -281,7 +289,7 @@ export function InferenceTuning({ presetId, isRemote, isRunning, onRestartNeeded
             )}
 
             {effectiveAutoFit && (
-              <div className={classes.tuningRow} data-changed={ch("fitMargin")}>
+              <div className={classes.tuningRow} data-changed={ch("fitMargin")} data-suggested={sg("fitMargin")}>
                 <Label name="Fit margin" desc="VRAM safety margin for KV cache growth during auto-placement." changed={ch("fitMargin")} />
                 <Select size="xs" w={120} radius={0}
                   data={FIT_MARGIN_PRESETS}
@@ -291,7 +299,7 @@ export function InferenceTuning({ presetId, isRemote, isRunning, onRestartNeeded
             )}
 
             {!effectiveAutoFit && (
-              <div className={classes.tuningRow} data-changed={ch("cpuMoe")}>
+              <div className={classes.tuningRow} data-changed={ch("cpuMoe")} data-suggested={sg("cpuMoe")}>
                 <Label name="CPU MoE experts" desc="Keep MoE expert FFN in CPU, attention on GPU. Faster for MoE models." changed={ch("cpuMoe")} />
                 <Switch size="xs" checked={effectiveCpuMoe}
                   onChange={(e) => update("cpuMoe", e.currentTarget.checked || undefined)} />
@@ -301,7 +309,7 @@ export function InferenceTuning({ presetId, isRemote, isRunning, onRestartNeeded
             {/* ── Context / Memory ── */}
             <SectionLabel>Context / Memory</SectionLabel>
 
-            <div className={classes.tuningRow} data-changed={ch("contextSize")}>
+            <div className={classes.tuningRow} data-changed={ch("contextSize")} data-suggested={sg("contextSize")}>
               <Label name="Context size" desc="Context window in tokens. Larger = more memory per slot." changed={ch("contextSize")} />
               <Select size="xs" w={120} radius={0}
                 data={CONTEXT_PRESETS}
@@ -309,7 +317,7 @@ export function InferenceTuning({ presetId, isRemote, isRunning, onRestartNeeded
                 placeholder={bp("contextSize")} clearable />
             </div>
 
-            <div className={classes.tuningRow} data-changed={ch("batchSize")}>
+            <div className={classes.tuningRow} data-changed={ch("batchSize")} data-suggested={sg("batchSize")}>
               <Label name="Batch size" desc="Prompt processing batch. Larger = faster prefill, more VRAM." changed={ch("batchSize")} />
               <Select size="xs" w={120} radius={0}
                 data={BATCH_PRESETS}
@@ -317,7 +325,7 @@ export function InferenceTuning({ presetId, isRemote, isRunning, onRestartNeeded
                 placeholder={bp("batchSize")} clearable />
             </div>
 
-            <div className={classes.tuningRow} data-changed={ch("ubatchSize")}>
+            <div className={classes.tuningRow} data-changed={ch("ubatchSize")} data-suggested={sg("ubatchSize")}>
               <Label name="Micro-batch" desc="Physical batch size, must be <= batch. Reduces peak GPU during prefill." changed={ch("ubatchSize")} />
               <Select size="xs" w={120} radius={0}
                 data={UBATCH_PRESETS}
@@ -325,7 +333,7 @@ export function InferenceTuning({ presetId, isRemote, isRunning, onRestartNeeded
                 placeholder={bp("ubatchSize")} clearable />
             </div>
 
-            <div className={classes.tuningRow} data-changed={ch("cacheTypeK")}>
+            <div className={classes.tuningRow} data-changed={ch("cacheTypeK")} data-suggested={sg("cacheTypeK")}>
               <Label name="KV cache K" desc="Key quantization. Lower = less VRAM, slight quality trade-off." changed={ch("cacheTypeK")} />
               <Select size="xs" w={120} radius={0}
                 data={["f16", "q8_0", "q8_kv", "q5_1", "q5_0", "q4_1", "q4_0", "iq4_nl"]}
@@ -333,7 +341,7 @@ export function InferenceTuning({ presetId, isRemote, isRunning, onRestartNeeded
                 placeholder={bp("cacheTypeK")} clearable />
             </div>
 
-            <div className={classes.tuningRow} data-changed={ch("cacheTypeV")}>
+            <div className={classes.tuningRow} data-changed={ch("cacheTypeV")} data-suggested={sg("cacheTypeV")}>
               <Label name="KV cache V" desc="Value quantization. Usually same as K." changed={ch("cacheTypeV")} />
               <Select size="xs" w={120} radius={0}
                 data={["f16", "q8_0", "q8_kv", "q5_1", "q5_0", "q4_1", "q4_0", "iq4_nl"]}
@@ -341,7 +349,7 @@ export function InferenceTuning({ presetId, isRemote, isRunning, onRestartNeeded
                 placeholder={bp("cacheTypeV")} clearable />
             </div>
 
-            <div className={classes.tuningRow} data-changed={ch("cacheRam")}>
+            <div className={classes.tuningRow} data-changed={ch("cacheRam")} data-suggested={sg("cacheRam")}>
               <Label name="Prompt cache" desc="Host-memory KV cache for instant prefix reuse." changed={ch("cacheRam")} />
               <Select size="xs" w={120} radius={0}
                 data={CACHE_RAM_PRESETS}
@@ -352,7 +360,7 @@ export function InferenceTuning({ presetId, isRemote, isRunning, onRestartNeeded
             {/* ── Performance ── */}
             <SectionLabel>Performance</SectionLabel>
 
-            <div className={classes.tuningRow} data-changed={ch("threads")}>
+            <div className={classes.tuningRow} data-changed={ch("threads")} data-suggested={sg("threads")}>
               <Label name="CPU threads" desc="Threads for generation. Auto-detected if unset." changed={ch("threads")} />
               <Select size="xs" w={120} radius={0}
                 data={THREAD_PRESETS}
@@ -360,7 +368,7 @@ export function InferenceTuning({ presetId, isRemote, isRunning, onRestartNeeded
                 placeholder={base.threads ? bp("threads") : "auto"} clearable />
             </div>
 
-            <div className={classes.tuningRow} data-changed={ch("flashAttention")}>
+            <div className={classes.tuningRow} data-changed={ch("flashAttention")} data-suggested={sg("flashAttention")}>
               <Label name="Flash attention" desc="Reduces VRAM and speeds up long-context. Disable for compat debugging." changed={ch("flashAttention")} />
               <Select size="xs" w={120} radius={0}
                 data={[{ value: "on", label: "On" }, { value: "off", label: "Off" }]}
@@ -372,7 +380,7 @@ export function InferenceTuning({ presetId, isRemote, isRunning, onRestartNeeded
             {/* ── Speculative Decoding ── */}
             <SectionLabel>Speculative Decoding</SectionLabel>
 
-            <div className={classes.tuningRow} data-changed={ch("specType")}>
+            <div className={classes.tuningRow} data-changed={ch("specType")} data-suggested={sg("specType")}>
               <Label name="Spec type" desc="Predict tokens ahead for speed. Incompatible with native tools." changed={ch("specType")} />
               <Select size="xs" w={140} radius={0}
                 data={[
@@ -386,14 +394,14 @@ export function InferenceTuning({ presetId, isRemote, isRunning, onRestartNeeded
 
             {overrides.specType && (
               <>
-                <div className={classes.tuningRow} data-changed={ch("draftMax")}>
+                <div className={classes.tuningRow} data-changed={ch("draftMax")} data-suggested={sg("draftMax")}>
                   <Label name="Draft max" desc="Max draft tokens per speculation step. Higher = more aggressive." changed={ch("draftMax")} />
                   <NumberInput size="xs" w={100} radius={0} min={1} max={64}
                     value={overrides.draftMax ?? ""} onChange={(v) => update("draftMax", v === "" ? undefined : Number(v))}
                     placeholder={bp("draftMax")} />
                 </div>
 
-                <div className={classes.tuningRow} data-changed={ch("draftMin")}>
+                <div className={classes.tuningRow} data-changed={ch("draftMin")} data-suggested={sg("draftMin")}>
                   <Label name="Draft min" desc="Min draft tokens per step. 0 = no minimum." changed={ch("draftMin")} />
                   <NumberInput size="xs" w={100} radius={0} min={0} max={32}
                     value={overrides.draftMin ?? ""} onChange={(v) => update("draftMin", v === "" ? undefined : Number(v))}
@@ -405,7 +413,7 @@ export function InferenceTuning({ presetId, isRemote, isRunning, onRestartNeeded
             {/* ── Reasoning / Tool Calling ── */}
             <SectionLabel>Reasoning / Tools</SectionLabel>
 
-            <div className={classes.tuningRow} data-changed={ch("nativeToolCalling")}>
+            <div className={classes.tuningRow} data-changed={ch("nativeToolCalling")} data-suggested={sg("nativeToolCalling")}>
               <Label name="Tool calling" desc="Native = grammar JSON. XML injects tools in prompt, allows spec decoding." changed={ch("nativeToolCalling")} />
               <Select size="xs" w={140} radius={0}
                 data={[
@@ -417,7 +425,7 @@ export function InferenceTuning({ presetId, isRemote, isRunning, onRestartNeeded
                 allowDeselect={false} />
             </div>
 
-            <div className={classes.tuningRow} data-changed={ch("thinkingBudget")}>
+            <div className={classes.tuningRow} data-changed={ch("thinkingBudget")} data-suggested={sg("thinkingBudget")}>
               <Label name="Thinking budget" desc="Max reasoning tokens per turn." changed={ch("thinkingBudget")} />
               <Select size="xs" w={140} radius={0}
                 data={THINKING_PRESETS}
@@ -428,7 +436,7 @@ export function InferenceTuning({ presetId, isRemote, isRunning, onRestartNeeded
             {/* ── Sampling ── */}
             <SectionLabel>Sampling</SectionLabel>
 
-            <div className={classes.tuningRow} data-changed={ch("temperature")}>
+            <div className={classes.tuningRow} data-changed={ch("temperature")} data-suggested={sg("temperature")}>
               <Label name="Temperature" desc="Controls randomness. Sent per-request, no restart needed." changed={ch("temperature")} />
               <Select size="xs" w={160} radius={0}
                 data={TEMPERATURE_PRESETS}
@@ -437,7 +445,7 @@ export function InferenceTuning({ presetId, isRemote, isRunning, onRestartNeeded
                 placeholder={bp("temperature")} clearable />
             </div>
 
-            <div className={classes.tuningRow} data-changed={ch("repeatPenalty")}>
+            <div className={classes.tuningRow} data-changed={ch("repeatPenalty")} data-suggested={sg("repeatPenalty")}>
               <Label name="Repeat penalty" desc="Discourages repetition in output." changed={ch("repeatPenalty")} />
               <Select size="xs" w={160} radius={0}
                 data={REPEAT_PENALTY_PRESETS}

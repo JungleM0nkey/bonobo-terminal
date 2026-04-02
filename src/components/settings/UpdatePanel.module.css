@@ -86,6 +86,13 @@
   margin-left: 6px;
 }
 
+.dateHint {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--mantine-color-dimmed);
+  margin-left: 6px;
+}
+
 .staleBadge {
   font-family: var(--font-mono);
   font-size: 9px;
@@ -319,6 +326,104 @@
 
   &:hover {
     text-decoration: underline;
+  }
+}
+
+/* ── Builds list ───────────────────────────────────────────── */
+
+.buildsBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.buildRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 10px;
+  border-bottom: 1px solid light-dark(
+    var(--mantine-color-gray-2),
+    var(--mantine-color-dark-5)
+  );
+  background: light-dark(
+    var(--mantine-color-white),
+    var(--mantine-color-dark-7)
+  );
+
+  &:last-child {
+    border-bottom: none;
+  }
+}
+
+.buildRowActive {
+  background: color-mix(in srgb, var(--mantine-color-teal-9) 8%, transparent);
+}
+
+.buildInfo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.buildLabel {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--mantine-color-text);
+  white-space: nowrap;
+}
+
+.activeBadge {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  color: var(--mantine-color-teal-5);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.buildSize {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--mantine-color-dimmed);
+}
+
+.buildActions {
+  display: flex;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.buildActionBtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  background: transparent;
+  color: var(--mantine-color-dimmed);
+  cursor: pointer;
+  transition: color 60ms ease, background 60ms ease;
+
+  &:hover {
+    color: var(--mantine-color-text);
+    background: light-dark(
+      var(--mantine-color-gray-1),
+      var(--mantine-color-dark-5)
+    );
+  }
+
+  &[data-danger]:hover {
+    color: var(--mantine-color-red-6);
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: default;
   }
 }
 

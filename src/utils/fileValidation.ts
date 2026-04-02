@@ -46,11 +46,9 @@ export function validateFile(file: File): string | null {
   return `Unsupported file type: ${file.type || file.name.split(".").pop()}`;
 }
 
-/** All accepted MIME types and extensions for file input accept attribute. */
+/** Accepted types for the file input accept attribute.
+ *  Keep this short — large accept lists freeze the native file dialog on Linux
+ *  (GTK scans every file against all patterns). We validate fully in JS anyway. */
 export function getAcceptTypes(): string {
-  return [
-    ...IMAGE_TYPES,
-    ...TEXT_MIME_TYPES,
-    ...[...TEXT_EXTENSIONS].map((e) => `.${e}`),
-  ].join(",");
+  return "image/*,.txt,.md,.json,.yaml,.yml,.toml,.xml,.csv,.py,.js,.ts,.tsx,.jsx,.sh,.sql,.html,.css,.go,.rs,.java,.c,.cpp,.h,.log";
 }

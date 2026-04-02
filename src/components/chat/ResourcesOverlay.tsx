@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { IconX, IconActivity, IconChevronRight } from "@tabler/icons-react";
-import { useAppStore } from "../../stores/appStore";
+import { useUIStore } from "../../stores/uiStore.js";
 import { apiFetch } from "../../services/api";
 import classes from "./ResourcesOverlay.module.css";
 
@@ -300,8 +300,8 @@ function useDrag() {
 const POLL_INTERVAL = 5000;
 
 export function ResourcesOverlay() {
-  const open = useAppStore((s) => s.resourcesOpen);
-  const toggle = useAppStore((s) => s.toggleResources);
+  const open = useUIStore((s) => s.resourcesOpen);
+  const toggle = useUIStore((s) => s.toggleResources);
 
   const [data, setData] = useState<ResourcesPayload | null>(null);
   const [prevNet, setPrevNet] = useState<Map<string, PrevNetwork>>(new Map());

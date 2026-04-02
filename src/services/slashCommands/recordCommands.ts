@@ -2,7 +2,7 @@
  * Recording commands: /record, /stop-record
  */
 
-import { useAppStore } from "../../stores/appStore";
+import { useUIStore } from "../../stores/uiStore.js";
 import { startRecording, stopRecording, isRecording } from "../recordingService";
 import type { CommandResult } from "./types";
 
@@ -12,9 +12,9 @@ export async function handleRecordCommand(): Promise<CommandResult> {
   }
   try {
     await startRecording(() => {
-      useAppStore.getState().setRecording(false);
+      useUIStore.getState().setRecording(false);
     });
-    useAppStore.getState().setRecording(true);
+    useUIStore.getState().setRecording(true);
     return { systemMessage: "Recording started.", toast: true };
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Failed to start recording";
@@ -28,10 +28,10 @@ export async function handleStopRecordCommand(): Promise<CommandResult> {
   }
   try {
     const filename = await stopRecording();
-    useAppStore.getState().setRecording(false);
+    useUIStore.getState().setRecording(false);
     return { systemMessage: `Recording saved: **${filename}**`, toast: true };
   } catch (err) {
-    useAppStore.getState().setRecording(false);
+    useUIStore.getState().setRecording(false);
     const msg = err instanceof Error ? err.message : "Failed to stop recording";
     return { systemMessage: `Stop failed: ${msg}`, toast: true };
   }

@@ -26,7 +26,7 @@ import {
 } from "../../services/knowledgeService";
 import type { DocumentSummary, MemorySummary, KbStatus } from "../../services/knowledgeService";
 import { formatBytes, formatDateShort } from "../../utils/formatters";
-import { useAppStore } from "../../stores/appStore";
+import { useUIStore } from "../../stores/uiStore.js";
 import { StreamingMarkdown } from "../chat/StreamingMarkdown";
 import classes from "./KnowledgeView.module.css";
 
@@ -232,7 +232,7 @@ export function KnowledgeView({ onUploadRef }: Props = {}) {
   }, []);
 
   // Re-fetch memories when save_memory completes during chat
-  const memorySavedSeq = useAppStore((s) => s.memorySavedSeq);
+  const memorySavedSeq = useUIStore((s) => s.memorySavedSeq);
   useEffect(() => {
     if (memorySavedSeq > 0) {
       fetchMemories().then(setMemories).catch(() => {});
@@ -240,7 +240,7 @@ export function KnowledgeView({ onUploadRef }: Props = {}) {
   }, [memorySavedSeq]);
 
   // Re-fetch documents when knowledge base is updated (e.g. /save-knowledge)
-  const knowledgeUpdatedSeq = useAppStore((s) => s.knowledgeUpdatedSeq);
+  const knowledgeUpdatedSeq = useUIStore((s) => s.knowledgeUpdatedSeq);
   useEffect(() => {
     if (knowledgeUpdatedSeq > 0) {
       fetchDocuments().then(setDocuments).catch(() => {});

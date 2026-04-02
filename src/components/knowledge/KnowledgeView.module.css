@@ -26,131 +26,138 @@
   flex-shrink: 0;
 }
 
-/* ── Service status indicators ────────────────────────────── */
+/* ── Service details toggle (controls bar) ───────────────── */
 
-.serviceIndicators {
+.serviceToggle {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
   margin-left: auto;
-}
-
-.serviceChip {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-family: var(--font-mono);
-  font-size: 9px;
-  letter-spacing: 0.3px;
-  color: var(--mantine-color-red-5);
-  white-space: nowrap;
-}
-
-.serviceChip[data-online] {
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 2px 0;
   color: var(--mantine-color-dimmed);
+  transition: color 40ms ease;
+
+  &:hover {
+    color: var(--mantine-color-text);
+  }
 }
 
 .serviceDot {
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   flex-shrink: 0;
-  background: var(--mantine-color-red-5);
+  background: var(--mantine-color-gray-6);
+
+  &[data-online] {
+    background: var(--mantine-color-green-6);
+    box-shadow: 0 0 4px var(--mantine-color-green-6);
+  }
 }
 
-.serviceChip[data-online] .serviceDot {
-  background: var(--mantine-color-green-6);
-  box-shadow: 0 0 4px var(--mantine-color-green-6);
+.serviceToggleLabel {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
 }
 
-/* ── Stats toggle button ─────────────────────────────────── */
+.serviceToggleChevron {
+  transition: transform 150ms ease;
+  opacity: 0.6;
 
-.statsToggle {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: none;
-  border: none;
-  color: var(--mantine-color-dimmed);
-  cursor: pointer;
-  padding: 2px;
-  line-height: 1;
-  transition: color 40ms ease;
-}
-
-.statsToggle:hover {
-  color: var(--mantine-color-text);
+  &[data-open] {
+    transform: rotate(180deg);
+  }
 }
 
 /* ── Expandable stats panel ──────────────────────────────── */
 
 .statsPanel {
   border-bottom: 1px solid var(--mantine-color-default-border);
-  padding: 6px 12px 8px;
+  padding: 8px 12px 10px;
   flex-shrink: 0;
 }
 
-.statsPanelHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 4px;
-}
-
-.statsPanelTitle {
-  font-family: var(--font-mono);
-  font-size: 9px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  color: var(--mantine-color-dimmed);
-}
-
-.statsRefresh {
-  background: none;
-  border: none;
-  color: var(--mantine-color-dimmed);
-  cursor: pointer;
-  padding: 2px;
-  line-height: 1;
-  transition: color 40ms ease;
-}
-
-.statsRefresh:hover {
-  color: var(--mantine-color-text);
+.statsGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
 }
 
 .statsSection {
-  margin-top: 4px;
+  border: var(--border-default);
+  overflow: hidden;
 }
 
-.statsSectionTitle {
+.statsSectionHeader {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 9px;
   font-weight: 600;
-  color: var(--mantine-color-blue-4);
-  margin-bottom: 2px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--mantine-color-dimmed);
+  background: light-dark(
+    var(--mantine-color-gray-0),
+    var(--mantine-color-dark-8)
+  );
 }
 
-.statsTable {
-  width: 100%;
-  border-collapse: collapse;
+.statsSectionDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.statsSectionDot[data-online] {
+  background: var(--mantine-color-green-6);
+  box-shadow: 0 0 4px var(--mantine-color-green-6);
+}
+
+.statsSectionDot:not([data-online]) {
+  background: var(--mantine-color-gray-6);
+}
+
+.statsSectionBody {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 6px 10px;
+  background: light-dark(
+    var(--mantine-color-white),
+    var(--mantine-color-dark-7)
+  );
+}
+
+.statsRow {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 2px 0;
+}
+
+.statsKey {
   font-family: var(--font-mono);
   font-size: 10px;
   color: var(--mantine-color-dimmed);
+  flex-shrink: 0;
+  min-width: 72px;
 }
 
-.statsTable td {
-  padding: 1px 0;
-  vertical-align: top;
-  color: var(--mantine-color-dimmed);
-}
-
-.statsTable td:first-child {
-  white-space: nowrap;
-  padding-right: 12px;
-  opacity: 0.7;
-  width: 1%;
+.statsVal {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--mantine-color-text);
+  word-break: break-all;
 }
 
 /* ── List ─────────────────────────────────────────────────── */

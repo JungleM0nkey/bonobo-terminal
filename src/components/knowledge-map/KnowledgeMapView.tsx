@@ -17,7 +17,7 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { Loader, Text } from "@mantine/core";
-import { useAppStore } from "../../stores/appStore";
+import { useUIStore } from "../../stores/uiStore.js";
 import { apiFetch } from "../../services/api";
 import { buildGraph, type KnowledgeMapResponse, type KMapNodeData } from "./knowledgeMapData";
 import { KMapNode } from "./KMapNode";
@@ -97,8 +97,8 @@ function KnowledgeMapInner({ legendOpen }: { legendOpen: boolean }) {
   }, [fetchData]);
 
   // ── Instant refresh on model state changes ──
-  const llamaOnlineSeq = useAppStore((s) => s.llamaOnlineSeq);
-  const presetChangedSeq = useAppStore((s) => s.presetChangedSeq);
+  const llamaOnlineSeq = useUIStore((s) => s.llamaOnlineSeq);
+  const presetChangedSeq = useUIStore((s) => s.presetChangedSeq);
   useEffect(() => {
     if (llamaOnlineSeq > 0 || presetChangedSeq > 0) {
       fetchData();

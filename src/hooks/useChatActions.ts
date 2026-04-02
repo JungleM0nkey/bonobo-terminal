@@ -1,5 +1,7 @@
 import { useCallback } from "react";
-import { useAppStore } from "../stores/appStore";
+import { useConversationStore } from "../stores/conversationStore.js";
+import { useUIStore } from "../stores/uiStore.js";
+import { useDownloadStore } from "../stores/downloadStore.js";
 import { useChat } from "./useChat";
 import { parseSlashCommand, executeSlashCommand } from "../services/slashCommands";
 import { captureScreenshot } from "../services/screenshotService";
@@ -29,16 +31,16 @@ export function useChatActions({
   // --- Tab context menu: screenshot ---
   const handleTabScreenshot = useCallback(
     async (convId: string) => {
-      const state = useAppStore.getState();
+      const convState = useConversationStore.getState();
       // Switch to the target tab first so it renders
-      if (state.activeConversationId !== convId) {
-        state.setActiveConversation(convId);
+      if (convState.activeConversationId !== convId) {
+        convState.setActiveConversation(convId);
         // Wait two frames for React to render the new conversation
         await new Promise((r) =>
           requestAnimationFrame(() => requestAnimationFrame(r)),
         );
       }
-      const conv = useAppStore.getState().conversations.get(convId);
+      const conv = useConversationStore.getState().conversations.get(convId);
       if (!chatContentRef.current || !conv || conv.messages.length === 0) {
         showToast("No messages to capture");
         return;
@@ -48,7 +50,7 @@ export function useChatActions({
         setFlashKey((k) => k + 1);
         showToast("Screenshot saved and copied to clipboard");
         // Auto-open screenshots tab so user sees the new capture
-        useAppStore.getState().setActiveRightTab("screenshots");
+        useUIStore.getState().setActiveRightTab("screenshots");
       } catch (err) {
         // Clipboard may fail on Firefox after tab switch (user activation expired),
         // but the server-side save in captureScreenshot may have still worked.
@@ -66,7 +68,7 @@ export function useChatActions({
   const handleTabDump = useCallback(
     async (convId: string) => {
       try {
-        const conv = useAppStore.getState().conversations.get(convId);
+        const conv = useConversationStore.getState().conversations.get(convId);
         const res = await apiFetch(`/api/chat/${convId}/debug-dump`, {
           method: "POST",
           body: JSON.stringify({ messages: conv?.messages ?? [] }),
@@ -75,7 +77,7 @@ export function useChatActions({
         const result = await res.json();
 
         // Insert into Downloads store so the entry appears immediately
-        useAppStore.getState().addDownload({
+        useDownloadStore.getState().addDownload({
           id: result.downloadId,
           url: `debug-dump://${convId}`,
           filename: result.filename,
@@ -88,7 +90,7 @@ export function useChatActions({
         });
 
         showToast(`Debug dump saved: ${result.filename}`);
-        useAppStore.getState().setActiveRightTab("downloads");
+        useUIStore.getState().setActiveRightTab("downloads");
       } catch {
         showToast("Failed to export debug dump");
       }
@@ -106,7 +108,7 @@ export function useChatActions({
         timestamp: Date.now(),
         widget,
       };
-      useAppStore.getState().addMessage(conversationId, msg);
+      useConversationStore.getState().addMessage(conversationId, msg);
       storageService.saveMessage(conversationId, msg);
     },
     [],
@@ -115,7 +117,7 @@ export function useChatActions({
   // --- Main send handler ---
   const handleSend = useCallback(
     async (message: string, file?: File) => {
-      const state = useAppStore.getState();
+      const convState = useConversationStore.getState();
 
       // --- Slash command interception ---
       const parsed = parseSlashCommand(message);
@@ -123,7 +125,7 @@ export function useChatActions({
         // /screenshot needs DOM access — handle before executeSlashCommand
         // to avoid an unnecessary async gap (Clipboard API needs user activation)
         if (parsed.command === "/screenshot") {
-          const convId = state.activeConversationId;
+          const convId = convState.activeConversationId;
           if (!convId) {
             showToast("No messages to capture");
             return;
@@ -133,7 +135,7 @@ export function useChatActions({
         }
 
         if (parsed.command === "/resources") {
-          state.toggleResources();
+          useUIStore.getState().toggleResources();
           return;
         }
 
@@ -144,9 +146,9 @@ export function useChatActions({
           }
           try {
             await startRecording(() => {
-              useAppStore.getState().setRecording(false);
+              useUIStore.getState().setRecording(false);
             });
-            useAppStore.getState().setRecording(true);
+            useUIStore.getState().setRecording(true);
             showToast("Recording started");
           } catch (err) {
             const msg = err instanceof Error ? err.message : "Failed to start";
@@ -162,10 +164,10 @@ export function useChatActions({
           }
           try {
             const filename = await stopRecording();
-            useAppStore.getState().setRecording(false);
+            useUIStore.getState().setRecording(false);
             showToast(`Recording saved: ${filename}`);
           } catch (err) {
-            useAppStore.getState().setRecording(false);
+            useUIStore.getState().setRecording(false);
             const msg = err instanceof Error ? err.message : "Failed to stop";
             showToast(`Stop failed: ${msg}`);
           }
@@ -173,7 +175,7 @@ export function useChatActions({
         }
 
         if (parsed.command === "/dump") {
-          const convId = state.activeConversationId;
+          const convId = convState.activeConversationId;
           if (!convId) {
             showToast("No active conversation to dump");
             return;
@@ -185,7 +187,7 @@ export function useChatActions({
         const result = await executeSlashCommand(
           parsed.command,
           parsed.args,
-          state.activeConversationId,
+          convState.activeConversationId,
         );
         // For /clear, the conversation is already removed — nothing to show
         if (parsed.command === "/clear") return;
@@ -197,7 +199,7 @@ export function useChatActions({
         }
 
         // Ensure a conversation exists for the system message
-        let convId = state.activeConversationId;
+        let convId = convState.activeConversationId;
         if (!convId) {
           convId = crypto.randomUUID();
           const now = Date.now();
@@ -210,8 +212,8 @@ export function useChatActions({
             createdAt: now,
             updatedAt: now,
           };
-          state.addConversation(conv);
-          state.setActiveConversation(convId);
+          convState.addConversation(conv);
+          convState.setActiveConversation(convId);
           storageService.saveConversation(conv);
           // Register with backend (server needs conversation for CWD tracking)
           await apiFetch("/api/conversations", {
@@ -225,7 +227,7 @@ export function useChatActions({
       }
 
       // --- Normal message flow ---
-      let convId = state.activeConversationId;
+      let convId = convState.activeConversationId;
 
       if (!convId) {
         convId = crypto.randomUUID();
@@ -239,8 +241,8 @@ export function useChatActions({
           createdAt: now,
           updatedAt: now,
         };
-        state.addConversation(conv);
-        state.setActiveConversation(convId);
+        convState.addConversation(conv);
+        convState.setActiveConversation(convId);
         storageService.saveConversation(conv);
         // Register with backend before sending chat (server needs conversation for CWD)
         await apiFetch("/api/conversations", {

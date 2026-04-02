@@ -3,7 +3,7 @@ import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { TerminalWS } from "../services/terminalService";
-import { useAppStore } from "../stores/appStore";
+import { useUIStore } from "../stores/uiStore.js";
 import type { DistroId } from "../components/terminal/distroIcons";
 
 interface UseTerminalOptions {
@@ -58,7 +58,7 @@ export function useTerminal({ conversationId }: UseTerminalOptions) {
     ws.onData((data) => {
       term.write(data);
       // Signal new terminal output for tab activity indicator
-      const store = useAppStore.getState();
+      const store = useUIStore.getState();
       if (store.activeRightTab !== "terminal" && !store.terminalHasNewOutput) {
         store.setTerminalHasNewOutput(true);
       }

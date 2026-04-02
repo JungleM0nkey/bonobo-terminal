@@ -17,14 +17,23 @@ export function extractSources(toolCalls?: InlineToolCall[]): SourceCitation[] {
   return sources;
 }
 
+/** Headings that are GitHub/site UI chrome, not meaningful page content. */
+const JUNK_HEADINGS = /^(folders and files|packages|contributors|languages|releases|readme|skip to content|navigation|footer|sidebar|sign in|log in)/i;
+
 /** Extract a human-readable title from tool result markdown, falling back to hostname. */
 function extractTitle(url: string, result?: string): string {
+  // GitHub repos: use "owner/repo" as a clean, reliable title
+  const ghMatch = url.match(/github\.com\/([^/]+\/[^/]+)\/?$/);
+  if (ghMatch) return ghMatch[1];
+
   if (result) {
-    // Match first markdown heading (# or ##)
-    const match = result.match(/^#{1,2}\s+(.+)/m);
-    if (match) {
+    // Try all markdown headings, skip UI chrome
+    const headings = result.matchAll(/^#{1,3}\s+(.+)/gm);
+    for (const match of headings) {
       const title = match[1].trim().replace(/\[([^\]]+)\]\([^)]*\)/g, "$1"); // strip md links
-      if (title.length > 3 && title.length < 120) return title;
+      if (title.length > 3 && title.length < 120 && !JUNK_HEADINGS.test(title)) {
+        return title;
+      }
     }
   }
   try {

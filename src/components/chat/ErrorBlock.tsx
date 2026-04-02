@@ -1,7 +1,9 @@
 import { useCallback, useState } from "react";
 import { IconAlertTriangle, IconCopy, IconCheck, IconFileAnalytics, IconChevronDown, IconChevronUp } from "@tabler/icons-react";
 import { apiFetch } from "../../services/api";
-import { useAppStore } from "../../stores/appStore";
+import { useConversationStore } from "../../stores/conversationStore.js";
+import { useUIStore } from "../../stores/uiStore.js";
+import { useDownloadStore } from "../../stores/downloadStore.js";
 import classes from "./ErrorBlock.module.css";
 
 interface ErrorBlockProps {
@@ -12,7 +14,7 @@ export function ErrorBlock({ message }: ErrorBlockProps) {
   const [copied, setCopied] = useState(false);
   const [dumpStatus, setDumpStatus] = useState<"idle" | "loading" | "done" | "error">("idle");
   const [expanded, setExpanded] = useState(false);
-  const activeConversationId = useAppStore((s) => s.activeConversationId);
+  const activeConversationId = useConversationStore((s) => s.activeConversationId);
 
   const handleCopy = useCallback(() => {
     navigator.clipboard.writeText(message).catch(() => {});
@@ -24,7 +26,7 @@ export function ErrorBlock({ message }: ErrorBlockProps) {
     if (!activeConversationId) return;
     setDumpStatus("loading");
     try {
-      const conv = useAppStore.getState().conversations.get(activeConversationId);
+      const conv = useConversationStore.getState().conversations.get(activeConversationId);
       const res = await apiFetch(`/api/chat/${activeConversationId}/debug-dump`, {
         method: "POST",
         body: JSON.stringify({ messages: conv?.messages ?? [] }),
@@ -32,7 +34,7 @@ export function ErrorBlock({ message }: ErrorBlockProps) {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const result = await res.json();
 
-      useAppStore.getState().addDownload({
+      useDownloadStore.getState().addDownload({
         id: result.downloadId,
         url: `debug-dump://${activeConversationId}`,
         filename: result.filename,
@@ -45,7 +47,7 @@ export function ErrorBlock({ message }: ErrorBlockProps) {
       });
 
       setDumpStatus("done");
-      useAppStore.getState().setActiveRightTab("downloads");
+      useUIStore.getState().setActiveRightTab("downloads");
       setTimeout(() => setDumpStatus("idle"), 2000);
     } catch {
       setDumpStatus("error");

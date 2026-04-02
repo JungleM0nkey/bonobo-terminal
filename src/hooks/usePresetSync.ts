@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { apiFetch } from "../services/api";
-import { useAppStore } from "../stores/appStore";
+import { useSettingsStore } from "../stores/settingsStore.js";
+import { useUIStore } from "../stores/uiStore.js";
 
 /**
  * On mount, fetch the server's active preset config and reconcile the
@@ -8,11 +9,11 @@ import { useAppStore } from "../stores/appStore";
  * localStorage before ModelPanel mounts.
  */
 export function usePresetSync(authToken: string | null) {
-  const setModel = useAppStore((s) => s.setModel);
-  const setPresetIsRemote = useAppStore((s) => s.setPresetIsRemote);
-  const setPresetSupportsVision = useAppStore((s) => s.setPresetSupportsVision);
-  const setStreamingStats = useAppStore((s) => s.setStreamingStats);
-  const setPresetSynced = useAppStore((s) => s.setPresetSynced);
+  const setModel = useSettingsStore((s) => s.setModel);
+  const setPresetIsRemote = useUIStore((s) => s.setPresetIsRemote);
+  const setPresetSupportsVision = useUIStore((s) => s.setPresetSupportsVision);
+  const setStreamingStats = useUIStore((s) => s.setStreamingStats);
+  const setPresetSynced = useUIStore((s) => s.setPresetSynced);
 
   useEffect(() => {
     if (!authToken) return;

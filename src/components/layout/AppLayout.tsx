@@ -8,11 +8,11 @@ import { SettingsDrawer } from "../settings/SettingsDrawer";
 import { useLlamaStatus } from "../../hooks/useLlamaStatus";
 import { usePresetSync } from "../../hooks/usePresetSync";
 import { apiFetch } from "../../services/api";
-import { useAppStore } from "../../stores/appStore";
+import { useSettingsStore } from "../../stores/settingsStore.js";
 import classes from "./AppLayout.module.css";
 
 export function AppLayout() {
-  const authToken = useAppStore((s) => s.authToken);
+  const authToken = useSettingsStore((s) => s.authToken);
   useLlamaStatus(authToken);
   usePresetSync(authToken);
 
@@ -20,7 +20,7 @@ export function AppLayout() {
   useEffect(() => {
     apiFetch("/api/system/whoami")
       .then((r) => r.json())
-      .then((d) => { if (d.user) useAppStore.getState().setUsername(d.user); })
+      .then((d) => { if (d.user) useSettingsStore.getState().setUsername(d.user); })
       .catch(() => {});
   }, []);
 

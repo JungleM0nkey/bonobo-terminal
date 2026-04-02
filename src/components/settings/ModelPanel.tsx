@@ -21,7 +21,8 @@ import {
 } from "@tabler/icons-react";
 import { useVram } from "../../hooks/useVram";
 import { apiFetch } from "../../services/api";
-import { useAppStore } from "../../stores/appStore";
+import { useSettingsStore } from "../../stores/settingsStore.js";
+import { useUIStore } from "../../stores/uiStore.js";
 import { useLlamaActions } from "../../hooks/useLlamaActions";
 import type { ModelPreset, LlamaConfig, SyntheticStatusData, PresetTag, CrashRecord } from "./modelPanelTypes";
 import { formatQuotaRenewal, extractTags, formatContext, extractSpeed, formatFileSize } from "./modelPanelTypes";
@@ -81,7 +82,7 @@ export function ModelPanel({ mode }: ModelPanelProps) {
   const [speedModalOpen, setSpeedModalOpen] = useState(false);
   const [measuredSpeeds, setMeasuredSpeeds] = useState<Record<string, number>>({});
 
-  // Synthetic quota (kept for backward compat with appStore)
+  // Synthetic quota (kept for backward compat with uiStore)
   const [syntheticStatus, setSyntheticStatus] = useState<SyntheticStatusData | null>(null);
 
   // Crash history
@@ -92,14 +93,14 @@ export function ModelPanel({ mode }: ModelPanelProps) {
   const [fetchError, setFetchError] = useState(false);
 
   // Store
-  const authToken = useAppStore((s) => s.authToken);
+  const authToken = useSettingsStore((s) => s.authToken);
   const [debouncedToken] = useDebouncedValue(authToken, 500);
-  const setAuthToken = useAppStore((s) => s.setAuthToken);
+  const setAuthToken = useSettingsStore((s) => s.setAuthToken);
 
   // Llama status from global store (SSE subscription runs in AppLayout)
-  const llamaStatus = useAppStore((s) => s.llamaStatus);
-  const llamaError = useAppStore((s) => s.llamaError);
-  const presetSynced = useAppStore((s) => s.presetSynced);
+  const llamaStatus = useUIStore((s) => s.llamaStatus);
+  const llamaError = useUIStore((s) => s.llamaError);
+  const presetSynced = useUIStore((s) => s.presetSynced);
 
   const activePreset = presets.find((p) => p.id === activePresetId);
 
@@ -200,7 +201,7 @@ export function ModelPanel({ mode }: ModelPanelProps) {
     setProviderUsage(usageResults);
   }, [presets]);
 
-  const setSyntheticQuota = useAppStore((s) => s.setSyntheticQuota);
+  const setSyntheticQuota = useUIStore((s) => s.setSyntheticQuota);
   useEffect(() => {
     if (presets.length > 0) {
       fetchProviderStatuses();
@@ -208,7 +209,7 @@ export function ModelPanel({ mode }: ModelPanelProps) {
   }, [fetchProviderStatuses, debouncedToken, presets.length]);
 
   // Refresh usage after streaming completes
-  const streamingCount = useAppStore((s) => s.streamingConversations.size);
+  const streamingCount = useUIStore((s) => s.streamingConversations.size);
   useEffect(() => {
     // When streaming count drops (a response finished), refresh usage
     if (streamingCount === 0 && presets.length > 0) {
@@ -228,13 +229,14 @@ export function ModelPanel({ mode }: ModelPanelProps) {
     }
   }, [streamingCount, presets]);
 
-  // Sync Synthetic quota to appStore
+  // Sync Synthetic quota to uiStore
   useEffect(() => {
     setSyntheticQuota(syntheticStatus?.quota ?? null);
   }, [syntheticStatus, setSyntheticQuota]);
 
-  // Sync preset metadata to appStore in a single batch update
-  const setActivePresetMeta = useAppStore((s) => s.setActivePresetMeta);
+  // Sync preset metadata to stores in a single batch update
+  const setActivePresetMeta = useUIStore((s) => s.setActivePresetMeta);
+  const setModel = useSettingsStore((s) => s.setModel);
   useEffect(() => {
     if (!activePreset) return;
     setActivePresetMeta({
@@ -243,12 +245,11 @@ export function ModelPanel({ mode }: ModelPanelProps) {
       provider: activePreset.provider ?? null,
       pricing: activePreset.pricing ?? null,
       contextSize: activePreset.contextSize ?? null,
-      // Always use preset.id so findPreset() can match it on the backend.
-      // Previously remote presets sent remoteModelId which findPreset() couldn't resolve.
-      modelId: activePreset.id,
-      label: activePreset.label,
     });
-  }, [activePreset, setActivePresetMeta]);
+    // Always use preset.id so findPreset() can match it on the backend.
+    // Previously remote presets sent remoteModelId which findPreset() couldn't resolve.
+    setModel(activePreset.id, activePreset.label);
+  }, [activePreset, setActivePresetMeta, setModel]);
 
   /* ── Actions ───────────────────────────────────────────────── */
 
@@ -275,7 +276,7 @@ export function ModelPanel({ mode }: ModelPanelProps) {
         setSwapError(e instanceof Error ? e.message : "Swap failed — check server logs");
         setTimeout(() => setSwapError(null), 5000);
       } finally {
-        useAppStore.getState().signalPresetChanged();
+        useUIStore.getState().signalPresetChanged();
         setSwapping(false);
       }
     },

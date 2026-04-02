@@ -1,11 +1,11 @@
 import { useState, useCallback } from "react";
 import { Group, Text, TextInput, Button, Paper } from "@mantine/core";
 import { IconLock, IconTerminal2 } from "@tabler/icons-react";
-import { useAppStore } from "../../stores/appStore";
+import { useToolStore } from "../../stores/toolStore.js";
 import classes from "./SudoPrompt.module.css";
 
 export function SudoPrompt() {
-  const sudoPrompt = useAppStore((s) => s.sudoPrompt);
+  const sudoPrompt = useToolStore((s) => s.sudoPrompt);
   const [password, setPassword] = useState("");
 
   const handleSubmit = useCallback(() => {

@@ -19,7 +19,8 @@ import {
 } from "three";
 import { Loader, Text } from "@mantine/core";
 import { GRAPH_DEBOUNCE_MS, GRAPH_POST_RESPONSE_MS } from "../../config/timing";
-import { useAppStore } from "../../stores/appStore";
+import { useConversationStore } from "../../stores/conversationStore.js";
+import { useUIStore } from "../../stores/uiStore.js";
 import { apiFetch } from "../../services/api";
 import type {
   MemoryGraphResponse,
@@ -213,8 +214,8 @@ function MemoryGraphInner() {
   /** Previous node ID set -- used to detect new arrivals. */
   const prevNodeIds = useRef<Set<string>>(new Set());
 
-  const activeConversationId = useAppStore((s) => s.activeConversationId);
-  const messages = useAppStore((s) => {
+  const activeConversationId = useConversationStore((s) => s.activeConversationId);
+  const messages = useConversationStore((s) => {
     const conv = s.conversations.get(s.activeConversationId ?? "");
     return conv?.messages ?? EMPTY_MESSAGES;
   });
@@ -453,7 +454,7 @@ function MemoryGraphInner() {
   }, [fetchGraph]);
 
   // Live refresh after assistant response completes
-  const messageCompleteSeq = useAppStore((s) => s.messageCompleteSeq);
+  const messageCompleteSeq = useUIStore((s) => s.messageCompleteSeq);
   useEffect(() => {
     if (messageCompleteSeq > 0) {
       if (debounceRef.current) clearTimeout(debounceRef.current);
@@ -468,7 +469,7 @@ function MemoryGraphInner() {
       const n = asNode(node);
       setSelectedNode((prev) => (prev?.id === n.id ? null : n));
       if (n.messageIndex != null && n.messageIndex >= 0) {
-        useAppStore.getState().scrollToMessage(n.messageIndex);
+        useUIStore.getState().scrollToMessage(n.messageIndex);
       }
     },
     [],

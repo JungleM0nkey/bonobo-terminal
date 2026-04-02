@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { STREAM_RECONNECT_MS, SSE_READ_TIMEOUT_MS } from "../config/timing";
 import { apiFetch } from "../services/api";
-import { useAppStore } from "../stores/appStore";
+import { useUIStore } from "../stores/uiStore.js";
 import type { LlamaStatus } from "../components/settings/modelPanelTypes";
 
 /**
@@ -28,7 +28,7 @@ function readWithTimeout(
 export function useLlamaStatus(authToken: string | null) {
   const prevStatusRef = useRef<LlamaStatus>("stopped");
   const prevPresetRef = useRef<string | null>(null);
-  const setLlamaStatus = useAppStore((s) => s.setLlamaStatus);
+  const setLlamaStatus = useUIStore((s) => s.setLlamaStatus);
 
   useEffect(() => {
     if (!authToken) return;
@@ -61,17 +61,17 @@ export function useLlamaStatus(authToken: string | null) {
                     const newStatus = payload.status as LlamaStatus;
                     setLlamaStatus(newStatus, payload.error ?? null);
                     if (newStatus === "running" && prevStatusRef.current !== "running") {
-                      useAppStore.getState().signalLlamaOnline();
+                      useUIStore.getState().signalLlamaOnline();
                     }
                     // Notify globally on crash so users see it regardless of which tab is open
                     if (newStatus === "error" && prevStatusRef.current === "running") {
                       const errMsg = payload.error ?? "unknown error";
-                      useAppStore.getState().showToast(`Model crashed: ${errMsg}`);
+                      useUIStore.getState().showToast(`Model crashed: ${errMsg}`);
                     }
                     // Detect preset changes from other clients or backend-initiated swaps
                     if (payload.activePresetId && payload.activePresetId !== prevPresetRef.current) {
                       prevPresetRef.current = payload.activePresetId;
-                      useAppStore.getState().signalPresetChanged();
+                      useUIStore.getState().signalPresetChanged();
                     }
                     prevStatusRef.current = newStatus;
                   } catch (e) {

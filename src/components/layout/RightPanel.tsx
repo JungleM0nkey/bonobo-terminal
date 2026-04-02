@@ -3,7 +3,9 @@ import { Modal, Tabs, Loader, Text, ActionIcon, Tooltip, Group } from "@mantine/
 import { IconTerminal, IconTopologyStar3, IconSettings, IconDownload, IconCamera, IconRefresh, IconFileDownload, IconChartDots3, IconBrain, IconMap, IconTrash, IconGauge, IconDatabase, IconScreenShare, IconPlayerStop, IconUpload, IconX } from "@tabler/icons-react";
 import { UpdatePanel } from "../settings/UpdatePanel";
 import type { ScreenshotsRefHandle } from "../screenshots/ScreenshotsView";
-import { useAppStore } from "../../stores/appStore";
+import type { DownloadsRefHandle } from "../downloads/DownloadsView";
+import { useConversationStore } from "../../stores/conversationStore.js";
+import { useUIStore } from "../../stores/uiStore.js";
 import { apiFetch } from "../../services/api";
 import type { DistroId } from "../terminal/distroIcons";
 import { startRecording, stopRecording } from "../../services/recordingService";
@@ -43,22 +45,24 @@ const KnowledgeBaseView = lazy(() =>
 );
 
 export function RightPanel() {
-  const activeConversationId = useAppStore((s) => s.activeConversationId);
-  const toggleSettings = useAppStore((s) => s.toggleSettings);
+  const activeConversationId = useConversationStore((s) => s.activeConversationId);
+  const toggleSettings = useUIStore((s) => s.toggleSettings);
   const [localDistro, setLocalDistro] = useState<DistroId>("unknown");
-  const activeTab = useAppStore((s) => s.activeRightTab);
-  const setActiveRightTab = useAppStore((s) => s.setActiveRightTab);
-  const terminalHasNewOutput = useAppStore((s) => s.terminalHasNewOutput);
+  const activeTab = useUIStore((s) => s.activeRightTab);
+  const setActiveRightTab = useUIStore((s) => s.setActiveRightTab);
+  const terminalHasNewOutput = useUIStore((s) => s.terminalHasNewOutput);
   const [knowledgeView, setKnowledgeView] = useState("map");
   const [legendOpen, setLegendOpen] = useState(false);
   const screenshotsRefreshRef = useRef<(() => void) | null>(null);
   const screenshotsHandleRef = useRef<ScreenshotsRefHandle | null>(null);
   const [screenshotCount, setScreenshotCount] = useState(0);
   const [addDownloadOpen, setAddDownloadOpen] = useState(false);
+  const downloadsHandleRef = useRef<DownloadsRefHandle | null>(null);
+  const [downloadCount, setDownloadCount] = useState(0);
   const kbUploadRef = useRef<(() => void) | null>(null);
-  const diagramPanelSvg = useAppStore((s) => s.diagramPanelSvg);
-  const closeDiagramPanel = useAppStore((s) => s.closeDiagramPanel);
-  const recording = useAppStore((s) => s.recording);
+  const diagramPanelSvg = useUIStore((s) => s.diagramPanelSvg);
+  const closeDiagramPanel = useUIStore((s) => s.closeDiagramPanel);
+  const recording = useUIStore((s) => s.recording);
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
   const toggleUpdateModal = useCallback(() => setUpdateModalOpen((v) => !v), []);
 
@@ -114,16 +118,16 @@ export function RightPanel() {
     if (recording) {
       try {
         await stopRecording();
-        useAppStore.getState().setRecording(false);
+        useUIStore.getState().setRecording(false);
       } catch {
-        useAppStore.getState().setRecording(false);
+        useUIStore.getState().setRecording(false);
       }
     } else {
       try {
         await startRecording(() => {
-          useAppStore.getState().setRecording(false);
+          useUIStore.getState().setRecording(false);
         });
-        useAppStore.getState().setRecording(true);
+        useUIStore.getState().setRecording(true);
       } catch {
         // User cancelled the permission prompt or error
       }
@@ -187,11 +191,18 @@ export function RightPanel() {
             </>
           )}
           {activeTab === "downloads" && (
-            <Tooltip label="Add download">
-              <ActionIcon variant="subtle" size="sm" color="cyan" aria-label="Add download" onClick={() => setAddDownloadOpen(true)}>
-                <IconFileDownload size={15} stroke={1.5} />
-              </ActionIcon>
-            </Tooltip>
+            <>
+              <Tooltip label="Clear all downloads">
+                <ActionIcon variant="subtle" size="sm" color="orange" aria-label="Clear all downloads" disabled={downloadCount === 0} onClick={() => downloadsHandleRef.current?.cancelAll()}>
+                  <IconTrash size={15} stroke={1.5} />
+                </ActionIcon>
+              </Tooltip>
+              <Tooltip label="Add download">
+                <ActionIcon variant="subtle" size="sm" color="cyan" aria-label="Add download" onClick={() => setAddDownloadOpen(true)}>
+                  <IconFileDownload size={15} stroke={1.5} />
+                </ActionIcon>
+              </Tooltip>
+            </>
           )}
           {activeTab === "kb" && (
             <Tooltip label="Upload document">
@@ -282,7 +293,7 @@ export function RightPanel() {
 
       <Tabs.Panel value="downloads">
         <Suspense fallback={loader}>
-          <DownloadsView addModalOpen={addDownloadOpen} onAddModalClose={() => setAddDownloadOpen(false)} />
+          <DownloadsView addModalOpen={addDownloadOpen} onAddModalClose={() => setAddDownloadOpen(false)} onHandleRef={downloadsHandleRef} onCountChange={setDownloadCount} />
         </Suspense>
       </Tabs.Panel>
 

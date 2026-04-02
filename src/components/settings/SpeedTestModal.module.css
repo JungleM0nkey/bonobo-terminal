@@ -7,18 +7,19 @@
 .content {
   display: flex;
   flex-direction: column;
-  max-height: 70vh;
-  overflow-y: auto;
+  height: 70vh;
+  overflow: hidden;
 }
 
-/* ── Run section ── */
+/* ── Run section (top bar) ── */
 
 .runSection {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 16px;
+  padding: 8px 12px;
   border-bottom: 1px solid var(--mantine-color-default-border);
+  flex-shrink: 0;
 }
 
 .runBtn {
@@ -42,6 +43,87 @@
   font-weight: 600;
 }
 
+/* ── Two-column body ── */
+
+.columns {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Left: history table */
+.leftCol {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  border-right: 1px solid var(--mantine-color-default-border);
+}
+
+/* Right: tuning parameters */
+.rightCol {
+  width: 280px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.rightColHeader {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--mantine-color-dimmed);
+}
+
+.rightColHeaderLabel {
+  flex: 1;
+}
+
+.autoTuneIconBtn {
+  border-radius: 2px;
+}
+
+.rightColScroll {
+  flex: 1;
+  overflow-y: auto;
+}
+
+/* ── Compact tuning overrides inside modal ──
+   Hide verbose descriptions, single-line rows. */
+
+.rightColScroll :global(.tuningDesc) {
+  display: none;
+}
+
+.rightColScroll :global(.tuningLabelCol) {
+  flex-direction: row;
+  gap: 0;
+}
+
+.rightColScroll :global(.tuningRow) {
+  min-height: 28px;
+  padding: 2px 10px;
+  gap: 8px;
+}
+
+.rightColScroll :global(.tuningSectionLabel) {
+  padding: 6px 10px 2px;
+  font-size: 8px;
+}
+
+.rightColScroll :global(.tuningActions) {
+  padding: 4px 10px;
+}
+
 /* ── History table ── */
 
 .historySection {
@@ -52,7 +134,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 16px;
+  padding: 6px 12px;
   border-bottom: 1px solid var(--mantine-color-default-border);
 }
 
@@ -76,11 +158,12 @@
   border-collapse: collapse;
   font-family: var(--font-mono);
   font-size: 11px;
+  table-layout: auto;
 }
 
 .table th {
   text-align: left;
-  padding: 4px 8px;
+  padding: 3px 6px;
   font-weight: 600;
   font-size: 9px;
   text-transform: uppercase;
@@ -91,25 +174,25 @@
   white-space: nowrap;
 
   &:first-child {
-    padding-left: 16px;
+    padding-left: 12px;
   }
 
   &:last-child {
-    padding-right: 16px;
+    padding-right: 12px;
   }
 }
 
 .table td {
-  padding: 5px 8px;
+  padding: 4px 6px;
   border-bottom: 1px solid color-mix(in srgb, var(--mantine-color-default-border) 50%, transparent);
   white-space: nowrap;
 
   &:first-child {
-    padding-left: 16px;
+    padding-left: 12px;
   }
 
   &:last-child {
-    padding-right: 16px;
+    padding-right: 12px;
   }
 }
 
@@ -132,6 +215,7 @@
 
 .actionsCell {
   text-align: right;
+  width: 1px; /* shrink to content */
 }
 
 .deleteBtn {
@@ -181,7 +265,7 @@
 }
 
 .configRow td {
-  padding: 6px 16px !important;
+  padding: 6px 12px !important;
 }
 
 .configGrid {
@@ -220,4 +304,41 @@
 
 .newRow td {
   animation: newRowFade 1.5s ease-out;
+}
+
+/* ── Auto-tune result banner ── */
+
+.autoTuneBanner {
+  flex-shrink: 0;
+  border-top: 1px solid var(--mantine-color-default-border);
+  padding: 6px 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  background: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6));
+}
+
+.autoTuneSummary {
+  color: var(--mantine-color-text);
+  font-weight: 500;
+  width: 100%;
+  margin-bottom: 2px;
+}
+
+.autoTuneChangeKey {
+  color: var(--mantine-color-dimmed);
+}
+
+.autoTuneChangeVal {
+  color: var(--mantine-color-teal-4);
+  font-weight: 600;
+}
+
+.autoTuneChangeOld {
+  color: var(--mantine-color-red-4);
+  text-decoration: line-through;
+  margin-right: 4px;
 }

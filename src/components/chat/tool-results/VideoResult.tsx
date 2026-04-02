@@ -1,6 +1,6 @@
 import { Box, Text, ActionIcon } from "@mantine/core";
 import { IconDownload } from "@tabler/icons-react";
-import { useAppStore } from "../../../stores/appStore";
+import { useSettingsStore } from "../../../stores/settingsStore.js";
 import classes from "./VideoResult.module.css";
 
 interface VideoResultProps {
@@ -29,7 +29,7 @@ function parseMetadata(text: string) {
 }
 
 export function VideoResult({ text, isError }: VideoResultProps) {
-  const authToken = useAppStore((s) => s.authToken);
+  const authToken = useSettingsStore((s) => s.authToken);
 
   if (isError) {
     return (

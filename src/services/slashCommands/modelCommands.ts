@@ -2,14 +2,15 @@
  * Model-related commands: /model, /models
  */
 
-import { useAppStore } from "../../stores/appStore";
+import { useSettingsStore } from "../../stores/settingsStore.js";
+import { useUIStore } from "../../stores/uiStore.js";
 import { apiFetch } from "../api";
 import { getPresetsOrFetch } from "./cache";
 import type { CommandResult, CommandOption } from "./types";
 
 export async function getModelOptions(): Promise<CommandOption[]> {
   const presets = await getPresetsOrFetch();
-  const current = useAppStore.getState().model;
+  const current = useSettingsStore.getState().model;
   return presets.map((p) => ({
     value: p.id,
     label: p.label,
@@ -19,7 +20,7 @@ export async function getModelOptions(): Promise<CommandOption[]> {
 
 export async function handleModelCommand(args: string): Promise<CommandResult> {
   if (!args) {
-    const current = useAppStore.getState().model;
+    const current = useSettingsStore.getState().model;
     const presets = await getPresetsOrFetch();
     const preset = presets.find((p) => p.id === current);
     return {
@@ -45,10 +46,9 @@ export async function handleModelCommand(args: string): Promise<CommandResult> {
   }
 
   // Update frontend state
-  const store = useAppStore.getState();
-  store.setModel(target.id, target.label);
-  store.setPresetIsRemote(target.remote === true);
-  store.setPresetSupportsVision(target.vision === true);
+  useSettingsStore.getState().setModel(target.id, target.label);
+  useUIStore.getState().setPresetIsRemote(target.remote === true);
+  useUIStore.getState().setPresetSupportsVision(target.vision === true);
 
   // Trigger backend swap (works for both local and remote)
   try {
@@ -66,7 +66,7 @@ export async function handleModelCommand(args: string): Promise<CommandResult> {
 
 export async function handleModelsCommand(): Promise<CommandResult> {
   const presets = await getPresetsOrFetch();
-  const current = useAppStore.getState().model;
+  const current = useSettingsStore.getState().model;
 
   const rows = presets.map((p) => {
     const status = p.id === current ? "**active**" : "";

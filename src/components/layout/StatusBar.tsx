@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from "react";
 import { Group, Tooltip } from "@mantine/core";
-import { useAppStore } from "../../stores/appStore";
+import { useUIStore } from "../../stores/uiStore.js";
+import { useSettingsStore } from "../../stores/settingsStore.js";
 import { apiFetch } from "../../services/api";
 import { useVram } from "../../hooks/useVram";
 import { useMelmboxStatus } from "../../hooks/useMelmboxStatus";
@@ -41,20 +42,20 @@ export function StatusBar() {
       .catch(() => {});
   }, []);
 
-  const tokens = useAppStore((s) => s.streamingTokens);
-  const contextUsed = useAppStore((s) => s.contextUsed);
-  const contextMax = useAppStore((s) => s.contextMax);
-  const isStreaming = useAppStore((s) => s.streamingConversations.size > 0);
-  const activeTools = useAppStore((s) => s.activeTools);
-  const melmboxOnline = useAppStore((s) => s.melmboxOnline);
-  const llamaStatus = useAppStore((s) => s.llamaStatus);
-  const llamaError = useAppStore((s) => s.llamaError);
-  const presetLabel = useAppStore((s) => s.presetLabel);
-  const presetIsRemote = useAppStore((s) => s.presetIsRemote);
+  const tokens = useUIStore((s) => s.streamingTokens);
+  const contextUsed = useUIStore((s) => s.contextUsed);
+  const contextMax = useUIStore((s) => s.contextMax);
+  const isStreaming = useUIStore((s) => s.streamingConversations.size > 0);
+  const activeTools = useUIStore((s) => s.activeTools);
+  const melmboxOnline = useUIStore((s) => s.melmboxOnline);
+  const llamaStatus = useUIStore((s) => s.llamaStatus);
+  const llamaError = useUIStore((s) => s.llamaError);
+  const presetLabel = useSettingsStore((s) => s.presetLabel);
+  const presetIsRemote = useUIStore((s) => s.presetIsRemote);
 
   const toolGroups = useMemo(() => getActiveGroups(activeTools), [activeTools]);
 
-  const presetProvider = useAppStore((s) => s.presetProvider);
+  const presetProvider = useUIStore((s) => s.presetProvider);
 
   const statusColor = presetIsRemote ? "cyan" : (LLAMA_STATUS_COLOR[llamaStatus] ?? "gray");
   const statusLabel = presetIsRemote ? "remote" : (LLAMA_STATUS_LABEL[llamaStatus] ?? llamaStatus);

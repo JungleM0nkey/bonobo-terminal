@@ -1,19 +1,19 @@
 import { useEffect, useCallback } from "react";
-import { useAppStore } from "../stores/appStore";
+import { useConversationStore } from "../stores/conversationStore.js";
 import { storageService } from "../services/storageService";
 import { apiFetch } from "../services/api";
 import type { Conversation } from "../types/chat";
 import { abortStream, abortAllStreams } from "./useChat";
 
 export function useConversations() {
-  const conversations = useAppStore((s) => s.conversations);
-  const activeConversationId = useAppStore((s) => s.activeConversationId);
-  const setActiveConversation = useAppStore((s) => s.setActiveConversation);
-  const addConversation = useAppStore((s) => s.addConversation);
-  const bulkAddConversations = useAppStore((s) => s.bulkAddConversations);
-  const removeConversation = useAppStore((s) => s.removeConversation);
-  const renameConv = useAppStore((s) => s.renameConversation);
-  const clearAll = useAppStore((s) => s.clearAllConversations);
+  const conversations = useConversationStore((s) => s.conversations);
+  const activeConversationId = useConversationStore((s) => s.activeConversationId);
+  const setActiveConversation = useConversationStore((s) => s.setActiveConversation);
+  const addConversation = useConversationStore((s) => s.addConversation);
+  const bulkAddConversations = useConversationStore((s) => s.bulkAddConversations);
+  const removeConversation = useConversationStore((s) => s.removeConversation);
+  const renameConv = useConversationStore((s) => s.renameConversation);
+  const clearAll = useConversationStore((s) => s.clearAllConversations);
 
   // Load conversations from IndexedDB on mount
   useEffect(() => {
@@ -49,16 +49,16 @@ export function useConversations() {
       if (!cancelled) {
         bulkAddConversations(convs);
         // Validate persisted activeConversationId — fall back to most recent
-        const currentActive = useAppStore.getState().activeConversationId;
+        const currentActive = useConversationStore.getState().activeConversationId;
         const loadedIds = new Set(convs.map((c) => c.id));
         if (currentActive && !loadedIds.has(currentActive)) {
           // Persisted ID no longer exists — pick most recent
           const mostRecent = convs.sort((a, b) => b.updatedAt - a.updatedAt)[0];
-          useAppStore.getState().setActiveConversation(mostRecent?.id ?? null);
+          useConversationStore.getState().setActiveConversation(mostRecent?.id ?? null);
         } else if (!currentActive && convs.length > 0) {
           // No active conversation — pick most recent
           const mostRecent = convs.sort((a, b) => b.updatedAt - a.updatedAt)[0];
-          useAppStore.getState().setActiveConversation(mostRecent.id);
+          useConversationStore.getState().setActiveConversation(mostRecent.id);
         }
       }
     });
@@ -112,7 +112,7 @@ export function useConversations() {
   const renameConversation = useCallback(
     async (id: string, title: string) => {
       renameConv(id, title);
-      const conv = useAppStore.getState().conversations.get(id);
+      const conv = useConversationStore.getState().conversations.get(id);
       if (conv) {
         await storageService.saveConversation({
           id: conv.id,
