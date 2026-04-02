@@ -8,6 +8,7 @@ interface LastToolSelection {
   toolCount: number;
   toolCap: number;
   mcpToolsCount: number;
+  discoverableCount: number;
 }
 
 interface KnowledgeMapResponse {
@@ -81,6 +82,11 @@ export function ToolBudgetBar({ onTriggersLoaded }: ToolBudgetBarProps) {
         </div>
         <span className={classes.barLabel}>
           {selection.toolCount} / {selection.toolCap} tools
+          {selection.discoverableCount > 0 && (
+            <span className={classes.discoverableLabel}>
+              {" "}(+{selection.discoverableCount} discoverable)
+            </span>
+          )}
         </span>
       </div>
       {(triggers.length > 0 || selection.mcpToolsCount > 0) && (

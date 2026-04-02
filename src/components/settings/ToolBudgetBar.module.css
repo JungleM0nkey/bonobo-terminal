@@ -60,3 +60,8 @@
   background: color-mix(in srgb, var(--mantine-color-teal-9) 12%, transparent);
   border: 1px solid color-mix(in srgb, var(--mantine-color-teal-9) 20%, transparent);
 }
+
+.discoverableLabel {
+  color: var(--mantine-color-dimmed);
+  font-size: 0.85em;
+}

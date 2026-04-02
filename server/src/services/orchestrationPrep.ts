@@ -25,6 +25,7 @@ import { endRequest, startRequest } from "./telemetryCollector.js";
 import { extractAndSaveMemories } from "./memoryExtractor.js";
 import { llamaManager } from "./llamaManager.js";
 import { findPreset, resolveApiKey, isNativeToolCalling } from "../config/modelPresets.js";
+import { resolvePreset } from "../config/presetOverrides.js";
 import { selectToolsWithMeta } from "./toolRouter.js";
 import type { ToolSelectionMeta } from "./toolRouter.js";
 import { SUB_AGENT_TOOLS } from "../config/toolDefinitions.js";
@@ -169,10 +170,12 @@ export function waitForModelReady(timeoutMs: number): Promise<boolean> {
 // Preset resolution helpers
 // ---------------------------------------------------------------------------
 
-/** Get the active model preset (or null). Exported for shared use across modules. */
+/** Get the active model preset with overrides applied (or null). Exported for shared use across modules. */
 export function getActivePreset(): ModelPreset | null {
   const config = llamaManager.getConfig();
-  return (config.activePresetId ? findPreset(config.activePresetId) : undefined) ?? null;
+  if (!config.activePresetId) return null;
+  // resolvePreset merges runtime overrides so trim budgets match the actual llama-server flags
+  return resolvePreset(config.activePresetId) ?? findPreset(config.activePresetId) ?? null;
 }
 
 /**
@@ -312,9 +315,11 @@ export async function prepareOrchestration(
     }
   }
 
-  // Resolve model preset and provider config
+  // Resolve model preset and provider config.
+  // Use resolvePreset() to merge runtime overrides (e.g. contextSize) so that
+  // the orchestrator's trim budget matches the actual llama-server -c value.
   const modelStr = model ?? undefined;
-  const preset = (modelStr ? findPreset(modelStr) : null) ?? getActivePreset();
+  const preset = (modelStr ? (resolvePreset(modelStr) ?? findPreset(modelStr)) : null) ?? getActivePreset();
   if (preset?.remote && !resolveApiKey(preset)) {
     return { ok: false, error: "Remote model API key not configured" };
   }
@@ -332,6 +337,7 @@ export async function prepareOrchestration(
     toolCount: tools.length,
     toolCap: toolSelectionMeta.toolCap,
     mcpToolsCount: toolSelectionMeta.mcpToolsCount,
+    discoverableCount: toolSelectionMeta.discoverableCount ?? 0,
   });
 
   // Inject vision sub-agent tool when the active model lacks native vision.
@@ -428,9 +434,21 @@ export async function prepareOrchestration(
     userContent = await resizeImageContent(userContent as ContentPart[], params.uploadedImagePath);
   }
 
+  // Sanitize history for tool calling mode compatibility.
+  // When switching between native and XML modes mid-conversation, the history may
+  // contain tool messages in the wrong format. Convert them to avoid confusing the model.
+  const sanitizedHistory = (history ?? []).map((msg) => {
+    if (!nativeTools && msg.role === "tool") {
+      // XML mode doesn't understand role: "tool" — convert to user message
+      const toolName = (msg as unknown as Record<string, unknown>).name ?? "tool";
+      return { role: "user" as const, content: `[Tool result from ${toolName}]: ${typeof msg.content === "string" ? msg.content : JSON.stringify(msg.content)}` };
+    }
+    return msg;
+  });
+
   const messages: ChatMessage[] = [
     { role: "system", content: systemPrompt },
-    ...(history ?? []),
+    ...sanitizedHistory,
     { role: "user", content: userContent },
   ];
 

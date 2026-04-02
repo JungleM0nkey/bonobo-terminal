@@ -17,7 +17,7 @@ import {
   RUN_CODE_TOOLS,
   META_TOOLS,
 } from "../config/toolDefinitions.js";
-import { TOOL_TRIGGERS } from "../services/toolRouter.js";
+import { TOOL_TRIGGERS, DISCOVERABLE_TOOL_NAMES } from "../services/toolRouter.js";
 import type { ToolDefinition } from "../types/index.js";
 
 interface ToolEntry {
@@ -158,7 +158,10 @@ registerTool("find_tool", async (args, _context) => {
   const lines: string[] = [`Found ${top.length} tool(s) matching "${query}":\n`];
   for (let i = 0; i < top.length; i++) {
     const { entry } = top[i];
-    lines.push(`${i + 1}. ${entry.tool.name} [${entry.group}]`);
+    const badge = DISCOVERABLE_TOOL_NAMES.has(entry.tool.name)
+      ? " [discoverable — use call_tool to invoke]"
+      : " [loaded — call directly]";
+    lines.push(`${i + 1}. ${entry.tool.name}${badge} [${entry.group}]`);
     lines.push(`   ${entry.tool.description}`);
     lines.push(`   Parameters: ${formatParams(entry.tool.parameters)}`);
     lines.push("");

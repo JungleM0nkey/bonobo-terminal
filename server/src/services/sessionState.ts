@@ -158,6 +158,7 @@ export interface LastToolSelection {
   toolCount: number;
   toolCap: number;
   mcpToolsCount: number;
+  discoverableCount: number;
 }
 
 let lastToolSelection: LastToolSelection | null = null;

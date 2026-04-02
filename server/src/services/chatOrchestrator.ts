@@ -140,6 +140,7 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
     logTag,
     toolSelectionMeta,
     cliToolContextLength,
+    uploadedImagePath,
   } = params;
 
   const softBudget = (preset && !preset.remote)
@@ -174,11 +175,13 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
     nativeToolCalling: nativeTools,
     modelId: remoteConfig?.modelId ?? model ?? "local",
     systemPromptLength: typeof currentMessages[0]?.content === "string" ? currentMessages[0].content.length : 0,
+    systemPromptHead: typeof currentMessages[0]?.content === "string" ? currentMessages[0].content.slice(0, 2000) : undefined,
     cliToolContextLength: cliToolContextLength ?? 0,
     toolsSelected: tools.map((t) => t.name),
     toolTriggersFired: toolSelectionMeta?.triggersFired ?? [],
     patternsInjected: params.patternsInjected ?? [],
     mcpToolsCount: toolSelectionMeta?.mcpToolsCount ?? 0,
+    discoverableCount: toolSelectionMeta?.discoverableCount ?? 0,
     toolCap: toolSelectionMeta?.toolCap ?? 16,
   });
   let roundNumber = 0;
@@ -292,7 +295,7 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
     const disableThinking = !!(isFollowUpRound && !remoteConfig);
 
     // --- AbortController for this round ---
-    const { controller: roundAbortCtrl, clearTimer: clearRoundTimer } =
+    const { controller: roundAbortCtrl, clearTimer: clearRoundTimer, resetTimer: resetRoundTimer } =
       createRoundAbortController(streamConfig.roundTimeoutMs);
 
     // --- Attempt LLM request (with fallback/retry) ---
@@ -318,6 +321,7 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
         model,
         memoryContext,
         userMessage,
+        uploadedImagePath,
       },
       writeSSE,
       logTag,
@@ -343,6 +347,7 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
       isLocalRequest,
       isRemote: !!remoteConfig,
       stallTimeoutMs: streamConfig.stallTimeoutMs,
+      resetRoundTimer,
     };
 
     let result: Awaited<ReturnType<typeof executeRound>>;

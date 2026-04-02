@@ -18,6 +18,10 @@ export interface ToolCallTelemetry {
   durationMs: number;
   resultStatus: "success" | "error" | "denied";
   resultLength: number;
+  /** Tool call arguments (for debugging without relying on bloated messages). */
+  arguments?: Record<string, unknown>;
+  /** First ~200 chars of error result (only set when resultStatus is "error"). */
+  errorMessage?: string;
 }
 
 export interface RoundTelemetry {
@@ -68,6 +72,8 @@ export interface RequestTelemetry {
 
   // System prompt
   systemPromptLength: number;
+  /** First ~2000 chars of the system prompt for debugging tool/context injection. */
+  systemPromptHead?: string;
   /** Length of CLI tool context injected (0 when keyword-gated out). */
   cliToolContextLength: number;
 
@@ -78,6 +84,8 @@ export interface RequestTelemetry {
   patternsInjected: string[];
   toolCap: number;
   mcpToolsCount: number;
+  /** Number of tools available via find_tool/call_tool discovery. */
+  discoverableCount: number;
 
   // Context trimming
   trim: TrimTelemetry | null;
@@ -113,11 +121,13 @@ export function startRequest(
     nativeToolCalling: boolean;
     modelId: string;
     systemPromptLength: number;
+    systemPromptHead?: string;
     cliToolContextLength: number;
     toolsSelected: string[];
     toolTriggersFired: string[];
     patternsInjected: string[];
     mcpToolsCount: number;
+    discoverableCount: number;
     toolCap: number;
   },
 ): RequestTelemetry {
