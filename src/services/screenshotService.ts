@@ -3,7 +3,7 @@
  * Always saves server-side and copies to clipboard.
  */
 import { toBlob } from "html-to-image";
-import { apiFetch } from "./api";
+import { apiFetch, fetchJson } from "./api";
 
 export interface ScreenshotEntry {
   id: string;
@@ -69,9 +69,7 @@ export async function captureScreenshot(
 
 /** List all saved screenshots. */
 export async function fetchScreenshots(): Promise<ScreenshotEntry[]> {
-  const res = await apiFetch("/api/screenshots");
-  if (!res.ok) return [];
-  return (await res.json()) as ScreenshotEntry[];
+  return (await fetchJson<ScreenshotEntry[]>("/api/screenshots")) ?? [];
 }
 
 /** Delete a screenshot. */
@@ -83,10 +81,8 @@ export async function deleteScreenshot(id: string): Promise<void> {
 
 /** Delete all screenshots. Returns the count deleted. */
 export async function deleteAllScreenshots(): Promise<number> {
-  const res = await apiFetch("/api/screenshots", { method: "DELETE" });
-  if (!res.ok) return 0;
-  const data = (await res.json()) as { deleted: number };
-  return data.deleted;
+  const data = await fetchJson<{ deleted: number }>("/api/screenshots", { method: "DELETE" });
+  return data?.deleted ?? 0;
 }
 
 /** Fetch the thumbnail as an authenticated blob URL. */

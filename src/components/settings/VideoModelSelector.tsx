@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from "react";
-import { apiFetch } from "../../services/api";
+import { apiFetch, fetchJson } from "../../services/api";
 
 interface VideoModelDef {
   id: string;
@@ -20,8 +20,8 @@ export function VideoModelSelector() {
 
   const fetchState = useCallback(async () => {
     try {
-      const res = await apiFetch("/api/system/video-model");
-      if (res.ok) setState(await res.json());
+      const data = await fetchJson<VideoModelState>("/api/system/video-model");
+      if (data) setState(data);
     } catch { /* offline */ }
   }, []);
 

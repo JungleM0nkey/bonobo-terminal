@@ -7,37 +7,10 @@ import {
   IconTrash,
   IconX,
 } from "@tabler/icons-react";
-import { apiFetch } from "../../services/api";
+import { apiFetch, fetchJson } from "../../services/api";
+import type { McpServerInfo, OcliProfile, Mcp2cliSource, CliToolLayerStatus } from "../../types/api.js";
 import { ModalPortal } from "../shared/ModalPortal.js";
 import classes from "./ExternalSourceSettings.module.css";
-
-/* ── Types ────────────────────────────────────────────────────── */
-
-interface McpServerInfo {
-  name: string;
-  connected: boolean;
-  tools: Array<{ name: string; description?: string }>;
-}
-
-interface OcliProfile {
-  name: string;
-  apiBaseUrl: string;
-  specUrl?: string;
-  authType?: "bearer" | "basic";
-}
-
-interface Mcp2cliSource {
-  name: string;
-  type: "mcp";
-  url: string;
-  transport: "auto" | "sse" | "streamable";
-  authHeader?: string;
-}
-
-interface CliToolLayerStatus {
-  ocli: { installed: boolean; profiles: OcliProfile[] };
-  mcp2cli: { installed: boolean; sources: Mcp2cliSource[] };
-}
 
 type AccessLevels = Record<string, "read-only" | "read-write">;
 
@@ -66,14 +39,14 @@ export function ExternalSourceSettings({ addModalOpen, onCloseAddModal }: Extern
   const fetchAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [mcpRes, cliRes, accessRes] = await Promise.all([
-        apiFetch("/api/mcp/servers"),
-        apiFetch("/api/system/cli-tools"),
-        apiFetch("/api/system/cli-tools/access-levels"),
+      const [mcpData, cliData, accessData] = await Promise.all([
+        fetchJson<McpServerInfo[]>("/api/mcp/servers"),
+        fetchJson<CliToolLayerStatus>("/api/system/cli-tools"),
+        fetchJson<AccessLevels>("/api/system/cli-tools/access-levels"),
       ]);
-      if (mcpRes.ok) setMcpServers(await mcpRes.json());
-      if (cliRes.ok) setCliStatus(await cliRes.json());
-      if (accessRes.ok) setAccessLevels(await accessRes.json());
+      if (mcpData) setMcpServers(mcpData);
+      if (cliData) setCliStatus(cliData);
+      if (accessData) setAccessLevels(accessData);
     } catch (e) {
       console.debug("[ExternalSourceSettings] failed to fetch:", e);
     } finally {

@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { IconChevronRight } from "@tabler/icons-react";
-import { apiFetch } from "../../services/api";
+import { fetchJson } from "../../services/api";
 import classes from "./BuiltinToolsSection.module.css";
 
 interface ToolGroup {
@@ -29,8 +29,8 @@ export function BuiltinToolsSection({ activeTriggers = [] }: BuiltinToolsSection
 
   const fetchGroups = useCallback(async () => {
     try {
-      const res = await apiFetch("/api/system/tool-groups");
-      if (res.ok) setData(await res.json());
+      const data = await fetchJson<ToolGroupsResponse>("/api/system/tool-groups");
+      if (data) setData(data);
     } catch (e) {
       console.debug("[BuiltinToolsSection] failed to fetch:", e);
     }

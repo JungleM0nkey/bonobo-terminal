@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { apiFetch } from "../services/api";
+import { fetchJson } from "../services/api";
 import { HEALTH_POLL_MS } from "../config/timing";
 import { useUIStore } from "../stores/uiStore.js";
 import { useSettingsStore } from "../stores/settingsStore.js";
@@ -14,10 +14,10 @@ export function useMelmboxStatus(): void {
     if (!authToken) return;
 
     const check = () => {
-      apiFetch("/api/system/services")
-        .then((r) => (r.ok ? r.json() : null))
+      fetchJson<{ embedding: boolean; summarizer: boolean }>("/api/system/services")
         .then((data) => {
           if (data) setMelmboxOnline(data.embedding || data.summarizer);
+          else setMelmboxOnline(false);
         })
         .catch(() => setMelmboxOnline(false));
     };

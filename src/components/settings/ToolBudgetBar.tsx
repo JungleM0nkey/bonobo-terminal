@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { apiFetch } from "../../services/api";
+import { fetchJson } from "../../services/api";
 import { useUIStore } from "../../stores/uiStore.js";
 import classes from "./ToolBudgetBar.module.css";
 
@@ -24,9 +24,8 @@ export function ToolBudgetBar({ onTriggersLoaded }: ToolBudgetBarProps) {
 
   const fetchData = useCallback(async () => {
     try {
-      const res = await apiFetch("/api/system/knowledge-map");
-      if (res.ok) {
-        const data: KnowledgeMapResponse = await res.json();
+      const data = await fetchJson<KnowledgeMapResponse>("/api/system/knowledge-map");
+      if (data) {
         setSelection(data.lastToolSelection ?? null);
         if (data.lastToolSelection) {
           onTriggersLoaded?.(data.lastToolSelection.triggersFired);

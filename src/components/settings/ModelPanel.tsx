@@ -4,7 +4,7 @@ import { useDebouncedValue } from "@mantine/hooks";
 import { FEEDBACK_RESET_MS } from "../../config/timing";
 import { IconCopy, IconChevronDown } from "@tabler/icons-react";
 import { useVram } from "../../hooks/useVram";
-import { apiFetch } from "../../services/api";
+import { apiFetch, fetchJson } from "../../services/api";
 import { useSettingsStore } from "../../stores/settingsStore.js";
 import { useUIStore } from "../../stores/uiStore.js";
 import { useLlamaActions } from "../../hooks/useLlamaActions";
@@ -75,17 +75,16 @@ export function ModelPanel({ mode }: ModelPanelProps) {
 
   const fetchState = useCallback(async () => {
     try {
-      const [configRes, presetsRes] = await Promise.all([
-        apiFetch("/api/llama/config"),
-        apiFetch("/api/llama/presets"),
+      const [configData, presetsData] = await Promise.all([
+        fetchJson<LlamaConfig>("/api/llama/config"),
+        fetchJson<ModelPreset[]>("/api/llama/presets"),
       ]);
-      if (configRes.ok) {
-        const data: LlamaConfig = await configRes.json();
-        setConfig(data);
-        setActivePresetId(data.activePresetId);
+      if (configData) {
+        setConfig(configData);
+        setActivePresetId(configData.activePresetId);
       }
-      if (presetsRes.ok) {
-        setPresets(await presetsRes.json());
+      if (presetsData) {
+        setPresets(presetsData);
         setFetchError(false);
       }
     } catch (e) {
@@ -108,8 +107,7 @@ export function ModelPanel({ mode }: ModelPanelProps) {
       setCrashHistory([]);
       return;
     }
-    apiFetch("/api/llama/status")
-      .then((r) => (r.ok ? r.json() : null))
+    fetchJson<{ crashHistory?: CrashRecord[] }>("/api/llama/status")
       .then((data) => {
         if (data?.crashHistory) setCrashHistory(data.crashHistory);
       })
@@ -127,18 +125,17 @@ export function ModelPanel({ mode }: ModelPanelProps) {
       providers.map(async (provider) => {
         try {
           if (provider === "Synthetic") {
-            const res = await apiFetch("/api/synthetic/status");
-            if (res.ok) {
-              const data = await res.json();
+            const data = await fetchJson<SyntheticStatusData>("/api/synthetic/status");
+            if (data) {
               results[provider] = data;
               setSyntheticStatus(data);
             } else {
               results[provider] = { connected: false, error: "Unreachable" };
             }
           } else {
-            const res = await apiFetch(`/api/synthetic/provider-status/${encodeURIComponent(provider)}`);
-            if (res.ok) {
-              results[provider] = await res.json();
+            const data = await fetchJson<ProviderStatus>(`/api/synthetic/provider-status/${encodeURIComponent(provider)}`);
+            if (data) {
+              results[provider] = data;
             } else {
               results[provider] = { connected: false, error: "Unreachable" };
             }
@@ -159,8 +156,8 @@ export function ModelPanel({ mode }: ModelPanelProps) {
     await Promise.all(
       pricedProviders.map(async (provider) => {
         try {
-          const res = await apiFetch(`/api/synthetic/usage/${encodeURIComponent(provider)}`);
-          if (res.ok) usageResults[provider] = await res.json();
+          const data = await fetchJson<{ spent: number; budget: number; inputTokens: number; outputTokens: number }>(`/api/synthetic/usage/${encodeURIComponent(provider)}`);
+          if (data) usageResults[provider] = data;
         } catch { /* ignore */ }
       }),
     );
@@ -182,12 +179,9 @@ export function ModelPanel({ mode }: ModelPanelProps) {
         presets.filter((p) => p.remote && p.pricing).map((p) => p.provider).filter(Boolean),
       )] as string[];
       for (const provider of pricedProviders) {
-        apiFetch(`/api/synthetic/usage/${encodeURIComponent(provider)}`)
-          .then(async (res) => {
-            if (res.ok) {
-              const data = await res.json();
-              setProviderUsage((s) => ({ ...s, [provider]: data }));
-            }
+        fetchJson<{ spent: number; budget: number; inputTokens: number; outputTokens: number }>(`/api/synthetic/usage/${encodeURIComponent(provider)}`)
+          .then((data) => {
+            if (data) setProviderUsage((s) => ({ ...s, [provider]: data }));
           })
           .catch(() => {});
       }
@@ -226,9 +220,8 @@ export function ModelPanel({ mode }: ModelPanelProps) {
           method: "POST",
           body: JSON.stringify({ presetId }),
         });
-        const res = await apiFetch("/api/llama/config");
-        if (res.ok) {
-          const data: LlamaConfig = await res.json();
+        const data = await fetchJson<LlamaConfig>("/api/llama/config");
+        if (data) {
           setConfig(data);
           setActivePresetId(data.activePresetId);
         }
@@ -256,9 +249,8 @@ export function ModelPanel({ mode }: ModelPanelProps) {
 
   // Load persisted latest speeds on mount
   useEffect(() => {
-    apiFetch("/api/llama/speed-tests/latest")
-      .then((res) => res.ok ? res.json() : {})
-      .then((data) => setMeasuredSpeeds(data))
+    fetchJson<Record<string, number>>("/api/llama/speed-tests/latest")
+      .then((data) => setMeasuredSpeeds(data ?? {}))
       .catch(() => {});
   }, []);
 

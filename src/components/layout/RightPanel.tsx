@@ -6,7 +6,7 @@ import type { ScreenshotsRefHandle } from "../screenshots/ScreenshotsView";
 import type { DownloadsRefHandle } from "../downloads/DownloadsView";
 import { useConversationStore } from "../../stores/conversationStore.js";
 import { useUIStore } from "../../stores/uiStore.js";
-import { apiFetch } from "../../services/api";
+import { fetchJson } from "../../services/api";
 import type { DistroId } from "../terminal/distroIcons";
 import { startRecording, stopRecording } from "../../services/recordingService";
 import { DiagramPanelView } from "../diagram/DiagramPanelView";
@@ -99,9 +99,8 @@ export function RightPanel() {
   }, []);
 
   useEffect(() => {
-    apiFetch("/api/system/distro")
-      .then((r) => r.ok ? r.json() : null)
-      .then((data: { distro: string } | null) => {
+    fetchJson<{ distro: string }>("/api/system/distro")
+      .then((data) => {
         if (data) setLocalDistro((data.distro as DistroId) || "unknown");
       })
       .catch(() => {});

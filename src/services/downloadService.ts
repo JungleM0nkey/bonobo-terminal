@@ -1,5 +1,5 @@
 import type { DownloadItem } from "../types/downloads";
-import { apiFetch, getAuthToken } from "./api";
+import { apiFetch, fetchJson, getAuthToken } from "./api";
 
 /** Start a new download on the backend. Returns the initial item. */
 export async function startDownload(url: string, filename?: string): Promise<DownloadItem> {
@@ -46,9 +46,8 @@ export async function cancelAllDownloads(): Promise<void> {
 
 /** Fetch the list of all current downloads. */
 export async function fetchDownloads(): Promise<DownloadItem[]> {
-  const res = await apiFetch("/api/downloads");
-  if (!res.ok) return [];
-  const list = await res.json();
+  const list = await fetchJson<Record<string, unknown>[]>("/api/downloads");
+  if (!list) return [];
   return list.map(mapEntry);
 }
 

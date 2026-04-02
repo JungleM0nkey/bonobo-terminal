@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { apiFetch } from "../services/api";
+import { fetchJson } from "../services/api";
 import { VRAM_POLL_MS } from "../config/timing";
 
 export interface ResourceStats {
@@ -22,8 +22,7 @@ let intervalId: ReturnType<typeof setInterval> | null = null;
 let lastStats: ResourceStats | null = null;
 
 function poll() {
-  apiFetch("/api/system/vram")
-    .then((r) => (r.ok ? r.json() : null))
+  fetchJson<ResourceStats>("/api/system/vram")
     .then((data) => {
       if (data?.usedMB != null && data?.totalMB != null) {
         lastStats = {

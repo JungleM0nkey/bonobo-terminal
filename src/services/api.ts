@@ -46,6 +46,16 @@ export async function apiFetch(
   return response;
 }
 
+/**
+ * Typed JSON fetch — returns parsed T on success, null on HTTP error.
+ * Caller handles .catch() and error logging where needed.
+ */
+export async function fetchJson<T>(url: string, init?: RequestInit): Promise<T | null> {
+  const res = await apiFetch(url, init);
+  if (!res.ok) return null;
+  return res.json() as Promise<T>;
+}
+
 /** Build a WebSocket URL (token is sent as first message after connection). */
 export function wsUrl(path: string): string {
   const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
