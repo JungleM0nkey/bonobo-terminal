@@ -4,7 +4,6 @@ import {
   selectToolsWithMeta,
   needsApproval,
   getRiskTier,
-  DISCOVERABLE_TOOL_NAMES,
 } from "./toolRouter.js";
 
 describe("selectTools", () => {
