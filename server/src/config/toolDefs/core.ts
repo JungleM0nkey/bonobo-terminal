@@ -165,7 +165,7 @@ export const META_TOOLS: ToolDefinition[] = [
   },
   {
     name: "call_tool",
-    description: "Execute a discovered tool. This is the ONLY way to run tools found via find_tool -- you CANNOT call them directly. Always use call_tool with the exact tool_name and args from find_tool results.",
+    description: "Execute any registered tool by name. Use this to invoke tools found via find_tool, or any tool not in your current tool list. Pass the exact tool_name and args.",
     parameters: {
       type: "object",
       properties: {

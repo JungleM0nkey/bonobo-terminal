@@ -7,7 +7,7 @@ import {
 } from "./toolRouter.js";
 
 describe("selectTools", () => {
-  it("always includes core tools + run_code", () => {
+  it("always includes core tools + run_code + meta-tools", () => {
     const tools = selectTools("hello");
     const names = tools.map((t) => t.name);
     expect(names).toContain("exec_command");
@@ -21,7 +21,9 @@ describe("selectTools", () => {
     expect(names).toContain("save_memory");
     expect(names).toContain("search_memory");
     expect(names).toContain("run_code");
-    expect(tools.length).toBe(11); // 8 core + 2 memory + 1 run_code
+    expect(names).toContain("find_tool");
+    expect(names).toContain("call_tool");
+    expect(tools.length).toBe(13); // 8 core + 2 memory + 1 run_code + 2 meta
   });
 
   it("loads code search tools for search-related messages", () => {
@@ -30,8 +32,8 @@ describe("selectTools", () => {
     expect(names).toContain("search_code");
     expect(names).toContain("find_files");
     expect(names).toContain("search_code_structural");
-    expect(names).toContain("list_symbols");
-    expect(tools.length).toBe(15); // 11 core + 4 search
+    // list_symbols may be capped out at 16-tool limit (13 always-on + 3 code search = 16)
+    expect(tools.length).toBe(16); // capped at 16
   });
 
   it("loads code search tools for grep keyword", () => {
@@ -173,18 +175,16 @@ describe("selectToolsWithMeta (remote)", () => {
     expect(result.triggersFired).toContain("video");
   });
 
-  it("injects meta-tools (find_tool, call_tool) for remote models", () => {
-    const result = selectToolsWithMeta("hello", { remote: true });
-    const names = result.tools.map((t) => t.name);
-    expect(names).toContain("find_tool");
-    expect(names).toContain("call_tool");
-  });
+  it("includes meta-tools for both local and remote models", () => {
+    const localResult = selectToolsWithMeta("hello", { remote: false });
+    const localNames = localResult.tools.map((t) => t.name);
+    expect(localNames).toContain("find_tool");
+    expect(localNames).toContain("call_tool");
 
-  it("does not inject meta-tools for local models", () => {
-    const result = selectToolsWithMeta("hello", { remote: false });
-    const names = result.tools.map((t) => t.name);
-    expect(names).not.toContain("find_tool");
-    expect(names).not.toContain("call_tool");
+    const remoteResult = selectToolsWithMeta("hello", { remote: true });
+    const remoteNames = remoteResult.tools.map((t) => t.name);
+    expect(remoteNames).toContain("find_tool");
+    expect(remoteNames).toContain("call_tool");
   });
 
   it("raises tool cap to 24 for remote models", () => {

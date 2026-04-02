@@ -30,6 +30,7 @@ const ALWAYS_ON_TOOLS: ToolDefinition[] = [
   ...CORE_TOOL_DEFINITIONS,
   ...MEMORY_TOOLS.filter((t) => t.name === "save_memory" || t.name === "search_memory"),
   ...RUN_CODE_TOOLS,
+  ...META_TOOLS,
 ];
 
 export {
@@ -292,17 +293,6 @@ export function selectToolsWithMeta(message: string, opts?: SelectToolsOptions):
           tools.push(tool);
           addedNames.add(tool.name);
         }
-      }
-    }
-  }
-
-  // Remote models: inject meta-tools (find_tool + call_tool) as supplementary
-  // discovery mechanism for tools the keyword router didn't match.
-  if (isRemote) {
-    for (const tool of META_TOOLS) {
-      if (!addedNames.has(tool.name)) {
-        tools.push(tool);
-        addedNames.add(tool.name);
       }
     }
   }
