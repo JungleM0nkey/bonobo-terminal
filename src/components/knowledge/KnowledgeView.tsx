@@ -14,7 +14,6 @@ import {
   IconChecklist,
   IconBell,
   IconChevronDown,
-  IconRefresh,
 } from "@tabler/icons-react";
 import {
   fetchDocuments,
@@ -27,6 +26,7 @@ import {
 } from "../../services/knowledgeService";
 import type { DocumentSummary, MemorySummary, KbStatus } from "../../services/knowledgeService";
 import { formatBytes, formatDateShort } from "../../utils/formatters";
+import { useAppStore } from "../../stores/appStore";
 import { StreamingMarkdown } from "../chat/StreamingMarkdown";
 import classes from "./KnowledgeView.module.css";
 
@@ -196,12 +196,6 @@ export function KnowledgeView({ onUploadRef }: Props = {}) {
     fileInputRef.current?.click();
   }, []);
 
-  const handleRefreshStatus = useCallback(() => {
-    fetchKbStatus()
-      .then(setKbStatus)
-      .catch(() => {});
-  }, []);
-
   // Expose upload trigger to parent tab bar
   useEffect(() => {
     if (onUploadRef) onUploadRef.current = handleUploadClick;
@@ -237,16 +231,21 @@ export function KnowledgeView({ onUploadRef }: Props = {}) {
     });
   }, []);
 
-  // Re-fetch memories when save_memory completes during chat or after auto-extraction
+  // Re-fetch memories when save_memory completes during chat
+  const memorySavedSeq = useAppStore((s) => s.memorySavedSeq);
   useEffect(() => {
-    const refresh = () => { fetchMemories().then(setMemories).catch(() => {}); };
-    window.addEventListener("ta:memory-saved", refresh);
-    window.addEventListener("ta:message-complete", refresh);
-    return () => {
-      window.removeEventListener("ta:memory-saved", refresh);
-      window.removeEventListener("ta:message-complete", refresh);
-    };
-  }, []);
+    if (memorySavedSeq > 0) {
+      fetchMemories().then(setMemories).catch(() => {});
+    }
+  }, [memorySavedSeq]);
+
+  // Re-fetch documents when knowledge base is updated (e.g. /save-knowledge)
+  const knowledgeUpdatedSeq = useAppStore((s) => s.knowledgeUpdatedSeq);
+  useEffect(() => {
+    if (knowledgeUpdatedSeq > 0) {
+      fetchDocuments().then(setDocuments).catch(() => {});
+    }
+  }, [knowledgeUpdatedSeq]);
 
   const handleFileChange = useCallback(
     async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -256,7 +255,7 @@ export function KnowledgeView({ onUploadRef }: Props = {}) {
       setUploading(true);
       try {
         await uploadDocument(file);
-        const updated = await fetchDocuments().catch(() => [] as DocumentSummary[]);
+        const updated = await fetchDocuments();
         setDocuments(updated);
       } catch (err) {
         const msg = err instanceof Error ? err.message : "Upload failed";
@@ -271,6 +270,7 @@ export function KnowledgeView({ onUploadRef }: Props = {}) {
   const handleDeleteDocument = useCallback((documentId: string) => {
     setDeleting((prev) => new Set(prev).add(`doc-${documentId}`));
     deleteDocument(documentId).catch(() => {
+      notifications.show({ title: "Delete failed", message: "Could not delete document", color: "red" });
       fetchDocuments().then(setDocuments).catch(() => {});
     });
   }, []);
@@ -278,6 +278,7 @@ export function KnowledgeView({ onUploadRef }: Props = {}) {
   const handleDeleteMemory = useCallback((id: string) => {
     setDeleting((prev) => new Set(prev).add(`mem-${id}`));
     deleteMemory(id).catch(() => {
+      notifications.show({ title: "Delete failed", message: "Could not delete memory", color: "red" });
       fetchMemories().then(setMemories).catch(() => {});
     });
   }, []);
@@ -360,67 +361,58 @@ export function KnowledgeView({ onUploadRef }: Props = {}) {
           {uploading && " \u00b7 uploading..."}
         </span>
         {kbStatus && (
-          <div className={classes.serviceIndicators}>
-            <span className={classes.serviceChip} data-online={kbStatus.qdrant || undefined}>
-              <span className={classes.serviceDot} />
-              qdrant
-            </span>
-            <span className={classes.serviceChip} data-online={kbStatus.embedding.online || undefined}>
-              <span className={classes.serviceDot} />
-              {kbStatus.embedding.model || "embeddings"}
-            </span>
-            <button
-              className={classes.statsToggle}
-              onClick={() => setStatsOpen((o) => !o)}
-              title={statsOpen ? "Hide details" : "Show details"}
-            >
-              <IconChevronDown size={12} style={{ transform: statsOpen ? "rotate(180deg)" : "none", transition: "transform 150ms ease" }} />
-            </button>
-          </div>
+          <button
+            className={classes.serviceToggle}
+            onClick={() => setStatsOpen((o) => !o)}
+            title={statsOpen ? "Hide details" : "Show details"}
+          >
+            <span className={classes.serviceDot} data-online={kbStatus.qdrant || undefined} />
+            <span className={classes.serviceDot} data-online={kbStatus.embedding.online || undefined} />
+            <span className={classes.serviceToggleLabel}>Service Details</span>
+            <IconChevronDown size={10} className={classes.serviceToggleChevron} data-open={statsOpen || undefined} />
+          </button>
         )}
       </div>
 
       {/* ── Expandable service details ── */}
       {statsOpen && kbStatus && (
         <div className={classes.statsPanel}>
-          <div className={classes.statsPanelHeader}>
-            <span className={classes.statsPanelTitle}>Service Details</span>
-            <button className={classes.statsRefresh} onClick={handleRefreshStatus} title="Refresh">
-              <IconRefresh size={12} />
-            </button>
+          <div className={classes.statsGrid}>
+            {kbStatus.qdrantStats && (
+              <div className={classes.statsSection}>
+                <div className={classes.statsSectionHeader}>
+                  <span className={classes.statsSectionDot} data-online={kbStatus.qdrant || undefined} />
+                  Qdrant
+                </div>
+                <div className={classes.statsSectionBody}>
+                  <div className={classes.statsRow}><span className={classes.statsKey}>Collection</span><span className={classes.statsVal}>{kbStatus.qdrantStats.collectionName}</span></div>
+                  <div className={classes.statsRow}><span className={classes.statsKey}>Host</span><span className={classes.statsVal}>{kbStatus.qdrantStats.host.replace(/^https?:\/\//, "")}</span></div>
+                  <div className={classes.statsRow}><span className={classes.statsKey}>Points</span><span className={classes.statsVal}>{kbStatus.qdrantStats.pointCount.toLocaleString()}</span></div>
+                  <div className={classes.statsRow}><span className={classes.statsKey}>Segments</span><span className={classes.statsVal}>{kbStatus.qdrantStats.segmentCount}</span></div>
+                  <div className={classes.statsRow}><span className={classes.statsKey}>Vectors</span><span className={classes.statsVal}>{kbStatus.qdrantStats.vectorSize}-dim {kbStatus.qdrantStats.distance}</span></div>
+                  <div className={classes.statsRow}><span className={classes.statsKey}>Disk</span><span className={classes.statsVal}>{(kbStatus.qdrantStats.diskUsageBytes / (1024 * 1024)).toFixed(2)} MB</span></div>
+                </div>
+              </div>
+            )}
+            {kbStatus.embeddingStats && (
+              <div className={classes.statsSection}>
+                <div className={classes.statsSectionHeader}>
+                  <span className={classes.statsSectionDot} data-online={kbStatus.embedding.online || undefined} />
+                  Embeddings
+                </div>
+                <div className={classes.statsSectionBody}>
+                  <div className={classes.statsRow}><span className={classes.statsKey}>Model</span><span className={classes.statsVal}>{kbStatus.embeddingStats.model}</span></div>
+                  {kbStatus.embeddingStats.family && <div className={classes.statsRow}><span className={classes.statsKey}>Family</span><span className={classes.statsVal}>{kbStatus.embeddingStats.family}</span></div>}
+                  {kbStatus.embeddingStats.quantization && <div className={classes.statsRow}><span className={classes.statsKey}>Quantization</span><span className={classes.statsVal}>{kbStatus.embeddingStats.quantization}</span></div>}
+                  {kbStatus.embeddingStats.parameterSize && <div className={classes.statsRow}><span className={classes.statsKey}>Parameters</span><span className={classes.statsVal}>{kbStatus.embeddingStats.parameterSize}</span></div>}
+                  <div className={classes.statsRow}><span className={classes.statsKey}>Dimensions</span><span className={classes.statsVal}>{kbStatus.embeddingStats.dimensions}</span></div>
+                  <div className={classes.statsRow}><span className={classes.statsKey}>Host</span><span className={classes.statsVal}>{kbStatus.embeddingStats.host.replace(/^https?:\/\//, "")}</span></div>
+                  <div className={classes.statsRow}><span className={classes.statsKey}>Cache</span><span className={classes.statsVal}>{kbStatus.embeddingStats.cache.size}/{kbStatus.embeddingStats.cache.maxSize} entries</span></div>
+                  <div className={classes.statsRow}><span className={classes.statsKey}>Hit rate</span><span className={classes.statsVal}>{(kbStatus.embeddingStats.cache.hitRate * 100).toFixed(1)}% ({kbStatus.embeddingStats.cache.hits}h / {kbStatus.embeddingStats.cache.misses}m)</span></div>
+                </div>
+              </div>
+            )}
           </div>
-          {kbStatus.qdrantStats && (
-            <div className={classes.statsSection}>
-              <div className={classes.statsSectionTitle}>Qdrant</div>
-              <table className={classes.statsTable}>
-                <tbody>
-                  <tr><td>Collection</td><td>{kbStatus.qdrantStats.collectionName}</td></tr>
-                  <tr><td>Host</td><td>{kbStatus.qdrantStats.host.replace(/^https?:\/\//, "")}</td></tr>
-                  <tr><td>Points</td><td>{kbStatus.qdrantStats.pointCount.toLocaleString()}</td></tr>
-                  <tr><td>Segments</td><td>{kbStatus.qdrantStats.segmentCount}</td></tr>
-                  <tr><td>Vectors</td><td>{kbStatus.qdrantStats.vectorSize}-dim {kbStatus.qdrantStats.distance}</td></tr>
-                  <tr><td>Disk</td><td>{(kbStatus.qdrantStats.diskUsageBytes / (1024 * 1024)).toFixed(2)} MB</td></tr>
-                </tbody>
-              </table>
-            </div>
-          )}
-          {kbStatus.embeddingStats && (
-            <div className={classes.statsSection}>
-              <div className={classes.statsSectionTitle}>Embeddings</div>
-              <table className={classes.statsTable}>
-                <tbody>
-                  <tr><td>Model</td><td>{kbStatus.embeddingStats.model}</td></tr>
-                  {kbStatus.embeddingStats.family && <tr><td>Family</td><td>{kbStatus.embeddingStats.family}</td></tr>}
-                  {kbStatus.embeddingStats.quantization && <tr><td>Quantization</td><td>{kbStatus.embeddingStats.quantization}</td></tr>}
-                  {kbStatus.embeddingStats.parameterSize && <tr><td>Parameters</td><td>{kbStatus.embeddingStats.parameterSize}</td></tr>}
-                  <tr><td>Dimensions</td><td>{kbStatus.embeddingStats.dimensions}</td></tr>
-                  <tr><td>Host</td><td>{kbStatus.embeddingStats.host.replace(/^https?:\/\//, "")}</td></tr>
-                  <tr><td>Cache</td><td>{kbStatus.embeddingStats.cache.size}/{kbStatus.embeddingStats.cache.maxSize} entries</td></tr>
-                  <tr><td>Hit rate</td><td>{(kbStatus.embeddingStats.cache.hitRate * 100).toFixed(1)}% ({kbStatus.embeddingStats.cache.hits}h / {kbStatus.embeddingStats.cache.misses}m)</td></tr>
-                </tbody>
-              </table>
-            </div>
-          )}
           {!kbStatus.qdrantStats && !kbStatus.embeddingStats && (
             <Text size="xs" c="dimmed" style={{ padding: "8px 0" }}>Service stats unavailable</Text>
           )}

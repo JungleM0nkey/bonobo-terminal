@@ -83,7 +83,7 @@ export function createStreamCallbacks(opts: StreamCallbacksOptions) {
       // Notify KnowledgeView when a memory is saved successfully
       const toolName = state.pendingToolCalls.get(data.tool_call_id);
       if (toolName === "save_memory" && resultStatus === "done") {
-        window.dispatchEvent(new CustomEvent("ta:memory-saved"));
+        useAppStore.getState().signalMemorySaved();
       }
       state.pendingToolCalls.delete(data.tool_call_id);
     },
@@ -171,7 +171,7 @@ export function createStreamCallbacks(opts: StreamCallbacksOptions) {
         }
       }
       // Notify listeners (MemoryGraphView, etc.) that the response is complete
-      window.dispatchEvent(new CustomEvent("ta:message-complete"));
+      useAppStore.getState().signalMessageComplete();
     },
     onError: (error: Error) => {
       if (state.rafId !== null) { cancelAnimationFrame(state.rafId); state.rafId = null; }

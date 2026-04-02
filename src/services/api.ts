@@ -1,3 +1,5 @@
+import { emitAuthRequired } from "../utils/events.js";
+
 const TOKEN_KEY = "ta-auth-token";
 
 /** Get the stored auth token. */
@@ -38,7 +40,7 @@ export async function apiFetch(
   const response = await fetch(input, { ...init, headers });
 
   if (response.status === 401) {
-    window.dispatchEvent(new CustomEvent("ta:auth-required"));
+    emitAuthRequired();
   }
 
   return response;

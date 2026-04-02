@@ -47,6 +47,8 @@ export async function handleSaveKnowledgeCommand(args: string, conversationId: s
     if (result.duplicate) {
       return { systemMessage: "This conversation is already in the knowledge base.", toast: true };
     }
+    // Notify KnowledgeView to refresh its document list
+    useAppStore.getState().signalKnowledgeUpdated();
     return {
       systemMessage: `Saved to knowledge base: **${result.filename}** (${result.chunkCount} chunks)`,
       toast: true,

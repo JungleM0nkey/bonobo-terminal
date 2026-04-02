@@ -1,5 +1,6 @@
 import type { ChatMessage } from "../types/chat";
 import { getAuthToken } from "./api";
+import { emitAuthRequired } from "../utils/events.js";
 
 interface SSECallbacks {
   onToken: (token: string) => void;
@@ -33,8 +34,10 @@ async function readSSEStream(
 ): Promise<void> {
   const decoder = new TextDecoder();
   let buffer = "";
-  /** Client-side stale detection: if no chunk arrives in 90s, treat as dead stream. */
-  const STALE_TIMEOUT_MS = 90_000;
+  /** Client-side stale detection: if no chunk arrives in 180s, treat as dead stream.
+   *  Set to 180s to accommodate long-running tool operations (e.g. ComfyUI startup
+   *  takes 90-150s with progress heartbeats every ~15s). */
+  const STALE_TIMEOUT_MS = 180_000;
 
   try {
     while (true) {
@@ -42,7 +45,7 @@ async function readSSEStream(
       let staleTimerId: ReturnType<typeof setTimeout> | undefined;
       const staleTimer = new Promise<never>((_, reject) => {
         staleTimerId = setTimeout(
-          () => reject(new Error("No data from server for 90s — stream may be dead")),
+          () => reject(new Error("No data from server for 180s — stream may be dead")),
           STALE_TIMEOUT_MS
         );
       });
@@ -192,7 +195,7 @@ export async function streamChat(
 
   if (!response.ok) {
     if (response.status === 401) {
-      window.dispatchEvent(new CustomEvent("ta:auth-required"));
+      emitAuthRequired();
     }
     throw new Error(`Chat request failed: ${response.status} ${response.statusText}`);
   }
@@ -238,7 +241,7 @@ export async function streamChatWithFile(
 
   if (!response.ok) {
     if (response.status === 401) {
-      window.dispatchEvent(new CustomEvent("ta:auth-required"));
+      emitAuthRequired();
     }
     // Try to extract server error message for user-friendly display
     let errorMsg = `Chat upload failed: ${response.status} ${response.statusText}`;

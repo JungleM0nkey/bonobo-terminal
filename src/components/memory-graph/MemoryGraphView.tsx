@@ -453,14 +453,13 @@ function MemoryGraphInner() {
   }, [fetchGraph]);
 
   // Live refresh after assistant response completes
+  const messageCompleteSeq = useAppStore((s) => s.messageCompleteSeq);
   useEffect(() => {
-    const handler = () => {
+    if (messageCompleteSeq > 0) {
       if (debounceRef.current) clearTimeout(debounceRef.current);
       debounceRef.current = setTimeout(fetchGraph, GRAPH_POST_RESPONSE_MS);
-    };
-    window.addEventListener("ta:message-complete", handler);
-    return () => window.removeEventListener("ta:message-complete", handler);
-  }, [fetchGraph]);
+    }
+  }, [messageCompleteSeq, fetchGraph]);
 
   // ── Node click -> select + scroll chat ─────────────────────
 
@@ -469,11 +468,7 @@ function MemoryGraphInner() {
       const n = asNode(node);
       setSelectedNode((prev) => (prev?.id === n.id ? null : n));
       if (n.messageIndex != null && n.messageIndex >= 0) {
-        window.dispatchEvent(
-          new CustomEvent("ta:scroll-to-message", {
-            detail: { index: n.messageIndex },
-          }),
-        );
+        useAppStore.getState().scrollToMessage(n.messageIndex);
       }
     },
     [],

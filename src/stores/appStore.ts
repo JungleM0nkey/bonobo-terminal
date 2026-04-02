@@ -100,6 +100,20 @@ interface UISlice {
   setRecording: (active: boolean) => void;
   showToast: (message: string) => void;
   clearToast: () => void;
+  /** Signal counters — replace ta:* custom window events. Consumers useEffect on value. */
+  memorySavedSeq: number;
+  messageCompleteSeq: number;
+  presetChangedSeq: number;
+  knowledgeUpdatedSeq: number;
+  llamaOnlineSeq: number;
+  scrollToMessageIndex: number | null;
+  signalMemorySaved: () => void;
+  signalMessageComplete: () => void;
+  signalPresetChanged: () => void;
+  signalKnowledgeUpdated: () => void;
+  signalLlamaOnline: () => void;
+  scrollToMessage: (index: number) => void;
+  clearScrollToMessage: () => void;
 }
 
 interface PendingToolCall {
@@ -118,6 +132,7 @@ interface DownloadSlice {
   addDownload: (item: DownloadItem) => void;
   updateDownload: (id: string, update: Partial<DownloadItem>) => void;
   removeDownload: (id: string) => void;
+  clearDownloads: () => void;
 }
 
 interface ToolSlice {
@@ -323,6 +338,19 @@ export const useAppStore = create<AppStore>()(
       setRecording: (active) => set({ recording: active }),
       showToast: (message) => set({ toastMessage: message }),
       clearToast: () => set({ toastMessage: null }),
+      memorySavedSeq: 0,
+      messageCompleteSeq: 0,
+      presetChangedSeq: 0,
+      knowledgeUpdatedSeq: 0,
+      llamaOnlineSeq: 0,
+      scrollToMessageIndex: null,
+      signalMemorySaved: () => set((s) => ({ memorySavedSeq: s.memorySavedSeq + 1 })),
+      signalMessageComplete: () => set((s) => ({ messageCompleteSeq: s.messageCompleteSeq + 1 })),
+      signalPresetChanged: () => set((s) => ({ presetChangedSeq: s.presetChangedSeq + 1 })),
+      signalKnowledgeUpdated: () => set((s) => ({ knowledgeUpdatedSeq: s.knowledgeUpdatedSeq + 1 })),
+      signalLlamaOnline: () => set((s) => ({ llamaOnlineSeq: s.llamaOnlineSeq + 1 })),
+      scrollToMessage: (index) => set({ scrollToMessageIndex: index }),
+      clearScrollToMessage: () => set({ scrollToMessageIndex: null }),
       diagramPanelSvg: null,
       openDiagramPanel: (svg) => set({ diagramPanelSvg: svg, activeRightTab: "diagram" }),
       closeDiagramPanel: () => set((s) => ({
@@ -373,6 +401,7 @@ export const useAppStore = create<AppStore>()(
           next.delete(id);
           return { downloads: next };
         }),
+      clearDownloads: () => set({ downloads: new Map() }),
     }),
     {
       name: "bonobo-terminal-settings",

@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { apiFetch } from "../../services/api";
+import { useAppStore } from "../../stores/appStore";
 import classes from "./ToolBudgetBar.module.css";
 
 interface LastToolSelection {
@@ -37,11 +38,15 @@ export function ToolBudgetBar({ onTriggersLoaded }: ToolBudgetBarProps) {
 
   useEffect(() => {
     fetchData();
-    // Refresh after each message response
-    const handler = () => { fetchData(); };
-    window.addEventListener("ta:message-complete", handler);
-    return () => window.removeEventListener("ta:message-complete", handler);
   }, [fetchData]);
+
+  // Refresh after each message response
+  const messageCompleteSeq = useAppStore((s) => s.messageCompleteSeq);
+  useEffect(() => {
+    if (messageCompleteSeq > 0) {
+      fetchData();
+    }
+  }, [messageCompleteSeq, fetchData]);
 
   if (!selection) {
     return (

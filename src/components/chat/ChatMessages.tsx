@@ -3,6 +3,7 @@ import { Stack, ScrollArea } from "@mantine/core";
 import { ChatMessage } from "./ChatMessage";
 import type { ChatMessage as ChatMessageType, InlineToolCall } from "../../types/chat";
 import type { RiskTier } from "../../types/tools";
+import { useAppStore } from "../../stores/appStore";
 
 interface PendingApprovalEntry {
   toolCall: InlineToolCall & { riskTier?: RiskTier; approvalIndex?: number; approvalTotal?: number };
@@ -43,29 +44,29 @@ export function ChatMessages({ messages, streamingMessageId, model, pendingAppro
     vp.scrollTo({ top: vp.scrollHeight, behavior: streamingMessageId ? "instant" : "smooth" });
   }, [messages.length, messages[messages.length - 1]?.content, messages[messages.length - 1]?.inlineToolCalls?.length, streamingMessageId, approvalCount]);
 
-  // Listen for scroll-to-message events from the 3D memory graph
+  // Listen for scroll-to-message signals from the 3D memory graph (via store)
+  const scrollToMessageIndex = useAppStore((s) => s.scrollToMessageIndex);
+  const clearScrollToMessage = useAppStore((s) => s.clearScrollToMessage);
   useEffect(() => {
-    const handler = (e: Event) => {
-      const { index } = (e as CustomEvent<{ index: number }>).detail;
-      const vp = viewportRef.current;
-      if (!vp || index < 0 || index >= messages.length) return;
-      // Find the message element by its position in the stack
-      const children = vp.querySelectorAll("[data-message-index]");
-      const target = children[index] as HTMLElement | undefined;
-      if (target) {
-        target.scrollIntoView({ behavior: "smooth", block: "center" });
-        // Brief highlight effect
-        target.style.outline = "1px solid rgba(59,130,246,0.5)";
-        target.style.outlineOffset = "-1px";
-        setTimeout(() => {
-          target.style.outline = "";
-          target.style.outlineOffset = "";
-        }, 2000);
-      }
-    };
-    window.addEventListener("ta:scroll-to-message", handler);
-    return () => window.removeEventListener("ta:scroll-to-message", handler);
-  }, [messages.length]);
+    if (scrollToMessageIndex == null) return;
+    const index = scrollToMessageIndex;
+    clearScrollToMessage();
+    const vp = viewportRef.current;
+    if (!vp || index < 0 || index >= messages.length) return;
+    // Find the message element by its position in the stack
+    const children = vp.querySelectorAll("[data-message-index]");
+    const target = children[index] as HTMLElement | undefined;
+    if (target) {
+      target.scrollIntoView({ behavior: "smooth", block: "center" });
+      // Brief highlight effect
+      target.style.outline = "1px solid rgba(59,130,246,0.5)";
+      target.style.outlineOffset = "-1px";
+      setTimeout(() => {
+        target.style.outline = "";
+        target.style.outlineOffset = "";
+      }, 2000);
+    }
+  }, [scrollToMessageIndex, clearScrollToMessage, messages.length]);
 
   if (messages.length === 0) {
     return <div style={{ height: "100%" }} />;

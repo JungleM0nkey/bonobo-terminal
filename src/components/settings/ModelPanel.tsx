@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { Button, Tooltip, Loader, PasswordInput } from "@mantine/core";
+import { Button, Tooltip, Loader } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { FEEDBACK_RESET_MS } from "../../config/timing";
 import {
@@ -16,6 +16,8 @@ import {
   IconChevronDown,
   IconRefresh,
   IconGauge,
+  IconPlayerPlay,
+  IconCheck,
 } from "@tabler/icons-react";
 import { useVram } from "../../hooks/useVram";
 import { apiFetch } from "../../services/api";
@@ -26,10 +28,6 @@ import { formatQuotaRenewal, extractTags, formatContext, extractSpeed, formatFil
 import { InferenceTuning } from "./InferenceTuning";
 import { SpeedTestModal } from "./SpeedTestModal";
 import classes from "./ModelPanel.module.css";
-
-const API_KEY_INPUT_STYLES = {
-  input: { fontFamily: "var(--font-mono)", fontSize: "10px", borderRadius: 0 },
-} as const;
 
 const TAG_META: Record<PresetTag, { cls: string; icon: React.ReactNode }> = {
   thinking: { cls: classes.tagThinking, icon: <IconBulb size={11} stroke={2} /> },
@@ -62,6 +60,7 @@ export function ModelPanel({ mode }: ModelPanelProps) {
   const [presets, setPresets] = useState<ModelPreset[]>([]);
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
   const [swapping, setSwapping] = useState(false);
+  const [swapError, setSwapError] = useState<string | null>(null);
   const [localCollapsed, setLocalCollapsed] = useState(true);
   const resources = useVram();
 
@@ -85,14 +84,12 @@ export function ModelPanel({ mode }: ModelPanelProps) {
   // Synthetic quota (kept for backward compat with appStore)
   const [syntheticStatus, setSyntheticStatus] = useState<SyntheticStatusData | null>(null);
 
-  // API key inputs per provider (debounced auto-save)
-  const [apiKeyInputs, setApiKeyInputs] = useState<Record<string, string>>({});
-  const [apiKeySaving, setApiKeySaving] = useState<Record<string, boolean>>({});
-  const [debouncedApiKeys] = useDebouncedValue(apiKeyInputs, 800);
-
   // Crash history
   const [crashHistory, setCrashHistory] = useState<CrashRecord[]>([]);
   const [crashExpanded, setCrashExpanded] = useState(false);
+
+  // Fetch error state
+  const [fetchError, setFetchError] = useState(false);
 
   // Store
   const authToken = useAppStore((s) => s.authToken);
@@ -121,9 +118,11 @@ export function ModelPanel({ mode }: ModelPanelProps) {
       }
       if (presetsRes.ok) {
         setPresets(await presetsRes.json());
+        setFetchError(false);
       }
     } catch (e) {
       console.debug("[ModelPanel] server not available:", e);
+      setFetchError(true);
     }
   }, []);
 
@@ -244,9 +243,9 @@ export function ModelPanel({ mode }: ModelPanelProps) {
       provider: activePreset.provider ?? null,
       pricing: activePreset.pricing ?? null,
       contextSize: activePreset.contextSize ?? null,
-      modelId: activePreset.remote && activePreset.remoteModelId
-        ? activePreset.remoteModelId
-        : activePreset.id,
+      // Always use preset.id so findPreset() can match it on the backend.
+      // Previously remote presets sent remoteModelId which findPreset() couldn't resolve.
+      modelId: activePreset.id,
       label: activePreset.label,
     });
   }, [activePreset, setActivePresetMeta]);
@@ -272,9 +271,11 @@ export function ModelPanel({ mode }: ModelPanelProps) {
           setActivePresetId(data.activePresetId);
         }
       } catch (e) {
-        console.debug("[ModelPanel] swap error (SSE will update):", e);
+        console.warn("[ModelPanel] swap failed:", e);
+        setSwapError(e instanceof Error ? e.message : "Swap failed — check server logs");
+        setTimeout(() => setSwapError(null), 5000);
       } finally {
-        window.dispatchEvent(new CustomEvent("ta:preset-changed"));
+        useAppStore.getState().signalPresetChanged();
         setSwapping(false);
       }
     },
@@ -311,35 +312,6 @@ export function ModelPanel({ mode }: ModelPanelProps) {
     }
   }, [config, authToken, setAuthToken]);
 
-  // Auto-save API keys after debounce
-  const savedKeysRef = useRef<Record<string, string>>({});
-  useEffect(() => {
-    for (const [provider, key] of Object.entries(debouncedApiKeys)) {
-      const trimmed = key?.trim();
-      if (!trimmed || trimmed === savedKeysRef.current[provider]) continue;
-      savedKeysRef.current[provider] = trimmed;
-
-      setApiKeySaving((s) => ({ ...s, [provider]: true }));
-      apiFetch("/api/synthetic/api-key", {
-        method: "PUT",
-        body: JSON.stringify({ provider, apiKey: trimmed }),
-      })
-        .then(async (res) => {
-          if (res.ok) {
-            const data = await res.json();
-            setProviderStatuses((s) => ({
-              ...s,
-              [provider]: { connected: data.connected, error: data.error },
-            }));
-          }
-        })
-        .catch(() => {})
-        .finally(() => {
-          setApiKeySaving((s) => ({ ...s, [provider]: false }));
-        });
-    }
-  }, [debouncedApiKeys]);
-
   const isRunning = llamaStatus === "running" || llamaStatus === "starting" || llamaStatus === "stopping";
 
   /* ── Render ────────────────────────────────────────────────── */
@@ -347,7 +319,14 @@ export function ModelPanel({ mode }: ModelPanelProps) {
   if (presets.length === 0) {
     return (
       <div className={classes.root}>
-        <Loader size="xs" />
+        {fetchError ? (
+          <div className={classes.fetchError}>
+            <span>Failed to load models</span>
+            <Button size="compact-xs" variant="subtle" onClick={fetchState}>Retry</Button>
+          </div>
+        ) : (
+          <Loader size="xs" />
+        )}
       </div>
     );
   }
@@ -370,7 +349,7 @@ export function ModelPanel({ mode }: ModelPanelProps) {
     <div className={classes.root}>
       {/* ── Local mode ── */}
       {mode === "local" && (() => {
-        const effectiveActiveId = isRunning ? activePresetId : null;
+        const effectiveActiveId = activePresetId;
         const activeLocal = effectiveActiveId ? localPresets.find((p) => p.id === effectiveActiveId) : null;
         const inactivePresets = activeLocal ? localPresets.filter((p) => p.id !== effectiveActiveId) : localPresets;
         const showOthers = !localCollapsed || !activeLocal;
@@ -397,6 +376,7 @@ export function ModelPanel({ mode }: ModelPanelProps) {
                 <span className={classes.presetHeader}>
                   <span className={classes.presetNameRow}>
                     <span className={classes.presetName}>{p.label}</span>
+                    {isActive && llamaStatus === "running" && <span className={classes.activeBadge}><IconCheck size={9} stroke={2.5} /> Active</span>}
                     {fileSize && <span className={classes.presetFileSize}>{fileSize}</span>}
                   </span>
                   <span className={classes.presetMeta}>
@@ -404,7 +384,9 @@ export function ModelPanel({ mode }: ModelPanelProps) {
                     {ctx && <span className={classes.presetCtx}>{ctx}</span>}
                   </span>
                 </span>
-                {p.briefDescription && <span className={classes.presetDesc}>{p.briefDescription}</span>}
+                {isLoading
+                  ? <span className={classes.presetPhase}>{llamaStatus === "stopping" ? "Stopping previous model..." : llamaStatus === "starting" ? "Loading model..." : "Switching..."}</span>
+                  : p.briefDescription && <span className={classes.presetDesc}>{p.briefDescription}</span>}
                 {tags.length > 0 && (
                   <span className={classes.presetTags}>
                     {tags.map((t) => (
@@ -484,7 +466,7 @@ export function ModelPanel({ mode }: ModelPanelProps) {
                         {resources.ramUsedMB != null && resources.ramTotalMB != null && (
                           <span className={classes.resourceLabelRam}>RAM {(resources.ramUsedMB / 1024).toFixed(0)}/{(resources.ramTotalMB / 1024).toFixed(0)}G</span>
                         )}
-                        {isRunning && (() => {
+                        {isRunning ? (() => {
                           const isStopping = llamaStatus === "stopping" || actionLoading === "stop";
                           const actionsDisabled = isStopping || !!actionLoading;
                           return (
@@ -520,7 +502,21 @@ export function ModelPanel({ mode }: ModelPanelProps) {
                               </Tooltip>
                             </span>
                           );
-                        })()}
+                        })() : (llamaStatus === "stopped" || llamaStatus === "error") && (
+                          <span className={classes.resourceActions}>
+                            <Tooltip label="Start model">
+                              <span
+                                className={classes.presetStart}
+                                role="button"
+                                onClick={actionLoading ? undefined : () => handleAction("start")}
+                              >
+                                {actionLoading === "start"
+                                  ? <Loader size={10} color="var(--mantine-color-dimmed)" />
+                                  : <><IconPlayerPlay size={12} /> Start</>}
+                              </span>
+                            </Tooltip>
+                          </span>
+                        )}
                       </span>
                     </div>
                   )}
@@ -538,6 +534,10 @@ export function ModelPanel({ mode }: ModelPanelProps) {
                 </div>
               )}
             </div>
+
+            {swapError && (
+              <div className={classes.errorText}>{swapError}</div>
+            )}
 
             {llamaStatus === "error" && (
               <>
@@ -710,24 +710,6 @@ export function ModelPanel({ mode }: ModelPanelProps) {
                     );
                   })}
                 </div>
-
-                {/* API key input — always visible, auto-saves on paste/type */}
-                {!collapsed && (
-                  <div className={classes.apiKeyRow}>
-                    <PasswordInput
-                      placeholder={isConnected ? "Key set (paste to replace)" : `${provider} API key`}
-                      value={apiKeyInputs[provider] ?? ""}
-                      onChange={(e) => {
-                        const val = e.currentTarget.value;
-                        setApiKeyInputs((s) => ({ ...s, [provider]: val }));
-                      }}
-                      size="xs"
-                      style={{ flex: 1 }}
-                      styles={API_KEY_INPUT_STYLES}
-                    />
-                    {apiKeySaving[provider] && <Loader size={12} />}
-                  </div>
-                )}
 
                 {/* Error display (hide when it's just "no key set") */}
                 {!collapsed && status && !isConnected && status.error && !status.needsKey && (

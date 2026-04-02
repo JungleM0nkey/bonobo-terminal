@@ -17,6 +17,7 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { Loader, Text } from "@mantine/core";
+import { useAppStore } from "../../stores/appStore";
 import { apiFetch } from "../../services/api";
 import { buildGraph, type KnowledgeMapResponse, type KMapNodeData } from "./knowledgeMapData";
 import { KMapNode } from "./KMapNode";
@@ -92,19 +93,17 @@ function KnowledgeMapInner({ legendOpen }: { legendOpen: boolean }) {
   useEffect(() => {
     fetchData();
     // No polling — data fetched once on mount, then via manual refresh button
-    // or on model state changes (ta:llama-online / ta:preset-changed events below).
+    // or on model state changes (llamaOnlineSeq / presetChangedSeq signals below).
   }, [fetchData]);
 
   // ── Instant refresh on model state changes ──
+  const llamaOnlineSeq = useAppStore((s) => s.llamaOnlineSeq);
+  const presetChangedSeq = useAppStore((s) => s.presetChangedSeq);
   useEffect(() => {
-    const refresh = () => fetchData();
-    window.addEventListener("ta:llama-online", refresh);
-    window.addEventListener("ta:preset-changed", refresh);
-    return () => {
-      window.removeEventListener("ta:llama-online", refresh);
-      window.removeEventListener("ta:preset-changed", refresh);
-    };
-  }, [fetchData]);
+    if (llamaOnlineSeq > 0 || presetChangedSeq > 0) {
+      fetchData();
+    }
+  }, [llamaOnlineSeq, presetChangedSeq, fetchData]);
 
   // ── Node click → select + show detail panel ──
   const onNodeClick = useCallback(

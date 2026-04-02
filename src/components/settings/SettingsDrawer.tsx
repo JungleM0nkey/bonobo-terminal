@@ -13,6 +13,7 @@ import {
   IconCloud,
   IconTools,
   IconVideo,
+  IconApi,
 } from "@tabler/icons-react";
 import { ModelPanel } from "./ModelPanel";
 import { ExternalSourceSettings } from "./ExternalSourceSettings";
@@ -20,7 +21,9 @@ import { InfrastructureSettings } from "./InfrastructureSettings";
 import { BuiltinToolsSection } from "./BuiltinToolsSection";
 import { ToolBudgetBar } from "./ToolBudgetBar";
 import { VideoModelSelector } from "./VideoModelSelector";
+import { ApiKeysSection } from "./ApiKeysSection";
 import { useAppStore } from "../../stores/appStore";
+import { onAuthRequired } from "../../utils/events.js";
 import classes from "./SettingsDrawer.module.css";
 
 type SettingsTab = "local" | "remote" | "toolbox" | "general";
@@ -90,15 +93,14 @@ export function SettingsDrawer() {
     setActiveTriggers(triggers);
   }, []);
 
-  // Open settings drawer when auth is required (401 from any API call)
+  // Open settings drawer on General tab when auth is required (401 from any API call)
   useEffect(() => {
-    const handler = () => {
+    return onAuthRequired(() => {
+      useAppStore.setState({ settingsRequestedTab: "general" });
       if (!useAppStore.getState().settingsOpen) {
         toggleSettings();
       }
-    };
-    window.addEventListener("ta:auth-required", handler);
-    return () => window.removeEventListener("ta:auth-required", handler);
+    });
   }, [toggleSettings]);
 
   return (
@@ -108,8 +110,10 @@ export function SettingsDrawer() {
       withCloseButton={false}
       position="right"
       size={520}
+      lockScroll={false}
       styles={{
         header: { display: "none" },
+        content: { overflow: "hidden", display: "flex", flexDirection: "column" as const },
         body: {
           display: "flex",
           flexDirection: "column",
@@ -291,18 +295,27 @@ export function SettingsDrawer() {
               Authentication
             </div>
             <PasswordInput
-              description="Bearer token from server console or .auth-token file"
               value={authToken}
               onChange={(e) => setAuthToken(e.currentTarget.value)}
-              placeholder="Paste token here"
-              size="sm"
+              placeholder="Bearer token"
+              description="From server console or .auth-token file"
+              size="xs"
               styles={{
                 input: {
-                  fontFamily: "'JetBrains Mono', monospace",
-                  fontSize: "12px",
+                  fontFamily: "var(--font-mono)",
+                  fontSize: "10px",
+                  borderRadius: 0,
                 },
               }}
             />
+
+            <div className={classes.sectionDivider} />
+
+            <div className={classes.sectionLabel}>
+              <span className={classes.sectionLabelIcon}><IconApi size={13} /></span>
+              API Keys
+            </div>
+            <ApiKeysSection />
           </>
         )}
       </div>
