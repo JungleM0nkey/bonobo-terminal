@@ -279,7 +279,7 @@ class LtxService {
    * Ensure the LTX container is running and healthy. Starts the container
    * via SSH if needed, then polls /health until ready.
    */
-  async ensureRunning(signal?: AbortSignal): Promise<void> {
+  async ensureRunning(signal?: AbortSignal, onProgress?: (status: string) => void): Promise<void> {
     return this.withLock("ensureRunning", async () => {
       // Already running — verify with a quick health check to catch stale adoption
       if (this._state === "ready" || this._state === "busy") {
@@ -324,15 +324,19 @@ class LtxService {
 
       try {
         // Free RAM by stopping heavy containers
+        onProgress?.("Freeing RAM (stopping heavy containers)...");
         await this.freeRam();
 
         // RAM pre-flight (after freeing containers)
+        onProgress?.("Checking available RAM...");
         await this.checkRam();
 
         // VRAM pre-flight
+        onProgress?.("Checking GPU VRAM...");
         await this.checkVram();
 
         // Start ComfyUI process via startup script (nohup + background)
+        onProgress?.("Starting ComfyUI process...");
         const { exitCode, stderr } = await this.sshExec(
           `nohup bash ${LTX_DIR}/start.sh > /tmp/comfyui.log 2>&1 &`,
         );
@@ -346,8 +350,14 @@ class LtxService {
 
         log.info("ComfyUI process started, polling /system_stats...");
 
-        // Poll health
-        const deadline = Date.now() + HEALTH_POLL_TIMEOUT_MS;
+        // Poll health — emit progress every ~15s to keep SSE stream alive
+        // (frontend stale detection fires at 180s with no data)
+        const PROGRESS_INTERVAL_MS = 15_000;
+        const startMs = Date.now();
+        const deadline = startMs + HEALTH_POLL_TIMEOUT_MS;
+        let lastProgressMs = startMs;
+        onProgress?.("Waiting for ComfyUI to become ready...");
+
         while (Date.now() < deadline) {
           if (signal?.aborted) {
             throw new Error("ensureRunning aborted by caller");
@@ -368,6 +378,12 @@ class LtxService {
             this.setState("ready");
             log.info("LTX container is ready");
             return;
+          }
+
+          if (Date.now() - lastProgressMs >= PROGRESS_INTERVAL_MS) {
+            const totalElapsed = Math.round((Date.now() - startMs) / 1000);
+            onProgress?.(`Waiting for ComfyUI to load model... (${totalElapsed}s)`);
+            lastProgressMs = Date.now();
           }
 
           await new Promise((r) => setTimeout(r, HEALTH_POLL_INTERVAL_MS));

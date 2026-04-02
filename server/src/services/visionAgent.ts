@@ -17,7 +17,7 @@ import { getErrorMessage } from "../utils/errorMessage.js";
 import { stripThinkingBlock } from "../utils/stripThinking.js";
 import { createLogger } from "../utils/logger.js";
 import { MELMBOX_HOST } from "../config/networkRegistry.js";
-import { MODEL_PRESETS } from "../config/modelPresets.js";
+import { ALL_PRESETS } from "../config/modelPresets.js";
 
 const log = createLogger("vision-agent");
 
@@ -185,7 +185,7 @@ class VisionAgentClient extends RemoteServiceClient {
     signal?: AbortSignal,
   ): Promise<string | null> {
     // Find a remote preset with vision support
-    const visionPreset = MODEL_PRESETS.find(
+    const visionPreset = ALL_PRESETS.find(
       (p) => p.remote && p.vision && p.baseUrl && p.apiKeyEnv,
     );
     if (!visionPreset) {

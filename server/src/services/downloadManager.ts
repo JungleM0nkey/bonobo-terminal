@@ -264,6 +264,24 @@ class DownloadManager extends EventEmitter {
     return entry;
   }
 
+  /** Cancel all downloads, cleaning up partial files. Returns count removed. */
+  cancelAll(): number {
+    const ids = Array.from(this.downloads.keys());
+    for (const id of ids) {
+      const instance = this.instances.get(id);
+      if (instance) {
+        instance.destroy();
+        this.instances.delete(id);
+      }
+      const entry = this.downloads.get(id);
+      if (entry) this._cleanupChunks(entry.destPath);
+      this.downloads.delete(id);
+      this.emit("removed", id);
+    }
+    this._persist();
+    return ids.length;
+  }
+
   listDownloads(): DownloadEntry[] {
     return Array.from(this.downloads.values());
   }

@@ -74,7 +74,22 @@ async function doEnsureCollection(): Promise<void> {
         field_name: "source",
         field_schema: "keyword",
       });
+      await qdrant.createPayloadIndex(COLLECTION_NAME, {
+        field_name: "tags",
+        field_schema: "keyword",
+      });
+      await qdrant.createPayloadIndex(COLLECTION_NAME, {
+        field_name: "timestamp",
+        field_schema: "keyword",
+      });
       log.info(`Created Qdrant collection "${COLLECTION_NAME}" (${VECTOR_SIZE}-dim cosine)`);
+    }
+    // Ensure indexes exist on pre-existing collections (idempotent)
+    if (exists) {
+      await Promise.allSettled([
+        qdrant.createPayloadIndex(COLLECTION_NAME, { field_name: "tags", field_schema: "keyword" }),
+        qdrant.createPayloadIndex(COLLECTION_NAME, { field_name: "timestamp", field_schema: "keyword" }),
+      ]);
     }
     collectionReady = true;
   } catch (err) {
@@ -170,7 +185,7 @@ class MemoryService {
   /**
    * Semantic search over stored memories.
    */
-  async search(query: string, limit: number = 10): Promise<MemorySearchResult[]> {
+  async search(query: string, limit: number = 10, filter?: Record<string, unknown>): Promise<MemorySearchResult[]> {
     try {
       await ensureCollection();
 
@@ -184,6 +199,7 @@ class MemoryService {
         vector,
         limit,
         with_payload: true,
+        ...(filter ? { filter } : {}),
       });
 
       return results.map((r) => {
@@ -232,9 +248,11 @@ class MemoryService {
   ): Promise<MemoryEntry[]> {
     await ensureCollection();
 
-    const allPoints: Array<{ id: string | number; payload: Record<string, unknown> }> = [];
+    type PointRecord = { id: string | number; payload: Record<string, unknown> };
+    const allPoints: PointRecord[] = [];
     let nextOffset: string | number | null | undefined = undefined;
-    const PAGE_SIZE = 100;
+    // Use larger pages to reduce network roundtrips (indexed filters make this efficient)
+    const PAGE_SIZE = 500;
     const MAX_POINTS = 5000; // safety cap
 
     do {
@@ -244,7 +262,7 @@ class MemoryService {
         ...(filter ? { filter } : {}),
         ...(nextOffset != null ? { offset: nextOffset } : {}),
       });
-      allPoints.push(...((result.points ?? []) as typeof allPoints));
+      allPoints.push(...((result.points ?? []) as PointRecord[]));
       const rawOffset = result.next_page_offset;
       nextOffset =
         typeof rawOffset === "string" || typeof rawOffset === "number"

@@ -121,6 +121,12 @@ downloadRoutes.post("/downloads/:id/resume", (c) => {
   return c.json(entry);
 });
 
+// DELETE /downloads — clear all downloads
+downloadRoutes.delete("/downloads", (c) => {
+  const count = downloadManager.cancelAll();
+  return c.json({ deleted: count });
+});
+
 // DELETE /downloads/:id
 downloadRoutes.delete("/downloads/:id", (c) => {
   const id = c.req.param("id");

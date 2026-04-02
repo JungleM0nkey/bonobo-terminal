@@ -102,9 +102,13 @@ knowledgeRoutes.get("/knowledge/documents", (c) => {
   }
 });
 
+// Validate document ID format (UUID)
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 // GET /knowledge/documents/:documentId/content — retrieve document content
 knowledgeRoutes.get("/knowledge/documents/:documentId/content", async (c) => {
   const documentId = c.req.param("documentId");
+  if (!UUID_RE.test(documentId)) return c.json({ error: "Invalid document ID" }, 400);
   try {
     const result = await getDocumentContent(documentId);
     if (!result) return c.json({ error: "Document not found" }, 404);
@@ -119,6 +123,7 @@ knowledgeRoutes.get("/knowledge/documents/:documentId/content", async (c) => {
 // DELETE /knowledge/documents/:documentId — delete document and all chunks
 knowledgeRoutes.delete("/knowledge/documents/:documentId", async (c) => {
   const documentId = c.req.param("documentId");
+  if (!UUID_RE.test(documentId)) return c.json({ error: "Invalid document ID" }, 400);
   try {
     await deleteDocument(documentId);
     return c.json({ ok: true });

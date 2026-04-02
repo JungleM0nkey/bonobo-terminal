@@ -65,6 +65,8 @@ export class HealthMonitor {
   // Frozen-process detection bookkeeping (fed by external callers)
   private _activeRequests = 0;
   private _lastChunkAt = 0;
+  /** Timestamp when the most recent request started (for first-token hang detection). */
+  private _requestStartedAt = 0;
 
   constructor(private readonly cb: HealthMonitorCallbacks) {}
 
@@ -105,6 +107,7 @@ export class HealthMonitor {
 
   markRequestStart(): void {
     this._activeRequests++;
+    this._requestStartedAt = Date.now();
   }
 
   markRequestEnd(): void {
@@ -192,12 +195,16 @@ export class HealthMonitor {
       }
     }
 
-    // Frozen process detection
+    // Frozen process detection — also catches first-token hangs (when _lastChunkAt is 0
+    // but a request has been active for > 2× stall threshold without producing any output).
+    const now = Date.now();
+    const hasStaleChunks = this._lastChunkAt > 0 && now - this._lastChunkAt > STALL_DETECT_MS;
+    const hasFirstTokenHang = this._lastChunkAt === 0 && this._requestStartedAt > 0
+      && now - this._requestStartedAt > STALL_DETECT_MS * 2;
     if (
       status === "running" &&
       this._activeRequests > 0 &&
-      this._lastChunkAt > 0 &&
-      Date.now() - this._lastChunkAt > STALL_DETECT_MS
+      (hasStaleChunks || hasFirstTokenHang)
     ) {
       this._degradedCount++;
       log.warn(

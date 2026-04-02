@@ -271,6 +271,76 @@ chatRoutes.post("/chat/upload", async (c) => {
   }
 });
 
+// ---------------------------------------------------------------------------
+// Debug dump message sanitization — strip bloat, keep debugging signal
+// ---------------------------------------------------------------------------
+
+const DUMP_TOOL_RESULT_LIMIT = 500;
+const DUMP_THINKING_LIMIT = 1000;
+
+/** Replace data:image base64 URLs with a size placeholder. */
+function stripBase64Images(content: unknown): unknown {
+  if (typeof content === "string") {
+    return content.replace(
+      /data:image\/([\w+]+);base64,[A-Za-z0-9+/=]+/g,
+      (match, format) => {
+        const sizeKB = Math.round((match.length * 3) / 4 / 1024);
+        return `[base64 image: ~${sizeKB}KB, image/${format}]`;
+      },
+    );
+  }
+  if (Array.isArray(content)) {
+    return content.map((part) => {
+      if (part && typeof part === "object" && part.type === "image_url" && part.image_url?.url) {
+        const url = part.image_url.url as string;
+        if (url.startsWith("data:image/")) {
+          const match = url.match(/^data:image\/([\w+]+);base64,/);
+          const format = match?.[1] ?? "unknown";
+          const sizeKB = Math.round((url.length * 3) / 4 / 1024);
+          return { ...part, image_url: { url: `[base64 image: ~${sizeKB}KB, image/${format}]` } };
+        }
+      }
+      return part;
+    });
+  }
+  return content;
+}
+
+/** Truncate a string with a suffix showing how much was cut. */
+function truncateWithSuffix(text: string, limit: number): string {
+  if (text.length <= limit) return text;
+  const cut = text.length - limit;
+  return text.slice(0, limit) + `\n[... truncated ${cut.toLocaleString()} chars]`;
+}
+
+/** Sanitize messages for dump export — reduce bloat while preserving debugging signal. */
+function sanitizeMessagesForDump(messages: unknown[]): unknown[] {
+  return messages.map((msg) => {
+    const m = msg as Record<string, unknown>;
+    const out = { ...m };
+
+    // Strip base64 images from content
+    if (out.content) out.content = stripBase64Images(out.content);
+
+    // Truncate thinking text
+    if (typeof out.thinking === "string" && out.thinking.length > DUMP_THINKING_LIMIT) {
+      out.thinking = truncateWithSuffix(out.thinking, DUMP_THINKING_LIMIT);
+    }
+
+    // Truncate inline tool call results
+    if (Array.isArray(out.inlineToolCalls)) {
+      out.inlineToolCalls = (out.inlineToolCalls as Record<string, unknown>[]).map((tc) => {
+        if (typeof tc.result === "string" && tc.result.length > DUMP_TOOL_RESULT_LIMIT) {
+          return { ...tc, result: truncateWithSuffix(tc.result, DUMP_TOOL_RESULT_LIMIT) };
+        }
+        return tc;
+      });
+    }
+
+    return out;
+  });
+}
+
 // POST /api/chat/:convId/debug-dump — save debug dump to server/dumps/ and register in Downloads
 chatRoutes.post("/chat/:convId/debug-dump", async (c) => {
   const convId = c.req.param("convId");
@@ -327,7 +397,7 @@ chatRoutes.post("/chat/:convId/debug-dump", async (c) => {
       llamaPid: llamaManager.pid,
       mcpServersConnected: mcpServers,
     },
-    messages,
+    messages: sanitizeMessagesForDump(messages),
   };
 
   // Write to server/dumps/

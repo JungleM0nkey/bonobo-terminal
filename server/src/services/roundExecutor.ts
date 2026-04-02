@@ -104,6 +104,9 @@ export interface RoundContext {
   isLocalRequest: boolean;
   isRemote: boolean;
   stallTimeoutMs: number;
+  /** Reset the round timeout countdown. Called when a long-running tool
+   *  sends a progress heartbeat to prove it's still alive. */
+  resetRoundTimer?: () => void;
 }
 
 /** Result of processing one streaming round. */
@@ -334,6 +337,8 @@ async function executeToolBatch(
         : undefined,
       {
         onProgress: (status: string) => {
+          // Reset round timeout — the tool is alive and making progress
+          context.resetRoundTimer?.();
           writeSSE(
             JSON.stringify({
               type: "tool_executing",
@@ -352,14 +357,17 @@ async function executeToolBatch(
 
     // Record tool call telemetry
     if (currentRound) {
+      const status = toolResult.status as "success" | "error" | "denied";
       recordToolCall(currentRound, {
         id: tc.id,
         name: tc.name,
         riskTier: getRiskTier(tc.name, tc.arguments),
-        approved: toolResult.status !== "denied",
+        approved: status !== "denied",
         durationMs: Date.now() - toolStartMs,
-        resultStatus: toolResult.status as "success" | "error" | "denied",
+        resultStatus: status,
         resultLength: toolResult.content.length,
+        arguments: tc.arguments,
+        errorMessage: status === "error" ? toolResult.content.slice(0, 200) : undefined,
       });
     }
 

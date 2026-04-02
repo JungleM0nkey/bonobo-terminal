@@ -8,6 +8,10 @@ const log = createLogger("save-memory");
 /** Cosine similarity threshold — above this, an existing memory is considered a match. */
 const REPLACE_THRESHOLD = 0.65;
 
+// Serialize dedup-delete-save to prevent concurrent calls from both
+// finding the same match, both deleting it, and both writing — producing duplicates.
+let saveLock: Promise<unknown> = Promise.resolve();
+
 registerTool("save_memory", async (args, context) => {
   const content = str(args, "content");
   if (!content) {
@@ -19,37 +23,41 @@ registerTool("save_memory", async (args, context) => {
     : undefined;
   const source = optStr(args, "source");
 
-  // Check for semantically similar existing memories to replace (dedup/update)
-  let replacedId: string | null = null;
-  let originalTimestamp: string | undefined;
-  try {
-    const existing = await memoryService.search(content, 3);
-    const match = existing.find((m) => m.score >= REPLACE_THRESHOLD);
-    if (match) {
-      // Preserve the original creation timestamp
-      originalTimestamp = (match.metadata?.timestamp ?? match.metadata?.createdAt) as string | undefined;
-      await memoryService.delete(match.id);
-      replacedId = match.id;
-      log.info(`Replacing memory ${match.id} (score ${match.score.toFixed(2)}): ${match.content.slice(0, 60)}`);
+  // Queue behind any in-flight save to prevent dedup race
+  const result = saveLock.then(async () => {
+    let replacedId: string | null = null;
+    let originalTimestamp: string | undefined;
+    try {
+      const existing = await memoryService.search(content, 3);
+      const match = existing.find((m) => m.score >= REPLACE_THRESHOLD);
+      if (match) {
+        originalTimestamp = (match.metadata?.timestamp ?? match.metadata?.createdAt) as string | undefined;
+        await memoryService.delete(match.id);
+        replacedId = match.id;
+        log.info(`Replacing memory ${match.id} (score ${match.score.toFixed(2)}): ${match.content.slice(0, 60)}`);
+      }
+    } catch {
+      // If dedup check fails, save as new (better duplicate than lost)
     }
-  } catch {
-    // If dedup check fails, save as new (better duplicate than lost)
-  }
 
-  const now = new Date().toISOString();
-  const id = await memoryService.save({
-    content,
-    metadata: {
-      source,
-      conversationId: context.convId,
-      tags,
-      // On replace: keep original creation time, add updatedAt
-      timestamp: originalTimestamp ?? now,
-      ...(replacedId ? { updatedAt: now } : {}),
-    },
+    const now = new Date().toISOString();
+    const id = await memoryService.save({
+      content,
+      metadata: {
+        source,
+        conversationId: context.convId,
+        tags,
+        timestamp: originalTimestamp ?? now,
+        ...(replacedId ? { updatedAt: now } : {}),
+      },
+    });
+
+    return replacedId
+      ? `Memory updated (replaced ${replacedId}): ${id}`
+      : `Memory saved: ${id}`;
   });
 
-  return replacedId
-    ? `Memory updated (replaced ${replacedId}): ${id}`
-    : `Memory saved: ${id}`;
+  // Chain lock but don't let errors break future saves
+  saveLock = result.catch(() => {});
+  return result;
 });

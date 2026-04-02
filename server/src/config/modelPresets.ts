@@ -59,6 +59,9 @@ export interface ModelPreset {
   /** Use native tool calling via OpenAI tools API instead of XML injection in system prompt.
    *  Requires --jinja and a model with tool-use chat template support. */
   nativeToolCalling?: boolean;
+  /** When true, FORCE_XML_TOOLS cannot override this preset to XML mode.
+   *  Use for non-Qwen models whose chat templates don't support the custom XML tool format. */
+  forceNativeToolCalling?: boolean;
   /** Soft context budget for compaction. Compaction triggers at 60% of this.
    *  Default: contextSize / 2. Omit for remote presets to disable compaction. */
   softContextBudget?: number;
@@ -198,24 +201,26 @@ export const MODEL_PRESETS: ModelPreset[] = [
   {
     ...BASE_LOCAL,
     ...QWEN35_SAMPLING,
-    ...Q8_65K_OVERRIDES,
     id: "qwen3.5-9b-q8",
     label: "Qwen3.5-9B Q8_0",
-    description: "Best quality — 83 t/s, thinking tokens, vision",
+    description: "Best quality — ~80 t/s, thinking tokens, vision",
     briefDescription: "Highest quality 9B quantisation. Default choice for agentic work and tool use.",
     modelPath: `${HOME}/models/Qwen3.5-9B-Q8_0.gguf`,
+    contextSize: 32768,
+    softContextBudget: 16384,
     vision: true,
     mmproj: MMPROJ_9B,
   },
   {
     ...BASE_LOCAL,
     ...QWEN35_SAMPLING,
-    ...Q8_65K_OVERRIDES,
     id: "qwen3.5-9b-uncensored-q8",
     label: "Qwen3.5-9B Uncensored Q8_0",
     description: "Uncensored variant — 0/465 refusals, same quality",
     briefDescription: "Zero-refusal variant. Same quality as Q8, no content filtering.",
     modelPath: `${HOME}/models/Qwen3.5-9B-Uncensored-Q8_0.gguf`,
+    contextSize: 32768,
+    softContextBudget: 16384,
   },
   {
     ...BASE_LOCAL,
@@ -274,6 +279,28 @@ export const MODEL_PRESETS: ModelPreset[] = [
     batchSize: 512,
     ubatchSize: 256,
     softContextBudget: 16384,
+  },
+  {
+    ...BASE_LOCAL,
+    id: "baronllm-llama31-q6k",
+    label: "BaronLLM Llama-3.1 Q6_K",
+    description: "Abliterated — zero refusals, offensive security focus",
+    briefDescription: "Uncensored Llama 3.1 8B for red teaming, security research, and unrestricted tasks.",
+    modelPath: `${HOME}/models/baronllm--abliterated-llama3.1-v1-q6_k.gguf`,
+    contextSize: 32768,
+    softContextBudget: 16384,
+    // Llama 3.1 has no thinking/reasoning format
+    reasoningFormat: undefined,
+    thinkingBudget: undefined,
+    // Llama 3.1 Instruct uses its own tool calling format — immune to FORCE_XML_TOOLS
+    forceNativeToolCalling: true,
+    // Llama 3.1 Instruct sampling defaults
+    temperature: 0.6,
+    topK: 0,
+    topP: 0.9,
+    minP: 0.0,
+    presencePenalty: 0.0,
+    repeatPenalty: 1.0,
   },
   {
     ...BASE_LOCAL,
@@ -489,6 +516,7 @@ export function findPreset(id: string): ModelPreset | undefined {
  */
 export function isNativeToolCalling(preset: ModelPreset): boolean {
   if (preset.remote) return preset.nativeToolCalling ?? false;
+  if (preset.forceNativeToolCalling) return true;
   if (FORCE_XML_TOOLS && !preset.remote) return false;
   return preset.nativeToolCalling ?? false;
 }

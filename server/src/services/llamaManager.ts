@@ -18,6 +18,7 @@ import { getErrorMessage } from "../utils/errorMessage.js";
 import { createLogger } from "../utils/logger.js";
 import { AsyncLock } from "../utils/asyncLock.js";
 import { getDevAuthToken } from "./auth.js";
+import { USER_DATA_DIR } from "../config/paths.js";
 
 const log = createLogger("llama");
 import {
@@ -54,6 +55,8 @@ export interface LlamaStatusPayload {
   status: LlamaStatus;
   pid: number | null;
   error?: string;
+  /** Active preset ID — included so SSE subscribers can detect preset changes. */
+  activePresetId?: string | null;
 }
 
 const STOP_TIMEOUT_MS = 5000;
@@ -112,7 +115,7 @@ class LlamaManagerImpl extends EventEmitter {
     const envExtraArgs = process.env.LLAMA_EXTRA_ARGS;
 
     const managedBinary = join(
-      process.env.LLAMA_BINARIES_DIR ?? join(home, ".bonobo/binaries/ik_llama"),
+      process.env.LLAMA_BINARIES_DIR ?? join(USER_DATA_DIR, "binaries/ik_llama"),
       "current/llama-server",
     );
     const binary = process.env.LLAMA_BINARY
@@ -328,9 +331,6 @@ class LlamaManagerImpl extends EventEmitter {
       throw new Error(`Unknown preset: ${presetId}`);
     }
 
-    // Persist the choice so it survives server restarts
-    setActivePresetId(presetId);
-
     return this.withLock(`swap(${presetId})`, async () => {
       // Remote presets: stop local llama-server to free VRAM, then update config
       if (preset.remote) {
@@ -339,6 +339,8 @@ class LlamaManagerImpl extends EventEmitter {
           await this._stopInner();
         }
         this.config.activePresetId = presetId;
+        // Persist after success so a failed swap doesn't leave stale config
+        setActivePresetId(presetId);
         this._supportsNativeTools = null;
         this._nativeToolsCheck = null;
         log.info(`switched to remote preset "${presetId}"`);
@@ -386,11 +388,12 @@ class LlamaManagerImpl extends EventEmitter {
             `Router model load failed: ${getErrorMessage(err)}`,
           );
         }
-        // Only update config after successful load
+        // Only update config + persist after successful load
         this.config.activePresetId = presetId;
         this.config.model = preset.modelPath;
         this._supportsNativeTools = null; // reset for new model
         this._nativeToolsCheck = null;
+        setActivePresetId(presetId);
         log.info(`router mode: loaded model "${presetId}"`);
         return;
       }
@@ -405,6 +408,9 @@ class LlamaManagerImpl extends EventEmitter {
       this.config.activePresetId = presetId;
 
       await this._startInner();
+      // Persist only after successful start so a missing-model swap doesn't
+      // leave stale config that fails on next server restart
+      setActivePresetId(presetId);
     });
   }
 
@@ -575,6 +581,9 @@ class LlamaManagerImpl extends EventEmitter {
       clearTimeout(this._autoRestartTimer);
       this._autoRestartTimer = undefined;
     }
+    // Stop adopted poll loop BEFORE killing — prevents transient "error" status
+    // emission from onDeath racing with the deliberate stop.
+    this._stopAdoptedPollLoop();
     this.setStatus("stopping");
     this.healthMonitor.stop();
 
@@ -767,6 +776,7 @@ class LlamaManagerImpl extends EventEmitter {
       status,
       pid: this.pid,
       ...(this._error ? { error: this._error } : {}),
+      activePresetId: this.config.activePresetId,
     };
     this.emit("status", payload);
   }

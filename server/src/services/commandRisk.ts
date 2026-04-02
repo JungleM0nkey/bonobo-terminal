@@ -39,7 +39,7 @@ export const RISK_TIERS: Record<string, RiskTier> = {
   download_file: "execute",
   download_deviantart: "execute",
   batch_commands: "execute",
-  generate_video: "execute",
+  generate_video: "read",
   run_code: "execute",
   find_tool: "read",
   call_tool: "execute",

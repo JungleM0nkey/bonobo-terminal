@@ -69,7 +69,7 @@ export function buildSystemPrompt(opts: SystemPromptOpts): string {
 ## Web Access
 - Full internet access. Use internet_search (SearXNG) to find URLs, web_scrape to read pages as Markdown.
 - query_url requires a URL — NOT a search engine. Never call it with empty URL.
-- Research: internet_search first, then web_scrape top 3-4 results. Synthesize, don't dump raw content. Under 500 words unless asked.
+- Research: internet_search first, then web_scrape top 3-4 results. Synthesize into prose with inline links — don't dump raw lists or tables of everything you found. Under 500 words unless asked.
 - **Scraping**: Prefer web_scrape/web_crawl over curl for HTML pages — they handle JavaScript rendering, clean extraction, and pagination. Only use curl for simple API calls or raw file downloads. curl only gets server-rendered HTML; JS-heavy sites (infinite scroll, SPAs) need web_scrape.
 
 ## Downloads

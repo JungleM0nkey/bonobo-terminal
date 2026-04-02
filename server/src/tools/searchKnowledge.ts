@@ -8,11 +8,11 @@ registerTool("search_knowledge", async (args, _context) => {
     return "Error: no query provided";
   }
 
-  const requestedLimit = args.limit ? num(args, "limit", 10) : 10;
+  const requestedLimit = Math.min(args.limit ? num(args, "limit", 10) : 10, 50);
   const sourceFilter = optStr(args, "source") ?? null;
 
-  // Overfetch when filtering by source to compensate for mixed results
-  const fetchLimit = sourceFilter ? requestedLimit * 3 : requestedLimit;
+  // Overfetch when filtering by source to compensate for mixed results (capped at 100)
+  const fetchLimit = sourceFilter ? Math.min(requestedLimit * 3, 100) : requestedLimit;
 
   const results = await memoryService.search(query, fetchLimit);
 

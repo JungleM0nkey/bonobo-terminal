@@ -14,7 +14,8 @@ import {
   resolvePreset,
   type OverridableFields,
 } from "../config/presetOverrides.js";
-import { findPreset } from "../config/modelPresets.js";
+import { findPreset, ALL_PRESETS } from "../config/modelPresets.js";
+import { runAutoTune, AutoTuneError } from "../services/autoTuneService.js";
 import {
   insertSpeedTest,
   getSpeedTests,
@@ -45,6 +46,7 @@ llamaRoutes.get("/llama/status/stream", (c) => {
         status: llamaManager.status,
         pid: llamaManager.pid,
         error: llamaManager.error,
+        activePresetId: llamaManager.getConfig().activePresetId,
       }),
     });
 
@@ -286,7 +288,47 @@ llamaRoutes.delete("/llama/speed-tests/:id", (c) => {
   return c.json({ deleted });
 });
 
-/** Send a short prompt to the running llama-server and measure generation speed. */
+// POST /api/llama/auto-tune — LLM-powered parameter optimization
+llamaRoutes.post("/llama/auto-tune", async (c) => {
+  const body = await c.req.json<{ presetId?: string; remotePresetId?: string }>().catch(() => ({} as { presetId?: string; remotePresetId?: string }));
+  const presetId = body.presetId ?? llamaManager.getConfig()?.activePresetId;
+  if (!presetId) return c.json({ error: "No preset specified" }, 400);
+
+  const localPreset = findPreset(presetId);
+  if (!localPreset) return c.json({ error: `Unknown preset: ${presetId}` }, 400);
+
+  // Find a remote preset to use as the tuning LLM
+  const remotePresetId = body.remotePresetId;
+  const remotePreset = remotePresetId
+    ? findPreset(remotePresetId)
+    : ALL_PRESETS.find((p) => p.remote && p.apiKeyEnv);
+  if (!remotePreset?.remote) return c.json({ error: "No remote preset available for auto-tune" }, 400);
+
+  const apiKey = process.env[remotePreset.apiKeyEnv ?? ""];
+  if (!apiKey) return c.json({ error: `Missing API key: ${remotePreset.apiKeyEnv}` }, 400);
+
+  const resolved = resolvePreset(presetId);
+  if (!resolved) return c.json({ error: "Could not resolve preset" }, 400);
+
+  try {
+    const result = await runAutoTune({
+      presetId,
+      resolvedPreset: resolved,
+      localPreset,
+      remotePreset,
+      apiKey,
+    });
+    return c.json(result);
+  } catch (err) {
+    if (err instanceof AutoTuneError) {
+      return c.json({ error: err.message, raw: err.raw }, err.statusCode as 400 | 500 | 502);
+    }
+    return c.json({ error: getErrorMessage(err) }, 500);
+  }
+});
+
+/** Send a short prompt to the running llama-server and measure generation speed.
+ *  Thinking is disabled to get a clean measurement of pure token generation throughput. */
 async function runSpeedTest(): Promise<{
   tokensPerSecond: number;
   ttftMs: number;
@@ -303,6 +345,11 @@ async function runSpeedTest(): Promise<{
     stream_options: { include_usage: true },
     temperature: 0.1,
     max_tokens: 256,
+    // Disable thinking so all tokens are pure content generation.
+    // With thinking enabled, the model spends tokens on reasoning which
+    // conflates thinking speed with generation speed.
+    // Uses llama.cpp's chat_template_kwargs to inject empty think tags.
+    chat_template_kwargs: { enable_thinking: false },
   };
 
   const startTime = performance.now();
@@ -327,38 +374,49 @@ async function runSpeedTest(): Promise<{
   let promptTokens = 0;
   let completionTokens = 0;
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
 
-    const text = partial + decoder.decode(value, { stream: true });
-    const lines = text.split("\n");
-    partial = lines.pop() ?? "";
+      const text = partial + decoder.decode(value, { stream: true });
+      const lines = text.split("\n");
+      partial = lines.pop() ?? "";
 
-    for (const line of lines) {
-      const trimmed = line.trim();
-      if (!trimmed.startsWith("data: ") || trimmed === "data: [DONE]") continue;
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith("data: ") || trimmed === "data: [DONE]") continue;
 
-      try {
-        const chunk = JSON.parse(trimmed.slice(6));
-        // Record TTFT on first content delta
-        if (!firstTokenTime && chunk.choices?.[0]?.delta?.content) {
-          firstTokenTime = performance.now();
+        try {
+          const chunk = JSON.parse(trimmed.slice(6));
+          // Record TTFT on first output token (content or thinking)
+          if (!firstTokenTime) {
+            const delta = chunk.choices?.[0]?.delta;
+            if (delta?.content || delta?.reasoning_content) {
+              firstTokenTime = performance.now();
+            }
+          }
+          if (chunk.usage) {
+            promptTokens = chunk.usage.prompt_tokens ?? 0;
+            completionTokens = chunk.usage.completion_tokens ?? 0;
+          }
+        } catch {
+          // skip malformed lines
         }
-        if (chunk.usage) {
-          promptTokens = chunk.usage.prompt_tokens ?? 0;
-          completionTokens = chunk.usage.completion_tokens ?? 0;
-        }
-      } catch {
-        // skip malformed lines
       }
     }
+  } finally {
+    reader.cancel().catch(() => {});
   }
 
   const totalMs = performance.now() - startTime;
   const ttftMs = firstTokenTime ? firstTokenTime - startTime : 0;
-  const tokensPerSecond = completionTokens > 0 && totalMs > 0
-    ? completionTokens / (totalMs / 1000)
+  // Measure generation speed excluding prompt evaluation (TTFT).
+  // Using totalMs includes prefill time which unfairly penalizes models
+  // with slow prompt eval (e.g., CPU-offloaded layers, large batch).
+  const generationMs = ttftMs > 0 ? totalMs - ttftMs : totalMs;
+  const tokensPerSecond = completionTokens > 0 && generationMs > 0
+    ? completionTokens / (generationMs / 1000)
     : 0;
 
   return {

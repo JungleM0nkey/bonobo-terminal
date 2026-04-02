@@ -80,10 +80,14 @@ registerTool("generate_video", async (args, context) => {
   const durationSec = Math.min(resolveDuration(durationInput, videoModel.maxDuration), videoModel.maxDuration);
   const seed = typeof args.seed === "number" ? args.seed : Math.floor(Math.random() * 2 ** 32);
 
-  // Ensure ComfyUI is running
+  // Ensure ComfyUI is running — pass progress callback to keep SSE stream alive
+  // during the multi-step startup (container stop, VRAM check, health polling)
+  // which can take 90-150s total
   context.onProgress?.(`Starting ComfyUI service (${videoModel.label})...`);
   try {
-    await ltxService.ensureRunning(signal);
+    await ltxService.ensureRunning(signal, (status) => {
+      context.onProgress?.(`${videoModel.label}: ${status}`);
+    });
   } catch (err) {
     return `Error: ${getErrorMessage(err)}`;
   }
