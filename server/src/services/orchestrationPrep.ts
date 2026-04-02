@@ -26,7 +26,7 @@ import { extractAndSaveMemories } from "./memoryExtractor.js";
 import { llamaManager } from "./llamaManager.js";
 import { findPreset, resolveApiKey, isNativeToolCalling } from "../config/modelPresets.js";
 import { resolvePreset } from "../config/presetOverrides.js";
-import { selectToolsWithMeta } from "./toolRouter.js";
+import { selectToolsWithMeta, DISCOVERABLE_TOOL_NAMES } from "./toolRouter.js";
 import type { ToolSelectionMeta } from "./toolRouter.js";
 import { SUB_AGENT_TOOLS } from "../config/toolDefinitions.js";
 import { repomapService } from "./repomapService.js";
@@ -411,7 +411,9 @@ export async function prepareOrchestration(
 
   // Build messages array: system prompt + history + new user message
   const nativeTools = await useNativeToolCalling(preset);
-  const cliToolContext = shouldInjectCliContext(message) ? getCliToolContext() : "";
+  const cliToolContext = shouldInjectCliContext(message)
+    ? getCliToolContext(DISCOVERABLE_TOOL_NAMES.size)
+    : "";
   const systemPrompt = buildSystemPrompt({
     cwd: session.cwd,
     tools,

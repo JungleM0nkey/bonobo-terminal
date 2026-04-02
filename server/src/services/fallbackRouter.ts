@@ -15,7 +15,9 @@ import { getErrorMessage } from "../utils/errorMessage.js";
 import { createLogger } from "../utils/logger.js";
 import { llamaManager } from "./llamaManager.js";
 import { getCliToolContext, shouldInjectCliContext } from "./cliToolLayer.js";
+import { DISCOVERABLE_TOOL_NAMES } from "./toolRouter.js";
 import {
+  getActivePreset,
   isConnectionError,
   waitForModelReady,
   SWAP_WAIT_TIMEOUT_MS,
@@ -87,6 +89,8 @@ export interface FallbackContext {
   model?: string;
   memoryContext?: string;
   userMessage: string;
+  /** Path to user-uploaded image (for analyze_image hint in system prompt). */
+  uploadedImagePath?: string;
 }
 
 /** Result of an LLM request attempt, including fallback. */
@@ -110,12 +114,14 @@ export function getStreamConfig(
   };
 }
 
-/** Create an AbortController with an automatic round timeout. */
+/** Create an AbortController with an automatic round timeout.
+ *  `resetTimer()` restarts the countdown — call it when a long-running tool
+ *  sends a progress heartbeat to prove it's still alive. */
 export function createRoundAbortController(
   roundTimeoutMs: number,
-): { controller: AbortController; clearTimer: () => void } {
+): { controller: AbortController; clearTimer: () => void; resetTimer: () => void } {
   const controller = new AbortController();
-  const timer = setTimeout(
+  let timer = setTimeout(
     () => controller.abort(new Error("Round timeout")),
     roundTimeoutMs,
   );
@@ -125,6 +131,15 @@ export function createRoundAbortController(
   return {
     controller,
     clearTimer: () => clearTimeout(timer),
+    resetTimer: () => {
+      clearTimeout(timer);
+      if (!controller.signal.aborted) {
+        timer = setTimeout(
+          () => controller.abort(new Error("Round timeout")),
+          roundTimeoutMs,
+        );
+      }
+    },
   };
 }
 
@@ -332,7 +347,7 @@ async function attemptLocalFallback(
 
   const localNativeTools = await llamaManager.supportsNativeTools();
   const fallbackCliContext = shouldInjectCliContext(fallbackCtx.userMessage)
-    ? getCliToolContext()
+    ? getCliToolContext(DISCOVERABLE_TOOL_NAMES.size)
     : "";
   const fallbackPrompt = buildSystemPrompt({
     cwd: fallbackCtx.cwd,
@@ -345,8 +360,23 @@ async function attemptLocalFallback(
     nativeToolCalling: localNativeTools,
     memoryContext: fallbackCtx.memoryContext,
     cliToolContext: fallbackCliContext || undefined,
+    uploadedImagePath: fallbackCtx.uploadedImagePath,
   });
   messages[0] = { role: "system", content: fallbackPrompt };
+
+  // Merge local preset sampling defaults under the request params.
+  // Remote presets often omit sampling defaults, so without this the local
+  // model runs with whatever the frontend sent (which may be empty).
+  const localPreset = getActivePreset();
+  const localSampling = localPreset ? {
+    temperature: localPreset.temperature,
+    topP: localPreset.topP,
+    topK: localPreset.topK,
+    minP: localPreset.minP,
+    repeatPenalty: localPreset.repeatPenalty,
+    presencePenalty: localPreset.presencePenalty,
+  } : {};
+  const mergedSampling = { ...localSampling, ...samplingParams };
 
   try {
     const response = await streamChatCompletion({
@@ -355,7 +385,7 @@ async function attemptLocalFallback(
       tools,
       nativeToolCalling: localNativeTools,
       signal,
-      ...samplingParams,
+      ...mergedSampling,
     });
     return { ok: true, response };
   } catch (localErr) {

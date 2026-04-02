@@ -23,6 +23,7 @@ export function buildCliSystemPromptSection(
   profiles: OcliProfile[],
   sources: Mcp2cliSource[],
   accessLevels: Record<string, AccessLevel>,
+  discoverableCount?: number,
 ): string {
   if (profiles.length === 0 && sources.length === 0) {
     return "";
@@ -34,6 +35,12 @@ export function buildCliSystemPromptSection(
     "You can call external APIs and MCP servers through exec_command using ocli and mcp2cli.",
     "This is more token-efficient than loading tool schemas — discover commands on demand.",
   ];
+
+  if (discoverableCount && discoverableCount > 0) {
+    parts.push(
+      `Additionally, ${discoverableCount} specialized tools are available on demand via find_tool/call_tool (video generation, downloads, system diagnostics, etc.).`,
+    );
+  }
 
   if (profiles.length > 0) {
     parts.push("", "### Available API Profiles (ocli)");

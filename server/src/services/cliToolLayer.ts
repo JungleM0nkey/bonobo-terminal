@@ -671,11 +671,12 @@ export function shouldInjectCliContext(message: string): boolean {
  * Build the CLI tool layer section for the system prompt.
  * Returns empty string when no profiles or sources are configured.
  */
-export function getCliToolContext(): string {
+export function getCliToolContext(discoverableCount?: number): string {
   return buildCliSystemPromptSection(
     state.cachedProfiles,
     loadSources(),
     loadAccessLevels(),
+    discoverableCount,
   );
 }
 
