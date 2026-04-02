@@ -130,7 +130,15 @@ function loadAccessLevels(): Record<string, AccessLevel> {
   if (_accessCache && Date.now() - _accessCache.ts < CACHE_TTL_MS) return _accessCache.data;
   try {
     if (existsSync(PROFILE_ACCESS_PATH)) {
-      const data = JSON.parse(readFileSync(PROFILE_ACCESS_PATH, "utf-8"));
+      const raw = JSON.parse(readFileSync(PROFILE_ACCESS_PATH, "utf-8"));
+      const data: Record<string, AccessLevel> = {};
+      for (const [key, val] of Object.entries(raw)) {
+        if (typeof val === "string") {
+          data[key] = val as AccessLevel;
+        } else if (val && typeof val === "object" && "access" in val) {
+          data[key] = (val as AccessLevelEntry).access;
+        }
+      }
       _accessCache = { data, ts: Date.now() };
       return data;
     }
@@ -167,6 +175,37 @@ export function removeAccessLevel(profileName: string): void {
 
 export function listAccessLevels(): Record<string, AccessLevel> {
   return loadAccessLevels();
+}
+
+/** Extended access level entry supporting auto-provisioned marker. */
+interface AccessLevelEntry {
+  access: AccessLevel;
+  autoProvisioned?: boolean;
+}
+
+/**
+ * Load raw access levels (preserves object format for auto-provisioned markers).
+ */
+function loadAccessLevelsRaw(): Record<string, string | AccessLevelEntry> {
+  try {
+    if (existsSync(PROFILE_ACCESS_PATH)) {
+      return JSON.parse(readFileSync(PROFILE_ACCESS_PATH, "utf-8"));
+    }
+  } catch { /* ignore */ }
+  return {};
+}
+
+function saveAccessLevelsRaw(data: Record<string, string | AccessLevelEntry>): void {
+  ensureDataDir();
+  writeFileSync(PROFILE_ACCESS_PATH, JSON.stringify(data, null, 2));
+  _accessCache = null;
+}
+
+function getAutoProvisionedNames(): string[] {
+  const raw = loadAccessLevelsRaw();
+  return Object.entries(raw)
+    .filter(([, val]) => typeof val === "object" && val !== null && "autoProvisioned" in val && (val as AccessLevelEntry).autoProvisioned === true)
+    .map(([key]) => key);
 }
 
 // ---------------------------------------------------------------------------
@@ -312,6 +351,98 @@ export async function suggestProfilesWithProbes(): Promise<ProfileSuggestion[]> 
 }
 
 // ---------------------------------------------------------------------------
+// Auto-provisioning
+// ---------------------------------------------------------------------------
+
+/**
+ * Auto-provision ocli profiles for network services with apiSpecPath.
+ * Health-gated: only provisions profiles for reachable services with valid specs.
+ * Auto-provisioned profiles are read-only by default and cleaned up when unreachable.
+ */
+async function autoProvisionProfiles(): Promise<void> {
+  if (!state.ocliInstalled) return;
+
+  const existingBaseUrls = new Set(state.cachedProfiles.map((p) => p.apiBaseUrl));
+  const existingNames = new Set(state.cachedProfiles.map((p) => p.name));
+  const previousAutoProvisioned = getAutoProvisionedNames();
+  const HEALTH_TIMEOUT_MS = 3000;
+
+  const candidates: Array<{ name: string; baseUrl: string; specPath: string; healthPath: string }> = [];
+  for (const host of NETWORK_HOSTS) {
+    if (host.id === "local") continue;
+    for (const svc of host.services) {
+      if (!svc.apiSpecPath) continue;
+      const baseUrl = `http://${host.hostname}:${svc.port}`;
+      const profileName = `${host.id}-${svc.name.toLowerCase().replace(/[^a-z0-9]/g, "-")}`;
+      if (existingBaseUrls.has(baseUrl)) continue;
+      if (existingNames.has(profileName)) continue;
+      candidates.push({
+        name: profileName,
+        baseUrl,
+        specPath: svc.apiSpecPath,
+        healthPath: svc.healthPath ?? "/health",
+      });
+    }
+  }
+
+  const provisioned: string[] = [];
+  const results = await Promise.allSettled(
+    candidates.map(async (c) => {
+      try {
+        const healthRes = await fetch(`${c.baseUrl}${c.healthPath}`, {
+          signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS),
+        });
+        if (!healthRes.ok && healthRes.status !== 405) return null;
+
+        const specUrl = `${c.baseUrl}${c.specPath}`;
+        const specRes = await fetch(specUrl, {
+          signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS),
+          headers: { Accept: "application/json" },
+        });
+        if (!specRes.ok) return null;
+        const specText = await specRes.text();
+        if (!specText.includes('"openapi"') && !specText.includes('"swagger"')) return null;
+
+        const proc = Bun.spawn(
+          ["ocli", "profiles", "add", "--name", c.name, "--base-url", c.baseUrl, "--spec-url", specUrl],
+          { stdout: "pipe", stderr: "pipe" },
+        );
+        await proc.exited;
+
+        const raw = loadAccessLevelsRaw();
+        raw[c.name] = { access: "read-only", autoProvisioned: true };
+        saveAccessLevelsRaw(raw);
+
+        log.info(`auto-provisioned ocli profile: ${c.name} → ${c.baseUrl}`);
+        return c.name;
+      } catch (err) {
+        log.debug(`auto-provision skip ${c.name}: ${getErrorMessage(err)}`);
+        return null;
+      }
+    }),
+  );
+
+  for (const r of results) {
+    if (r.status === "fulfilled" && r.value) provisioned.push(r.value);
+  }
+
+  // Stale cleanup: remove auto-provisioned entries whose profile no longer exists
+  for (const name of previousAutoProvisioned) {
+    if (provisioned.includes(name)) continue;
+    if (existingNames.has(name)) continue;
+    const raw = loadAccessLevelsRaw();
+    delete raw[name];
+    saveAccessLevelsRaw(raw);
+    log.debug(`cleaned up stale auto-provisioned profile: ${name}`);
+  }
+
+  if (provisioned.length > 0) {
+    await refreshProfiles();
+    log.info(`auto-provisioned ${provisioned.length} ocli profile(s): ${provisioned.join(", ")}`);
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
 
@@ -337,6 +468,7 @@ export async function init(): Promise<void> {
 
   if (hasOcli) {
     await refreshProfiles();
+    await autoProvisionProfiles();
   }
 
   log.info(
@@ -521,7 +653,7 @@ export function removeSource(name: string): void {
 
 /** Keywords that indicate the user message is API/CLI-related. */
 const CLI_CONTEXT_KEYWORDS =
-  /\b(api|ocli|mcp2cli|gitea|swagger|openapi|rest\s*api|endpoint|profile|bearer|mcp\s*server|meilisearch|searxng|webhook|crawl4ai)\b/i;
+  /\b(api|ocli|mcp2cli|gitea|swagger|openapi|rest\s*api|endpoint|profile|bearer|mcp\s*server|meilisearch|searxng|webhook|crawl4ai|qdrant)\b/i;
 
 /**
  * Check if a user message warrants CLI tool context injection.

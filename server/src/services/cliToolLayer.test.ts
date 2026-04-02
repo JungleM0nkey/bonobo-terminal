@@ -293,4 +293,9 @@ describe("shouldInjectCliContext", () => {
   it("handles empty string", () => {
     expect(shouldInjectCliContext("")).toBe(false);
   });
+
+  it("matches qdrant keyword", () => {
+    expect(shouldInjectCliContext("Query the qdrant collection")).toBe(true);
+    expect(shouldInjectCliContext("Check Qdrant health")).toBe(true);
+  });
 });
