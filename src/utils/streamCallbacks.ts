@@ -40,6 +40,27 @@ export function createStreamCallbacks(opts: StreamCallbacksOptions) {
     });
   }
 
+  /** Cancel pending RAF, flush any buffered content/thinking, clear streaming state. */
+  function flushAndCleanup() {
+    if (state.rafId !== null) { cancelAnimationFrame(state.rafId); state.rafId = null; }
+    const convStore = useConversationStore.getState();
+    if (state.contentDirty) convStore.updateLastMessage(conversationId, state.accumulated);
+    if (state.thinkingDirty) convStore.updateLastMessageThinking(conversationId, state.accumulatedThinking);
+    useUIStore.getState().setStreaming(conversationId, false);
+    abortControllers.delete(conversationId);
+  }
+
+  /** Read final conversation state and persist the last assistant message. */
+  function persistLastAssistantMessage() {
+    const finalConv = useConversationStore.getState().conversations.get(conversationId);
+    if (finalConv && finalConv.messages.length > 0) {
+      const lastMsg = finalConv.messages[finalConv.messages.length - 1];
+      if (lastMsg.role === "assistant") {
+        storageService.saveMessage(conversationId, lastMsg);
+      }
+    }
+  }
+
   return {
     onToken: (token: string) => {
       state.accumulated += token;
@@ -89,16 +110,10 @@ export function createStreamCallbacks(opts: StreamCallbacksOptions) {
       state.pendingToolCalls.delete(data.tool_call_id);
     },
     onAuthError: (data: { error: string; status: number }) => {
-      if (state.rafId !== null) { cancelAnimationFrame(state.rafId); state.rafId = null; }
       const errorBlock = `\n\n<!--AUTH_ERROR:${data.error}-->`;
-      if (state.accumulated) {
-        state.accumulated += errorBlock;
-        useConversationStore.getState().updateLastMessage(conversationId, state.accumulated);
-      } else {
-        useConversationStore.getState().updateLastMessage(conversationId, errorBlock);
-      }
-      useUIStore.getState().setStreaming(conversationId, false);
-      abortControllers.delete(conversationId);
+      state.accumulated = state.accumulated ? state.accumulated + errorBlock : errorBlock;
+      state.contentDirty = true;
+      flushAndCleanup();
     },
     onRateLimit: (data: { error: string; retryAfter?: number | null }) => {
       if (state.rafId !== null) { cancelAnimationFrame(state.rafId); state.rafId = null; }
@@ -145,13 +160,10 @@ export function createStreamCallbacks(opts: StreamCallbacksOptions) {
       }
     },
     onDone: () => {
-      // Flush any buffered content before finalizing
-      if (state.rafId !== null) { cancelAnimationFrame(state.rafId); state.rafId = null; }
-      const convStore = useConversationStore.getState();
-      if (state.contentDirty) convStore.updateLastMessage(conversationId, state.accumulated);
-      if (state.thinkingDirty) convStore.updateLastMessageThinking(conversationId, state.accumulatedThinking);
+      flushAndCleanup();
 
       // Extract source citations from web tool calls
+      const convStore = useConversationStore.getState();
       const conv = convStore.conversations.get(conversationId);
       if (conv && conv.messages.length > 0) {
         const lastMsg = conv.messages[conv.messages.length - 1];
@@ -161,32 +173,18 @@ export function createStreamCallbacks(opts: StreamCallbacksOptions) {
         }
       }
 
-      useUIStore.getState().setStreaming(conversationId, false);
-      abortControllers.delete(conversationId);
-      // Persist the finalized assistant message
-      const finalConv = useConversationStore.getState().conversations.get(conversationId);
-      if (finalConv && finalConv.messages.length > 0) {
-        const lastMsg = finalConv.messages[finalConv.messages.length - 1];
-        if (lastMsg.role === "assistant") {
-          storageService.saveMessage(conversationId, lastMsg);
-        }
-      }
-      // Notify listeners (MemoryGraphView, etc.) that the response is complete
+      persistLastAssistantMessage();
       useUIStore.getState().signalMessageComplete();
     },
     onError: (error: Error) => {
-      if (state.rafId !== null) { cancelAnimationFrame(state.rafId); state.rafId = null; }
       console.error("Chat streaming error:", error);
       const errorBlock = `\n\n<!--ERROR:${error.message}-->`;
-      const convStore = useConversationStore.getState();
-      if (state.accumulated) {
-        state.accumulated += errorBlock;
-        convStore.updateLastMessage(conversationId, state.accumulated);
-      } else {
-        convStore.updateLastMessage(conversationId, errorBlock);
-      }
+      state.accumulated = state.accumulated ? state.accumulated + errorBlock : errorBlock;
+      state.contentDirty = true;
+      flushAndCleanup();
 
       // Mark any in-flight tool calls as errored so they don't stay stuck at "running"
+      const convStore = useConversationStore.getState();
       const conv = convStore.conversations.get(conversationId);
       if (conv && conv.messages.length > 0) {
         const lastMsg = conv.messages[conv.messages.length - 1];
@@ -197,16 +195,7 @@ export function createStreamCallbacks(opts: StreamCallbacksOptions) {
         }
       }
 
-      useUIStore.getState().setStreaming(conversationId, false);
-      abortControllers.delete(conversationId);
-      // Persist the partial assistant message so it survives refresh
-      const finalConv = useConversationStore.getState().conversations.get(conversationId);
-      if (finalConv && finalConv.messages.length > 0) {
-        const lastMsg = finalConv.messages[finalConv.messages.length - 1];
-        if (lastMsg.role === "assistant") {
-          storageService.saveMessage(conversationId, lastMsg);
-        }
-      }
+      persistLastAssistantMessage();
     },
   };
 }
