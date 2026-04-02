@@ -14,6 +14,7 @@ import {
 } from "@tabler/icons-react";
 import { useConversations } from "../../hooks/useConversations";
 import { useUIStore } from "../../stores/uiStore.js";
+import { ModalPortal } from "../shared/ModalPortal.js";
 import { exportAsJSON, exportAsMarkdown } from "../../services/exportService";
 import type { Conversation } from "../../types/chat";
 import classes from "./ChatTabBar.module.css";
@@ -253,16 +254,6 @@ export function ChatTabBar({
   const activeTabRef = useRef<HTMLButtonElement>(null);
   const [clearModalOpen, setClearModalOpen] = useState(false);
 
-  // Close delete-all modal on Escape
-  useEffect(() => {
-    if (!clearModalOpen) return;
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setClearModalOpen(false);
-    };
-    document.addEventListener("keydown", handleKey);
-    return () => document.removeEventListener("keydown", handleKey);
-  }, [clearModalOpen]);
-
   // Scroll active tab into view when it changes
   useEffect(() => {
     activeTabRef.current?.scrollIntoView({
@@ -328,13 +319,7 @@ export function ChatTabBar({
         </ActionIcon>
       </Tooltip>
 
-      {clearModalOpen && createPortal(
-        <div
-          className={classes.modalOverlay}
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setClearModalOpen(false);
-          }}
-        >
+      <ModalPortal open={clearModalOpen} onClose={() => setClearModalOpen(false)}>
           <div className={classes.modal}>
             <div className={classes.modalHeader}>
               <span className={classes.modalTitle}>Delete all chats</span>
@@ -381,9 +366,7 @@ export function ChatTabBar({
               </button>
             </div>
           </div>
-        </div>,
-        document.body,
-      )}
+      </ModalPortal>
     </div>
   );
 }

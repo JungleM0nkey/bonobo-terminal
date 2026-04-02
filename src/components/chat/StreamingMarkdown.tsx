@@ -20,6 +20,7 @@ function getMermaid(): Promise<MermaidAPI> {
   return mermaidLoading;
 }
 import "streamdown/styles.css";
+import { ModalPortal } from "../shared/ModalPortal.js";
 import classes from "./StreamingMarkdown.module.css";
 import { preprocessMermaid } from "./mermaidSanitizer";
 import { normalizeMarkdown, autolinkUrls } from "./markdownNormalizer";
@@ -67,25 +68,8 @@ function LinkConfirmModal({ isOpen, onClose, onConfirm, url }: LinkModalProps) {
     onClose();
   }, [url, onClose]);
 
-  // Escape key to close
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", handleKey);
-    return () => document.removeEventListener("keydown", handleKey);
-  }, [isOpen, onClose]);
-
-  if (!isOpen) return null;
-
-  return createPortal(
-    <div
-      className={classes.linkModalOverlay}
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
+  return (
+    <ModalPortal open={isOpen} onClose={onClose}>
       <div className={classes.linkModal}>
         <div className={classes.linkModalHeader}>
           <span className={classes.linkModalTitle}>Open link</span>
@@ -112,8 +96,7 @@ function LinkConfirmModal({ isOpen, onClose, onConfirm, url }: LinkModalProps) {
           </button>
         </div>
       </div>
-    </div>,
-    document.body,
+    </ModalPortal>
   );
 }
 

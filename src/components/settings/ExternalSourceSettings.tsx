@@ -1,5 +1,4 @@
 import { useState, useEffect, useCallback } from "react";
-import { createPortal } from "react-dom";
 import { TextInput, Select } from "@mantine/core";
 import {
   IconPlugOff,
@@ -9,6 +8,7 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import { apiFetch } from "../../services/api";
+import { ModalPortal } from "../shared/ModalPortal.js";
 import classes from "./ExternalSourceSettings.module.css";
 
 /* ── Types ────────────────────────────────────────────────────── */
@@ -362,15 +362,6 @@ function AddSourceModal({
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Escape to close
-  useEffect(() => {
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", handleKey);
-    return () => document.removeEventListener("keydown", handleKey);
-  }, [onClose]);
-
   // Clear error when switching type
   const switchType = (type: AddType) => {
     setAddType(type);
@@ -440,13 +431,8 @@ function AddSourceModal({
     },
   };
 
-  return createPortal(
-    <div
-      className={classes.modalOverlay}
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
+  return (
+    <ModalPortal open onClose={onClose}>
       <div className={classes.modal}>
         <div className={classes.modalHeader}>
           <span className={classes.modalTitle}>Add Source</span>
@@ -597,7 +583,6 @@ function AddSourceModal({
           </button>
         </div>
       </div>
-    </div>,
-    document.body,
+    </ModalPortal>
   );
 }

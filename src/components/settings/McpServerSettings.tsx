@@ -1,5 +1,4 @@
 import { useState, useEffect, useCallback } from "react";
-import { createPortal } from "react-dom";
 import { TextInput, Select } from "@mantine/core";
 import {
   IconPlugOff,
@@ -8,6 +7,7 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import { apiFetch } from "../../services/api";
+import { ModalPortal } from "../shared/ModalPortal.js";
 import classes from "./McpServerSettings.module.css";
 
 interface McpServerInfo {
@@ -166,15 +166,6 @@ function AddServerModal({
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Escape to close
-  useEffect(() => {
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", handleKey);
-    return () => document.removeEventListener("keydown", handleKey);
-  }, [onClose]);
-
   const canSubmit = name && (transport === "sse" ? !!url : !!command);
 
   const handleSubmit = async () => {
@@ -208,13 +199,8 @@ function AddServerModal({
     }
   };
 
-  return createPortal(
-    <div
-      className={classes.modalOverlay}
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
+  return (
+    <ModalPortal open onClose={onClose}>
       <div className={classes.modal}>
         <div className={classes.modalHeader}>
           <span className={classes.modalTitle}>Add MCP Server</span>
@@ -295,7 +281,6 @@ function AddServerModal({
           </button>
         </div>
       </div>
-    </div>,
-    document.body,
+    </ModalPortal>
   );
 }

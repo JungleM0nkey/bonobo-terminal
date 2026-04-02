@@ -1,8 +1,8 @@
 import { useState, useEffect, useCallback } from "react";
-import { createPortal } from "react-dom";
 import { TextInput } from "@mantine/core";
 import { IconPlugOff, IconX } from "@tabler/icons-react";
 import { apiFetch } from "../../services/api";
+import { ModalPortal } from "../shared/ModalPortal.js";
 import classes from "./EnvironmentSettings.module.css";
 
 interface EnvironmentHost {
@@ -169,14 +169,6 @@ function AddHostModal({
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", handleKey);
-    return () => document.removeEventListener("keydown", handleKey);
-  }, [onClose]);
-
   const canSubmit = alias && hostname;
 
   const handleSubmit = async () => {
@@ -212,13 +204,8 @@ function AddHostModal({
     },
   };
 
-  return createPortal(
-    <div
-      className={classes.modalOverlay}
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
+  return (
+    <ModalPortal open onClose={onClose}>
       <div className={classes.modal}>
         <div className={classes.modalHeader}>
           <span className={classes.modalTitle}>Add Server</span>
@@ -283,7 +270,6 @@ function AddHostModal({
           </button>
         </div>
       </div>
-    </div>,
-    document.body,
+    </ModalPortal>
   );
 }
