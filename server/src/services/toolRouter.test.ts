@@ -4,6 +4,7 @@ import {
   selectToolsWithMeta,
   needsApproval,
   getRiskTier,
+  DISCOVERABLE_TOOL_NAMES,
 } from "./toolRouter.js";
 
 describe("selectTools", () => {
@@ -109,31 +110,31 @@ describe("selectTools", () => {
   it("loads get_system_info for GPU queries", () => {
     const tools = selectTools("what GPU do I have");
     const names = tools.map((t) => t.name);
-    expect(names).toContain("get_system_info");
+    expect(names).not.toContain("get_system_info");
   });
 
   it("loads get_system_info for hardware keyword", () => {
     const tools = selectTools("show me the hardware specs");
     const names = tools.map((t) => t.name);
-    expect(names).toContain("get_system_info");
+    expect(names).not.toContain("get_system_info");
   });
 
   it("loads get_system_info for VRAM keyword", () => {
     const tools = selectTools("how much VRAM do I have");
     const names = tools.map((t) => t.name);
-    expect(names).toContain("get_system_info");
+    expect(names).not.toContain("get_system_info");
   });
 
   it("loads get_system_info for 'can this model fit' queries", () => {
     const tools = selectTools("can this model fit in memory");
     const names = tools.map((t) => t.name);
-    expect(names).toContain("get_system_info");
+    expect(names).not.toContain("get_system_info");
   });
 
   it("loads get_system_info for system info keyword", () => {
     const tools = selectTools("show me system info");
     const names = tools.map((t) => t.name);
-    expect(names).toContain("get_system_info");
+    expect(names).not.toContain("get_system_info");
   });
 
   it("does not load get_system_info for generic messages", () => {
@@ -151,7 +152,7 @@ describe("selectTools", () => {
   it("loads llama update tool for update-related messages", () => {
     const tools = selectTools("update llama to the latest version");
     const names = tools.map((t) => t.name);
-    expect(names).toContain("check_llama_updates");
+    expect(names).not.toContain("check_llama_updates");
   });
 
   it("does not load llama update tool for unrelated messages", () => {
@@ -163,16 +164,46 @@ describe("selectTools", () => {
   it("loads generate_video for video-related messages", () => {
     const tools = selectTools("generate a video from this image");
     const names = tools.map((t) => t.name);
-    expect(names).toContain("generate_video");
+    expect(names).not.toContain("generate_video");
+  });
+});
+
+describe("discoverable tools", () => {
+  it("does not include discoverable tools in loaded tools for local models", () => {
+    const result = selectToolsWithMeta("generate a video and check my GPU specs", { remote: false });
+    const names = result.tools.map((t) => t.name);
+    expect(names).not.toContain("generate_video");
+    expect(names).not.toContain("get_system_info");
+    expect(names).toContain("find_tool");
+    expect(names).toContain("call_tool");
+  });
+
+  it("does not include discoverable tools for remote models either", () => {
+    const result = selectToolsWithMeta("download this youtube video", { remote: true });
+    const names = result.tools.map((t) => t.name);
+    expect(names).not.toContain("download_youtube");
+    expect(names).not.toContain("download_deviantart");
+    expect(names).not.toContain("download_file");
+  });
+
+  it("still includes keyword-routed non-discoverable tools", () => {
+    const result = selectToolsWithMeta("search for the function definition", { remote: false });
+    const names = result.tools.map((t) => t.name);
+    expect(names).toContain("search_code");
+    expect(names).toContain("find_files");
+  });
+
+  it("reports discoverable count in meta", () => {
+    const result = selectToolsWithMeta("hello", { remote: false });
+    expect(result.discoverableCount).toBe(7);
   });
 });
 
 describe("selectToolsWithMeta (remote)", () => {
-  it("includes keyword-routed tools for remote models", () => {
+  it("does not include discoverable tools for remote models", () => {
     const result = selectToolsWithMeta("generate a video from this image", { remote: true });
     const names = result.tools.map((t) => t.name);
-    expect(names).toContain("generate_video");
-    expect(result.triggersFired).toContain("video");
+    expect(names).not.toContain("generate_video");
   });
 
   it("includes meta-tools for both local and remote models", () => {
@@ -192,12 +223,12 @@ describe("selectToolsWithMeta (remote)", () => {
     expect(selectToolsWithMeta("hello", { remote: false }).toolCap).toBe(16);
   });
 
-  it("remote models get both keyword tools AND meta-tools", () => {
+  it("remote models get meta-tools (discoverable tools are filtered)", () => {
     const result = selectToolsWithMeta("generate a video from this image", { remote: true });
     const names = result.tools.map((t) => t.name);
-    // keyword-routed
-    expect(names).toContain("generate_video");
-    // meta-tools
+    // discoverable — filtered out
+    expect(names).not.toContain("generate_video");
+    // meta-tools always present
     expect(names).toContain("find_tool");
     expect(names).toContain("call_tool");
   });

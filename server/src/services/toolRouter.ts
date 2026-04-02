@@ -8,16 +8,9 @@ import {
   CODE_SEARCH_TOOLS,
   MEMORY_TOOLS,
   WEB_TOOLS,
-  DOWNLOAD_TOOLS,
   BROWSER_TOOLS,
   SSH_TOOLS,
-  SYSTEM_INFO_TOOLS,
-  LLAMA_UPDATE_TOOLS,
-  VIDEO_TOOLS,
   KNOWLEDGE_TOOLS,
-  YOUTUBE_TOOLS,
-  DEVIANTART_TOOLS,
-  DIAGRAM_TOOLS,
   MCP_TOOLS,
   RUN_CODE_TOOLS,
   META_TOOLS,
@@ -32,6 +25,18 @@ const ALWAYS_ON_TOOLS: ToolDefinition[] = [
   ...RUN_CODE_TOOLS,
   ...META_TOOLS,
 ];
+
+/** Tools available via find_tool/call_tool but NOT injected into <tools>.
+ *  Removing a name from this set instantly restores keyword routing (rollback). */
+export const DISCOVERABLE_TOOL_NAMES = new Set([
+  "generate_video",
+  "download_youtube",
+  "download_deviantart",
+  "download_file",
+  "get_system_info",
+  "check_llama_updates",
+  "generate_network_diagram",
+]);
 
 export {
   getRiskTier,
@@ -48,24 +53,6 @@ export const TOOL_TRIGGERS: Array<{
   tools: ToolDefinition[];
 }> = [
   // ── Specific-purpose tools first (higher priority under the 16-tool cap) ──
-  {
-    label: "deviantart",
-    pattern:
-      /deviantart|deviant\s*art|deviant.*gallery|gallery.?dl|artwork.*download|download.*artwork|download.*art\b|art.*gallery/i,
-    tools: DEVIANTART_TOOLS,
-  },
-  {
-    label: "download",
-    pattern:
-      /download|fetch.*file|save.*file|pull.*model|\.gguf|\.safetensors|huggingface\.co.*resolve|grab.*file|get.*rom|rom.*download/i,
-    tools: DOWNLOAD_TOOLS,
-  },
-  {
-    label: "youtube",
-    pattern:
-      /youtube\.com|youtu\.be|yt-?dlp|download.*video|download.*song|download.*music|download.*audio|video.*download|playlist/i,
-    tools: YOUTUBE_TOOLS,
-  },
   {
     label: "ssh",
     pattern:
@@ -109,30 +96,6 @@ export const TOOL_TRIGGERS: Array<{
     pattern:
       /\bbrowse\b|click\b|fill.*form|interact.*page|\bbutton\b(?![\s-]*(?:up|down|shirt|collar))|submit\b|navigate.*page|agent.?browser/i,
     tools: BROWSER_TOOLS,
-  },
-  {
-    label: "system-info",
-    pattern:
-      /\b(hardware|gpu|vram|cpu cores|ram usage|memory capacity|system info|specs|topology|disk space|what machine|what server|nvidia|radeon|fit in (?:vram|memory)|model.*(?:run|fit)|system resources|network|subnet|hosts|devices on|what.*connected|network diagram|ip address|interfaces)\b/i,
-    tools: SYSTEM_INFO_TOOLS,
-  },
-  {
-    label: "diagram",
-    pattern:
-      /\b(network diagram|network map|topology diagram|draw.*network|map.*network|diagram.*network|visuali[sz]e.*network|network.*layout)\b/i,
-    tools: DIAGRAM_TOOLS,
-  },
-  {
-    label: "llama-update",
-    pattern:
-      /\b(update llama|latest llama version|ik_llama update|binary update|upgrade llama|llama version|update ik_llama|new llama build)\b/i,
-    tools: LLAMA_UPDATE_TOOLS,
-  },
-  {
-    label: "video",
-    pattern:
-      /\b(generate[_\s]video|generate.*video|make.*video|create.*video|image.?to.?video|ltx|animate.*(?:image|photo|picture|screenshot)|video.*from.*(?:image|photo)|turn.*(?:into|to).*video)\b/i,
-    tools: VIDEO_TOOLS,
   },
   {
     label: "knowledge",
@@ -255,6 +218,8 @@ export interface ToolSelectionMeta {
   triggersFired: string[];
   mcpToolsCount: number;
   toolCap: number;
+  /** Number of tools behind find_tool/call_tool discovery. */
+  discoverableCount: number;
 }
 
 /**
@@ -306,17 +271,20 @@ export function selectToolsWithMeta(message: string, opts?: SelectToolsOptions):
     }
   }
 
+  // Filter out discoverable tools — reachable via find_tool/call_tool
+  const loadedTools = tools.filter(t => !DISCOVERABLE_TOOL_NAMES.has(t.name));
+
   // Remote models have large contexts — raise cap to 24.
-  // Local small models stay at 16 to keep them focused.
   const MAX_TOOLS = isRemote ? 24 : 16;
-  if (tools.length > MAX_TOOLS) {
-    tools.length = MAX_TOOLS;
+  if (loadedTools.length > MAX_TOOLS) {
+    loadedTools.length = MAX_TOOLS;
   }
 
   return {
-    tools,
+    tools: loadedTools,
     triggersFired,
     mcpToolsCount: mcpTools.length,
     toolCap: MAX_TOOLS,
+    discoverableCount: DISCOVERABLE_TOOL_NAMES.size,
   };
 }
