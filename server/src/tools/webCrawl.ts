@@ -19,7 +19,9 @@ registerTool("web_crawl", async (args, context) => {
     return "Error: Crawl4AI MCP server is not connected. Web crawling is unavailable.";
   }
 
-  const crawlArgs: Record<string, unknown> = { url };
+  // Crawl4AI MCP expects `urls` (array), but our tool exposes `url` (singular)
+  // for simplicity — wrap it here.
+  const crawlArgs: Record<string, unknown> = { urls: [url] };
 
   const maxDepth = args.max_depth !== undefined ? Math.min(num(args, "max_depth", 1), 3) : 1;
   crawlArgs.max_depth = maxDepth;

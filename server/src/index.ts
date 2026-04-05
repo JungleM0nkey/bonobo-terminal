@@ -22,6 +22,7 @@ import { llamaUpdateRoutes } from "./routes/llamaUpdate.js";
 import { benchmarkRoutes } from "./routes/benchmarks.js";
 import { knowledgeRoutes } from "./routes/knowledge.js";
 import { mediaRoutes } from "./routes/media.js";
+import { vpnGatewayRoutes } from "./routes/vpnGateway.js";
 import { llamaManager } from "./services/llamaManager.js";
 import { ikLlamaUpdater } from "./services/ikLlamaUpdater.js";
 import { downloadManager } from "./services/downloadManager.js";
@@ -54,6 +55,7 @@ import { sudoCache } from "./services/sudoCache.js";
 import { repomapService } from "./services/repomapService.js";
 import { screenshotManager } from "./services/screenshotManager.js";
 import { ltxService } from "./services/ltxService.js";
+import { initLocalSummarizer, shutdownLocalSummarizer } from "./services/localSummarizerService.js";
 
 const log = createLogger("server");
 
@@ -92,6 +94,11 @@ for (const cfg of DEFAULT_MCP_SERVERS) {
 // CLI tool layer (ocli/mcp2cli) — fire-and-forget
 initCliToolLayer().catch((err) =>
   log.warn(`cli-layer init failed: ${err.message ?? err}`),
+);
+
+// Local summarizer (Granite 4.0 350M via local Ollama) — fire-and-forget
+initLocalSummarizer().catch((err) =>
+  log.warn(`local summarizer init failed: ${err}`),
 );
 
 // Fire-and-forget update check for ik_llama.cpp binary
@@ -150,6 +157,7 @@ app.route("/api", llamaUpdateRoutes);
 app.route("/api", benchmarkRoutes);
 app.route("/api", knowledgeRoutes);
 app.route("/api", mediaRoutes);
+app.route("/api", vpnGatewayRoutes);
 
 // Serve frontend static files in production (Docker build copies dist → server/public)
 app.use("/*", serveStatic({ root: "./public" }));
@@ -302,6 +310,9 @@ async function shutdown() {
     } else {
       llamaManager.detach();
     }
+
+    // Local Ollama cleanup
+    shutdownLocalSummarizer();
 
     // Async cleanup — await before exit
     await Promise.allSettled([

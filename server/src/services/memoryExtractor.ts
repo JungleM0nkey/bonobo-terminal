@@ -5,33 +5,53 @@
  * analyzes the user message for facts worth persisting to Qdrant.
  *
  * Runs asynchronously (fire-and-forget) so it never blocks the response stream.
- * Uses the same local LLM or remote API to extract structured facts, then
- * deduplicates against existing memories using cosine similarity.
+ *
+ * Two-tier extraction:
+ *   Tier 0: Local Granite 4.0 350M (~100ms) — structured JSON fact extraction
+ *   Tier 1: Regex pattern matching (0ms) — fallback when LLM unavailable
+ *
+ * Deduplicates against existing memories using cosine similarity.
  */
 
 import { memoryService } from "./memoryService.js";
+import {
+  summarizeLocal350M,
+  isLocalSummarizerReady,
+} from "./localSummarizerService.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
 import { createLogger } from "../utils/logger.js";
 
 const log = createLogger("memory-extractor");
 
-// Categories that the extraction prompt can produce
+// Categories that extraction can produce
 const VALID_CATEGORIES = new Set([
   "PREFERENCE",
   "PROJECT",
   "CORRECTION",
   "PERSON",
+  "ENVIRONMENT",
+  "DECISION",
 ]);
 
 /** Minimum cosine distance from nearest existing memory to consider a fact novel. */
 const NOVELTY_THRESHOLD = 0.35;
 
+/** Max input length for LLM extraction. Beyond this, regex is more reliable. */
+const LLM_EXTRACT_MAX_CHARS = 500;
+
+const EXTRACTION_PROMPT =
+  "Extract memorable facts from this user message. Output ONLY a JSON array of objects " +
+  'with "category" and "fact" fields. Categories: PREFERENCE, PROJECT, CORRECTION, ' +
+  "PERSON, ENVIRONMENT, DECISION. If no facts worth remembering, output []. " +
+  "Focus on: user preferences, project details (ports, paths, services), corrections, " +
+  "environment info (OS, hardware, tools), and decisions made. " +
+  "Be concise — each fact should be one sentence.";
+
 /**
  * Extract memorable facts from a user message and assistant response.
  *
- * This is a lightweight heuristic extractor that runs without an LLM call.
- * It uses pattern matching to identify save-worthy content, keeping the
- * pipeline fast and independent of LLM availability.
+ * Tries LLM-based extraction first (Granite 350M, ~100ms), falls back to
+ * regex patterns when the local summarizer is unavailable.
  */
 export async function extractAndSaveMemories(
   userMessage: string,
@@ -39,7 +59,26 @@ export async function extractAndSaveMemories(
   conversationId: string,
 ): Promise<void> {
   try {
-    const facts = extractFacts(userMessage);
+    // Skip very short messages or simple questions
+    if (userMessage.length < 15) return;
+    if (/^\s*\?|^(what|how|why|when|where|who|can|does|is|are|do)\s/i.test(userMessage.trim()) && userMessage.length < 100) {
+      return;
+    }
+
+    // Tier 0: LLM extraction via Granite 350M
+    let facts: string[] = [];
+    if (isLocalSummarizerReady() && userMessage.length <= LLM_EXTRACT_MAX_CHARS) {
+      facts = await extractFactsLLM(userMessage);
+      if (facts.length > 0) {
+        log.debug(`LLM extracted ${facts.length} fact(s)`);
+      }
+    }
+
+    // Tier 1: Regex fallback (also supplements LLM on longer messages)
+    if (facts.length === 0) {
+      facts = extractFactsRegex(userMessage);
+    }
+
     if (facts.length === 0) return;
 
     // Deduplicate against existing memories
@@ -64,18 +103,54 @@ export async function extractAndSaveMemories(
   }
 }
 
+// ---------------------------------------------------------------------------
+// Tier 0: LLM-based extraction
+// ---------------------------------------------------------------------------
+
+/**
+ * Use Granite 350M to extract structured facts from a user message.
+ * Returns categorized fact strings, or empty array on failure.
+ */
+async function extractFactsLLM(message: string): Promise<string[]> {
+  try {
+    const raw = await Promise.race([
+      summarizeLocal350M(message, EXTRACTION_PROMPT, 256),
+      new Promise<null>((r) => setTimeout(() => r(null), 500)),
+    ]);
+    if (!raw) return [];
+
+    // Parse JSON array from response
+    const jsonMatch = raw.match(/\[[\s\S]*\]/);
+    if (!jsonMatch) return [];
+
+    const parsed = JSON.parse(jsonMatch[0]) as Array<{ category?: string; fact?: string }>;
+    if (!Array.isArray(parsed)) return [];
+
+    const facts: string[] = [];
+    for (const item of parsed) {
+      if (!item.fact || typeof item.fact !== "string") continue;
+      const cat = (item.category ?? "").toUpperCase();
+      const validCat = VALID_CATEGORIES.has(cat) ? cat : "PROJECT";
+      facts.push(`[${validCat}] ${item.fact.trim()}`);
+    }
+
+    return facts.slice(0, 5); // Cap at 5 facts per message
+  } catch {
+    // JSON parse failed or LLM returned garbage — fall through to regex
+    return [];
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Tier 1: Regex-based extraction (fallback)
+// ---------------------------------------------------------------------------
+
 /**
  * Pattern-based fact extraction from user messages.
  * Looks for explicit preferences, corrections, project facts, and personal info.
  */
-function extractFacts(message: string): string[] {
+function extractFactsRegex(message: string): string[] {
   const facts: string[] = [];
-
-  // Skip very short messages or questions-only
-  if (message.length < 15) return facts;
-  if (/^\s*\?|^(what|how|why|when|where|who|can|does|is|are|do)\s/i.test(message.trim()) && message.length < 100) {
-    return facts;
-  }
 
   // Preferences: "I prefer X", "I always use X", "I like X", "use X instead"
   const prefPatterns = [
@@ -88,7 +163,7 @@ function extractFacts(message: string): string[] {
     const m = message.match(pat);
     if (m) {
       facts.push(`[PREFERENCE] ${m[0].trim()}`);
-      break; // One preference per message
+      break;
     }
   }
 
@@ -97,7 +172,6 @@ function extractFacts(message: string): string[] {
     /(?:no,?\s+)?actually[,\s]+(.{10,100})/i,
     /(?:that's|that is) (?:wrong|incorrect|not right)[.,\s]+(.{10,100})/i,
     /it should (?:be|use) (.{5,80})/i,
-    /(?:don't|do not|stop) (.{5,80})/i,
   ];
   for (const pat of corrPatterns) {
     const m = message.match(pat);
@@ -107,7 +181,7 @@ function extractFacts(message: string): string[] {
     }
   }
 
-  // Project facts: port numbers, API keys, paths, build commands
+  // Project facts: port numbers, paths, build commands
   const projPatterns = [
     /(?:runs? on|uses?) port (\d{2,5})/i,
     /(?:the |our )?(?:api|server|app|service|database|db) (?:is |runs? |uses? |lives? )(?:at |on |in )?(.{5,80})/i,
@@ -138,6 +212,10 @@ function extractFacts(message: string): string[] {
   return facts;
 }
 
+// ---------------------------------------------------------------------------
+// Deduplication & tagging
+// ---------------------------------------------------------------------------
+
 /**
  * Check if a fact is sufficiently novel compared to existing memories.
  * Uses embedding cosine similarity — if the nearest existing memory is
@@ -145,16 +223,12 @@ function extractFacts(message: string): string[] {
  */
 async function isFactNovel(fact: string): Promise<boolean> {
   try {
-    // Search for semantically similar existing memories
     const existing = await memoryService.search(fact, 3);
     if (existing.length === 0) return true;
 
-    // Qdrant returns similarity scores (higher = more similar)
-    // If the closest match is very similar, the fact is not novel
     const topScore = existing[0].score;
     return topScore < (1 - NOVELTY_THRESHOLD);
   } catch (err) {
-    // If we can't check novelty, save anyway (better duplicate than lost)
     log.debug(`Novelty check failed, saving anyway: ${getErrorMessage(err)}`);
     return true;
   }

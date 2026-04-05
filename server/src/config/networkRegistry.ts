@@ -29,7 +29,9 @@ export const NETWORK_HOSTS: NetworkHost[] = [
     role: "workstation",
     os: "Ubuntu 25.10",
     hardware: "16 threads, 92GB RAM, RTX 5070 Ti 16GB",
-    services: [],
+    services: [
+      { name: "Ollama (local)", port: 11434, healthPath: "/api/tags" },
+    ],
   },
   {
     id: "melmbox",

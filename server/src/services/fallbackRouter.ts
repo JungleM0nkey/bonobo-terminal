@@ -76,6 +76,8 @@ export interface LLMRequestParams {
   isFollowUpRound: boolean;
   disableThinking: boolean;
   signal: AbortSignal;
+  /** Per-preset max completion tokens. Falls back to llmService default (4096) when omitted. */
+  presetMaxTokens?: number;
 }
 
 /** Parameters for fallback context needed when rebuilding the system prompt. */
@@ -175,6 +177,7 @@ export async function attemptLLMRequest(
     isFollowUpRound,
     disableThinking,
     signal,
+    presetMaxTokens,
   } = params;
 
   const config = getStreamConfig(remoteConfig, isFollowUpRound);
@@ -192,7 +195,7 @@ export async function attemptLLMRequest(
       model: remoteConfig?.modelId ?? model,
       tools,
       nativeToolCalling: nativeTools,
-      maxTokens: isFollowUpRound ? config.effectiveMaxTokens : undefined,
+      maxTokens: isFollowUpRound ? config.effectiveMaxTokens : presetMaxTokens,
       disableThinking,
       baseUrl: remoteConfig?.baseUrl,
       authHeader: remoteConfig?.authHeader,
@@ -242,7 +245,7 @@ export async function attemptLLMRequest(
           model: remoteConfig.modelId ?? model,
           tools,
           nativeToolCalling: nativeTools,
-          maxTokens: isFollowUpRound ? getStreamConfig(remoteConfig, isFollowUpRound).effectiveMaxTokens : undefined,
+          maxTokens: isFollowUpRound ? getStreamConfig(remoteConfig, isFollowUpRound).effectiveMaxTokens : presetMaxTokens,
           disableThinking,
           baseUrl: remoteConfig.baseUrl,
           authHeader: remoteConfig.authHeader,
@@ -420,6 +423,7 @@ async function attemptAutoRestartRetry(
     isFollowUpRound,
     disableThinking,
     signal,
+    presetMaxTokens,
   } = params;
 
   const config = getStreamConfig(remoteConfig, isFollowUpRound);
@@ -448,7 +452,7 @@ async function attemptAutoRestartRetry(
         model: remoteConfig?.modelId ?? model,
         tools,
         nativeToolCalling: nativeTools,
-        maxTokens: isFollowUpRound ? config.effectiveMaxTokens : undefined,
+        maxTokens: isFollowUpRound ? config.effectiveMaxTokens : presetMaxTokens,
         disableThinking,
         baseUrl: remoteConfig?.baseUrl,
         authHeader: remoteConfig?.authHeader,

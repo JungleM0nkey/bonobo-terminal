@@ -13,4 +13,4 @@ export {
   MCP_TOOLS,
   KNOWLEDGE_TOOLS,
 } from "./system.js";
-export { SUB_AGENT_TOOLS } from "./subagent.js";
+export { SUB_AGENT_TOOLS, RESEARCH_AGENT_TOOLS } from "./subagent.js";

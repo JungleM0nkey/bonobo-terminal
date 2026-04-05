@@ -142,6 +142,15 @@ export function getMatchedPatterns(
       if (re) keywordMatch = re.test(message);
     }
 
+    // Suppress keyword-only matches when a code-search trigger fired.
+    // Questions like "how does this function work?" fire both the `search`
+    // trigger (code search tools) and the web-research keyword regex.
+    // The `search` trigger is a stronger signal — honor it and skip the
+    // keyword match to avoid wasting ~100-200ms on irrelevant query expansion.
+    if (keywordMatch && !triggerMatch && triggerSet.has("search")) {
+      keywordMatch = false;
+    }
+
     if (!triggerMatch && !keywordMatch) continue;
 
     // Enforce token cap — priority order (HIGH patterns first in JSON), so

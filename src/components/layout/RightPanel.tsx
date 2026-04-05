@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Modal, Tabs, Loader, Text, ActionIcon, Tooltip, Group } from "@mantine/core";
-import { IconTerminal, IconTopologyStar3, IconSettings, IconDownload, IconCamera, IconRefresh, IconFileDownload, IconChartDots3, IconBrain, IconMap, IconTrash, IconGauge, IconDatabase, IconScreenShare, IconPlayerStop, IconUpload, IconX } from "@tabler/icons-react";
+import { IconTerminal, IconTopologyStar3, IconSettings, IconDownload, IconCamera, IconRefresh, IconFileDownload, IconChartDots3, IconBrain, IconMap, IconTrash, IconGauge, IconDatabase, IconScreenShare, IconPlayerStop, IconUpload, IconX, IconShieldLock, IconShield } from "@tabler/icons-react";
 import { UpdatePanel } from "../settings/UpdatePanel";
 import type { ScreenshotsRefHandle } from "../screenshots/ScreenshotsView";
 import type { DownloadsRefHandle } from "../downloads/DownloadsView";
@@ -9,6 +9,7 @@ import { useUIStore } from "../../stores/uiStore.js";
 import { fetchJson } from "../../services/api";
 import type { DistroId } from "../terminal/distroIcons";
 import { startRecording, stopRecording } from "../../services/recordingService";
+import { useVpnGateway } from "../../hooks/useVpnGateway";
 import { DiagramPanelView } from "../diagram/DiagramPanelView";
 import classes from "./RightPanel.module.css";
 
@@ -63,6 +64,12 @@ export function RightPanel() {
   const diagramPanelSvg = useUIStore((s) => s.diagramPanelSvg);
   const closeDiagramPanel = useUIStore((s) => s.closeDiagramPanel);
   const recording = useUIStore((s) => s.recording);
+  const { vpnGatewayActive, toggling: vpnToggling, toggle: toggleVpn } = useVpnGateway();
+  const handleVpnToggle = useCallback(() => {
+    const action = vpnGatewayActive ? "disable" : "enable";
+    if (!window.confirm(`${action === "enable" ? "Enable" : "Disable"} VPN gateway? This will ${action === "enable" ? "route BIGBOX internet traffic through Hetzner VPS" : "restore direct internet routing"}.`)) return;
+    toggleVpn();
+  }, [vpnGatewayActive, toggleVpn]);
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
   const toggleUpdateModal = useCallback(() => setUpdateModalOpen((v) => !v), []);
 
@@ -221,6 +228,19 @@ export function RightPanel() {
               className={recording ? classes.recordingBtn : undefined}
             >
               {recording ? <IconPlayerStop size={15} stroke={1.5} /> : <IconScreenShare size={15} stroke={1.5} />}
+            </ActionIcon>
+          </Tooltip>
+          <Tooltip label={vpnGatewayActive ? "VPN gateway: ON (Hetzner VPS)" : vpnGatewayActive === false ? "VPN gateway: OFF" : "VPN gateway: checking..."}>
+            <ActionIcon
+              variant="subtle"
+              size="sm"
+              color={vpnGatewayActive ? "green" : undefined}
+              aria-label="Toggle VPN gateway"
+              onClick={handleVpnToggle}
+              loading={vpnToggling}
+              className={vpnGatewayActive ? classes.vpnActiveBtn : undefined}
+            >
+              {vpnGatewayActive ? <IconShieldLock size={15} stroke={1.5} /> : <IconShield size={15} stroke={1.5} />}
             </ActionIcon>
           </Tooltip>
           <Tooltip label="ik_llama.cpp Updates">

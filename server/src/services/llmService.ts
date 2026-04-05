@@ -123,7 +123,7 @@ export async function streamChatCompletion(
     stream: true,
     stream_options: { include_usage: true },
     temperature: opts.temperature ?? 0.7,
-    max_tokens: opts.maxTokens ?? 2048,
+    max_tokens: opts.maxTokens ?? 4096,
   };
 
   // Optional sampling parameters — only include when explicitly set

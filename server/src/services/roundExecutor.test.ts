@@ -100,6 +100,9 @@ function makeRoundState(overrides: Partial<RoundState> = {}): RoundState {
     usedToolNames: new Set(),
     stuckDetector: new StuckDetector(),
     roundNumber: 1,
+    scrapeFailures: 0,
+    scrapeWarningInjected: false,
+    failedToolCallKeys: new Set(),
     ...overrides,
   };
 }

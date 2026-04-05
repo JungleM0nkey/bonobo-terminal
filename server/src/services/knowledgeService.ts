@@ -20,6 +20,7 @@ import {
   getDocumentContent as getDocumentContentFromIndex,
 } from "./knowledgeIndex.js";
 import { memoryService } from "./memoryService.js";
+import { summarizeText } from "./summarizerService.js";
 import type { DocumentSummary } from "./knowledgeIndex.js";
 import type { MemoryEntry } from "./memoryService.js";
 import { createLogger } from "../utils/logger.js";
@@ -203,6 +204,12 @@ export async function ingestDocument(
     `Ingested "${filename}" → ${chunkCount}/${totalExpected} chunks (partial=${partial})`,
   );
 
+  // Fire-and-forget: generate a summary for better semantic search.
+  // The summary is saved as a separate memory entry tagged with the document ID.
+  generateDocumentSummary(documentId, filename, content, source).catch((err) =>
+    log.debug(`Summary generation failed for "${filename}": ${getErrorMessage(err)}`),
+  );
+
   return {
     documentId,
     chunkCount,
@@ -211,6 +218,54 @@ export async function ingestDocument(
     partial,
     duplicate: false,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Document summarization (fire-and-forget)
+// ---------------------------------------------------------------------------
+
+const DOC_SUMMARY_PROMPT =
+  "Summarize this document in 2-3 sentences. " +
+  "Include: main topic, key technologies/concepts, and purpose. " +
+  "Output only the summary, no preamble.";
+
+/** Max chars of document content to send to the summarizer. */
+const DOC_SUMMARY_MAX_INPUT = 2000;
+
+/**
+ * Generate a summary for an ingested document and save it as a memory entry.
+ * Runs fire-and-forget — never blocks ingestion.
+ */
+async function generateDocumentSummary(
+  documentId: string,
+  filename: string,
+  content: string,
+  source: string,
+): Promise<void> {
+  // Take the first portion of the document for summarization
+  const input = content.length > DOC_SUMMARY_MAX_INPUT
+    ? content.slice(0, DOC_SUMMARY_MAX_INPUT) + "\n[... truncated for summary ...]"
+    : content;
+
+  const summary = await Promise.race([
+    summarizeText(input, DOC_SUMMARY_PROMPT, 128),
+    new Promise<null>((r) => setTimeout(() => r(null), 5000)),
+  ]);
+
+  if (!summary) return;
+
+  await memoryService.save({
+    content: `[Document Summary: ${filename}] ${summary}`,
+    metadata: {
+      source,
+      tags: ["knowledge-base", "document-summary"],
+      documentId,
+      documentName: filename,
+      timestamp: new Date().toISOString(),
+    },
+  });
+
+  log.info(`Generated summary for "${filename}": ${summary.slice(0, 80)}...`);
 }
 
 // ---------------------------------------------------------------------------

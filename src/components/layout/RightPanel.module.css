@@ -153,6 +153,17 @@
   50% { opacity: 0.4; }
 }
 
+/* ── VPN gateway active glow ────────────────────────────────── */
+
+.vpnActiveBtn {
+  animation: vpnGlow 2s ease-in-out infinite;
+}
+
+@keyframes vpnGlow {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.6; }
+}
+
 /* ── Update toast ───────────────────────────────────────────── */
 
 .updateToast {

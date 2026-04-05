@@ -102,6 +102,9 @@
   }
 
   & [data-streamdown="code-block-header"] {
+    display: flex;
+    align-items: center;
+    gap: 6px;
     font-family: var(--mantine-font-family-monospace);
     font-size: var(--mantine-font-size-xs);
     padding: 0.3em 0.75em;
@@ -113,12 +116,120 @@
       var(--mantine-color-gray-2),
       var(--mantine-color-dark-5)
     );
+
+    /* Streamdown's code actions disabled via controls.code=false;
+       copy/download provided by our .codeToolbar instead */
   }
 
   & [data-streamdown="code-block-body"] {
     padding: 0.6em 0.75em;
     overflow-x: auto;
     line-height: 1.5;
+  }
+
+  /* ── Syntax highlighting colors ────────────────────────────
+   * Streamdown sets Shiki token colors as CSS custom properties (--sdm-c,
+   * --shiki-dark) via inline styles on each <span>, then reads them via
+   * Tailwind classes (text-[var(--sdm-c)]). Since we don't use Tailwind,
+   * those classes are inert — we provide the CSS rules ourselves.
+   */
+
+  & [data-streamdown="code-block-body"] pre code > span > span {
+    color: light-dark(
+      var(--sdm-c, inherit),
+      var(--shiki-dark, var(--sdm-c, inherit))
+    );
+  }
+
+  /* ── Line numbers (Streamdown uses Tailwind counters — we provide plain CSS) ── */
+
+  & [data-streamdown="code-block-body"] pre code {
+    counter-reset: line;
+  }
+
+  & [data-streamdown="code-block-body"] pre code > span {
+    display: block;
+    counter-increment: line;
+    white-space: pre;
+  }
+
+  & [data-streamdown="code-block-body"] pre code > span::before {
+    content: counter(line);
+    display: inline-block;
+    width: 1.5rem;
+    margin-right: 1rem;
+    text-align: right;
+    font-size: 13px;
+    color: var(--mantine-color-dimmed);
+    opacity: 0.4;
+    font-family: var(--mantine-font-family-monospace);
+    user-select: none;
+  }
+
+  /* Word wrap mode — toggled via data attribute on the code block */
+  & [data-streamdown="code-block-body"][data-word-wrap="true"] {
+    overflow-x: visible;
+
+    & pre code > span {
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+  }
+
+  /* ── Diff highlighting for ```diff blocks ──────────────── */
+
+  & [data-language="diff"] [data-streamdown="code-block-body"] pre code > span {
+    padding: 0 0.3em;
+    margin: 0 -0.3em;
+    border-radius: 2px;
+  }
+
+  & [data-language="diff"] [data-streamdown="code-block-body"] pre code > span.diff-add {
+    background: light-dark(
+      rgba(34, 197, 94, 0.15),
+      rgba(34, 197, 94, 0.12)
+    );
+  }
+
+  & [data-language="diff"] [data-streamdown="code-block-body"] pre code > span.diff-remove {
+    background: light-dark(
+      rgba(239, 68, 68, 0.15),
+      rgba(239, 68, 68, 0.12)
+    );
+  }
+
+  /* ── Collapsible code blocks ─────────────────────────────── */
+
+  & [data-streamdown="code-block"][data-collapsed="true"] [data-streamdown="code-block-body"] {
+    max-height: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    overflow: hidden;
+    transition: max-height 200ms ease, padding 200ms ease;
+  }
+
+  & [data-streamdown="code-block"][data-collapsed="false"] [data-streamdown="code-block-body"] {
+    transition: max-height 200ms ease, padding 200ms ease;
+  }
+
+  /* ── Scroll overflow fade (injected as sibling div, not ::after) ──── */
+
+  & .scrollFade {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 24px;
+    pointer-events: none;
+    z-index: 1;
+    background: linear-gradient(
+      to right,
+      transparent,
+      light-dark(
+        rgba(255, 255, 255, 0.5),
+        rgba(13, 15, 25, 0.6)
+      )
+    );
   }
 
   /* Fallback for plain <pre> without data attrs */
@@ -135,11 +246,17 @@
     line-height: 1.5;
   }
 
+  & pre {
+    white-space: pre;
+    tab-size: 4;
+  }
+
   & pre code {
     font-family: var(--mantine-font-family-monospace);
     background: none;
     padding: 0;
     font-size: inherit;
+    white-space: pre;
   }
 
   /* ── Blockquotes ──────────────────────────────────────── */
@@ -463,6 +580,49 @@
       color: var(--mantine-color-dimmed);
       user-select: none;
       opacity: 0.6;
+    }
+  }
+
+  /* ── Custom code block toolbar (injected via MutationObserver) ── */
+
+  & .codeToolbar {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    margin-left: auto;
+    padding: 0 4px;
+
+    & button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3px;
+      cursor: pointer;
+      border: none;
+      background: none;
+      border-radius: var(--mantine-radius-xs);
+      color: var(--mantine-color-dimmed);
+      transition: color 40ms ease, background 40ms ease;
+
+      &:hover {
+        color: light-dark(var(--mantine-color-dark-7), var(--mantine-color-gray-1));
+        background: light-dark(
+          var(--mantine-color-gray-2),
+          var(--mantine-color-dark-4)
+        );
+      }
+    }
+
+    & button[data-active="true"] {
+      color: light-dark(var(--mantine-color-blue-6), var(--mantine-color-blue-4));
+    }
+
+    & .runFeedback {
+      font-family: var(--mantine-font-family-monospace);
+      font-size: 10px;
+      color: light-dark(var(--mantine-color-teal-7), var(--mantine-color-teal-4));
+      user-select: none;
+      animation: urlMenuSlideIn 120ms ease-out;
     }
   }
 

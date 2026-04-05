@@ -62,6 +62,10 @@ export function fixMermaidBlock(source: string): string {
     return flat
       .replace(/^((?:graph|flowchart)\s+\w+)\s+/, "$1\n  ")
       .replace(/;\s*/g, ";\n  ")
+      // Split node chains: `A[label] --> B{label} B --> C[label]`
+      // Break before a NEW edge statement: a node ID followed by an arrow.
+      // This keeps `A --> B{label}` together but splits before the next `B --> C`.
+      .replace(/([\]})>|])\s+(?=\w+\s*(?:-->|---|-\.->|==>|~~>)\s)/g, "$1\n  ")
       .replace(/\s+(subgraph|end)\b/g, "\n  $1");
   }
 

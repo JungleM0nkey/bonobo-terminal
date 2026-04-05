@@ -44,6 +44,7 @@ import {
   buildMemoryContextSection,
 } from "./contextBuilders.js";
 import { getMatchedPatterns } from "../config/taskPatterns.js";
+import { expandSearchQueries, formatQueryHints } from "./queryExpander.js";
 import type { ModelPreset } from "../config/modelPresets.js";
 import type { ChatMessage, ToolDefinition, ContentPart } from "../types/index.js";
 import { resizeImageForRemote } from "../utils/imageResize.js";
@@ -181,13 +182,18 @@ export function getActivePreset(): ModelPreset | null {
 /**
  * Whether the preset uses native tool calling.
  * Remote presets always support native tool calling.
- * Local presets check both the preset flag AND whether the running server actually supports it.
+ * Local presets with forceNativeToolCalling bypass the /props runtime check.
+ * Other local presets check both the preset flag AND whether the running server supports it.
  */
 export async function useNativeToolCalling(
   preset?: ModelPreset | null,
 ): Promise<boolean> {
   if (preset?.remote) return true; // Remote APIs always support OpenAI tools format
   if (!isNativeToolCalling(preset!)) return false;
+  // forceNativeToolCalling presets (e.g. Llama 3.1 arch) use their own built-in
+  // tool calling template. Skip the /props runtime check — their template may not
+  // expose chat_template_tool_use in /props but still handles tools natively.
+  if (preset?.forceNativeToolCalling) return true;
   return llamaManager.supportsNativeTools();
 }
 
@@ -328,8 +334,15 @@ export async function prepareOrchestration(
   // Dynamically select tools based on message keywords.
   // Remote models additionally get meta-tools (find_tool + call_tool) for
   // discovering tools the keyword router didn't match, and a higher tool cap.
-  const toolSelectionMeta = selectToolsWithMeta(message, { remote: !!preset?.remote });
+  // Pass previous triggers for carry-forward on follow-up messages like "dig more".
+  const toolSelectionMeta = selectToolsWithMeta(message, {
+    remote: !!preset?.remote,
+    previousTriggers: session.getPreviousTriggers(),
+  });
   const tools = toolSelectionMeta.tools;
+
+  // Update trigger carry-forward state for the next request
+  session.updateTriggers(toolSelectionMeta.triggersFired);
 
   // Store last tool selection for the Toolbox UI
   setLastToolSelection({
@@ -427,13 +440,29 @@ export async function prepareOrchestration(
     cliToolContext: cliToolContext || undefined,
     uploadedImagePath: params.uploadedImagePath,
     taskPatterns: patternResult.prompts.length > 0 ? patternResult.prompts : undefined,
+    systemPromptExtra: preset?.systemPromptExtra,
   });
+
+
 
   // The user content can be either plain text or multi-part (vision).
   // For remote APIs, resize large images to reduce payload size.
   let userContent = params.userContent ?? message;
   if (remoteConfig && params.uploadedImagePath && Array.isArray(userContent)) {
     userContent = await resizeImageContent(userContent as ContentPart[], params.uploadedImagePath);
+  }
+
+  // Query expansion: when web-research pattern fired, generate variant search
+  // queries via local Granite 350M (~100ms) and append as hints to the user message.
+  // Only for local models + text messages. Remote models handle research differently.
+  if (patternResult.ids.includes("web-research") && typeof userContent === "string" && !remoteConfig) {
+    const expanded = await expandSearchQueries(message);
+    if (expanded) {
+      userContent = userContent + formatQueryHints(expanded);
+      log.info(`Query expansion: ${expanded.length} queries generated`);
+    } else {
+      log.debug("Query expansion: skipped (unavailable or too short)");
+    }
   }
 
   // Sanitize history for tool calling mode compatibility.

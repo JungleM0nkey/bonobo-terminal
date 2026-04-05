@@ -6,6 +6,14 @@ interface SessionState {
   errorsEncountered: string[];
   /** The user's latest message — used by intent-driven filtering in web tools. */
   currentQuery: string | null;
+  /** Tool trigger labels from the previous request — carried forward for
+   *  follow-up messages like "dig more" that lack trigger keywords. */
+  previousTriggers: string[];
+  /** How many turns since the last message that matched its own triggers.
+   *  Triggers decay after MAX_TRIGGER_CARRY turns of not re-firing. */
+  triggerStaleness: number;
+  /** Whether web scraping is currently degraded (3+ consecutive failures). */
+  scrapingDegraded: boolean;
 }
 
 /**
@@ -16,6 +24,9 @@ interface SessionState {
 export class SessionStateTracker {
   private state: SessionState;
 
+  /** Triggers decay after this many turns without re-matching. */
+  private static MAX_TRIGGER_CARRY = 3;
+
   constructor(cwd: string) {
     this.state = {
       cwd,
@@ -24,6 +35,9 @@ export class SessionStateTracker {
       currentTask: null,
       errorsEncountered: [],
       currentQuery: null,
+      previousTriggers: [],
+      triggerStaleness: 0,
+      scrapingDegraded: false,
     };
   }
 
@@ -49,6 +63,40 @@ export class SessionStateTracker {
 
   getQuery(): string | null {
     return this.state.currentQuery;
+  }
+
+  /**
+   * Update carried triggers after tool selection for a new request.
+   * If the current message matched triggers on its own, reset staleness.
+   * If it didn't, increment staleness and eventually expire the carried triggers.
+   */
+  updateTriggers(currentTriggers: string[]): void {
+    if (currentTriggers.length > 0) {
+      // Current message matched its own triggers — store and reset staleness
+      this.state.previousTriggers = currentTriggers;
+      this.state.triggerStaleness = 0;
+    } else {
+      // No match this turn — increment staleness
+      this.state.triggerStaleness++;
+      if (this.state.triggerStaleness >= SessionStateTracker.MAX_TRIGGER_CARRY) {
+        this.state.previousTriggers = [];
+      }
+    }
+  }
+
+  /** Get triggers from previous requests (for carry-forward). */
+  getPreviousTriggers(): string[] {
+    return this.state.previousTriggers;
+  }
+
+  /** Mark scraping as degraded (called when 3+ scrapes fail). */
+  setScrapingDegraded(degraded: boolean): void {
+    this.state.scrapingDegraded = degraded;
+  }
+
+  /** Whether scraping is currently degraded. */
+  isScrapingDegraded(): boolean {
+    return this.state.scrapingDegraded;
   }
 
   /**

@@ -60,15 +60,18 @@ Vite proxies `/api` and `/ws` to the backend in dev mode.
 ChatInput → POST /api/chat → chat.ts → chatOrchestrator.ts
   → orchestrationPrep.ts (assemble context via contextBuilders.ts)
   → systemPrompt.ts (build prompt, inject tools or use native API)
-  → toolRouter.ts (select tools by keyword matching)
+  → toolRouter.ts (select tools by keyword matching + trigger carry-forward)
+  → taskPatterns.ts (inject step-by-step guides when triggers match)
+  → queryExpander.ts (expand search queries via Granite 350M when web-research fires)
   → PER-ROUND LOOP (up to 10 rounds):
     → toolResultAger.ts (Layer 1: compress stale tool results)
     → conversationCompactor.ts (Layer 2: rolling summary if >60% soft budget)
     → contextManager.ts (Layer 3: smart trim with embeddings, last resort)
     → llmService.ts (HTTP to ik_llama.cpp or remote API)
     → roundExecutor.ts → streamReader.ts (read SSE stream)
-    → streamInterceptor.ts + toolCallParser.ts (parse chunks, detect tool calls)
+    → streamInterceptor.ts + toolCallParser.ts (parse chunks, detect tool calls, strip orphan XML)
     → toolExecutor.ts (dispatch tool, wait for approval if needed)
+    → roundExecutor.ts: duplicate call detection, scrape failure warning injection
     → loop back with tool results appended
 ```
 
@@ -110,13 +113,15 @@ Model presets are defined in `server/src/config/modelPresets.ts`. Local presets 
 
 Tools are defined in `server/src/config/toolDefinitions.ts` (pure data) and implemented in `server/src/tools/`. The tool router (`toolRouter.ts`) dynamically selects which tools to include per request based on regex keyword matching against the user message. Tool cap is 16 for local models, 24 for remote models (larger contexts). Meta-tools (`find_tool`, `call_tool`) are always-on for all models — they allow the model to discover and invoke tools that were not included in the initial `<tools>` block.
 
+**Trigger carry-forward:** When a follow-up message (e.g. "dig more", "continue") doesn't match any keyword triggers, the triggers from the previous request are carried forward via `SessionStateTracker.previousTriggers`. This prevents follow-up messages from losing specialized tool access (e.g. web tools after a research request). Triggers decay after 3 turns of not re-matching (`MAX_TRIGGER_CARRY`).
+
 Tool groups and their keyword triggers:
 
 | Group | Trigger keywords | Tools |
 |-------|-----------------|-------|
 | Core (always on) | — | `exec_command`, `read_terminal`, `read_file`, `write_file`, `get_working_directory`, `web_scrape`, `query_url`, `batch_commands`, `save_memory`, `search_memory`, `run_code` |
 | Code search | find, grep, class, function, definition... | `search_code`, `find_files`, `search_code_structural`, `list_symbols` |
-| Web | URL, browse, scrape, research... | `web_crawl`, `internet_search`, `search_web_index` |
+| Web | URL, browse, scrape, research... | `web_crawl`, `internet_search`, `search_web_index`, `delegate_research` (research trigger only) |
 | Tool results | previous result, earlier result, recall output... | `search_tool_results` |
 | MCP | connect mcp, add tools, discover, available tools... | `discover_tools`, `connect_mcp_server` |
 | SSH | \bssh\b, \bscp\b, remote host/server, deploy to/on... | `ssh_connect`, `ssh_run`, `ssh_read_file`, `ssh_write_file`, `ssh_tunnel`, `ssh_list_connections`, `ssh_disconnect` |
@@ -160,6 +165,10 @@ Risk tiers (`commandRisk.ts`): `read` (auto-approved), `write`/`execute`/`destru
 - SSH passwords redacted from session state logs before recording
 - Screenshots route validates `id` parameter against path traversal (`..`, `/`, `\`)
 - Benchmarks route validates `baseUrl` against hostname allowlist (localhost + known LAN IPs)
+- `web_scrape` falls back to `curl -sL` + HTML-to-text extraction when Crawl4AI returns errors (500, timeout). Cloudflare challenge pages detected and rejected. Fallback content prefixed with `[Extracted via fallback]`.
+- **Scrape failure warning**: after 3+ consecutive `web_scrape` errors in one request, a system message is injected telling the model not to fabricate answers from search snippets. Also sets `scrapingDegraded` flag on the session.
+- `save_memory` tags content with `[UNVERIFIED]` prefix when saved during a scraping outage (session `scrapingDegraded` flag is set), preventing memory pollution with fabricated research.
+- **Duplicate tool call detection**: if the same `(toolName, arguments)` already failed in the current request, the retry is short-circuited with an error message instead of re-executing.
 
 **Centralized configuration (`config/limits.ts`):** All safety limits, timeouts, and bounds are defined in a single file with env-var overrides where appropriate. Services import `LIMITS` rather than defining local constants.
 
@@ -185,6 +194,29 @@ When the active model lacks a capability (e.g., vision), the system can delegate
 2. First remote preset with `vision: true` (30s timeout)
 3. Error message returned as tool result
 
+**Research delegation (`delegate_research`):**
+- Service: `server/src/services/researchAgentService.ts` — multi-round tool loop using a small tool-calling model. The agent autonomously searches and scrapes pages, returning verified prose findings with source citations.
+- Tool: `server/src/tools/delegateResearch.ts` — validates query/depth, calls researchAgent, returns findings
+- Definition: `server/src/config/toolDefs/subagent.ts` (`RESEARCH_AGENT_TOOLS`)
+- Risk tier: `read` (auto-approved)
+- Injected via `research` trigger in `toolRouter.ts` (alongside WEB_TOOLS)
+- The model sees `delegate_research` whenever research keywords match and can choose to delegate instead of doing its own search/scrape loop
+
+**Research agent sub-loop:**
+1. Checks model availability via Ollama `/api/show`
+2. Sends focused system prompt + user query to research model with `internet_search` and `web_scrape` tools
+3. Runs up to 6 rounds: model calls tools → tools executed via `executeTool(skipApproval)` → results appended
+4. When model stops calling tools, its final content is returned as findings
+5. If round limit hit, forces a summary round (no tools, just synthesis)
+6. Emits SSE progress via `onProgress` + `markChunkReceived()` per sub-round to prevent stall detection
+
+**Fallback chain (research):**
+1. Local Ollama research model (default: `qwen3:1.7b`, CPU, ~200ms/round)
+2. melmbox Ollama (default: `qwen3:8b-q4_K_M`, GPU, ~1s/round)
+3. null (main model falls back to doing its own search/scrape — tool returns helpful error message)
+
+**Research agent env vars:** `RESEARCH_AGENT_MODEL`, `RESEARCH_AGENT_URL`, `RESEARCH_AGENT_MELMBOX_MODEL`, `RESEARCH_AGENT_MELMBOX_URL`
+
 ### Environment Context (`get_system_info`)
 
 On-demand tool that gives the LLM agent access to live environment data. Zero system prompt overhead — tokens only spent when the agent calls it.
@@ -201,20 +233,56 @@ On-demand tool that gives the LLM agent access to live environment data. Zero sy
 
 **Network registry:** Static config at `server/src/config/networkRegistry.ts`. To add a host, append to the `NETWORK_HOSTS` array with `id`, `hostname`, `role`, and `services[]` (each with `name`, `port`, `healthPath`).
 
+### Task Patterns (Context Routing)
+
+Step-by-step guides injected into the system prompt when specific tool triggers or keyword patterns match. Stored in `server/data/task-patterns.json`, loaded lazily by `server/src/config/taskPatterns.ts`.
+
+**Mechanism:** `getMatchedPatterns(message, firedTriggers)` returns matching patterns. Trigger-based matching checks TOOL_TRIGGERS labels. Keyword-based matching (regex in `keywords` field) fires as fallback when no trigger matched — but is suppressed when code-related triggers (`search`) are present.
+
+**Token budget:** Hard cap of 600 tokens (~2,100 chars) across all injected patterns. Patterns are priority-ordered in JSON — first pattern wins when cap is tight.
+
+| Pattern ID | Triggers | Purpose |
+|------------|----------|---------|
+| `video-generation` | `video` | generate_video workflow |
+| `ssh-operations` | `ssh` | SSH connection lifecycle |
+| `browser-interaction` | `browser` | browse_web snapshot/ref protocol |
+| `web-research` | `research`, `web` + keyword fallback | Multi-step search→scrape→synthesize |
+| `download-workflows` | `download`, `youtube`, `deviantart` | Download tool selection |
+| `sandbox-code` | keyword only | run_code I/O paths |
+
+### Query Expansion (`queryExpander.ts`)
+
+Generates 2-3 variant search queries using local Granite 4.0 350M (~100-200ms, CPU) when the `web-research` task pattern fires. Queries are appended to the user message as hints — the main model decides which to use.
+
+**Activation:** Only fires for local models (remote presets skipped) when `web-research` pattern matched and the user message is text (not vision multi-part).
+
+**Fallback:** Returns null when Granite 350M is unavailable or the 500ms timeout expires. Main model proceeds with its own single query.
+
 ### Adaptive Context Compaction
 
 Three-layer progressive compression pipeline runs before every LLM round. Spec: `docs/superpowers/specs/2026-03-18-adaptive-context-compaction-design.md`
 
-**Layer 1 — Tool Result Aging** (`toolResultAger.ts`): Compresses stale tool results (those the model has already responded to) from ~1,714 tokens to ~250 tokens. Preserves file paths, error messages, and key data. Saves ~26K tokens in a 6-round tool session.
+**Layer 1 — Tool Result Aging** (`toolResultAger.ts`): Compresses stale tool results (those the model has already responded to) from ~1,714 tokens to ~250 tokens. Uses local Granite 4.0 350M for semantic compression (~100ms) when available, falling back to head/tail truncation. Saves ~26K tokens in a 6-round tool session.
 
 **Layer 2 — Rolling Conversation Compaction** (`conversationCompactor.ts`): When history exceeds 60% of the soft context budget (`softContextBudget` on preset, default: `contextSize / 2`), merges old turns into a rolling summary. The summary is a `role: "user"` message with `[Conversation summary` sentinel prefix, placed after the system prompt. Always exactly one summary — each cycle absorbs the previous.
 
 **Layer 3 — Smart Trim** (`contextManager.ts`): Existing last-resort drop logic. Rarely activates with Layers 1+2 in place.
 
+**Local Summarizer** (`localSummarizerService.ts`): Granite 4.0 350M running via local Ollama on port 11434. Initialized on server startup (auto-starts Ollama if needed, warms the model). Uses <1GB RAM on CPU, ~100ms latency, zero GPU contention with the main llama-server. Env overrides: `LOCAL_SUMMARIZER_MODEL`, `LOCAL_OLLAMA_PORT`, `LOCAL_OLLAMA_URL`.
+
+**Summarizer fallback chain (Layer 1 tool aging):**
+1. Local Granite 4.0 350M via `summarizeLocal350M()` with 300ms race (~100ms typical)
+2. Head/tail truncation (0ms, `[... omitted ...]` split)
+
 **Summarizer fallback chain (Layer 2 compaction):**
-1. melmbox Qwen3 8B via `summarizeText()` with 3s race (~1-2s typical)
-2. Local 9B model via `summarizeLocal()` with 3s race (only during compaction mode when LLM slot is free)
-3. Head/tail truncation (0ms, `[... compacted ...]` split)
+1. Local Granite 4.0 350M via `summarizeLocal350M()` with 1s race (~100-200ms typical)
+2. melmbox Qwen3 8B via `summarizeText()` with 3s race (~1-3s warm)
+3. Local 9B model via `summarizeLocal()` with 3s race (only during compaction mode when LLM slot is free)
+4. Head/tail truncation (0ms, `[... compacted ...]` split)
+
+**Summarizer fallback chain (`summarizeText` API):**
+1. Local Granite 4.0 350M for inputs ≤400 chars (~100ms)
+2. melmbox Qwen3 8B for longer inputs (~1-3s warm)
 
 **Key config:** `ModelPreset.softContextBudget` — compaction triggers at 60% of this value. Set to `contextSize / 2` on all local presets. Omitted on remote presets (compaction disabled).
 
@@ -304,6 +372,35 @@ Key hooks (many extracted during 2026-03-17 frontend refactoring):
 Extracted components: `FileAttachmentChip`, `DiagramPanelView` (pan/zoom SVG viewer).
 Extracted utils: `toolGroups.ts` (StatusBar tool categorization), `streamCallbacks.ts` (SSE callback factory).
 
+### Code Block Rendering
+
+Markdown rendering uses **Streamdown** v2.4.0 with **Shiki** v4.0.2 for syntax highlighting (30 languages, vitesse dark/light themes). Code blocks are enhanced post-render via MutationObserver in `StreamingMarkdown.tsx`.
+
+**Built-in features** (via Streamdown):
+- Syntax highlighting (Shiki plugin: `shikiHighlighter.ts`)
+- Language label in header
+- Copy button (hover on desktop, always on mobile)
+- Download button (`controls.code.download = true`)
+- Line numbers (CSS counters — Streamdown renders counter classes, we provide the CSS since no Tailwind)
+
+**Custom enhancements** (injected via MutationObserver on `[data-streamdown="code-block"]`):
+- **Word wrap toggle** — per-block button in header + global default in Settings → General (`uiStore.codeWordWrap`). Sets `data-word-wrap` attribute on code-block-body.
+- **Collapsible blocks** — chevron toggle on blocks >15 lines. Sets `data-collapsed` attribute with CSS max-height transition.
+- **Run in terminal** — for bash/sh/shell blocks. Sends code to active terminal via `uiStore.sendToTerminal` callback (set by `useTerminal` hook).
+- **Diff highlighting** — `\`\`\`diff` blocks get green/red line backgrounds via `.diff-add`/`.diff-remove` CSS classes added to line spans.
+- **Scroll overflow indicator** — gradient fade on right edge when code overflows horizontally. Sets `data-overflow-right` attribute.
+
+**Markdown preprocessing** (`markdownNormalizer.ts`): 10 regex passes fixing LLM formatting issues (missing blank lines, broken headers, malformed fences, bare URL auto-linking). Runs during streaming (<0.1ms).
+
+**Mermaid diagrams** (`mermaidSanitizer.ts`): Full sanitization pipeline (emoji stripping, arrow fixing, type upgrading, subgraph collision detection). Custom toolbar via MutationObserver (copy, download SVG, open in panel).
+
+**Component files:**
+- `StreamingMarkdown.tsx` — main renderer + MutationObserver enhancements
+- `StreamingMarkdown.module.css` — all markdown/code block/mermaid styling
+- `shikiHighlighter.ts` — Shiki plugin with async callback support for streaming
+- `markdownNormalizer.ts` — LLM output fixup (streaming-safe)
+- `mermaidSanitizer.ts` — Mermaid diagram repair (post-stream only)
+
 **Settings Toolbox tab** (`SettingsDrawer.tsx` → "Toolbox" tab, replaces "Connections"):
 - `ToolBudgetBar` — progress bar showing loaded/cap tool count + trigger badges from last message
 - `BuiltinToolsSection` — expandable list of keyword-triggered tool groups with `[active]`/`[cond.]`/`[remote]` badges
@@ -313,6 +410,9 @@ Extracted utils: `toolGroups.ts` (StatusBar tool categorization), `streamCallbac
 ### External Services
 
 All optional — the app works without them but loses smart trimming, memory, and web search. Hosts defined in `server/src/config/networkRegistry.ts`.
+
+**localhost** — local workstation:
+- **Ollama (local)** (11434) — Granite 4.0 350M for fast summarization (~100ms). Auto-started by `localSummarizerService.ts` on server boot. Uses <1GB RAM on CPU, zero GPU contention.
 
 **melmbox** (192.168.30.50) — inference server, NixOS 25.05, RTX 4070 Ti SUPER:
 - **Ollama** (11434) — embeddings (pplx-embed-v1-0.6b) + summarizer (qwen3:8b)
@@ -382,7 +482,7 @@ Bad queries (use Grep/Glob instead):
 
 ## Known Issues
 
-- **Spec decoding + native tool calling crash**: ik_llama.cpp SIGABRT (exit 134) when `--spec-type ngram-mod` + `--jinja` + tools API. `presetToArgs()` skips spec decoding when `nativeToolCalling=true` OR when `mmproj` is set (vision model loaded — spec-decode buffers + mmproj + large KV cache overflow 16 GB VRAM).
+- **Spec decoding + jinja crash**: ik_llama.cpp SIGABRT (exit 134) when `--spec-type ngram-mod` + `--jinja`. `presetToArgs()` skips spec decoding when `nativeToolCalling=true`, when `mmproj` is set (vision model loaded), or when `jinja + useModelTemplate` is set (e.g. Foundation-Sec which uses `--jinja` for its native template but not for tool calling).
 - **Qwen3.5 grammar engine crash with native tool calling (FIXED 2026-03-21)**: ik_llama.cpp crashes with `Unexpected empty grammar stack after accepting piece: =int` when Qwen3.5 models use `--reasoning-format deepseek` + `--jinja` + native tool calling (grammar-constrained JSON). The crash occurs during content→tool_call transition. Fixed: disabled `nativeToolCalling` on all local Qwen3.5 presets — tools are now injected via XML in the system prompt instead of grammar-constrained JSON. Side benefit: speculative decoding (`--spec-type ngram-mod`) is re-enabled since it's only incompatible with native tool calling.
 - **CUDA fusion crash on Blackwell (FIXED 2026-03-17)**: ik_llama.cpp CUDA fusion causes illegal memory access on sm_120 GPUs (RTX 5060 Ti, 5070 Ti, 5090). Fixed: `-cuda fusion=0` added to `presetToArgs()`. See ik_llama.cpp issues #895, #1334.
 - **Secure Boot + nvidia-uvm**: After Secure Boot key resets, `nvidia-uvm` module needs re-signing with MOK key at `/var/lib/shim-signed/mok/`. Without it, `cuInit()` returns error 999 and the model falls back to CPU (~7 t/s vs ~84 t/s). Sign with: `sudo /usr/src/linux-headers-$(uname -r)/scripts/sign-file sha256 /var/lib/shim-signed/mok/MOK.priv /var/lib/shim-signed/mok/MOK.der <module.ko>`

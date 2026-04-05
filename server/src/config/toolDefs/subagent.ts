@@ -4,7 +4,7 @@ import type { ToolDefinition } from "../../types/index.js";
  * Sub-agent tools — capabilities delegated to specialised models.
  *
  * These tools are conditionally injected when the active model lacks
- * a capability that is available via a sub-agent (e.g. vision).
+ * a capability that is available via a sub-agent (e.g. vision, research).
  */
 export const SUB_AGENT_TOOLS: ToolDefinition[] = [
   {
@@ -31,6 +31,44 @@ export const SUB_AGENT_TOOLS: ToolDefinition[] = [
             "Absolute path to an image file on disk. Omit to use the image the user uploaded in this message.",
         },
       },
+    },
+    riskTier: "read",
+  },
+];
+
+/**
+ * Research delegation tool — injected when web-research triggers fire.
+ * A small tool-calling model autonomously searches and scrapes pages,
+ * returning verified findings with source citations.
+ */
+export const RESEARCH_AGENT_TOOLS: ToolDefinition[] = [
+  {
+    name: "delegate_research",
+    description:
+      "Delegate web research to a specialised research agent. The agent autonomously searches " +
+      "the internet, scrapes multiple pages, and returns verified findings with source citations. " +
+      "Use this for research tasks that require reading multiple web pages — the agent scrapes " +
+      "each page and only reports facts it actually read. Much more reliable than doing search + " +
+      "scrape yourself when you need to cover many sources. " +
+      "Returns prose findings with inline [Source: URL] citations.",
+    parameters: {
+      type: "object",
+      properties: {
+        query: {
+          type: "string",
+          description:
+            "The research question. Be specific about what you want to find. " +
+            "Good: 'Popular GitHub repos from March 2026 for local LLM inference optimization'. " +
+            "Bad: 'LLMs'.",
+        },
+        depth: {
+          type: "string",
+          enum: ["quick", "standard", "deep"],
+          description:
+            "Research depth. quick: 2 pages, standard: 5 pages (default), deep: 8+ pages.",
+        },
+      },
+      required: ["query"],
     },
     riskTier: "read",
   },

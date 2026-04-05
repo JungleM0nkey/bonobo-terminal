@@ -8,6 +8,7 @@ import { FileTreeResult, isTreeOutput, isFileListOutput } from "./FileTreeResult
 import { ToolListResult } from "./ToolListResult";
 import { RawResult } from "./RawResult";
 import { VideoResult } from "./VideoResult";
+import { RunCodeResult } from "./RunCodeResult";
 
 interface ToolResultRendererProps {
   toolCall: InlineToolCall;
@@ -62,6 +63,8 @@ export function ToolResultRenderer({ toolCall }: ToolResultRendererProps) {
       return <ToolListResult text={text} isError={isError} />;
     case "generate_video":
       return <VideoResult text={text} isError={isError} />;
+    case "run_code":
+      return <RunCodeResult text={text} isError={isError} args={toolCall.arguments} />;
     default:
       return <RawResult text={text} isError={isError} />;
   }

@@ -91,8 +91,9 @@ export async function readLLMStream(
   stallTimeoutMs: number,
   callbacks: StreamCallbacks,
   abortCtrl: AbortController,
+  opts?: { startInThinking?: boolean },
 ): Promise<StreamReadResult> {
-  const interceptor = new StreamInterceptor();
+  const interceptor = new StreamInterceptor(opts?.startInThinking);
   const reader = body.getReader();
   const decoder = new TextDecoder();
   const sseBuffer = new SSELineBuffer();

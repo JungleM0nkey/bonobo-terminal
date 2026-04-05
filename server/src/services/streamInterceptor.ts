@@ -30,13 +30,30 @@ interface ToolCallDelta {
  */
 export class StreamInterceptor {
   private pendingToolCalls: Map<number, ToolCallDelta> = new Map();
-  private inThinking = false;
+  private inThinking: boolean;
   private inToolCall = false;
+
+  /** @param startInThinking Set true when the chat template prepends `<think>`
+   *  to the generation prompt (e.g. Foundation-Sec). The SSE stream won't
+   *  contain the opening tag — only the closing `</think>`. */
+  constructor(startInThinking = false) {
+    this.inThinking = startInThinking;
+  }
   private toolCallBuffer = "";
   private toolCallIndex = 0;
   private contentBuffer = "";
+  /** Accumulates reasoning/thinking text for rescue-path tool call detection. */
+  private thinkingAccumulator = "";
   private failedToolCallParses = 0;
   private static readonly MAX_FAILED_PARSES = 3;
+
+  /**
+   * Strip orphan XML tool-call tags that escaped the tag extraction engine.
+   * Catches fragments like `</parameter>`, `<function=foo>`, `</tool_call>` etc.
+   * that leak into visible content when the model produces malformed XML.
+   */
+  private static readonly ORPHAN_XML_RE =
+    /<\/?(tool_call|function(?:=[^>]*)?|parameter(?:=[^>]*)?)>/g;
 
   /**
    * Process a raw SSE data string from the LLM.
@@ -96,6 +113,7 @@ export class StreamInterceptor {
       } else {
         result.thinkingDelta = (result.thinkingDelta ?? "") + reasoning;
       }
+      this.thinkingAccumulator += reasoning;
     }
 
     // Content delta — parse thinking blocks, then tool call XML
@@ -321,8 +339,11 @@ export class StreamInterceptor {
       }
     }
 
+    // Strip orphan XML tool tags that leaked through (malformed tool calls)
+    const sanitized = content.replace(StreamInterceptor.ORPHAN_XML_RE, "");
+
     const result: { content?: string; toolCallDeltas?: ToolCallDelta[] } = {};
-    if (content.trim()) result.content = content;
+    if (sanitized.trim()) result.content = sanitized;
     if (this.pendingToolCalls.size > 0) {
       result.toolCallDeltas = Array.from(this.pendingToolCalls.values());
     }
@@ -356,9 +377,13 @@ export class StreamInterceptor {
     const content = extracted.before;
     const thinking = extracted.inside.join("");
 
+    // Strip orphan XML tool tags from both content and thinking
+    const sanitizedContent = content.replace(StreamInterceptor.ORPHAN_XML_RE, "");
+    const sanitizedThinking = thinking.replace(StreamInterceptor.ORPHAN_XML_RE, "");
+
     const result: { content?: string; thinking?: string } = {};
-    if (content) result.content = content;
-    if (thinking) result.thinking = thinking;
+    if (sanitizedContent) result.content = sanitizedContent;
+    if (sanitizedThinking) result.thinking = sanitizedThinking;
     return result;
   }
 
@@ -429,16 +454,23 @@ export class StreamInterceptor {
    * the grammar-constrained tool_calls format.
    */
   rescueXmlToolCalls(content: string): ToolCall[] {
-    if (!content.includes("<function=")) return [];
+    // Check both content and accumulated thinking — reasoning models may emit
+    // tool call XML in the reasoning_content SSE field instead of content.
+    const searchText = this.thinkingAccumulator
+      ? content + "\n" + this.thinkingAccumulator
+      : content;
 
-    const xmlBlocks = content.match(/<function=[\s\S]*?<\/function>/g);
+    if (!searchText.includes("<function=")) return [];
+
+    const xmlBlocks = searchText.match(/<function=[\s\S]*?<\/function>/g);
     if (!xmlBlocks || xmlBlocks.length === 0) return [];
 
+    const source = content.includes("<function=") ? "content" : "reasoning";
     const calls: ToolCall[] = [];
     for (const block of xmlBlocks) {
       const parsed = parseToolCallXml(block);
       if (parsed) {
-        log.info(`Rescued XML tool call from content: ${parsed.name}`);
+        log.info(`Rescued XML tool call from ${source}: ${parsed.name}`);
         calls.push({
           id: `rescue_${crypto.randomUUID()}`,
           name: parsed.name,
@@ -472,6 +504,7 @@ export class StreamInterceptor {
     this.toolCallBuffer = "";
     this.toolCallIndex = 0;
     this.contentBuffer = "";
+    this.thinkingAccumulator = "";
   }
 }
 

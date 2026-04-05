@@ -7,6 +7,7 @@ import {
   IconSun,
   IconMoon,
   IconSettings,
+  IconCode,
   IconPlus,
   IconChevronDown,
   IconChevronRight,
@@ -285,6 +286,21 @@ export function SettingsDrawer() {
               <Switch
                 checked={isDark}
                 onChange={() => setColorScheme(isDark ? "light" : "dark")}
+                size="sm"
+              />
+            </div>
+
+            <div className={classes.sectionDivider} />
+
+            <div className={classes.sectionLabel}>
+              <span className={classes.sectionLabelIcon}><IconCode size={13} /></span>
+              Code Blocks
+            </div>
+            <div className={classes.settingRow}>
+              <span className={classes.settingLabel}>Word wrap</span>
+              <Switch
+                checked={useUIStore((s) => s.codeWordWrap)}
+                onChange={(e) => useUIStore.getState().setCodeWordWrap(e.currentTarget.checked)}
                 size="sm"
               />
             </div>

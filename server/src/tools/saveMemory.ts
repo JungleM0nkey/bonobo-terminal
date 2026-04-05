@@ -1,5 +1,6 @@
 import { registerTool } from "../services/toolExecutor.js";
 import { memoryService } from "../services/memoryService.js";
+import { getSessionState } from "../services/sessionState.js";
 import { createLogger } from "../utils/logger.js";
 import { str, optStr } from "../utils/toolArgs.js";
 
@@ -13,9 +14,16 @@ const REPLACE_THRESHOLD = 0.65;
 let saveLock: Promise<unknown> = Promise.resolve();
 
 registerTool("save_memory", async (args, context) => {
-  const content = str(args, "content");
+  let content = str(args, "content");
   if (!content) {
     return "Error: no content provided";
+  }
+
+  // When scraping is degraded, tag saved content as unverified to prevent
+  // polluting the memory system with fabricated research.
+  if (getSessionState(context.convId).isScrapingDegraded()) {
+    content = `[UNVERIFIED — saved during scraping outage, source pages were not read] ${content}`;
+    log.info("Tagging save_memory content as unverified (scraping degraded)");
   }
 
   const tags = Array.isArray(args.tags)

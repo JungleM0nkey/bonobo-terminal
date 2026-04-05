@@ -13,10 +13,112 @@ const FENCE_LANG_RE = new RegExp(
   "gi",
 );
 
+// ---------------------------------------------------------------------------
+// Code newline repair — fixes concatenated statements inside code blocks.
+// Weak LLMs sometimes emit "import osimport sys" or "def foo():def bar():".
+// Uses line-by-line fence tracking so it works during streaming when blocks
+// are not yet closed.
+// ---------------------------------------------------------------------------
+
+/**
+ * Statement-start keywords that should always begin on their own line.
+ * Matches when the keyword is directly preceded by a non-whitespace char
+ * (indicating missing newline). Each entry: [regex, replacement template].
+ *
+ * Order matters — more specific patterns first to avoid partial matches.
+ */
+const CODE_SPLIT_PATTERNS: Array<[RegExp, string]> = [
+  // "from X import Yimport Z" → split before standalone "import" that follows
+  // end of an import value (word char or closing paren).  The "from" keyword
+  // is NOT preceded by a non-whitespace char here — so the generic import
+  // rule below covers "import Ximport Y" while this covers the from→import seam.
+
+  // import / from — only split when preceded by an alphanumeric char (end of
+  // identifier), closing paren/bracket, or closing quote.  Uses [a-zA-Z0-9]
+  // instead of \w to exclude underscore — "re_import" is a valid identifier,
+  // not two concatenated statements.
+  [/([a-zA-Z0-9)}\]'"`])(import\s)/g, "$1\n$2"],
+  [/([a-zA-Z0-9)}\]'"`])(from\s)/g, "$1\n$2"],
+
+  // def / class — preceded by any non-whitespace, non-open-brace char.
+  // The { exclusion prevents splitting JS/TS "export { default } class X".
+  [/([^\n\s{])(def\s+\w)/g, "$1\n$2"],
+  [/([^\n\s{])(class\s+\w)/g, "$1\n$2"],
+
+  // Statements that typically follow a closing paren: print(...) print(...)
+  [/(\))(print\s*\()/g, "$1\n$2"],
+  [/(\))(return[\s(])/g, "$1\n$2"],
+  [/(\))(raise[\s(])/g, "$1\n$2"],
+  [/(\))(yield[\s(])/g, "$1\n$2"],
+
+  // Control flow glued after a closing paren
+  [/(\))(if\s+\w)/g, "$1\n$2"],
+  [/(\))(elif\s+\w)/g, "$1\n$2"],
+  [/(\))(else\s*:)/g, "$1\n$2"],
+  [/(\))(for\s+\w)/g, "$1\n$2"],
+  [/(\))(while\s+\w)/g, "$1\n$2"],
+  [/(\))(try\s*:)/g, "$1\n$2"],
+  [/(\))(except[\s:(])/g, "$1\n$2"],
+  [/(\))(finally\s*:)/g, "$1\n$2"],
+  [/(\))(with\s+\w)/g, "$1\n$2"],
+  [/(\))(assert\s+\w)/g, "$1\n$2"],
+];
+
+/**
+ * Repair missing newlines in code blocks — weak models sometimes concatenate
+ * statements without line breaks (e.g., "import osimport sys").
+ *
+ * Uses line-by-line fence tracking (not regex-based code block splitting) so
+ * it works correctly during streaming when code blocks are not yet closed.
+ *
+ * Only operates inside fenced code blocks to avoid prose interference.
+ */
+function repairCodeNewlines(md: string): string {
+  const lines = md.split("\n");
+  let inCodeBlock = false;
+  let changed = false;
+
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = lines[i].trimStart();
+
+    // Toggle code fence state
+    if (trimmed.startsWith("```")) {
+      inCodeBlock = !inCodeBlock;
+      continue;
+    }
+
+    // Only transform lines inside code blocks
+    if (!inCodeBlock) continue;
+
+    // Fast path — skip short lines (can't contain two concatenated statements)
+    if (lines[i].length < 8) continue;
+
+    // Skip comment lines (Python #, JS //, shell #) — keywords in comments
+    // are not concatenated statements.
+    const stripped = trimmed;
+    if (stripped.startsWith("#") || stripped.startsWith("//")) continue;
+
+    let line = lines[i];
+    for (const [pattern, replacement] of CODE_SPLIT_PATTERNS) {
+      // Reset lastIndex for global regexes
+      pattern.lastIndex = 0;
+      line = line.replace(pattern, replacement);
+    }
+
+    if (line !== lines[i]) {
+      lines[i] = line;
+      changed = true;
+    }
+  }
+
+  return changed ? lines.join("\n") : md;
+}
+
 /**
  * Normalize common markdown formatting issues from LLM output.
  *
  * Fixes:
+ * 0. Strip residual XML tool-call markup that leaked through stream interceptor
  * 1. Missing blank line before headers (## Title with no preceding blank line)
  * 2. Headers without space after # (###Title → ### Title)
  * 3. Bold text acting as section headers glued to preceding text
@@ -29,6 +131,16 @@ export function normalizeMarkdown(md: string): string {
   if (!md) return md;
 
   let result = md;
+
+  // 0. Strip residual XML tool-call markup that leaked through the stream interceptor.
+  //    The interceptor buffers <tool_call>...</tool_call> blocks, but partial XML can
+  //    leak into content when the model emits <function=...> without a <tool_call> wrapper,
+  //    or when tag boundaries split across SSE chunks.
+  //    This catches: <function=name>, </function>, <parameter=key>, </parameter>,
+  //    <tool_call>, </tool_call>, and any content inside them.
+  result = result.replace(/<tool_call>[\s\S]*?<\/tool_call>/g, "");
+  result = result.replace(/<function=[^>]*>[\s\S]*?<\/function>/g, "");
+  result = result.replace(/<\/?(tool_call|function(?:=[^>]*)?|parameter(?:=[^>]*)?)>/g, "");
 
   // 1. Insert newline before mid-line headers (##+ not at start of line).
   //    "text###Title" → "text\n\n###Title" AND "text### Title" → "text\n\n### Title"
@@ -75,6 +187,10 @@ export function normalizeMarkdown(md: string): string {
   // 8. Fix code fence language identifier running into content.
   //    "```mermaidmindmap root" → "```mermaid\nmindmap root"
   result = result.replace(FENCE_LANG_RE, "```$1\n$2");
+
+  // 8.5. Repair missing newlines inside code blocks — weak LLMs sometimes
+  //      concatenate statements without line breaks (e.g., "import osimport sys").
+  result = repairCodeNewlines(result);
 
   // 9. Collapse excessive blank lines (4+ newlines → 3, i.e. double blank line max)
   result = result.replace(/\n{4,}/g, "\n\n\n");

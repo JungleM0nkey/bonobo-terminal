@@ -19,6 +19,8 @@ interface SystemPromptOpts {
   uploadedImagePath?: string;
   /** Task-specific step-by-step guides matched by tool triggers or keywords. */
   taskPatterns?: string[];
+  /** Preset-specific extra system prompt text (e.g. security authorization context). */
+  systemPromptExtra?: string;
 }
 
 /**
@@ -62,6 +64,7 @@ export function buildSystemPrompt(opts: SystemPromptOpts): string {
 ## Rules
 - No emojis. Use markdown for structure. Keep responses concise.
 - **Markdown format**: blank line before every heading, list, and code block. Blank line AFTER headings before body text. Space after # (use "## Title" not "##Title"). Each list item on its own line. Never glue text to \`\`\` fences or to **bold** section titles.
+- **Code blocks**: always specify the language tag (\`\`\`python, \`\`\`bash, etc.). For diffs, use \`\`\`diff with +/- line prefixes.
 - Diagrams: always inline \`\`\`mermaid blocks (rendered as interactive SVG). Never ASCII art or files.
 - **Act, don't instruct**: When the user asks you to do something, execute it. Don't give them a script to run — run it yourself. If a multi-step pipeline fails partway, fix the issue and retry.
 - **Verify intermediate results**: After extracting data (URLs, filenames, etc.), check the output is clean before feeding it to the next step. Spot-check at least the first few lines.
@@ -69,7 +72,7 @@ export function buildSystemPrompt(opts: SystemPromptOpts): string {
 ## Web Access
 - Full internet access. Use internet_search (SearXNG) to find URLs, web_scrape to read pages as Markdown.
 - query_url requires a URL — NOT a search engine. Never call it with empty URL.
-- Research: internet_search first, then web_scrape top 3-4 results. Synthesize into prose with inline links — don't dump raw lists or tables of everything you found. Under 500 words unless asked.
+- Research: internet_search first, then web_scrape at least the top 2 results to verify facts. Synthesize into prose with inline links — don't dump raw lists or tables. Under 500 words unless asked.
 - **Scraping**: Prefer web_scrape/web_crawl over curl for HTML pages — they handle JavaScript rendering, clean extraction, and pagination. Only use curl for simple API calls or raw file downloads. curl only gets server-rendered HTML; JS-heavy sites (infinite scroll, SPAs) need web_scrape.
 
 ## Downloads
@@ -130,6 +133,10 @@ ${TOOL_GUIDELINES}`;
   }
 
   const parts = [baseInstructions + toolBlock];
+
+  if (opts.systemPromptExtra) {
+    parts.push(`\n${opts.systemPromptExtra}`);
+  }
 
   if (opts.taskPatterns?.length) {
     parts.push(`\n## Task Guide\n\n${opts.taskPatterns.join("\n\n---\n\n")}`);

@@ -17,6 +17,7 @@ import { getErrorMessage } from "../utils/errorMessage.js";
 import { createLogger } from "../utils/logger.js";
 import { llamaManager } from "./llamaManager.js";
 import { LIMITS } from "../config/limits.js";
+import { getSessionState } from "./sessionState.js";
 import {
   recordTTFT,
   recordToolCall,
@@ -87,6 +88,13 @@ export interface RoundState {
   stuckDetector: StuckDetector;
   /** Current round number. */
   roundNumber: number;
+  /** Consecutive web_scrape failures in this request (for warning injection). */
+  scrapeFailures: number;
+  /** Whether the scrape-unavailable warning has already been injected. */
+  scrapeWarningInjected: boolean;
+  /** Tracks tool calls that failed in this request, keyed by "name:argHash".
+   *  Used to short-circuit duplicate calls with the same arguments. */
+  failedToolCallKeys: Set<string>;
 }
 
 /** Context needed for tool execution within a round. */
@@ -107,6 +115,9 @@ export interface RoundContext {
   /** Reset the round timeout countdown. Called when a long-running tool
    *  sends a progress heartbeat to prove it's still alive. */
   resetRoundTimer?: () => void;
+  /** True when the chat template prepends `<think>` and --reasoning-format
+   *  is not set. The interceptor starts in thinking mode. */
+  thinkInTemplate?: boolean;
 }
 
 /** Result of processing one streaming round. */
@@ -226,6 +237,22 @@ export async function executeRound(
             currentRound, writeSSE,
           );
 
+          // Inject scraping-unavailable warning after 3+ consecutive failures.
+          // Prevents the model from fabricating answers from search snippets.
+          if (state.scrapeFailures >= 3 && !state.scrapeWarningInjected) {
+            state.scrapeWarningInjected = true;
+            // Set session-level flag so save_memory can tag unverified content
+            getSessionState(conversationId).setScrapingDegraded(true);
+            state.currentMessages.push({
+              role: "user",
+              content:
+                "[System] Web scraping has failed multiple times. The scraping service may be down. " +
+                "Do NOT synthesize an answer from search snippets alone — tell the user you were unable " +
+                "to read the source pages and can only provide search-snippet-level information. " +
+                "Do NOT call web_scrape again with the same URLs.",
+            });
+          }
+
           // --- Stuck detection ---
           processStuckDetection(toolCalls, state, logTag, conversationId);
 
@@ -266,6 +293,7 @@ export async function executeRound(
           : undefined,
       },
       roundAbortCtrl,
+      { startInThinking: context.thinkInTemplate },
     );
   } catch (readErr) {
     roundAbortCtrl.abort(readErr); // Actively close the fetch connection on any error
@@ -317,6 +345,26 @@ async function executeToolBatch(
 
   for (const tc of toolCalls) {
     state.usedToolNames.add(tc.name);
+
+    // Duplicate failed call detection: if the same tool+args already failed in
+    // this request, short-circuit with an error instead of retrying.
+    const callKey = `${tc.name}:${JSON.stringify(tc.arguments)}`;
+    if (state.failedToolCallKeys.has(callKey)) {
+      state.currentMessages.push({
+        role: "tool",
+        content: `Error: This exact ${tc.name} call already failed earlier in this request. Try a different approach or different arguments.`,
+        tool_call_id: tc.id,
+      });
+      await writeSSE(
+        JSON.stringify({
+          type: "tool_result",
+          tool_call_id: tc.id,
+          result: { content: "Duplicate failed call — skipped", status: "error" },
+        }),
+      );
+      continue;
+    }
+
     // Notify frontend that tool execution is starting
     await writeSSE(
       JSON.stringify({
@@ -371,6 +419,11 @@ async function executeToolBatch(
       });
     }
 
+    // Track failed calls for duplicate detection
+    if (toolResult.status === "error") {
+      state.failedToolCallKeys.add(callKey);
+    }
+
     const isDiscovery =
       DISCOVERY_TOOLS.has(tc.name) ||
       (tc.name === "exec_command" &&
@@ -383,6 +436,11 @@ async function executeToolBatch(
       content: truncateContent(toolResult.content, charLimit),
       tool_call_id: tc.id,
     });
+
+    // Track consecutive web_scrape failures for warning injection
+    if (tc.name === "web_scrape" && toolResult.status === "error") {
+      state.scrapeFailures++;
+    }
 
     // Notify frontend of tool result
     await writeSSE(

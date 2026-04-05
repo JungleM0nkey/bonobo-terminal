@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@xyflow/react": "^12.10.1",
+    "shiki": "^4.0.2",
     "simple-icons": "^16.11.0"
   }
 }

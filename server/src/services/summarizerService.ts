@@ -17,6 +17,11 @@ import { createLogger } from "../utils/logger.js";
 import { stripThinkingBlock } from "../utils/stripThinking.js";
 import { LLM_BASE_URL } from "./llmService.js";
 import { MELMBOX_HOST } from "../config/networkRegistry.js";
+import {
+  summarizeLocal350M,
+  isLocalSummarizerReady,
+  LOCAL_SUMMARIZER_MAX_INPUT_CHARS,
+} from "./localSummarizerService.js";
 
 const log = createLogger("summarizer");
 
@@ -192,14 +197,26 @@ export async function summarizeMessages(
 }
 
 /**
- * Summarize arbitrary text with a custom prompt via melmbox.
- * Returns null if the summarizer is unreachable or fails.
+ * Summarize arbitrary text with a custom prompt.
+ *
+ * Fallback chain:
+ *   Tier 0: Local Granite 4.0 350M (~100ms, for short inputs)
+ *   Tier 1: melmbox Qwen3-8B (~1-3s warm)
+ *
+ * Returns null if all tiers fail.
  */
 export async function summarizeText(
   text: string,
   prompt: string,
   maxTokens?: number,
 ): Promise<string | null> {
+  // Tier 0: local Granite 350M (fast, for short inputs)
+  if (isLocalSummarizerReady() && text.length <= LOCAL_SUMMARIZER_MAX_INPUT_CHARS) {
+    const local = await summarizeLocal350M(text, prompt, maxTokens);
+    if (local) return local;
+  }
+
+  // Tier 1: melmbox Qwen3-8B
   return client.summarizeText(text, prompt, maxTokens);
 }
 

@@ -18,6 +18,10 @@ import {
   type MessageGroup,
 } from "./contextManager.js";
 import { summarizeText, summarizeLocal } from "./summarizerService.js";
+import {
+  summarizeLocal350M,
+  isLocalSummarizerReady,
+} from "./localSummarizerService.js";
 import { createLogger } from "../utils/logger.js";
 
 const log = createLogger("compactor");
@@ -145,16 +149,38 @@ export async function compactIfNeeded(
   // Build transcript for the summariser.
   const transcript = existingSummary + formatTranscript(compactMessages);
 
-  // Summarise with fast timeout: melmbox (3s) -> local model (3s) -> truncation.
-  // Each tier gets a 3s race to keep inter-round latency bounded.
+  // Summarise with tiered fallback:
+  //   Tier 0: local Granite 350M (1s) — fast, no network, short/medium transcripts
+  //   Tier 1: melmbox Qwen3-8B (3s) — higher quality, for longer transcripts
+  //   Tier 2: local 9B via ik_llama.cpp (3s) — compaction mode only
+  //   Tier 3: head/tail truncation (0ms) — always succeeds
   let summary: string | null = null;
-  try {
-    summary = await Promise.race([
-      summarizeText(transcript, COMPACTION_PROMPT, SUMMARY_MAX_TOKENS),
-      new Promise<null>((r) => setTimeout(() => r(null), 3000)),
-    ]);
-  } catch {
-    // summarizer threw — fall through to local
+
+  // Tier 0: local Granite 350M (~100-200ms)
+  if (isLocalSummarizerReady()) {
+    try {
+      summary = await Promise.race([
+        summarizeLocal350M(transcript, COMPACTION_PROMPT, SUMMARY_MAX_TOKENS),
+        new Promise<null>((r) => setTimeout(() => r(null), 1000)),
+      ]);
+      if (summary) {
+        log.info("compaction: used local Granite 350M summary");
+      }
+    } catch {
+      // local Granite threw — fall through to melmbox
+    }
+  }
+
+  // Tier 1: melmbox Qwen3-8B (3s race)
+  if (!summary) {
+    try {
+      summary = await Promise.race([
+        summarizeText(transcript, COMPACTION_PROMPT, SUMMARY_MAX_TOKENS),
+        new Promise<null>((r) => setTimeout(() => r(null), 3000)),
+      ]);
+    } catch {
+      // summarizer threw — fall through to local
+    }
   }
   if (!summary) {
     // Tier 2: local model — only safe when no other conversation is compacting

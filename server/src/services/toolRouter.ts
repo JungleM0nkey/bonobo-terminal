@@ -15,6 +15,7 @@ import {
   RUN_CODE_TOOLS,
   META_TOOLS,
   TOOL_RESULT_TOOLS,
+  RESEARCH_AGENT_TOOLS,
 } from "../config/toolDefinitions.js";
 
 // Memory tools are always available (not gated behind keywords).
@@ -77,7 +78,7 @@ export const TOOL_TRIGGERS: Array<{
     label: "research",
     pattern:
       /research|investigate|find out|learn about|look into|check online|what do we know about/i,
-    tools: WEB_TOOLS,
+    tools: [...WEB_TOOLS, ...RESEARCH_AGENT_TOOLS],
   },
   {
     label: "internet-search",
@@ -234,6 +235,8 @@ export function selectTools(message: string): ToolDefinition[] {
 export interface SelectToolsOptions {
   /** When true, meta-tools (find_tool/call_tool) are injected and the tool cap is raised. */
   remote?: boolean;
+  /** Trigger labels from previous requests to carry forward for follow-up messages. */
+  previousTriggers?: string[];
 }
 
 /**
@@ -257,6 +260,24 @@ export function selectToolsWithMeta(message: string, opts?: SelectToolsOptions):
         if (!addedNames.has(tool.name)) {
           tools.push(tool);
           addedNames.add(tool.name);
+        }
+      }
+    }
+  }
+
+  // Carry forward triggers from previous requests when the current message
+  // didn't match any triggers on its own (e.g. "dig more", "continue").
+  // This prevents follow-up messages from losing specialized tool access.
+  if (triggersFired.length === 0 && opts?.previousTriggers?.length) {
+    const carriedLabels = new Set(opts.previousTriggers);
+    for (const trigger of TOOL_TRIGGERS) {
+      if (carriedLabels.has(trigger.label)) {
+        triggersFired.push(trigger.label);
+        for (const tool of trigger.tools) {
+          if (!addedNames.has(tool.name)) {
+            tools.push(tool);
+            addedNames.add(tool.name);
+          }
         }
       }
     }

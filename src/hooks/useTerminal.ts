@@ -77,6 +77,9 @@ export function useTerminal({ conversationId }: UseTerminalOptions) {
 
     ws.connect(conversationId);
 
+    // Expose terminal send to global store so code blocks can "Run in terminal"
+    useUIStore.getState().setSendToTerminal((data: string) => ws.send(data));
+
     // Terminal → WS
     const onDataDisposable = term.onData((data) => {
       ws.send(data);
@@ -104,6 +107,7 @@ export function useTerminal({ conversationId }: UseTerminalOptions) {
       terminalRef.current = null;
       fitAddonRef.current = null;
       wsRef.current = null;
+      useUIStore.getState().setSendToTerminal(null);
       setDetectedDistro(null);
     };
   }, [conversationId]);

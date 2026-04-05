@@ -165,6 +165,9 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
     usedToolNames: new Set<string>(),
     stuckDetector: new StuckDetector(),
     roundNumber: 0,
+    scrapeFailures: 0,
+    scrapeWarningInjected: false,
+    failedToolCallKeys: new Set<string>(),
   };
 
   // --- Telemetry ---
@@ -310,6 +313,7 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
         isFollowUpRound,
         disableThinking,
         signal: roundAbortCtrl.signal,
+        presetMaxTokens: preset?.maxTokens,
       },
       {
         cwd,
@@ -348,6 +352,7 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
       isRemote: !!remoteConfig,
       stallTimeoutMs: streamConfig.stallTimeoutMs,
       resetRoundTimer,
+      thinkInTemplate: preset?.thinkInTemplate,
     };
 
     let result: Awaited<ReturnType<typeof executeRound>>;
@@ -380,6 +385,26 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
       accumulatedUsage.total_tokens += roundUsage.total_tokens;
     }
     if (currentRound) endRound(currentRound, roundUsage, result.finishReason);
+
+    // Detect output truncation: model hit max_tokens ceiling but reported "stop"
+    // instead of "length". The streamInterceptor already handles honest "length"
+    // finish reasons — this catches the case where the backend misreports "stop".
+    const effectiveMaxTokens = streamConfig.effectiveMaxTokens;
+    if (
+      roundUsage &&
+      !result.hasToolCalls &&
+      result.finishReason === "stop" &&
+      roundUsage.completion_tokens >= effectiveMaxTokens
+    ) {
+      log.warn(
+        `${logTag} Output truncated: completion_tokens (${roundUsage.completion_tokens}) reached max_tokens (${effectiveMaxTokens})`,
+        conversationId,
+      );
+      await writeSSE(JSON.stringify({
+        type: "content",
+        content: "\n\n---\n*[Output truncated — reached token limit. Send a follow-up message to continue.]*\n",
+      }));
+    }
 
     // If the round ended due to a handled error, telemetry was already reported
     if (result.finishReason === "error" || result.finishReason === "stalled" || result.finishReason === "timeout") {
