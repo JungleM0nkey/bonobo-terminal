@@ -57,6 +57,7 @@ import { repomapService } from "./services/repomapService.js";
 import { screenshotManager } from "./services/screenshotManager.js";
 import { ltxService } from "./services/ltxService.js";
 import { initLocalSummarizer, shutdownLocalSummarizer } from "./services/localSummarizerService.js";
+import { initSshHostTriggers } from "./services/toolRouter.js";
 
 const log = createLogger("server");
 
@@ -100,6 +101,11 @@ initCliToolLayer().catch((err) =>
 // Local summarizer (Granite 4.0 350M via local Ollama) — fire-and-forget
 initLocalSummarizer().catch((err) =>
   log.warn(`local summarizer init failed: ${err}`),
+);
+
+// Load SSH host aliases from ~/.ssh/config for dynamic tool triggers
+initSshHostTriggers().catch((err) =>
+  log.warn(`SSH host trigger init failed: ${err}`),
 );
 
 // Fire-and-forget update check for ik_llama.cpp binary

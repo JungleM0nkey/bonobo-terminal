@@ -227,11 +227,17 @@
 
 /* ── VPN Proxy ──────────────────────────────────────── */
 
+.proxyRegionRow {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
 .proxyRegionBtn {
   font-family: var(--font-mono);
   font-size: 9px;
   font-weight: 600;
-  padding: 2px 8px;
+  padding: 3px 10px;
   border: 1px solid var(--mantine-color-default-border);
   border-radius: 2px;
   background: transparent;
@@ -251,29 +257,11 @@
   color: white;
 }
 
-.proxyTestBtn {
-  font-family: var(--font-mono);
-  font-size: 8px;
-  font-weight: 700;
-  padding: 1px 6px;
-  border: 1px solid var(--mantine-color-default-border);
-  border-radius: 2px;
-  background: transparent;
-  color: var(--mantine-color-dimmed);
-  cursor: pointer;
-  text-transform: uppercase;
-}
-
-.proxyTestBtn:hover {
-  color: var(--mantine-color-text);
-  border-color: var(--mantine-color-text);
-}
-
 .proxyTestResult {
   font-family: var(--font-mono);
   font-size: 9px;
   padding: 3px 6px;
-  margin-top: 2px;
+  margin-top: 4px;
   border-radius: 2px;
   color: var(--mantine-color-red-5);
   background: color-mix(in srgb, var(--mantine-color-red-9) 10%, transparent);
@@ -282,4 +270,12 @@
 .proxyTestResult[data-ok] {
   color: var(--mantine-color-teal-5);
   background: color-mix(in srgb, var(--mantine-color-teal-9) 10%, transparent);
+}
+
+.proxyInfoNote {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  color: var(--mantine-color-dimmed);
+  margin-top: 4px;
+  opacity: 0.7;
 }

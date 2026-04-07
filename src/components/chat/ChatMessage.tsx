@@ -96,6 +96,15 @@ export const ChatMessage = memo(function ChatMessage({ message, isStreaming = fa
   const hasPendingApprovals = (pendingApprovals?.length ?? 0) > 0;
   const hasAnyContent = !!rawText || !!message.thinking || hasToolCalls || hasPendingApprovals;
 
+  // During streaming, suppress content text while tool calls are still running.
+  // The model often outputs commentary ("I'll check the system now...") between
+  // tool call rounds that flashes briefly as text before being visually pushed
+  // aside by tool call cards. Hide this intermediate text and only show the
+  // content once tool execution is done (i.e., the model's final response).
+  const hasRunningTools = isStreaming && hasToolCalls &&
+    message.inlineToolCalls!.some((tc) => tc.status === "running" || tc.status === "pending");
+  const suppressStreamingText = hasRunningTools || (isStreaming && hasPendingApprovals);
+
   // System messages get a compact, distinct rendering
   if (isSystem && (text || message.widget)) {
     return (
@@ -196,7 +205,7 @@ export const ChatMessage = memo(function ChatMessage({ message, isStreaming = fa
               ))}
             </Group>
           )}
-          {text ? (
+          {text && !suppressStreamingText ? (
             <StreamingMarkdown
               content={text}
               isStreaming={isStreaming && !isUser}
@@ -205,7 +214,7 @@ export const ChatMessage = memo(function ChatMessage({ message, isStreaming = fa
             <div className={classes.typingIndicator}>
               <span /><span /><span />
             </div>
-          ) : !hasAnyContent && !errorMsg ? (
+          ) : !isStreaming && !hasAnyContent && !errorMsg ? (
             <Text c="dimmed" size="sm" fs="italic">
               (no content)
             </Text>

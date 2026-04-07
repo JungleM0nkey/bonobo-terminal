@@ -1,6 +1,8 @@
 import type { ToolDefinition } from "../types/index.js";
 import { mcpClient } from "./mcpClient.js";
 import type { McpToolInfo } from "./mcpClient.js";
+import { sshConfigParser } from "./sshConfigParser.js";
+import { createLogger } from "../utils/logger.js";
 
 // Import tool definitions (pure data)
 import {
@@ -17,6 +19,8 @@ import {
   TOOL_RESULT_TOOLS,
   RESEARCH_AGENT_TOOLS,
 } from "../config/toolDefinitions.js";
+
+const log = createLogger("tool-router");
 
 // Memory tools are always available (not gated behind keywords).
 // The system prompt instructs the model when to use them proactively.
@@ -40,6 +44,7 @@ export const DISCOVERABLE_TOOL_NAMES = new Set([
   "get_system_info",
   "check_llama_updates",
   "generate_network_diagram",
+  "generate_diagram",
 ]);
 
 export {
@@ -51,6 +56,58 @@ export {
 // Keyword patterns for dynamic tool loading
 // ---------------------------------------------------------------------------
 
+/** Base SSH trigger pattern — always present. */
+const SSH_BASE_PATTERN =
+  /\bssh\b|\bscp\b|\bsftp\b|remote\s+(host|server|machine|box)|ssh\s+(into|to|connect)|tunnel\s+port|\bdeploy\s+(to|on|via)\b|\binfrastructure\b/i;
+
+/** Cached host aliases from ~/.ssh/config, used to dynamically extend SSH triggers. */
+let sshHostAliases: string[] = [];
+
+/**
+ * Build the SSH trigger regex, combining the base pattern with known host aliases.
+ * Host aliases are word-boundary matched to avoid false positives.
+ */
+function buildSshPattern(): RegExp {
+  if (sshHostAliases.length === 0) return SSH_BASE_PATTERN;
+  // Escape aliases for regex safety, add word boundaries
+  const escaped = sshHostAliases.map(h => h.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const hostAlt = escaped.map(h => `\\b${h}\\b`).join("|");
+  return new RegExp(`${SSH_BASE_PATTERN.source}|${hostAlt}`, "i");
+}
+
+/**
+ * Initialize dynamic SSH host aliases from ~/.ssh/config.
+ * Called at server startup. Filters out overly generic aliases (single char,
+ * common words) that would cause false trigger matches.
+ */
+export async function initSshHostTriggers(): Promise<void> {
+  try {
+    const hosts = await sshConfigParser.listHosts();
+    // Filter out aliases that are too generic for keyword matching
+    const GENERIC = new Set(["localhost", "server", "host", "default", "dev", "prod", "staging", "test", "switch", "gateway", "proxy", "backup", "master", "slave", "node"]);
+    sshHostAliases = hosts.filter(h =>
+      h.length >= 3 &&
+      !GENERIC.has(h.toLowerCase()) &&
+      !/[*?]/.test(h) &&
+      !/^\d+\.\d+\.\d+\.\d+$/.test(h), // skip bare IPs — not useful as trigger keywords
+    );
+    if (sshHostAliases.length > 0) {
+      // Update the SSH trigger pattern in place
+      const sshTrigger = TOOL_TRIGGERS.find(t => t.label === "ssh");
+      if (sshTrigger) sshTrigger.pattern = buildSshPattern();
+      log.info(`SSH host aliases loaded: ${sshHostAliases.join(", ")}`);
+    }
+  } catch {
+    // Non-fatal — SSH triggers still work with base keywords
+    log.info("Could not load SSH host aliases from ~/.ssh/config");
+  }
+}
+
+/** Get the currently loaded SSH host aliases (for task pattern injection). */
+export function getSshHostAliases(): string[] {
+  return sshHostAliases;
+}
+
 export const TOOL_TRIGGERS: Array<{
   label: string;
   pattern: RegExp;
@@ -59,8 +116,7 @@ export const TOOL_TRIGGERS: Array<{
   // ── Specific-purpose tools first (higher priority under the 16-tool cap) ──
   {
     label: "ssh",
-    pattern:
-      /\bssh\b|\bscp\b|\bsftp\b|remote\s+(host|server|machine|box)|ssh\s+(into|to|connect)|tunnel\s+port|\bdeploy\s+(to|on|via)\b|\binfrastructure\b/i,
+    pattern: buildSshPattern(), // dynamically extended after initSshHostTriggers()
     tools: SSH_TOOLS,
   },
   // ── Code search ──

@@ -34,6 +34,32 @@ export const SSH_TOOLS: ToolDefinition[] = [
     riskTier: "execute",
   },
   {
+    name: "ssh_script",
+    description:
+      "Execute a multi-line bash script on a remote SSH host in a single call. " +
+      "Use this instead of chaining multiple ssh_run calls -- it requires only one approval " +
+      "for the entire script. By default, scripts run with `set -euo pipefail` (stop on " +
+      "first error). Set stop_on_error=false for audit-style scripts where some commands " +
+      "may fail. Do not use for interactive commands.",
+    parameters: {
+      type: "object",
+      properties: {
+        connection_id: { type: "string", description: "Active SSH connection UUID from ssh_connect." },
+        script: { type: "string", description: "Multi-line bash script to execute on the remote host." },
+        stop_on_error: {
+          type: "boolean",
+          description: "Prepend `set -euo pipefail` to stop on first error. Default: true. Set to false for audit scripts where failures are expected.",
+        },
+        timeout_ms: {
+          type: "integer",
+          description: "Execution timeout in milliseconds. Default: 120000 (2 min). Max: 600000 (10 min).",
+        },
+      },
+      required: ["connection_id", "script"],
+    },
+    riskTier: "execute",
+  },
+  {
     name: "ssh_read_file",
     description: "Read file on remote host.",
     parameters: {

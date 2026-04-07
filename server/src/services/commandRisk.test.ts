@@ -389,3 +389,68 @@ describe("call_tool risk delegation", () => {
     ).toBe(false);
   });
 });
+
+describe("ssh_run safe-command auto-approval", () => {
+  it("auto-approves safe read-only commands over SSH", () => {
+    expect(getRiskTier("ssh_run", { command: "ls -la" })).toBe("read");
+    expect(getRiskTier("ssh_run", { command: "cat /etc/hostname" })).toBe("read");
+    expect(getRiskTier("ssh_run", { command: "df -h" })).toBe("read");
+    expect(getRiskTier("ssh_run", { command: "uptime" })).toBe("read");
+    expect(getRiskTier("ssh_run", { command: "free -h" })).toBe("read");
+  });
+
+  it("escalates destructive commands to destructive tier", () => {
+    expect(getRiskTier("ssh_run", { command: "rm -rf /tmp/*" })).toBe("destructive");
+    expect(getRiskTier("ssh_run", { command: "dd if=/dev/zero of=/dev/sda" })).toBe("destructive");
+  });
+
+  it("keeps non-safe commands at execute tier", () => {
+    expect(getRiskTier("ssh_run", { command: "npm install" })).toBe("execute");
+    expect(getRiskTier("ssh_run", { command: "systemctl restart nginx" })).toBe("execute");
+  });
+
+  it("rejects multiline commands from safe-pattern auto-approval", () => {
+    // Newlines act as command separators — "ls\nrm -rf /" must NOT be auto-approved
+    expect(getRiskTier("ssh_run", { command: "ls -la\nrm -rf /" })).toBe("execute");
+    expect(getRiskTier("ssh_run", { command: "cat /etc/hosts\necho pwned > /etc/hosts" })).toBe("execute");
+  });
+
+  it("needsApproval returns false for safe ssh_run commands", () => {
+    expect(needsApproval("ssh_run", { command: "ls -la" })).toBe(false);
+    expect(needsApproval("ssh_run", { command: "df -h" })).toBe(false);
+  });
+
+  it("needsApproval returns true for non-safe ssh_run commands", () => {
+    expect(needsApproval("ssh_run", { command: "npm install" })).toBe(true);
+  });
+});
+
+describe("ssh_script risk tier", () => {
+  it("ssh_script is always execute tier regardless of content", () => {
+    expect(getRiskTier("ssh_script", { script: "ls -la" })).toBe("execute");
+    expect(getRiskTier("ssh_script", { script: "hostname && uname -a" })).toBe("execute");
+  });
+
+  it("ssh_script with destructive content stays execute (not escalated)", () => {
+    expect(getRiskTier("ssh_script", { script: "rm -rf /tmp/*" })).toBe("execute");
+  });
+
+  it("ssh_script requires approval", () => {
+    expect(needsApproval("ssh_script", { script: "ls" })).toBe(true);
+  });
+});
+
+describe("exec_script risk tier", () => {
+  it("exec_script is always execute tier regardless of content", () => {
+    expect(getRiskTier("exec_script", { script: "ls -la" })).toBe("execute");
+    expect(getRiskTier("exec_script", { script: "hostname && uname -a" })).toBe("execute");
+  });
+
+  it("exec_script with destructive content stays execute (not escalated)", () => {
+    expect(getRiskTier("exec_script", { script: "rm -rf /tmp/*" })).toBe("execute");
+  });
+
+  it("exec_script requires approval", () => {
+    expect(needsApproval("exec_script", { script: "ls" })).toBe(true);
+  });
+});

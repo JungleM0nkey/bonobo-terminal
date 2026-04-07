@@ -1,5 +1,6 @@
 import { registerTool } from "../services/toolExecutor.js";
 import { sshManager, type SSHConnectionConfig, type SSHAuthMethod } from "../services/sshManager.js";
+import { sshConfigParser } from "../services/sshConfigParser.js";
 import { str, num, bool } from "../utils/toolArgs.js";
 
 registerTool("ssh_connect", async (args, _context) => {
@@ -9,13 +10,24 @@ registerTool("ssh_connect", async (args, _context) => {
   }
 
   // Determine auth method from provided arguments
-  let authMethod: SSHAuthMethod = "agent"; // default to agent
+  let authMethod: SSHAuthMethod;
   if (args.password) {
     authMethod = "password";
   } else if (args.key_path) {
     authMethod = "key";
   } else if (args.use_agent !== undefined) {
     authMethod = bool(args, "use_agent") ? "agent" : "key";
+  } else {
+    // Smart default: check ~/.ssh/config for IdentityFile, prefer key auth
+    // when a specific key is configured for this host
+    const resolved = await sshConfigParser.resolve(host);
+    if (resolved?.identityFile && resolved.identityFile.length > 0) {
+      authMethod = "key";
+    } else if (process.env.SSH_AUTH_SOCK) {
+      authMethod = "agent";
+    } else {
+      authMethod = "key"; // fallback to default key (~/.ssh/id_rsa)
+    }
   }
 
   const config: SSHConnectionConfig = {

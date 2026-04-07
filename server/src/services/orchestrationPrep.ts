@@ -417,7 +417,7 @@ export async function prepareOrchestration(
   // Match task patterns based on fired tool triggers + message keywords.
   // Remote presets use meta-tool surface (triggersFired = ["meta-tool-surface"]),
   // so patterns only fire via keyword fallback for remote models.
-  const patternResult = getMatchedPatterns(message, toolSelectionMeta.triggersFired);
+  const patternResult = await getMatchedPatterns(message, toolSelectionMeta.triggersFired);
   if (patternResult.ids.length > 0) {
     log.info(`Task patterns matched: ${patternResult.ids.join(", ")}`);
   }

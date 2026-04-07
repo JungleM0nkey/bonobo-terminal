@@ -96,6 +96,31 @@ export const CORE_TOOL_DEFINITIONS: ToolDefinition[] = [
     },
     riskTier: "execute",
   },
+  {
+    name: "exec_script",
+    description:
+      "Execute a multi-line bash script locally in a single call. " +
+      "Use this instead of chaining multiple exec_command calls -- it requires only one approval " +
+      "for the entire script. By default, scripts run with `set -euo pipefail` (stop on " +
+      "first error). Set stop_on_error=false for audit-style scripts where some commands " +
+      "may fail. Do not use for interactive commands. No sudo support -- use exec_command for sudo.",
+    parameters: {
+      type: "object",
+      properties: {
+        script: { type: "string", description: "Multi-line bash script to execute." },
+        stop_on_error: {
+          type: "boolean",
+          description: "Prepend `set -euo pipefail` to stop on first error. Default: true. Set to false for audit scripts where failures are expected.",
+        },
+        timeout_ms: {
+          type: "integer",
+          description: "Execution timeout in milliseconds. Default: 120000 (2 min). Max: 600000 (10 min).",
+        },
+      },
+      required: ["script"],
+    },
+    riskTier: "execute",
+  },
 ];
 
 // Memory tools -- loaded when message mentions recall/remember/history

@@ -20,5 +20,6 @@ export {
   MCP_TOOLS,
   KNOWLEDGE_TOOLS,
   SUB_AGENT_TOOLS,
+  MERMAID_AGENT_TOOLS,
   RESEARCH_AGENT_TOOLS,
 } from "./toolDefs/index.js";

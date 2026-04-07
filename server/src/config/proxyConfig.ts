@@ -1,13 +1,13 @@
 /**
- * Proxy configuration — per-app HTTPS proxy for outbound requests.
+ * Proxy configuration — per-app HTTP proxy for outbound requests.
  *
  * When a proxy URL is set, outbound fetch() calls to public internet
  * targets include Bun's native `proxy` option. Private/LAN targets
  * (localhost, 192.168.x.x, 10.x.x.x, 172.16-31.x.x) are always direct.
  *
- * Proxy endpoints are TLS-wrapped socat listeners on the VPS
- * (vps.apehost.net) with Let's Encrypt certs, forwarding to local
- * Mullvad SOCKS/HTTP proxies per region.
+ * Proxy endpoints are local socat mTLS tunnels (systemd user services)
+ * that present client certificates to VPS socat TLS listeners, which
+ * forward to wireproxy/ProtonVPN per region.
  *
  * Persisted to ~/.bonobo-terminal/proxy-config.json.
  */
@@ -22,7 +22,7 @@ const log = createLogger("proxy-config");
 const CONFIG_PATH = join(USER_DATA_DIR, "proxy-config.json");
 
 // ---------------------------------------------------------------------------
-// Region presets (TLS-wrapped socat on VPS, Let's Encrypt cert)
+// Region presets (local socat mTLS tunnels -> VPS -> ProtonVPN)
 // ---------------------------------------------------------------------------
 
 export interface ProxyRegion {
@@ -32,19 +32,10 @@ export interface ProxyRegion {
 }
 
 export const PROXY_REGIONS: ProxyRegion[] = [
-  { id: "us", label: "US (Phoenix)", url: "https://vps.apehost.net:443" },
-  { id: "ca", label: "CA (Montreal)", url: "https://vps.apehost.net:8443" },
-  { id: "nl", label: "NL (Amsterdam)", url: "https://vps.apehost.net:8444" },
+  { id: "us", label: "US (Phoenix)", url: "http://127.0.0.1:18080" },
+  { id: "ca", label: "CA (Montreal)", url: "http://127.0.0.1:18081" },
+  { id: "nl", label: "NL (Amsterdam)", url: "http://127.0.0.1:18082" },
 ];
-
-const DEFAULT_REGION = "us";
-const DEFAULT_PROXY_URL = PROXY_REGIONS.find((r) => r.id === DEFAULT_REGION)!.url;
-
-// ---------------------------------------------------------------------------
-// Proxy scope — which outbound requests use the proxy
-// ---------------------------------------------------------------------------
-
-export type ProxyScope = "all" | "web" | "llm";
 
 // ---------------------------------------------------------------------------
 // Config shape
@@ -52,7 +43,6 @@ export type ProxyScope = "all" | "web" | "llm";
 
 interface ProxyConfig {
   proxyUrl: string | null;
-  scope: ProxyScope;
 }
 
 let cached: ProxyConfig | null = null;
@@ -63,16 +53,13 @@ function load(): ProxyConfig {
     if (existsSync(CONFIG_PATH)) {
       const raw = readFileSync(CONFIG_PATH, "utf-8");
       const parsed = JSON.parse(raw);
-      cached = {
-        proxyUrl: parsed.proxyUrl ?? DEFAULT_PROXY_URL,
-        scope: parsed.scope ?? "all",
-      };
+      cached = { proxyUrl: parsed.proxyUrl ?? null };
       return cached;
     }
   } catch (err) {
     log.warn(`Failed to load proxy config: ${err}`);
   }
-  cached = { proxyUrl: DEFAULT_PROXY_URL, scope: "all" };
+  cached = { proxyUrl: null };
   return cached;
 }
 
@@ -94,51 +81,27 @@ export function getProxyUrl(): string | null {
   return load().proxyUrl;
 }
 
-/** Get the current proxy scope. */
-export function getProxyScope(): ProxyScope {
-  return load().scope;
-}
-
 /** Set the proxy URL. Pass null or empty string to disable. */
 export function setProxyUrl(url: string | null): void {
-  const config = load();
-  save({ ...config, proxyUrl: url?.trim() || null });
+  save({ proxyUrl: url?.trim() || null });
   log.info(`Proxy URL ${url ? `set to ${url}` : "cleared"}`);
 }
 
-/** Set the proxy scope. */
-export function setProxyScope(scope: ProxyScope): void {
-  const config = load();
-  save({ ...config, scope });
-  log.info(`Proxy scope set to "${scope}"`);
-}
-
 /** Get the full proxy config for API responses. */
-export function getProxyConfig(): { proxyUrl: string | null; scope: ProxyScope; regions: ProxyRegion[] } {
+export function getProxyConfig(): { proxyUrl: string | null; regions: ProxyRegion[] } {
   const config = load();
-  return { proxyUrl: config.proxyUrl, scope: config.scope, regions: PROXY_REGIONS };
+  return { proxyUrl: config.proxyUrl, regions: PROXY_REGIONS };
 }
 
 /**
  * Get the proxy URL to use for a given target URL.
- * Returns undefined if:
- *   - No proxy configured
- *   - Target is a private/LAN address
- *   - Request category doesn't match the configured scope
- *
- * @param url Target URL
- * @param category Request category: "web" for scraping/search, "llm" for remote LLM APIs
+ * Returns undefined if no proxy configured or target is a private/LAN address.
+ * All public internet traffic uses the proxy when enabled.
  */
-export function getProxyForUrl(url: string, category: "web" | "llm" | "other" = "other"): string | undefined {
+export function getProxyForUrl(url: string, _category?: string): string | undefined {
   const config = load();
   if (!config.proxyUrl) return undefined;
   if (isPrivateTarget(url)) return undefined;
-
-  // Scope filtering
-  if (config.scope === "web" && category !== "web") return undefined;
-  if (config.scope === "llm" && category !== "llm") return undefined;
-  // "all" proxies everything
-
   return config.proxyUrl;
 }
 

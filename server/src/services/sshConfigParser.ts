@@ -114,20 +114,21 @@ class SSHConfigParser {
     const hosts: string[] = [];
 
     for (const line of config) {
-      if (
-        "param" in line &&
-        line.param === "Host" &&
-        typeof line.value === "string"
-      ) {
-        // Skip wildcard-only entries
-        const value = line.value.trim();
-        if (value !== "*" && !value.startsWith("!")) {
-          // Host value can be space-separated list of patterns
-          const patterns = value.split(/\s+/);
-          for (const pattern of patterns) {
-            if (pattern !== "*" && !pattern.startsWith("!")) {
-              hosts.push(pattern);
-            }
+      if ("param" in line && line.param === "Host") {
+        // ssh-config returns string for single-pattern hosts,
+        // array of {val, separator, quoted} for multi-pattern hosts
+        // (e.g. "Host melmbox 192.168.30.50")
+        let patterns: string[];
+        if (typeof line.value === "string") {
+          patterns = line.value.trim().split(/\s+/);
+        } else if (Array.isArray(line.value)) {
+          patterns = (line.value as Array<{ val: string }>).map((v) => v.val);
+        } else {
+          continue;
+        }
+        for (const pattern of patterns) {
+          if (pattern !== "*" && !pattern.startsWith("!")) {
+            hosts.push(pattern);
           }
         }
       }

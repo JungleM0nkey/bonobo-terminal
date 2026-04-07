@@ -98,30 +98,109 @@ class SSHManagerImpl {
       delete connectConfig.port;
     }
 
-    // Connect
+    // Connect with fallback: if agent auth fails and SSH config has an
+    // IdentityFile, retry with key auth before giving up.
     const client = new SSHClient();
 
     try {
-      await new Promise<void>((ok, fail) => {
-        const timeoutMs = config.timeout ?? DEFAULT_TIMEOUT_MS;
-        const timer = setTimeout(() => {
-          client.end();
-          fail(new Error(`SSH connection to ${hostname}:${port} timed out after ${timeoutMs}ms`));
-        }, timeoutMs);
-
-        client.once("ready", () => {
-          clearTimeout(timer);
-          ok();
-        });
-        client.once("error", (err) => {
-          clearTimeout(timer);
-          fail(err);
-        });
-
-        client.connect(connectConfig);
-      });
+      await this.attemptConnect(client, connectConfig, config, hostname, port);
     } catch (err) {
-      // Clean up jump host if connection failed
+      const msg = err instanceof Error ? err.message : String(err);
+      const isAuthFailure = msg.includes("All configured authentication methods failed")
+        || msg.includes("authentication")
+        || msg.includes("publickey");
+
+      // Fallback: agent → key (if config has IdentityFile)
+      if (
+        isAuthFailure &&
+        config.authMethod === "agent" &&
+        resolved?.identityFile &&
+        resolved.identityFile.length > 0
+      ) {
+        const fallbackConfig: SSHConnectionConfig = {
+          ...config,
+          authMethod: "key",
+        };
+        const fallbackConnectConfig = await buildConnectConfig(
+          fallbackConfig,
+          resolved,
+          hostname,
+          port,
+          username
+        );
+        // Re-apply ProxyJump socket if present
+        if (connectConfig.sock) {
+          // Need a fresh jump connection — the old stream is dead after auth failure
+          if (jumpClient) {
+            try { jumpClient.end(); } catch { /* ignore */ }
+          }
+          if (proxyJump) {
+            jumpClient = await connectJumpHost(proxyJump, config);
+            const stream = await forwardThroughJump(jumpClient, hostname, port);
+            fallbackConnectConfig.sock = stream;
+            delete fallbackConnectConfig.host;
+            delete fallbackConnectConfig.port;
+          }
+        }
+
+        const fallbackClient = new SSHClient();
+        try {
+          await this.attemptConnect(fallbackClient, fallbackConnectConfig, fallbackConfig, hostname, port);
+          // Fallback succeeded — use fallbackClient instead
+          return this.finalizeConnection(connId, fallbackClient, jumpClient, info, config);
+        } catch (fallbackErr) {
+          if (jumpClient) {
+            try { jumpClient.end(); } catch { /* ignore */ }
+          }
+          info.state = "error";
+          throw fallbackErr;
+        }
+      }
+
+      // Fallback: key → agent (if SSH_AUTH_SOCK available)
+      if (
+        isAuthFailure &&
+        config.authMethod === "key" &&
+        process.env.SSH_AUTH_SOCK
+      ) {
+        const fallbackConfig: SSHConnectionConfig = {
+          ...config,
+          authMethod: "agent",
+        };
+        const fallbackConnectConfig = await buildConnectConfig(
+          fallbackConfig,
+          resolved,
+          hostname,
+          port,
+          username
+        );
+        if (connectConfig.sock) {
+          if (jumpClient) {
+            try { jumpClient.end(); } catch { /* ignore */ }
+          }
+          if (proxyJump) {
+            jumpClient = await connectJumpHost(proxyJump, config);
+            const stream = await forwardThroughJump(jumpClient, hostname, port);
+            fallbackConnectConfig.sock = stream;
+            delete fallbackConnectConfig.host;
+            delete fallbackConnectConfig.port;
+          }
+        }
+
+        const fallbackClient = new SSHClient();
+        try {
+          await this.attemptConnect(fallbackClient, fallbackConnectConfig, fallbackConfig, hostname, port);
+          return this.finalizeConnection(connId, fallbackClient, jumpClient, info, config);
+        } catch (fallbackErr) {
+          if (jumpClient) {
+            try { jumpClient.end(); } catch { /* ignore */ }
+          }
+          info.state = "error";
+          throw fallbackErr;
+        }
+      }
+
+      // No fallback applicable
       if (jumpClient) {
         jumpClient.end();
       }
@@ -129,6 +208,49 @@ class SSHManagerImpl {
       throw err;
     }
 
+    return this.finalizeConnection(connId, client, jumpClient, info, config);
+  }
+
+  /**
+   * Attempt an SSH connect with timeout.
+   */
+  private attemptConnect(
+    client: SSHClient,
+    connectConfig: import("ssh2").ConnectConfig,
+    config: SSHConnectionConfig,
+    hostname: string,
+    port: number
+  ): Promise<void> {
+    return new Promise<void>((ok, fail) => {
+      const timeoutMs = config.timeout ?? DEFAULT_TIMEOUT_MS;
+      const timer = setTimeout(() => {
+        client.end();
+        fail(new Error(`SSH connection to ${hostname}:${port} timed out after ${timeoutMs}ms`));
+      }, timeoutMs);
+
+      client.once("ready", () => {
+        clearTimeout(timer);
+        ok();
+      });
+      client.once("error", (err) => {
+        clearTimeout(timer);
+        fail(err);
+      });
+
+      client.connect(connectConfig);
+    });
+  }
+
+  /**
+   * Finalize a successful SSH connection — register it and start tracking.
+   */
+  private finalizeConnection(
+    connId: string,
+    client: SSHClient,
+    jumpClient: SSHClient | null,
+    info: SSHConnectionInfo,
+    config: SSHConnectionConfig
+  ): string {
     info.state = "connected";
     info.connectedAt = new Date();
 

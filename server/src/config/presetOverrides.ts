@@ -118,6 +118,20 @@ export function setOverridesFor(presetId: string, overrides: Partial<Overridable
   saveOverrides(all);
 }
 
+/** Merge overrides into existing ones for a preset. Existing keys not in `patch` are preserved. */
+export function mergeOverridesFor(presetId: string, patch: Partial<OverridableFields>): void {
+  const all = { ...loadOverrides() };
+  const existing = all[presetId] ?? {};
+  const merged: Partial<OverridableFields> = { ...existing };
+  for (const [key, value] of Object.entries(patch)) {
+    if (isOverridableField(key) && value !== undefined) {
+      (merged as Record<string, unknown>)[key] = value;
+    }
+  }
+  all[presetId] = merged;
+  saveOverrides(all);
+}
+
 /** Delete all overrides for a preset. */
 export function clearOverridesFor(presetId: string): void {
   const all = { ...loadOverrides() };
@@ -167,13 +181,21 @@ function isOverridableField(key: string): key is keyof OverridableFields {
   return allowed.has(key);
 }
 
-/** Validate override values. Returns error string or null if valid. */
-export function validateOverrides(overrides: Partial<OverridableFields>): string | null {
+/** Validate override values. Returns error string or null if valid.
+ *  When `basePreset` is provided, cross-validates against resolved values
+ *  (e.g., ubatchSize against the effective batchSize). */
+export function validateOverrides(
+  overrides: Partial<OverridableFields>,
+  basePreset?: Partial<OverridableFields>,
+): string | null {
   if (overrides.autoFit && overrides.cpuMoe) {
     return "autoFit and cpuMoe are mutually exclusive";
   }
-  if (overrides.batchSize != null && overrides.ubatchSize != null) {
-    if (overrides.ubatchSize > overrides.batchSize) {
+  // Cross-validate ubatchSize against effective batchSize (override or base preset)
+  const effectiveBatch = overrides.batchSize ?? basePreset?.batchSize;
+  const effectiveUbatch = overrides.ubatchSize ?? basePreset?.ubatchSize;
+  if (effectiveBatch != null && effectiveUbatch != null) {
+    if (effectiveUbatch > effectiveBatch) {
       return "ubatchSize must be <= batchSize";
     }
   }
@@ -224,6 +246,45 @@ export function getActivePresetId(): string | null {
 export function setActivePresetId(presetId: string): void {
   const all = { ...loadOverrides() };
   (all as Record<string, unknown>)[ACTIVE_PRESET_KEY] = presetId;
+  saveOverrides(all);
+}
+
+// ---------------------------------------------------------------------------
+// Auto-tune rollback snapshots
+// ---------------------------------------------------------------------------
+
+const ROLLBACK_PREFIX = "_rollback:";
+
+/** Save current overrides as a rollback snapshot before applying auto-tune changes. */
+export function saveRollbackSnapshot(presetId: string): void {
+  const all = { ...loadOverrides() };
+  const current = all[presetId] ?? {};
+  (all as Record<string, unknown>)[`${ROLLBACK_PREFIX}${presetId}`] = current;
+  saveOverrides(all);
+}
+
+/** Get the rollback snapshot for a preset, or null if none exists. */
+export function getRollbackSnapshot(presetId: string): Partial<OverridableFields> | null {
+  const snap = loadOverrides()[`${ROLLBACK_PREFIX}${presetId}`];
+  return snap ?? null;
+}
+
+/** Restore overrides from the rollback snapshot and delete the snapshot. */
+export function restoreRollbackSnapshot(presetId: string): boolean {
+  const all = { ...loadOverrides() };
+  const key = `${ROLLBACK_PREFIX}${presetId}`;
+  const snap = all[key];
+  if (!snap) return false;
+  all[presetId] = snap;
+  delete all[key];
+  saveOverrides(all);
+  return true;
+}
+
+/** Delete the rollback snapshot (e.g., after confirming new config works). */
+export function clearRollbackSnapshot(presetId: string): void {
+  const all = { ...loadOverrides() };
+  delete all[`${ROLLBACK_PREFIX}${presetId}`];
   saveOverrides(all);
 }
 

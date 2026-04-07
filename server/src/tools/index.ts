@@ -1,6 +1,7 @@
 // Import all tool implementations to register them with the tool executor.
 // Each file calls registerTool() as a side effect on import.
 import "./execCommand.js";
+import "./execScript.js";
 import "./batchCommands.js";
 import "./readTerminal.js";
 import "./readFile.js";
@@ -38,6 +39,7 @@ import "./sshWriteFile.js";
 import "./sshTunnel.js";
 import "./sshListConnections.js";
 import "./sshDisconnect.js";
+import "./sshScript.js";
 // Phase 5: System info tool
 import "./systemInfo.js";
 // Phase 6: LLM binary update tool
@@ -53,6 +55,7 @@ import "./runCode.js";
 // Phase 11: Meta-tools (find_tool, call_tool)
 import "./findTool.js";
 import "./callTool.js";
-// Phase 12: Sub-agent tools (vision delegation, research delegation)
+// Phase 12: Sub-agent tools (vision delegation, research delegation, diagram generation)
 import "./analyzeImage.js";
 import "./delegateResearch.js";
+import "./generateDiagram.js";

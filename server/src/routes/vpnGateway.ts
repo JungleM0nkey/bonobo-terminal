@@ -12,12 +12,12 @@
  */
 
 import { Hono } from "hono";
-import { getProxyConfig, setProxyUrl, setProxyScope, testProxyHealth, PROXY_REGIONS, type ProxyScope } from "../config/proxyConfig.js";
+import { getProxyConfig, setProxyUrl, testProxyHealth, PROXY_REGIONS } from "../config/proxyConfig.js";
 
 export const vpnGatewayRoutes = new Hono();
 
 // ---------------------------------------------------------------------------
-// GET /api/vpn-gateway/proxy — get proxy config (URL, scope, regions)
+// GET /api/vpn-gateway/proxy — get proxy config (URL, regions)
 // ---------------------------------------------------------------------------
 
 vpnGatewayRoutes.get("/vpn-gateway/proxy", (c) => {
@@ -25,13 +25,11 @@ vpnGatewayRoutes.get("/vpn-gateway/proxy", (c) => {
 });
 
 // ---------------------------------------------------------------------------
-// PUT /api/vpn-gateway/proxy — update proxy URL and/or scope
+// PUT /api/vpn-gateway/proxy — update proxy URL
 // ---------------------------------------------------------------------------
 
-const VALID_SCOPES: ProxyScope[] = ["all", "web", "llm"];
-
 vpnGatewayRoutes.put("/vpn-gateway/proxy", async (c) => {
-  const body = await c.req.json<{ proxyUrl?: string | null; scope?: string }>();
+  const body = await c.req.json<{ proxyUrl?: string | null }>();
 
   if (body.proxyUrl !== undefined && body.proxyUrl !== null) {
     let parsed: URL;
@@ -43,13 +41,6 @@ vpnGatewayRoutes.put("/vpn-gateway/proxy", async (c) => {
     }
   }
   if (body.proxyUrl !== undefined) setProxyUrl(body.proxyUrl);
-
-  if (body.scope !== undefined) {
-    if (!VALID_SCOPES.includes(body.scope as ProxyScope)) {
-      return c.json({ error: `Invalid scope: must be one of ${VALID_SCOPES.join(", ")}` }, 400);
-    }
-    setProxyScope(body.scope as ProxyScope);
-  }
 
   return c.json(getProxyConfig());
 });

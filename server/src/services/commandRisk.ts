@@ -32,14 +32,17 @@ export const RISK_TIERS: Record<string, RiskTier> = {
   ssh_write_file: "write",
   ssh_disconnect: "write",
   exec_command: "execute",
+  exec_script: "execute",
   browse_web: "execute",
   ssh_connect: "execute",
   ssh_run: "execute",
+  ssh_script: "execute",
   ssh_tunnel: "execute",
   download_file: "execute",
   download_deviantart: "execute",
   batch_commands: "execute",
   generate_video: "read",
+  generate_diagram: "read",
   run_code: "execute",
   find_tool: "read",
   call_tool: "execute",
@@ -182,6 +185,13 @@ export function getRiskTier(
     null;
 
   if (cmdArg) {
+    // Multiline commands bypass single-line safe/destructive patterns — the shell
+    // treats \n as a command separator, so "ls\nrm -rf /" would match SAFE on line 1
+    // and slip through. Bail to the base tier for any command containing newlines.
+    if (cmdArg.includes("\n")) {
+      return baseTier;
+    }
+
     // Escalate to "destructive" if command matches dangerous patterns
     if (DESTRUCTIVE_PATTERNS.some((p) => p.test(cmdArg))) {
       return "destructive";
@@ -193,7 +203,7 @@ export function getRiskTier(
     }
 
     // Downgrade to "read" if command is a safe read-only command
-    if (toolName === "exec_command" && SAFE_COMMAND_PATTERNS.some((p) => p.test(cmdArg))) {
+    if ((toolName === "exec_command" || toolName === "ssh_run") && SAFE_COMMAND_PATTERNS.some((p) => p.test(cmdArg))) {
       return "read";
     }
 

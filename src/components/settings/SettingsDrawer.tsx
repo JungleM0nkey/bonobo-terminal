@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef, useCallback } from "react";
-import { Drawer, Loader, PasswordInput, Select, Switch, TextInput, useMantineColorScheme, useComputedColorScheme } from "@mantine/core";
+import { Drawer, Loader, PasswordInput, Select, Switch, useMantineColorScheme, useComputedColorScheme } from "@mantine/core";
 import {
   IconCpu,
   IconKey,
@@ -65,56 +65,52 @@ export function SettingsDrawer() {
   const terminalTheme = useUIStore((s) => s.terminalTheme);
   const terminalFontSize = useUIStore((s) => s.terminalFontSize);
   const [proxyUrl, setProxyUrl] = useState("");
-  const [proxyScope, setProxyScope] = useState("all");
   const [proxyRegions, setProxyRegions] = useState<ProxyRegion[]>([]);
-  const [proxyLoaded, setProxyLoaded] = useState(false);
   const [proxyTestResult, setProxyTestResult] = useState<{ ok: boolean; ip?: string; latencyMs?: number; error?: string } | null>(null);
   const [proxyTesting, setProxyTesting] = useState(false);
 
   // Fetch proxy config on mount
   useEffect(() => {
-    fetchJson<{ proxyUrl: string | null; scope: string; regions: ProxyRegion[] }>("/api/vpn-gateway/proxy").then((data) => {
+    fetchJson<{ proxyUrl: string | null; regions: ProxyRegion[] }>("/api/vpn-gateway/proxy").then((data) => {
       if (data?.proxyUrl) setProxyUrl(data.proxyUrl);
-      if (data?.scope) setProxyScope(data.scope);
       if (data?.regions) setProxyRegions(data.regions);
-      setProxyLoaded(true);
-    }).catch(() => setProxyLoaded(true));
+    }).catch(() => {});
   }, []);
 
-  // Save proxy config
-  const saveProxy = useCallback((url?: string, scope?: string) => {
-    const body: Record<string, unknown> = {};
-    if (url !== undefined) body.proxyUrl = url.trim() || null;
-    if (scope !== undefined) body.scope = scope;
+  // Save proxy config and optionally auto-test
+  const saveProxy = useCallback((url: string) => {
+    const trimmed = url.trim();
     apiFetch("/api/vpn-gateway/proxy", {
       method: "PUT",
-      body: JSON.stringify(body),
-    }).then((res) => {
-      if (!res.ok) setProxyTestResult({ ok: false, error: "Failed to save" });
-      else useUIStore.getState().signalProxyChanged();
+      body: JSON.stringify({ proxyUrl: trimmed || null }),
+    }).then(async (res) => {
+      if (!res.ok) {
+        setProxyTestResult({ ok: false, error: "Failed to save" });
+        return;
+      }
+      useUIStore.getState().signalProxyChanged();
+      // Auto-test when selecting a region (not when turning off)
+      if (trimmed) {
+        setProxyTesting(true);
+        setProxyTestResult(null);
+        try {
+          const data = await fetchJson<{ ok: boolean; ip?: string; latencyMs?: number; error?: string }>(
+            "/api/vpn-gateway/proxy/test",
+            { method: "POST", body: JSON.stringify({ proxyUrl: trimmed }) },
+          );
+          setProxyTestResult(data ?? { ok: false, error: "No response" });
+        } catch {
+          setProxyTestResult({ ok: false, error: "Connection test failed" });
+        } finally {
+          setProxyTesting(false);
+        }
+      } else {
+        setProxyTestResult(null);
+      }
     }).catch(() => {
       setProxyTestResult({ ok: false, error: "Failed to save" });
     });
-    setProxyTestResult(null);
   }, []);
-
-  // Test proxy connectivity
-  const testProxy = useCallback(async () => {
-    if (!proxyUrl.trim()) return;
-    setProxyTesting(true);
-    setProxyTestResult(null);
-    try {
-      const data = await fetchJson<{ ok: boolean; ip?: string; latencyMs?: number; error?: string }>(
-        "/api/vpn-gateway/proxy/test",
-        { method: "POST", body: JSON.stringify({ proxyUrl: proxyUrl.trim() }) },
-      );
-      setProxyTestResult(data ?? { ok: false, error: "No response" });
-    } catch {
-      setProxyTestResult({ ok: false, error: "Request failed" });
-    } finally {
-      setProxyTesting(false);
-    }
-  }, [proxyUrl]);
 
   // Apply requested tab when settings opens with a specific tab target
   useEffect(() => {
@@ -439,9 +435,9 @@ export function SettingsDrawer() {
               VPN Proxy
             </div>
 
-            {/* Region quick-select */}
+            {/* Region buttons */}
             {proxyRegions.length > 0 && (
-              <div className={classes.settingRow} style={{ gap: 4, flexWrap: "wrap" }}>
+              <div className={classes.proxyRegionRow}>
                 {proxyRegions.map((r) => (
                   <button
                     key={r.id}
@@ -464,36 +460,14 @@ export function SettingsDrawer() {
               </div>
             )}
 
-            {/* Custom URL */}
-            <TextInput
-              value={proxyUrl}
-              onChange={(e) => { setProxyUrl(e.currentTarget.value); setProxyTestResult(null); }}
-              onBlur={(e) => {
-                // Skip save if focus is moving to a region button (blur fires before click)
-                if (e.relatedTarget instanceof HTMLButtonElement) return;
-                saveProxy(proxyUrl);
-              }}
-              placeholder={proxyLoaded ? "http://proxy:port" : "Loading..."}
-              size="xs"
-              styles={{
-                input: {
-                  fontFamily: "var(--font-mono)",
-                  fontSize: "10px",
-                  borderRadius: 0,
-                },
-              }}
-              rightSection={
-                proxyTesting
-                  ? <Loader size={10} />
-                  : proxyUrl.trim()
-                    ? <button type="button" className={classes.proxyTestBtn} onClick={testProxy}>Test</button>
-                    : null
-              }
-              rightSectionWidth={proxyUrl.trim() ? 40 : 0}
-            />
-
-            {/* Test result */}
-            {proxyTestResult && (
+            {/* Test result / loading */}
+            {proxyTesting && (
+              <div className={classes.proxyTestResult}>
+                <Loader size={8} color="teal" style={{ display: "inline-block", marginRight: 6 }} />
+                Testing connection...
+              </div>
+            )}
+            {!proxyTesting && proxyTestResult && (
               <div className={classes.proxyTestResult} data-ok={proxyTestResult.ok || undefined}>
                 {proxyTestResult.ok
                   ? `Exit IP: ${proxyTestResult.ip} (${proxyTestResult.latencyMs}ms)`
@@ -502,21 +476,10 @@ export function SettingsDrawer() {
               </div>
             )}
 
-            {/* Scope selector */}
-            <Select
-              value={proxyScope}
-              onChange={(v) => { if (v) { setProxyScope(v); saveProxy(undefined, v); } }}
-              data={[
-                { value: "all", label: "All outbound requests" },
-                { value: "web", label: "Web scraping only" },
-                { value: "llm", label: "Remote LLM APIs only" },
-              ]}
-              size="xs"
-              description="Which requests go through the proxy"
-              styles={{
-                input: { fontFamily: "var(--font-mono)", fontSize: "10px", borderRadius: 0 },
-              }}
-            />
+            {/* LAN bypass info */}
+            <div className={classes.proxyInfoNote}>
+              Local network and SSH traffic is always direct.
+            </div>
           </>
         )}
       </div>

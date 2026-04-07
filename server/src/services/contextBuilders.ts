@@ -23,8 +23,21 @@ const log = createLogger("context-builders");
 // Regex patterns for context gating
 // ---------------------------------------------------------------------------
 
-/** Keywords that indicate the user is asking about SSH / remote hosts. */
-export const SSH_CONTEXT_PATTERN = /\b(ssh|remote|server|deploy|melmbox|raidbox|tunnel|scp|sftp)\b/i;
+/** Keywords that indicate the user is asking about SSH / remote hosts.
+ *  Includes known host aliases so "audit melmbox" triggers SSH context. */
+import { getSshHostAliases } from "./toolRouter.js";
+
+function buildSshContextPattern(): RegExp {
+  const base = "\\b(ssh|remote|server|deploy|tunnel|scp|sftp)\\b";
+  const aliases = getSshHostAliases();
+  if (aliases.length === 0) return new RegExp(base, "i");
+  const escaped = aliases.map(h => h.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  return new RegExp(`${base}|\\b(${escaped.join("|")})\\b`, "i");
+}
+
+export const SSH_CONTEXT_PATTERN = {
+  test(s: string): boolean { return buildSshContextPattern().test(s); },
+};
 
 /** Keywords that indicate the user is referencing terminal output. */
 export const TERMINAL_CONTEXT_PATTERN = /\b(terminal|stderr|stdout|scrollback|that error|the error|the output|exit code|what it printed|what it said|the result|command output|it failed|what happened|what went wrong|segfault|core dump)\b|^!|\$ /i;

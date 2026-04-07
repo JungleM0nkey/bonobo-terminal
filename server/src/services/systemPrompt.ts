@@ -46,7 +46,8 @@ export const TOOL_GUIDELINES = `
 - PROACTIVE MEMORY: save_memory/search_memory always available — use without being asked.
 - ssh_list_connections before new SSH connections. search_web_index before re-scraping a site you already visited.
 - If tool fails after 2-3 attempts, switch strategy or fall back to exec_command.
-- run_code for multi-step data processing, file transformations, or calculations. Inputs at /input/, write results to /output/. Prefer over chaining 3+ exec_command calls.
+- exec_script for multi-step shell operations (audits, setup, diagnostics). Write a bash script and run it with one approval instead of chaining exec_command calls. Set stop_on_error=false when some commands may fail.
+- run_code for sandboxed data processing, file transformations, or calculations. Inputs at /input/, write results to /output/.
 - General knowledge questions (weather, explanations) — answer directly, no tools.
 - IMPORTANT: If you need a specialized tool (video, SSH, download, etc.), use find_tool to discover it, then call_tool to execute it. Never output XML tool calls as text — always use the call_tool function.`;
 
@@ -65,7 +66,7 @@ export function buildSystemPrompt(opts: SystemPromptOpts): string {
 - No emojis. Use markdown for structure. Keep responses concise.
 - **Markdown format**: blank line before every heading, list, and code block. Blank line AFTER headings before body text. Space after # (use "## Title" not "##Title"). Each list item on its own line. Never glue text to \`\`\` fences or to **bold** section titles.
 - **Code blocks**: always specify the language tag (\`\`\`python, \`\`\`bash, etc.). For diffs, use \`\`\`diff with +/- line prefixes.
-- Diagrams: always inline \`\`\`mermaid blocks (rendered as interactive SVG). Never ASCII art or files.
+- Diagrams: always inline \`\`\`mermaid blocks (rendered as interactive SVG). Never ASCII art or files. For complex diagrams, use find_tool("diagram") to discover the generate_diagram tool — it delegates to a remote model that produces validated mermaid syntax.
 - **Act, don't instruct**: When the user asks you to do something, execute it. Don't give them a script to run — run it yourself. If a multi-step pipeline fails partway, fix the issue and retry.
 - **Verify intermediate results**: After extracting data (URLs, filenames, etc.), check the output is clean before feeding it to the next step. Spot-check at least the first few lines.
 

@@ -4,7 +4,7 @@
  * Embeds InferenceTuning for parameter tweaking and shows a persistent
  * history table of all past speed tests with config snapshots.
  */
-import { useState, useEffect, useCallback, Fragment } from "react";
+import { useState, useEffect, useCallback, useRef, Fragment } from "react";
 import { Modal, Button, Loader, Text, ActionIcon, Tooltip } from "@mantine/core";
 import { IconGauge, IconTrash, IconChevronRight, IconWand, IconRefresh } from "@tabler/icons-react";
 import { apiFetch } from "../../services/api";
@@ -106,6 +106,10 @@ export function SpeedTestModal({ opened, onClose, presetId, presetLabel, isRunni
   const [tuning, setTuning] = useState(false);
   const [tuneResult, setTuneResult] = useState<{ suggestions: Record<string, unknown>; reasoning: Record<string, string>; summary: string; currentConfig: Record<string, unknown> } | null>(null);
   const [tuneApplied, setTuneApplied] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [hasRollback, setHasRollback] = useState(false);
+  /** Ref to InferenceTuning's refresh callback — used after auto-tune apply to sync state. */
+  const tuningRefreshRef = useRef<(() => void) | null>(null);
 
   const fetchHistory = useCallback(async () => {
     if (!presetId) return;
@@ -115,9 +119,20 @@ export function SpeedTestModal({ opened, onClose, presetId, presetLabel, isRunni
     } catch { /* ignore */ }
   }, [presetId]);
 
+  const checkRollback = useCallback(async () => {
+    if (!presetId) return;
+    try {
+      const res = await apiFetch(`/api/llama/overrides/${encodeURIComponent(presetId)}/rollback`);
+      if (res.ok) {
+        const data = await res.json();
+        setHasRollback(data.hasRollback);
+      }
+    } catch { /* ignore */ }
+  }, [presetId]);
+
   useEffect(() => {
-    if (opened) fetchHistory();
-  }, [opened, fetchHistory]);
+    if (opened) { fetchHistory(); checkRollback(); }
+  }, [opened, fetchHistory, checkRollback]);
 
   const handleRun = useCallback(async () => {
     if (running || llamaStatus !== "running") return;
@@ -150,6 +165,7 @@ export function SpeedTestModal({ opened, onClose, presetId, presetLabel, isRunni
     if (tuning) return;
     setTuning(true);
     setTuneResult(null);
+    setErrorMsg(null);
     try {
       const res = await apiFetch("/api/llama/auto-tune", {
         method: "POST",
@@ -159,23 +175,40 @@ export function SpeedTestModal({ opened, onClose, presetId, presetLabel, isRunni
       if (res.ok) {
         const data = await res.json();
         setTuneResult(data);
+      } else {
+        const data = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+        setErrorMsg(data.error ?? `Auto-tune failed (${res.status})`);
       }
-    } catch { /* ignore */ }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Auto-tune request failed");
+    }
     finally { setTuning(false); }
   }, [tuning, presetId]);
 
   const handleApplyTune = useCallback(async () => {
     if (!tuneResult?.suggestions || !presetId) return;
+    setErrorMsg(null);
     try {
-      await apiFetch(`/api/llama/overrides/${presetId}`, {
-        method: "PUT",
+      // PATCH merges into existing overrides (preserves manual sampling tweaks etc.)
+      const res = await apiFetch(`/api/llama/overrides/${presetId}`, {
+        method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(tuneResult.suggestions),
       });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+        setErrorMsg(data.error ?? `Failed to apply (${res.status})`);
+        return;
+      }
       setTuneResult(null);
       setTuneApplied(true);
+      setHasRollback(true);
+      // Signal InferenceTuning to re-fetch so its local state stays in sync
+      tuningRefreshRef.current?.();
       onRestartNeeded();
-    } catch { /* ignore */ }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to apply suggestions");
+    }
   }, [tuneResult, presetId, onRestartNeeded]);
 
   const handleResetDefaults = useCallback(async () => {
@@ -185,6 +218,27 @@ export function SpeedTestModal({ opened, onClose, presetId, presetLabel, isRunni
       setTuneApplied(false);
       onRestartNeeded();
     } catch { /* ignore */ }
+  }, [presetId, onRestartNeeded]);
+
+  const handleRollback = useCallback(async () => {
+    if (!presetId) return;
+    setErrorMsg(null);
+    try {
+      const res = await apiFetch(`/api/llama/overrides/${encodeURIComponent(presetId)}/rollback`, {
+        method: "POST",
+      });
+      if (res.ok) {
+        setHasRollback(false);
+        setTuneApplied(false);
+        tuningRefreshRef.current?.();
+        onRestartNeeded();
+      } else {
+        const data = await res.json().catch(() => ({ error: "Rollback failed" }));
+        setErrorMsg(data.error);
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Rollback failed");
+    }
   }, [presetId, onRestartNeeded]);
 
   const toggleConfig = (id: number) => {
@@ -220,7 +274,7 @@ export function SpeedTestModal({ opened, onClose, presetId, presetLabel, isRunni
                 onClick={handleRun}
                 disabled={running || llamaStatus !== "running"}
               >
-                {running ? "Running..." : "Run Speed Test"}
+                {running ? "Running (3 passes)..." : "Run Speed Test"}
               </Button>
             </span>
           </Tooltip>
@@ -340,7 +394,7 @@ export function SpeedTestModal({ opened, onClose, presetId, presetLabel, isRunni
                   color="violet"
                   className={classes.autoTuneIconBtn}
                   onClick={handleAutoTune}
-                  disabled={tuning || history.length < 1}
+                  disabled={tuning}
                   loading={tuning}
                 >
                   <IconWand size={12} />
@@ -364,7 +418,19 @@ export function SpeedTestModal({ opened, onClose, presetId, presetLabel, isRunni
                   </ActionIcon>
                 </Tooltip>
               )}
+              {hasRollback && llamaStatus === "error" && (
+                <Tooltip label="Restore config from before auto-tune" withArrow>
+                  <Button size="compact-xs" variant="light" color="red" radius={0} onClick={handleRollback}>
+                    Rollback
+                  </Button>
+                </Tooltip>
+              )}
             </div>
+            {errorMsg && (
+              <Text size="xs" c="red" ff="var(--font-mono)" px="xs" py={4}>
+                {errorMsg}
+              </Text>
+            )}
             <div className={classes.rightColScroll}>
               <InferenceTuning
                 presetId={presetId}
@@ -373,6 +439,8 @@ export function SpeedTestModal({ opened, onClose, presetId, presetLabel, isRunni
                 onRestartNeeded={onRestartNeeded}
                 headless
                 suggestedChanges={tuneResult?.suggestions}
+                suggestedFromConfig={tuneResult?.currentConfig}
+                onRefreshRef={tuningRefreshRef}
               />
             </div>
           </div>

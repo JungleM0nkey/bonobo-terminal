@@ -37,6 +37,44 @@ export const SUB_AGENT_TOOLS: ToolDefinition[] = [
 ];
 
 /**
+ * Mermaid diagram delegation tool — discoverable via find_tool/call_tool.
+ * Routes diagram generation to a remote model (Synthetic API) that handles
+ * structured Mermaid syntax reliably. Local models consistently produce
+ * malformed diagrams.
+ */
+export const MERMAID_AGENT_TOOLS: ToolDefinition[] = [
+  {
+    name: "generate_diagram",
+    description:
+      "Generate a valid Mermaid diagram from a natural language description. Delegates to a " +
+      "remote model that specialises in structured diagram syntax. Use this instead of writing " +
+      "mermaid code inline — it produces validated, correctly formatted diagrams every time. " +
+      "Returns the diagram wrapped in a mermaid code fence ready to render.",
+    parameters: {
+      type: "object",
+      properties: {
+        description: {
+          type: "string",
+          description:
+            "Natural language description of what the diagram should show. Be specific about " +
+            "nodes, relationships, and structure. Example: 'A flowchart showing the CI/CD pipeline: " +
+            "commit triggers build, build triggers tests, tests trigger deploy to staging, " +
+            "staging triggers approval gate, approval triggers production deploy.'",
+        },
+        diagram_type: {
+          type: "string",
+          enum: ["flowchart", "sequenceDiagram", "classDiagram", "stateDiagram", "erDiagram", "gantt", "pie", "mindmap", "timeline"],
+          description:
+            "Optional diagram type hint. If omitted, the agent picks the best type automatically.",
+        },
+      },
+      required: ["description"],
+    },
+    riskTier: "read",
+  },
+];
+
+/**
  * Research delegation tool — injected when web-research triggers fire.
  * A small tool-calling model autonomously searches and scrapes pages,
  * returning verified findings with source citations.

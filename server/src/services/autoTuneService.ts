@@ -5,7 +5,7 @@
  * then asks a remote LLM to suggest optimal ik_llama.cpp parameters.
  */
 
-import type { ModelPreset } from "../config/modelPresets.js";
+import { isNativeToolCalling, type ModelPreset } from "../config/modelPresets.js";
 import { collectLocal } from "./resourceCollector.js";
 import { getSpeedTests } from "./speedTestDb.js";
 import { createLogger } from "../utils/logger.js";
@@ -20,7 +20,8 @@ const log = createLogger("auto-tune");
 export const TUNABLE_PARAMS = [
   "gpuLayers", "contextSize", "batchSize", "ubatchSize",
   "cacheTypeK", "cacheTypeV", "cacheRam", "threads",
-  "flashAttention", "specType", "draftMax", "draftMin",
+  "flashAttention", "specType", "specNgramSizeN", "draftMax", "draftMin",
+  "parallelSlots", "autoFit",
 ] as const;
 
 export type TunableParam = (typeof TUNABLE_PARAMS)[number];
@@ -76,6 +77,9 @@ const PARAM_RANGES: Record<string, { min?: number; max?: number; allowed?: unkno
   cacheTypeV: { allowed: ["f16", "q8_0", "q8_kv", "q5_1", "q5_0", "q4_1", "q4_0", "iq4_nl"] },
   flashAttention: { allowed: [true, false] },
   specType: { allowed: [null, "ngram-mod"] },
+  specNgramSizeN: { min: 4, max: 64 },
+  parallelSlots: { min: 1, max: 32 },
+  autoFit: { allowed: [true, false] },
 };
 
 /** Clamp a suggested param value to valid range. Returns undefined if invalid enum value. */
@@ -104,6 +108,10 @@ export function buildAutoTunePrompt(ctx: {
   currentConfig: Record<string, unknown>;
   speedHistory: unknown[];
   tunableParams: string[];
+  /** Effective tool calling mode after FORCE_XML_TOOLS override. */
+  effectiveToolCalling: "native" | "xml";
+  /** Whether FORCE_XML_TOOLS env var is active (overrides nativeToolCalling on local presets). */
+  forceXmlToolsActive: boolean;
 }): string {
   const vramFreeGB = ctx.gpu
     ? ((ctx.gpu.vramTotalMB - ctx.gpu.vramUsedMB) / 1024).toFixed(1)
@@ -122,6 +130,7 @@ export function buildAutoTunePrompt(ctx: {
 ## Model Being Tuned
 - Name: ${ctx.modelLabel}
 - Preset ID: ${ctx.modelId}
+- Effective tool calling mode: ${ctx.effectiveToolCalling}${ctx.forceXmlToolsActive ? " (FORCE_XML_TOOLS=1 overrides preset to XML mode — spec-decoding IS available)" : ""}
 
 ## Current ik_llama.cpp Configuration
 ${JSON.stringify(ctx.currentConfig, null, 2)}
@@ -144,9 +153,12 @@ ${ctx.tunableParams.join(", ")}
 - **specType**: Speculative decoding type (--spec-type flag). "ngram-mod" is ik_llama.cpp's improved ngram prediction. Predicts likely next tokens from n-gram patterns, accepts matches in parallel. Can improve generation speed 1.5-2x for structured/code output. IMPORTANT: incompatible with native tool calling (grammar-constrained JSON). Set to null if nativeToolCalling is true.
 - **draftMax**: Max draft tokens per speculation step (--draft-max flag). Range 1-64. Higher = more aggressive speculation. 16-24 is typical. Diminishing returns past 32.
 - **draftMin**: Min draft tokens per step (--draft-min flag). Range 0-32. Set > 0 to avoid wasting time on very short speculation runs.
+- **specNgramSizeN**: Ngram window size for speculative decoding (--spec-ngram-size-n flag). Default 12, Unsloth recommends 24 for better acceptance rates. Larger windows find longer matching patterns.
+- **parallelSlots**: Number of concurrent request slots (-np flag). Range 1-32. Each slot reserves KV cache memory. More slots = more concurrent requests but more VRAM per slot. 1 is typical for single-user local setups.
+- **autoFit**: Enable automatic per-tensor VRAM placement (--fit flag). Probes free GPU memory and places tensors optimally. Overrides gpuLayers when enabled. Use when manual layer counting is too tedious.
 
 ### Key ik_llama.cpp Constraints
-1. Speculative decoding (specType) CANNOT be used with native tool calling due to grammar engine conflicts — one or the other
+1. Speculative decoding (specType) CANNOT be used with native tool calling due to grammar engine conflicts — one or the other. However, when FORCE_XML_TOOLS=1 is active, tool calling uses XML injection instead of grammar, so spec-decoding IS compatible. Current effective mode: ${ctx.effectiveToolCalling}${ctx.forceXmlToolsActive ? " (spec-decoding available)" : " (spec-decoding blocked if nativeToolCalling=true)"}
 2. VRAM budget: model weights + KV cache (scales with contextSize * layers on GPU * cacheType size) + compute buffers (batchSize). Leave ~1GB free for OS/CUDA overhead
 3. For MoE models, consider cpuMoe=true instead of reducing gpuLayers — it keeps attention on GPU while only expert FFN goes to CPU, much faster than crude layer splitting
 4. KV cache memory formula (approximate): contextSize * 2 * numLayers * headDim * numKVHeads * bytesPerElement. q8_0 halves VRAM vs f16, q4_0 quarters it
@@ -219,6 +231,9 @@ export async function runAutoTune(req: AutoTuneRequest): Promise<AutoTuneResult>
     config: t.configSnapshot,
   }));
 
+  const effectiveNative = isNativeToolCalling(resolvedPreset);
+  const forceXml = process.env.FORCE_XML_TOOLS === "1";
+
   const prompt = buildAutoTunePrompt({
     modelLabel: localPreset.label,
     modelId: localPreset.id,
@@ -228,6 +243,8 @@ export async function runAutoTune(req: AutoTuneRequest): Promise<AutoTuneResult>
     currentConfig,
     speedHistory: recentTests,
     tunableParams: [...TUNABLE_PARAMS],
+    effectiveToolCalling: effectiveNative ? "native" : "xml",
+    forceXmlToolsActive: forceXml,
   });
 
   // Call remote model (non-streaming, 1 retry on transient errors)

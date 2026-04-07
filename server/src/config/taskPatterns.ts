@@ -13,6 +13,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { SERVER_DATA_DIR } from "./paths.js";
 import { createLogger } from "../utils/logger.js";
+import { sshConfigParser } from "../services/sshConfigParser.js";
 
 const log = createLogger("task-patterns");
 
@@ -106,6 +107,49 @@ export function invalidatePatternCache(): void {
 }
 
 // ---------------------------------------------------------------------------
+// SSH hosts context (cached, built lazily from ~/.ssh/config)
+// ---------------------------------------------------------------------------
+
+let sshHostsContext: string | null = null;
+let sshHostsBuiltAt = 0;
+const SSH_HOSTS_CACHE_TTL = 60_000; // rebuild every 60s
+
+/**
+ * Build a compact summary of saved SSH hosts for injection into the SSH task
+ * pattern. Lets the model know which host aliases are available and what
+ * username/port each resolves to, so it uses `ssh_connect` with the alias
+ * instead of guessing usernames via raw `ssh` commands.
+ */
+async function getSshHostsContext(): Promise<string> {
+  const now = Date.now();
+  if (sshHostsContext !== null && now - sshHostsBuiltAt < SSH_HOSTS_CACHE_TTL) {
+    return sshHostsContext;
+  }
+  try {
+    const hosts = await sshConfigParser.listHosts();
+    if (hosts.length === 0) {
+      sshHostsContext = "";
+      sshHostsBuiltAt = now;
+      return sshHostsContext;
+    }
+    const lines: string[] = ["\n\nSaved SSH hosts (from ~/.ssh/config — use these aliases with ssh_connect):"];
+    for (const alias of hosts.slice(0, 15)) { // cap to avoid bloating prompt
+      const resolved = await sshConfigParser.resolve(alias);
+      if (resolved) {
+        const port = resolved.port !== 22 ? `:${resolved.port}` : "";
+        lines.push(`- \`${alias}\` → ${resolved.user}@${resolved.hostname}${port}`);
+      }
+    }
+    sshHostsContext = lines.join("\n");
+    sshHostsBuiltAt = now;
+  } catch {
+    sshHostsContext = "";
+    sshHostsBuiltAt = now;
+  }
+  return sshHostsContext;
+}
+
+// ---------------------------------------------------------------------------
 // Matching
 // ---------------------------------------------------------------------------
 
@@ -116,11 +160,14 @@ export function invalidatePatternCache(): void {
  * Returns an array of { id, prompt } for matched patterns, respecting the
  * MAX_PATTERN_TOKENS budget. HIGH priority patterns (video, ssh, browser)
  * are listed first in the JSON file and get priority when the cap is tight.
+ *
+ * For the SSH pattern, dynamically appends saved host aliases from
+ * ~/.ssh/config so the model knows which hosts are available.
  */
-export function getMatchedPatterns(
+export async function getMatchedPatterns(
   message: string,
   firedTriggers: string[],
-): { ids: string[]; prompts: string[] } {
+): Promise<{ ids: string[]; prompts: string[] }> {
   const patterns = loadPatterns();
   if (patterns.length === 0) return { ids: [], prompts: [] };
 
@@ -153,13 +200,20 @@ export function getMatchedPatterns(
 
     if (!triggerMatch && !keywordMatch) continue;
 
+    // For SSH pattern, append saved host aliases
+    let prompt = pattern.prompt;
+    if (pattern.id === "ssh-operations") {
+      const hostsCtx = await getSshHostsContext();
+      if (hostsCtx) prompt = prompt + hostsCtx;
+    }
+
     // Enforce token cap — priority order (HIGH patterns first in JSON), so
     // we break rather than skip to try smaller patterns later.
-    if (totalChars + pattern.prompt.length > MAX_PATTERN_CHARS) {
+    if (totalChars + prompt.length > MAX_PATTERN_CHARS) {
       if (totalChars === 0) {
         // First pattern exceeds cap — include it truncated rather than nothing
         matchedIds.push(pattern.id);
-        const truncated = pattern.prompt.slice(0, MAX_PATTERN_CHARS);
+        const truncated = prompt.slice(0, MAX_PATTERN_CHARS);
         const lastNewline = truncated.lastIndexOf("\n");
         matchedPrompts.push(lastNewline > 0 ? truncated.slice(0, lastNewline) : truncated);
         totalChars = MAX_PATTERN_CHARS;
@@ -168,8 +222,8 @@ export function getMatchedPatterns(
     }
 
     matchedIds.push(pattern.id);
-    matchedPrompts.push(pattern.prompt);
-    totalChars += pattern.prompt.length;
+    matchedPrompts.push(prompt);
+    totalChars += prompt.length;
   }
 
   return { ids: matchedIds, prompts: matchedPrompts };

@@ -8,14 +8,20 @@ import {
   loadOverrides,
   getOverridesFor,
   setOverridesFor,
+  mergeOverridesFor,
   clearOverridesFor,
   validateOverrides,
   setActivePresetId,
   resolvePreset,
+  saveRollbackSnapshot,
+  getRollbackSnapshot,
+  restoreRollbackSnapshot,
+  clearRollbackSnapshot,
   type OverridableFields,
 } from "../config/presetOverrides.js";
 import { findPreset, ALL_PRESETS } from "../config/modelPresets.js";
 import { runAutoTune, AutoTuneError } from "../services/autoTuneService.js";
+import { insertAutoTuneSession, getAutoTuneSessions } from "../services/autoTuneDb.js";
 import {
   insertSpeedTest,
   getSpeedTests,
@@ -202,14 +208,57 @@ llamaRoutes.get("/llama/overrides", (c) => {
 llamaRoutes.put("/llama/overrides/:presetId", async (c) => {
   const presetId = c.req.param("presetId");
   const overrides = await c.req.json<Partial<OverridableFields>>();
+  const base = findPreset(presetId);
 
-  const error = validateOverrides(overrides);
+  const error = validateOverrides(overrides, base);
   if (error) {
     return c.json({ error }, 400);
   }
 
   setOverridesFor(presetId, overrides);
   return c.json({ presetId, overrides: getOverridesFor(presetId) });
+});
+
+// PATCH /api/llama/overrides/:presetId — merge into existing overrides (used by auto-tune apply)
+llamaRoutes.patch("/llama/overrides/:presetId", async (c) => {
+  const presetId = c.req.param("presetId");
+  const patch = await c.req.json<Partial<OverridableFields>>();
+  const base = findPreset(presetId);
+
+  // Validate the merged result against the base preset
+  const existing = getOverridesFor(presetId);
+  const merged = { ...existing, ...patch };
+  const error = validateOverrides(merged, base);
+  if (error) {
+    return c.json({ error }, 400);
+  }
+
+  // Save rollback snapshot before applying auto-tune changes
+  saveRollbackSnapshot(presetId);
+  mergeOverridesFor(presetId, patch);
+  return c.json({ presetId, overrides: getOverridesFor(presetId) });
+});
+
+// GET /api/llama/overrides/:presetId/rollback — check if rollback snapshot exists
+llamaRoutes.get("/llama/overrides/:presetId/rollback", (c) => {
+  const presetId = c.req.param("presetId");
+  const snapshot = getRollbackSnapshot(presetId);
+  return c.json({ presetId, hasRollback: snapshot !== null, snapshot });
+});
+
+// POST /api/llama/overrides/:presetId/rollback — restore pre-tune config
+llamaRoutes.post("/llama/overrides/:presetId/rollback", (c) => {
+  const presetId = c.req.param("presetId");
+  const restored = restoreRollbackSnapshot(presetId);
+  if (!restored) return c.json({ error: "No rollback snapshot found" }, 404);
+  return c.json({ presetId, restored: true, overrides: getOverridesFor(presetId) });
+});
+
+// DELETE /api/llama/overrides/:presetId/rollback — clear rollback snapshot (config is confirmed good)
+llamaRoutes.delete("/llama/overrides/:presetId/rollback", (c) => {
+  const presetId = c.req.param("presetId");
+  clearRollbackSnapshot(presetId);
+  return c.json({ presetId, cleared: true });
 });
 
 // DELETE /api/llama/overrides/:presetId — clear overrides for a preset
@@ -239,7 +288,14 @@ llamaRoutes.post("/llama/speed-test", async (c) => {
 
   speedTestRunning = true;
   try {
-    const result = await runSpeedTest();
+    // Run 3 iterations: first is warm-up (cold caches, JIT), keep best 2, report median.
+    const runs: Awaited<ReturnType<typeof runSpeedTest>>[] = [];
+    for (let i = 0; i < 3; i++) {
+      runs.push(await runSpeedTest());
+    }
+    // Discard warm-up (run 0), take median of runs 1+2 by t/s
+    const measured = runs.slice(1).sort((a, b) => a.tokensPerSecond - b.tokensPerSecond);
+    const median = measured[Math.floor(measured.length / 2)];
 
     // Build config snapshot from resolved preset (base + overrides)
     const snapshot: ConfigSnapshot = {};
@@ -260,11 +316,11 @@ llamaRoutes.post("/llama/speed-test", async (c) => {
     const record = insertSpeedTest({
       presetId,
       presetLabel: preset?.label ?? presetId,
-      tokensPerSecond: result.tokensPerSecond,
-      ttftMs: result.ttftMs,
-      completionTokens: result.completionTokens,
-      promptTokens: result.promptTokens,
-      totalMs: result.totalMs,
+      tokensPerSecond: median.tokensPerSecond,
+      ttftMs: median.ttftMs,
+      completionTokens: median.completionTokens,
+      promptTokens: median.promptTokens,
+      totalMs: median.totalMs,
       configSnapshot: snapshot,
     });
 
@@ -296,7 +352,13 @@ llamaRoutes.delete("/llama/speed-tests/:id", (c) => {
 });
 
 // POST /api/llama/auto-tune — LLM-powered parameter optimization
+let autoTuneRunning = false;
+
 llamaRoutes.post("/llama/auto-tune", async (c) => {
+  if (autoTuneRunning) {
+    return c.json({ error: "Auto-tune already in progress" }, 409);
+  }
+
   const body = await c.req.json<{ presetId?: string; remotePresetId?: string }>().catch(() => ({} as { presetId?: string; remotePresetId?: string }));
   const presetId = body.presetId ?? llamaManager.getConfig()?.activePresetId;
   if (!presetId) return c.json({ error: "No preset specified" }, 400);
@@ -317,6 +379,7 @@ llamaRoutes.post("/llama/auto-tune", async (c) => {
   const resolved = resolvePreset(presetId);
   if (!resolved) return c.json({ error: "Could not resolve preset" }, 400);
 
+  autoTuneRunning = true;
   try {
     const result = await runAutoTune({
       presetId,
@@ -325,13 +388,33 @@ llamaRoutes.post("/llama/auto-tune", async (c) => {
       remotePreset,
       apiKey,
     });
-    return c.json(result);
+
+    // Persist the session for audit trail
+    const session = insertAutoTuneSession({
+      presetId,
+      presetLabel: localPreset.label,
+      remoteModel: result.remoteModel,
+      suggestions: result.suggestions,
+      reasoning: result.reasoning,
+      summary: result.summary,
+      currentConfig: result.currentConfig,
+    });
+
+    return c.json({ ...result, sessionId: session.id });
   } catch (err) {
     if (err instanceof AutoTuneError) {
       return c.json({ error: err.message, raw: err.raw }, err.statusCode as 400 | 500 | 502);
     }
     return c.json({ error: getErrorMessage(err) }, 500);
+  } finally {
+    autoTuneRunning = false;
   }
+});
+
+// GET /api/llama/auto-tune/:presetId — get auto-tune session history for a preset
+llamaRoutes.get("/llama/auto-tune/:presetId", (c) => {
+  const presetId = c.req.param("presetId");
+  return c.json(getAutoTuneSessions(presetId));
 });
 
 /** Send a short prompt to the running llama-server and measure generation speed.
