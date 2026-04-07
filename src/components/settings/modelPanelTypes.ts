@@ -56,7 +56,7 @@ export function chipLabel(preset: ModelPreset): { name: string; detail?: string 
       .replace("Qwen3-Coder ", "Coder ")
       .replace("DeepSeek-", "DS-")
       .replace("GLM-4.7 ", "GLM ")
-      .replace("GLM-5 744B ", "GLM-5 ")
+      .replace("GLM-5.1 754B ", "GLM-5.1 ")
       .replace("MiniMax-", "MM-")
       .replace("Kimi-", "K-")
       .replace("Nemotron-3 Super ", "Nemotron ");

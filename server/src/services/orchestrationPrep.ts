@@ -219,6 +219,172 @@ export function resolveRemoteConfig(
 }
 
 // ---------------------------------------------------------------------------
+// Private helpers for prepareOrchestration
+// ---------------------------------------------------------------------------
+
+/**
+ * Gate: ensure the local model is ready before proceeding.
+ * Returns `{ ok: true }` when the model is running, or `{ ok: false, error }`
+ * with a user-facing message when the request should be rejected.
+ *
+ * Skipped entirely for remote presets (remoteConfig != null).
+ */
+async function ensureModelReady(): Promise<{ ok: true } | { ok: false; error: string }> {
+  const status = llamaManager.status;
+  if (status === "stopped") {
+    return { ok: false, error: "Model is stopped. Start it from Settings or switch to a remote preset." };
+  }
+  if (status === "stopping") {
+    log.info("Model is stopping (likely swapping) — queuing request (up to 30s)");
+    const ready = await waitForModelReady(SWAP_WAIT_TIMEOUT_MS);
+    if (!ready) {
+      return { ok: false, error: "Model shut down and did not restart. Try starting it from Settings." };
+    }
+  }
+  if (status === "starting") {
+    log.info("Model is starting — queuing request (up to 30s)");
+    const ready = await waitForModelReady(SWAP_WAIT_TIMEOUT_MS);
+    if (!ready) {
+      const finalStatus = llamaManager.status;
+      const errDetail = finalStatus === "error" ? (llamaManager.error ?? "unknown") : finalStatus;
+      return { ok: false, error: `Model did not become ready in time (${errDetail}). Try again or switch presets.` };
+    }
+    // Model is now running — fall through to continue normally
+  }
+  if (status === "error") {
+    // If auto-restart is pending, wait for it instead of rejecting immediately
+    if (llamaManager.autoRestartPending) {
+      log.info("Model crashed but auto-restart pending — waiting up to 30s");
+      const ready = await waitForModelReady(SWAP_WAIT_TIMEOUT_MS);
+      if (!ready) {
+        const errDetail = llamaManager.error ?? "unknown error";
+        return { ok: false, error: `Model crashed and auto-restart failed: ${errDetail}. Try restarting from Settings.` };
+      }
+      // Model recovered — fall through to continue normally
+    } else {
+      const errDetail = llamaManager.error ?? "unknown error";
+      return { ok: false, error: `Model is in error state: ${errDetail}. Try restarting from Settings.` };
+    }
+  }
+  return { ok: true };
+}
+
+/**
+ * Select tools via keyword matching and augment with sub-agent tools when the
+ * active model lacks native vision and the message/attachment warrants it.
+ *
+ * Side effects: updates session trigger carry-forward and the Toolbox UI state.
+ */
+function selectAndAugmentTools(
+  message: string,
+  preset: ModelPreset | null,
+  session: ReturnType<typeof getSessionState>,
+  hasImage: boolean,
+): { tools: ToolDefinition[]; toolSelectionMeta: ToolSelectionMeta } {
+  // Dynamically select tools based on message keywords.
+  // Remote models additionally get meta-tools (find_tool + call_tool) for
+  // discovering tools the keyword router didn't match, and a higher tool cap.
+  // Pass previous triggers for carry-forward on follow-up messages like "dig more".
+  const toolSelectionMeta = selectToolsWithMeta(message, {
+    remote: !!preset?.remote,
+    previousTriggers: session.getPreviousTriggers(),
+  });
+  const tools = toolSelectionMeta.tools;
+
+  // Update trigger carry-forward state for the next request
+  session.updateTriggers(toolSelectionMeta.triggersFired);
+
+  // Store last tool selection for the Toolbox UI
+  setLastToolSelection({
+    triggersFired: toolSelectionMeta.triggersFired,
+    toolCount: tools.length,
+    toolCap: toolSelectionMeta.toolCap,
+    mcpToolsCount: toolSelectionMeta.mcpToolsCount,
+    discoverableCount: toolSelectionMeta.discoverableCount ?? 0,
+  });
+
+  // Inject vision sub-agent tool when the active model lacks native vision.
+  // Always inject when an image is attached (the model needs the tool to see it).
+  // Without an attachment, only inject on explicit image-analysis keywords to avoid
+  // false positives on generic words like "describe" or "look at".
+  if (!preset?.vision) {
+    const imageAnalysisKeywords = /\b(?:image|photo|picture|screenshot|screen\s*shot)\b.*\b(?:analy[sz]e|describe|read|extract|ocr|what'?s in)\b|\b(?:analy[sz]e|describe|read|extract|ocr|what'?s in)\b.*\b(?:image|photo|picture|screenshot|screen\s*shot)\b|\.(?:png|jpg|jpeg|webp|gif)\b/i;
+    if (hasImage || imageAnalysisKeywords.test(message)) {
+      const addedNames = new Set(tools.map((t) => t.name));
+      for (const tool of SUB_AGENT_TOOLS) {
+        if (!addedNames.has(tool.name)) {
+          tools.push(tool);
+          addedNames.add(tool.name);
+        }
+      }
+    }
+  }
+
+  return { tools, toolSelectionMeta };
+}
+
+/**
+ * Conditionally gather SSH context and terminal scrollback based on message
+ * content pattern matching.  Returns undefined for sections that weren't needed.
+ */
+function gatherConditionalContext(
+  message: string,
+  conversationId: string,
+): { sshContext: string | undefined; terminalContext: string | undefined } {
+  const wantSSH = SSH_CONTEXT_PATTERN.test(message);
+  const wantTerminal = TERMINAL_CONTEXT_PATTERN.test(message);
+
+  let sshContext: string | undefined;
+  let terminalContext: string | undefined;
+  if (wantSSH || wantTerminal) {
+    const scrollback = ptyManager.getScrollback(conversationId, 100);
+    if (scrollback) {
+      if (wantSSH) {
+        sshContext = buildSSHContextSection(conversationId, scrollback);
+      }
+      if (wantTerminal) {
+        terminalContext = buildTerminalContextSection(scrollback);
+      }
+    }
+  }
+  return { sshContext, terminalContext };
+}
+
+/**
+ * Sanitize history for tool calling mode compatibility and merge sampling
+ * parameters (frontend overrides win over preset defaults).
+ */
+function assembleRequestPayload(
+  systemPrompt: string,
+  sanitizedHistory: ChatMessage[],
+  userContent: ChatMessage["content"],
+  preset: ModelPreset | null,
+  frontendSampling: SamplingParams | undefined,
+): { messages: ChatMessage[]; samplingParams: SamplingParams } {
+  const messages: ChatMessage[] = [
+    { role: "system", content: systemPrompt },
+    ...sanitizedHistory,
+    { role: "user", content: userContent },
+  ];
+
+  // Merge sampling: frontend-provided values override preset defaults
+  const presetSampling: SamplingParams = preset ? {
+    temperature: preset.temperature,
+    topP: preset.topP,
+    topK: preset.topK,
+    minP: preset.minP,
+    repeatPenalty: preset.repeatPenalty,
+    presencePenalty: preset.presencePenalty,
+  } : {};
+  const mergedSampling: SamplingParams = { ...presetSampling, ...frontendSampling };
+  for (const key of Object.keys(mergedSampling) as (keyof SamplingParams)[]) {
+    if (mergedSampling[key] === undefined) delete mergedSampling[key];
+  }
+
+  return { messages, samplingParams: mergedSampling };
+}
+
+// ---------------------------------------------------------------------------
 // Pre-orchestration context assembly
 // ---------------------------------------------------------------------------
 
@@ -286,44 +452,15 @@ export async function prepareOrchestration(
 > {
   const { message, conversationId, model, history } = params;
 
+  // --- Session setup ---
   const conv = getConversation(conversationId);
   const session = getSessionState(conversationId, conv?.cwd);
-
-  // Store current user query for intent-driven filtering in web tools
   session.setQuery(message);
-
-  // Extract task from first user message if not set
   if (!session.hasTask()) {
     session.setTask(message.slice(0, 100));
   }
 
-  // Generate repomap only for code-related messages (saves ~1500 tokens)
-  const repomap = isCodeRelated(message)
-    ? await repomapService.generate(session.cwd)
-    : "";
-
-  // Context gating: only extract scrollback when the message references terminal/SSH.
-  // Saves ~500-900 tokens on messages that don't need this context.
-  const wantSSH = SSH_CONTEXT_PATTERN.test(message);
-  const wantTerminal = TERMINAL_CONTEXT_PATTERN.test(message);
-
-  let sshContext: string | undefined;
-  let terminalContext: string | undefined;
-  if (wantSSH || wantTerminal) {
-    const scrollback = ptyManager.getScrollback(conversationId, 100);
-    if (scrollback) {
-      if (wantSSH) {
-        sshContext = buildSSHContextSection(conversationId, scrollback);
-      }
-      if (wantTerminal) {
-        terminalContext = buildTerminalContextSection(scrollback);
-      }
-    }
-  }
-
-  // Resolve model preset and provider config.
-  // Use resolvePreset() to merge runtime overrides (e.g. contextSize) so that
-  // the orchestrator's trim budget matches the actual llama-server -c value.
+  // --- Resolve model preset and provider config ---
   const modelStr = model ?? undefined;
   const preset = (modelStr ? (resolvePreset(modelStr) ?? findPreset(modelStr)) : null) ?? getActivePreset();
   if (preset?.remote && !resolveApiKey(preset)) {
@@ -331,98 +468,31 @@ export async function prepareOrchestration(
   }
   const remoteConfig = resolveRemoteConfig(preset);
 
-  // Dynamically select tools based on message keywords.
-  // Remote models additionally get meta-tools (find_tool + call_tool) for
-  // discovering tools the keyword router didn't match, and a higher tool cap.
-  // Pass previous triggers for carry-forward on follow-up messages like "dig more".
-  const toolSelectionMeta = selectToolsWithMeta(message, {
-    remote: !!preset?.remote,
-    previousTriggers: session.getPreviousTriggers(),
-  });
-  const tools = toolSelectionMeta.tools;
-
-  // Update trigger carry-forward state for the next request
-  session.updateTriggers(toolSelectionMeta.triggersFired);
-
-  // Store last tool selection for the Toolbox UI
-  setLastToolSelection({
-    triggersFired: toolSelectionMeta.triggersFired,
-    toolCount: tools.length,
-    toolCap: toolSelectionMeta.toolCap,
-    mcpToolsCount: toolSelectionMeta.mcpToolsCount,
-    discoverableCount: toolSelectionMeta.discoverableCount ?? 0,
-  });
-
-  // Inject vision sub-agent tool when the active model lacks native vision.
-  // Always inject when an image is attached (the model needs the tool to see it).
-  // Without an attachment, only inject on explicit image-analysis keywords to avoid
-  // false positives on generic words like "describe" or "look at".
-  if (!preset?.vision) {
-    const hasImage = !!params.uploadedImagePath;
-    const imageAnalysisKeywords = /\b(?:image|photo|picture|screenshot|screen\s*shot)\b.*\b(?:analy[sz]e|describe|read|extract|ocr|what'?s in)\b|\b(?:analy[sz]e|describe|read|extract|ocr|what'?s in)\b.*\b(?:image|photo|picture|screenshot|screen\s*shot)\b|\.(?:png|jpg|jpeg|webp|gif)\b/i;
-    if (hasImage || imageAnalysisKeywords.test(message)) {
-      const addedNames = new Set(tools.map((t) => t.name));
-      for (const tool of SUB_AGENT_TOOLS) {
-        if (!addedNames.has(tool.name)) {
-          tools.push(tool);
-          addedNames.add(tool.name);
-        }
-      }
-    }
-  }
-
-  // Readiness gate: reject requests when local model isn't available
+  // --- Ensure local model is ready (skipped for remote presets) ---
   if (!remoteConfig) {
-    const status = llamaManager.status;
-    if (status === "stopped") {
-      return { ok: false, error: "Model is stopped. Start it from Settings or switch to a remote preset." };
-    }
-    if (status === "stopping") {
-      log.info("Model is stopping (likely swapping) — queuing request (up to 30s)");
-      const ready = await waitForModelReady(SWAP_WAIT_TIMEOUT_MS);
-      if (!ready) {
-        return { ok: false, error: "Model shut down and did not restart. Try starting it from Settings." };
-      }
-    }
-    if (status === "starting") {
-      log.info("Model is starting — queuing request (up to 30s)");
-      const ready = await waitForModelReady(SWAP_WAIT_TIMEOUT_MS);
-      if (!ready) {
-        const finalStatus = llamaManager.status;
-        const errDetail = finalStatus === "error" ? (llamaManager.error ?? "unknown") : finalStatus;
-        return { ok: false, error: `Model did not become ready in time (${errDetail}). Try again or switch presets.` };
-      }
-      // Model is now running — fall through to continue normally
-    }
-    if (status === "error") {
-      // If auto-restart is pending, wait for it instead of rejecting immediately
-      if (llamaManager.autoRestartPending) {
-        log.info("Model crashed but auto-restart pending — waiting up to 30s");
-        const ready = await waitForModelReady(SWAP_WAIT_TIMEOUT_MS);
-        if (!ready) {
-          const errDetail = llamaManager.error ?? "unknown error";
-          return { ok: false, error: `Model crashed and auto-restart failed: ${errDetail}. Try restarting from Settings.` };
-        }
-        // Model recovered — fall through to continue normally
-      } else {
-        const errDetail = llamaManager.error ?? "unknown error";
-        return { ok: false, error: `Model is in error state: ${errDetail}. Try restarting from Settings.` };
-      }
-    }
+    const gate = await ensureModelReady();
+    if (!gate.ok) return gate;
   }
 
-  // Proactive memory injection: search Qdrant for relevant past context
+  // --- Select tools + inject sub-agent tools ---
+  const { tools, toolSelectionMeta } = selectAndAugmentTools(
+    message, preset, session, !!params.uploadedImagePath,
+  );
+
+  // --- Gather conditional context (SSH, terminal, memory, repomap) ---
+  const repomap = isCodeRelated(message)
+    ? await repomapService.generate(session.cwd)
+    : "";
+  const { sshContext, terminalContext } = gatherConditionalContext(message, conversationId);
   const memoryContext = await buildMemoryContextSection(message);
 
-  // Match task patterns based on fired tool triggers + message keywords.
-  // Remote presets use meta-tool surface (triggersFired = ["meta-tool-surface"]),
-  // so patterns only fire via keyword fallback for remote models.
+  // --- Task patterns + query expansion ---
   const patternResult = await getMatchedPatterns(message, toolSelectionMeta.triggersFired);
   if (patternResult.ids.length > 0) {
     log.info(`Task patterns matched: ${patternResult.ids.join(", ")}`);
   }
 
-  // Build messages array: system prompt + history + new user message
+  // --- Build system prompt ---
   const nativeTools = await useNativeToolCalling(preset);
   const cliToolContext = shouldInjectCliContext(message)
     ? getCliToolContext(DISCOVERABLE_TOOL_NAMES.size)
@@ -443,18 +513,11 @@ export async function prepareOrchestration(
     systemPromptExtra: preset?.systemPromptExtra,
   });
 
-
-
-  // The user content can be either plain text or multi-part (vision).
-  // For remote APIs, resize large images to reduce payload size.
+  // --- Prepare user content (resize images, expand queries) ---
   let userContent = params.userContent ?? message;
   if (remoteConfig && params.uploadedImagePath && Array.isArray(userContent)) {
     userContent = await resizeImageContent(userContent as ContentPart[], params.uploadedImagePath);
   }
-
-  // Query expansion: when web-research pattern fired, generate variant search
-  // queries via local Granite 350M (~100ms) and append as hints to the user message.
-  // Only for local models + text messages. Remote models handle research differently.
   if (patternResult.ids.includes("web-research") && typeof userContent === "string" && !remoteConfig) {
     const expanded = await expandSearchQueries(message);
     if (expanded) {
@@ -465,37 +528,17 @@ export async function prepareOrchestration(
     }
   }
 
-  // Sanitize history for tool calling mode compatibility.
-  // When switching between native and XML modes mid-conversation, the history may
-  // contain tool messages in the wrong format. Convert them to avoid confusing the model.
+  // --- Sanitize history + assemble final request payload ---
   const sanitizedHistory = (history ?? []).map((msg) => {
     if (!nativeTools && msg.role === "tool") {
-      // XML mode doesn't understand role: "tool" — convert to user message
       const toolName = (msg as unknown as Record<string, unknown>).name ?? "tool";
       return { role: "user" as const, content: `[Tool result from ${toolName}]: ${typeof msg.content === "string" ? msg.content : JSON.stringify(msg.content)}` };
     }
     return msg;
   });
-
-  const messages: ChatMessage[] = [
-    { role: "system", content: systemPrompt },
-    ...sanitizedHistory,
-    { role: "user", content: userContent },
-  ];
-
-  // Merge sampling: frontend-provided values override preset defaults
-  const presetSampling: SamplingParams = preset ? {
-    temperature: preset.temperature,
-    topP: preset.topP,
-    topK: preset.topK,
-    minP: preset.minP,
-    repeatPenalty: preset.repeatPenalty,
-    presencePenalty: preset.presencePenalty,
-  } : {};
-  const mergedSampling: SamplingParams = { ...presetSampling, ...params.samplingParams };
-  for (const key of Object.keys(mergedSampling) as (keyof SamplingParams)[]) {
-    if (mergedSampling[key] === undefined) delete mergedSampling[key];
-  }
+  const { messages, samplingParams } = assembleRequestPayload(
+    systemPrompt, sanitizedHistory, userContent, preset, params.samplingParams,
+  );
 
   return {
     ok: true,
@@ -511,7 +554,7 @@ export async function prepareOrchestration(
       terminalContext,
       memoryContext,
       toolSelectionMeta,
-      samplingParams: mergedSampling,
+      samplingParams,
       cliToolContextLength: cliToolContext.length,
       patternsInjected: patternResult.ids,
     },

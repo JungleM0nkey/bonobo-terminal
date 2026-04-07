@@ -27,7 +27,7 @@ export const LIMITS = {
 
   // Stall/round timeouts
   localStallTimeoutMs: envNum("LOCAL_STALL_TIMEOUT_MS", 60_000),
-  remoteStallTimeoutMs: envNum("REMOTE_STALL_TIMEOUT_MS", 120_000),
+  remoteStallTimeoutMs: envNum("REMOTE_STALL_TIMEOUT_MS", 180_000),
   localRoundTimeoutMs: envNum("LOCAL_ROUND_TIMEOUT_MS", 120_000),
   remoteRoundTimeoutMs: envNum("REMOTE_ROUND_TIMEOUT_MS", 300_000),
 

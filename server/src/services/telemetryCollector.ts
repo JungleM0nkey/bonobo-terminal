@@ -212,6 +212,25 @@ export function endRequest(req: RequestTelemetry): void {
   req.totalTokens = req.totalPromptTokens + req.totalCompletionTokens;
 }
 
+/** Create an export-safe snapshot of request telemetry.
+ *  Computes aggregate totals on-the-fly if endRequest() hasn't run yet
+ *  (i.e., the request is still in-flight when the dump is exported). */
+export function snapshotForExport(req: RequestTelemetry): RequestTelemetry {
+  // If endRequest already ran, totalDurationMs will be non-zero
+  if (req.totalDurationMs > 0) return req;
+  // Compute a live snapshot (deep-copy rounds to avoid mutation leakage)
+  const snapshot = { ...req, rounds: req.rounds.map(r => ({ ...r, toolCallsMade: [...r.toolCallsMade] })) };
+  snapshot.totalDurationMs = Date.now() - req.requestStartMs;
+  snapshot.totalPromptTokens = 0;
+  snapshot.totalCompletionTokens = 0;
+  for (const round of req.rounds) {
+    snapshot.totalPromptTokens += round.promptTokens;
+    snapshot.totalCompletionTokens += round.completionTokens;
+  }
+  snapshot.totalTokens = snapshot.totalPromptTokens + snapshot.totalCompletionTokens;
+  return snapshot;
+}
+
 /** Record context trimming info. */
 export function recordTrim(req: RequestTelemetry, trim: TrimTelemetry): void {
   req.trim = trim;

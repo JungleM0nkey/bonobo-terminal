@@ -195,7 +195,9 @@ export async function attemptLLMRequest(
       model: remoteConfig?.modelId ?? model,
       tools,
       nativeToolCalling: nativeTools,
-      maxTokens: isFollowUpRound ? config.effectiveMaxTokens : presetMaxTokens,
+      maxTokens: isFollowUpRound
+        ? (remoteConfig ? presetMaxTokens : config.effectiveMaxTokens)
+        : presetMaxTokens,
       disableThinking,
       baseUrl: remoteConfig?.baseUrl,
       authHeader: remoteConfig?.authHeader,
@@ -245,7 +247,9 @@ export async function attemptLLMRequest(
           model: remoteConfig.modelId ?? model,
           tools,
           nativeToolCalling: nativeTools,
-          maxTokens: isFollowUpRound ? getStreamConfig(remoteConfig, isFollowUpRound).effectiveMaxTokens : presetMaxTokens,
+          maxTokens: isFollowUpRound
+            ? (remoteConfig ? presetMaxTokens : getStreamConfig(remoteConfig, isFollowUpRound).effectiveMaxTokens)
+            : presetMaxTokens,
           disableThinking,
           baseUrl: remoteConfig.baseUrl,
           authHeader: remoteConfig.authHeader,
@@ -452,7 +456,9 @@ async function attemptAutoRestartRetry(
         model: remoteConfig?.modelId ?? model,
         tools,
         nativeToolCalling: nativeTools,
-        maxTokens: isFollowUpRound ? config.effectiveMaxTokens : presetMaxTokens,
+        maxTokens: isFollowUpRound
+          ? (remoteConfig ? presetMaxTokens : config.effectiveMaxTokens)
+          : presetMaxTokens,
         disableThinking,
         baseUrl: remoteConfig?.baseUrl,
         authHeader: remoteConfig?.authHeader,

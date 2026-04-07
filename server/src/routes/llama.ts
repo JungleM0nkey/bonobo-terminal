@@ -1,7 +1,6 @@
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { llamaManager } from "../services/llamaManager.js";
-import { LLM_BASE_URL } from "../services/llmService.js";
 import { getDevAuthToken } from "../services/auth.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
 import {
@@ -22,13 +21,8 @@ import {
 import { findPreset, ALL_PRESETS } from "../config/modelPresets.js";
 import { runAutoTune, AutoTuneError } from "../services/autoTuneService.js";
 import { insertAutoTuneSession, getAutoTuneSessions } from "../services/autoTuneDb.js";
-import {
-  insertSpeedTest,
-  getSpeedTests,
-  getLatestSpeeds,
-  deleteSpeedTest,
-  type ConfigSnapshot,
-} from "../services/speedTestDb.js";
+import { getSpeedTests, getLatestSpeeds, deleteSpeedTest } from "../services/speedTestDb.js";
+import { executeSpeedTest, SpeedTestError } from "../services/speedTestService.js";
 
 const llamaRoutes = new Hono();
 
@@ -271,64 +265,17 @@ llamaRoutes.delete("/llama/overrides/:presetId", (c) => {
 // ---------------------------------------------------------------------------
 // POST /api/llama/speed-test — lightweight inference speed measurement
 // ---------------------------------------------------------------------------
-let speedTestRunning = false;
 
 llamaRoutes.post("/llama/speed-test", async (c) => {
-  if (llamaManager.status !== "running") {
-    return c.json({ error: "Model is not running" }, 409);
-  }
-  if (speedTestRunning) {
-    return c.json({ error: "Speed test already in progress" }, 409);
-  }
-
   const body = await c.req.json<{ presetId?: string }>().catch(() => ({} as { presetId?: string }));
-  const presetId = body.presetId ?? llamaManager.getConfig()?.activePresetId ?? "unknown";
-  const preset = findPreset(presetId);
-  const resolved = resolvePreset(presetId);
-
-  speedTestRunning = true;
   try {
-    // Run 3 iterations: first is warm-up (cold caches, JIT), keep best 2, report median.
-    const runs: Awaited<ReturnType<typeof runSpeedTest>>[] = [];
-    for (let i = 0; i < 3; i++) {
-      runs.push(await runSpeedTest());
-    }
-    // Discard warm-up (run 0), take median of runs 1+2 by t/s
-    const measured = runs.slice(1).sort((a, b) => a.tokensPerSecond - b.tokensPerSecond);
-    const median = measured[Math.floor(measured.length / 2)];
-
-    // Build config snapshot from resolved preset (base + overrides)
-    const snapshot: ConfigSnapshot = {};
-    if (resolved) {
-      const src = resolved as unknown as Record<string, unknown>;
-      for (const key of [
-        "gpuLayers", "autoFit", "fitMargin", "cpuMoe",
-        "contextSize", "batchSize", "ubatchSize", "cacheTypeK", "cacheTypeV", "cacheRam",
-        "threads", "parallelSlots", "flashAttention",
-        "specType", "specNgramSizeN", "draftMin", "draftMax",
-        "nativeToolCalling", "thinkingBudget",
-      ] as const) {
-        const val = src[key];
-        if (val !== undefined) (snapshot as Record<string, unknown>)[key] = val;
-      }
-    }
-
-    const record = insertSpeedTest({
-      presetId,
-      presetLabel: preset?.label ?? presetId,
-      tokensPerSecond: median.tokensPerSecond,
-      ttftMs: median.ttftMs,
-      completionTokens: median.completionTokens,
-      promptTokens: median.promptTokens,
-      totalMs: median.totalMs,
-      configSnapshot: snapshot,
-    });
-
+    const record = await executeSpeedTest(body.presetId);
     return c.json(record);
   } catch (err) {
+    if (err instanceof SpeedTestError) {
+      return c.json({ error: err.message }, err.statusCode as 409);
+    }
     return c.json({ error: getErrorMessage(err) }, 500);
-  } finally {
-    speedTestRunning = false;
   }
 });
 
@@ -416,106 +363,5 @@ llamaRoutes.get("/llama/auto-tune/:presetId", (c) => {
   const presetId = c.req.param("presetId");
   return c.json(getAutoTuneSessions(presetId));
 });
-
-/** Send a short prompt to the running llama-server and measure generation speed.
- *  Thinking is disabled to get a clean measurement of pure token generation throughput. */
-async function runSpeedTest(): Promise<{
-  tokensPerSecond: number;
-  ttftMs: number;
-  completionTokens: number;
-  promptTokens: number;
-  totalMs: number;
-}> {
-  const body = {
-    messages: [
-      { role: "user", content: "Count from 1 to 50, one number per line." },
-    ],
-    model: "default",
-    stream: true,
-    stream_options: { include_usage: true },
-    temperature: 0.1,
-    max_tokens: 256,
-    // Disable thinking so all tokens are pure content generation.
-    // With thinking enabled, the model spends tokens on reasoning which
-    // conflates thinking speed with generation speed.
-    // Uses llama.cpp's chat_template_kwargs to inject empty think tags.
-    chat_template_kwargs: { enable_thinking: false },
-  };
-
-  const startTime = performance.now();
-  let firstTokenTime = 0;
-
-  const response = await fetch(`${LLM_BASE_URL}/v1/chat/completions`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(30_000),
-  });
-
-  if (!response.ok) {
-    const text = await response.text();
-    throw new Error(`LLM error ${response.status}: ${text.slice(0, 200)}`);
-  }
-  if (!response.body) throw new Error("No response body");
-
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let partial = "";
-  let promptTokens = 0;
-  let completionTokens = 0;
-
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-
-      const text = partial + decoder.decode(value, { stream: true });
-      const lines = text.split("\n");
-      partial = lines.pop() ?? "";
-
-      for (const line of lines) {
-        const trimmed = line.trim();
-        if (!trimmed.startsWith("data: ") || trimmed === "data: [DONE]") continue;
-
-        try {
-          const chunk = JSON.parse(trimmed.slice(6));
-          // Record TTFT on first output token (content or thinking)
-          if (!firstTokenTime) {
-            const delta = chunk.choices?.[0]?.delta;
-            if (delta?.content || delta?.reasoning_content) {
-              firstTokenTime = performance.now();
-            }
-          }
-          if (chunk.usage) {
-            promptTokens = chunk.usage.prompt_tokens ?? 0;
-            completionTokens = chunk.usage.completion_tokens ?? 0;
-          }
-        } catch {
-          // skip malformed lines
-        }
-      }
-    }
-  } finally {
-    reader.cancel().catch(() => {});
-  }
-
-  const totalMs = performance.now() - startTime;
-  const ttftMs = firstTokenTime ? firstTokenTime - startTime : 0;
-  // Measure generation speed excluding prompt evaluation (TTFT).
-  // Using totalMs includes prefill time which unfairly penalizes models
-  // with slow prompt eval (e.g., CPU-offloaded layers, large batch).
-  const generationMs = ttftMs > 0 ? totalMs - ttftMs : totalMs;
-  const tokensPerSecond = completionTokens > 0 && generationMs > 0
-    ? completionTokens / (generationMs / 1000)
-    : 0;
-
-  return {
-    tokensPerSecond: Math.round(tokensPerSecond),
-    ttftMs: Math.round(ttftMs),
-    completionTokens,
-    promptTokens,
-    totalMs: Math.round(totalMs),
-  };
-}
 
 export { llamaRoutes };

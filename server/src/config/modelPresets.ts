@@ -392,6 +392,7 @@ const BASE_REMOTE_SYNTHETIC = {
   baseUrl: SYNTHETIC_BASE_URL,
   apiKeyEnv: SYNTHETIC_KEY_ENV,
   provider: "Synthetic",
+  maxTokens: 16384,
 } satisfies Partial<ModelPreset>;
 
 /** Shared defaults for all DeepInfra remote presets. */
@@ -405,6 +406,7 @@ const BASE_REMOTE_DEEPINFRA = {
   baseUrl: DEEPINFRA_BASE_URL,
   apiKeyEnv: DEEPINFRA_KEY_ENV,
   provider: "DeepInfra",
+  maxTokens: 16384,
 } satisfies Partial<ModelPreset>;
 
 const SYNTHETIC_PRESETS: ModelPreset[] = [
@@ -515,13 +517,13 @@ const DEEPINFRA_PRESETS: ModelPreset[] = [
   },
   {
     ...BASE_REMOTE_DEEPINFRA,
-    id: "deepinfra-glm-5",
-    label: "GLM-5 744B MoE",
-    description: "Remote — #1 open-weight reasoning & coding, 200k context",
-    briefDescription: "Top-ranked open-weight model. State-of-the-art reasoning and code quality.",
-    contextSize: 204800,
-    remoteModelId: "zai-org/GLM-5",
-    pricing: { inputPerMillion: 0.80, outputPerMillion: 2.56 },
+    id: "deepinfra-glm-5.1",
+    label: "GLM-5.1 754B MoE",
+    description: "Remote — agentic coding & long-horizon reasoning, 200k context",
+    briefDescription: "Top-ranked open-weight agentic model. Built for sustained multi-round coding and tool use.",
+    contextSize: 202752,
+    remoteModelId: "zai-org/GLM-5.1",
+    pricing: { inputPerMillion: 0.14, outputPerMillion: 0.44 },
   },
   {
     ...BASE_REMOTE_DEEPINFRA,

@@ -62,6 +62,352 @@ export {
 } from "./orchestrationPrep.js";
 
 // ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+/** Heuristic: detect if content was cut off mid-code-block or mid-HTML tag. */
+function isContentTruncated(content: string): boolean {
+  // Unterminated code fence (odd number of ```)
+  const fenceCount = (content.match(/^```/gm) || []).length;
+  if (fenceCount % 2 !== 0) return true;
+  // Cut off mid-HTML tag (scan last 200 chars)
+  const tail = content.slice(-200);
+  if (/<[a-zA-Z][^>]*$/.test(tail)) return true;
+  // Cut off mid-string literal: opening quote (preceded by whitespace/=/[/(/:)
+  // with no matching close before end-of-string
+  if (/(?:^|[\s=(\[,:])["'][^"']*$/.test(tail.slice(-60))) return true;
+  return false;
+}
+
+// ---------------------------------------------------------------------------
+// compressAndTrimContext — Layers 1+2+3 progressive context compression
+// ---------------------------------------------------------------------------
+
+interface CompressAndTrimParams {
+  messages: ChatMessage[];
+  roundStartIndex: number;
+  isLocalRequest: boolean;
+  softBudget: number;
+  preset: ModelPreset | null;
+  effectiveMaxTokens: number;
+  userMessage: string;
+  roundNumber: number;
+  reqTelemetry: ReturnType<typeof startRequest>;
+  conversationId: string;
+}
+
+interface CompressAndTrimResult {
+  messages: ChatMessage[];
+  toolResultsAged: number;
+  compactionFired: boolean;
+}
+
+/**
+ * Run the three-layer progressive compression pipeline before each LLM round:
+ *   Layer 1 — ageToolResults: compress stale tool outputs via Granite 350M
+ *   Layer 2 — compactIfNeeded: rolling summary when over soft budget
+ *   Layer 3 — smartTrimMessages: embedding-based relevance trim (fallback: oldest-first)
+ *
+ * Returns the (possibly shortened) messages array plus compression metadata.
+ */
+async function compressAndTrimContext(params: CompressAndTrimParams): Promise<CompressAndTrimResult> {
+  const {
+    roundStartIndex,
+    isLocalRequest,
+    softBudget,
+    preset,
+    effectiveMaxTokens,
+    userMessage,
+    roundNumber,
+    reqTelemetry,
+    conversationId,
+  } = params;
+  let messages = params.messages;
+  let toolResultsAged = 0;
+  let compactionFired = false;
+
+  // --- Layers 1 + 2: progressive compression before trim ---
+  if (isLocalRequest) {
+    const compressedBefore = messages.filter(m =>
+      m.role === "tool" && typeof m.content === "string" && m.content.startsWith("[Compressed]")
+    ).length;
+    setCompactionMode(true);
+    try {
+      messages = await ageToolResults(messages, roundStartIndex);
+      toolResultsAged = messages.filter(m =>
+        m.role === "tool" && typeof m.content === "string" && m.content.startsWith("[Compressed]")
+      ).length - compressedBefore;
+      if (softBudget > 0) {
+        const beforeCompact = messages;
+        messages = await compactIfNeeded(messages, softBudget);
+        compactionFired = messages !== beforeCompact;
+      }
+    } catch (compactErr) {
+      log.warn(`compaction failed, proceeding without: ${getErrorMessage(compactErr)}`, conversationId);
+    } finally {
+      setCompactionMode(false);
+      // Compaction counts as progress -- prevent stall detector false positives
+      // when summarizer timeouts consume 15-30s between rounds.
+      llamaManager.markChunkReceived();
+    }
+  }
+
+  // --- Layer 3: Smart trim ---
+  // Embedding-based relevance scoring + optional summarization.
+  // Falls back to basic oldest-first trimming if melmbox is unreachable.
+  try {
+    const budget = computePromptBudget(
+      preset?.contextSize ?? 8192,
+      effectiveMaxTokens,
+    );
+    const tokensBefore = estimateMessagesTokens(messages);
+    const msgCountBefore = messages.length;
+    messages = await smartTrimMessages(messages, budget, userMessage);
+    const tokensAfter = estimateMessagesTokens(messages);
+    const msgCountAfter = messages.length;
+
+    if (roundNumber === 1) {
+      recordTrim(reqTelemetry, {
+        method: tokensBefore > budget ? "smart" : "none",
+        tokensBefore,
+        tokensAfter,
+        budget,
+        messagesTotal: msgCountBefore,
+        messagesKept: msgCountAfter,
+        messagesDropped: msgCountBefore - msgCountAfter,
+        summarizationUsed: false,
+        toolResultsAged,
+        compactionFired,
+      });
+    }
+  } catch (trimErr) {
+    log.warn(
+      `smartTrim failed, falling back to basic trimming: ${getErrorMessage(trimErr)}`,
+      conversationId,
+    );
+    const budget = computePromptBudget(preset?.contextSize ?? 8192, effectiveMaxTokens);
+    messages = trimMessages(messages, budget);
+  }
+
+  return { messages, toolResultsAged, compactionFired };
+}
+
+// ---------------------------------------------------------------------------
+// handlePostRoundOutcome — analyse round result and decide next action
+// ---------------------------------------------------------------------------
+
+/** What the orchestrator should do after a round completes. */
+type PostRoundAction =
+  | { action: "return" }
+  | { action: "continue"; messages: ChatMessage[] }
+  | { action: "finalize" };
+
+interface PostRoundOutcomeParams {
+  result: Awaited<ReturnType<typeof executeRound>>;
+  roundUsage: { prompt_tokens: number; completion_tokens: number; total_tokens: number } | null;
+  effectiveMaxTokens: number;
+  currentMessages: ChatMessage[];
+  roundState: RoundState;
+  isFollowUpRound: boolean;
+  isLocalRequest: boolean;
+  remoteConfig: { baseUrl: string; authHeader: string; modelId: string } | undefined;
+  maxRoundsRemaining: number;
+  nudgeRetried: boolean;
+  truncationRetried: boolean;
+  roundNumber: number;
+  conversationId: string;
+  logTag: string;
+  writeSSE: (data: string) => Promise<void>;
+}
+
+interface PostRoundOutcomeResult {
+  action: PostRoundAction;
+  nudgeRetried: boolean;
+  truncationRetried: boolean;
+}
+
+/**
+ * Analyse the outcome of a completed round and decide what the orchestrator
+ * should do next:
+ *   - "return"   → an error/stall/timeout already handled; exit immediately
+ *   - "continue" → push nudge messages and loop back for another round
+ *   - "finalize" → no more tool calls; finalize the stream and return
+ *
+ * Also handles: truncation detection, truncation auto-continue, abandoned
+ * tool intent nudging, empty response rescue, and thinking-only rescue.
+ */
+async function handlePostRoundOutcome(params: PostRoundOutcomeParams): Promise<PostRoundOutcomeResult> {
+  const {
+    result,
+    roundUsage,
+    effectiveMaxTokens,
+    roundState,
+    isFollowUpRound,
+    isLocalRequest,
+    remoteConfig,
+    maxRoundsRemaining,
+    roundNumber,
+    conversationId,
+    logTag,
+    writeSSE,
+  } = params;
+  let { currentMessages, nudgeRetried, truncationRetried } = params;
+
+  // Detect output truncation: model hit max_tokens ceiling but reported "stop"
+  // instead of "length". The streamInterceptor already handles honest "length"
+  // finish reasons — this catches the case where the backend misreports "stop".
+  if (
+    roundUsage &&
+    !result.hasToolCalls &&
+    result.finishReason === "stop" &&
+    roundUsage.completion_tokens >= effectiveMaxTokens
+  ) {
+    log.warn(
+      `${logTag} Output truncated: completion_tokens (${roundUsage.completion_tokens}) reached max_tokens (${effectiveMaxTokens})`,
+      conversationId,
+    );
+    await writeSSE(JSON.stringify({
+      type: "content",
+      content: "\n\n---\n*[Output truncated — reached token limit. Send a follow-up message to continue.]*\n",
+    }));
+  }
+
+  // Auto-continue when content appears truncated mid-code-block
+  // (unterminated fences, cut-off HTML tags, etc.) and we have rounds left.
+  if (
+    !result.hasToolCalls &&
+    result.assistantContent &&
+    maxRoundsRemaining > 0 &&
+    !truncationRetried &&
+    result.finishReason === "stop" &&
+    isContentTruncated(result.assistantContent)
+  ) {
+    truncationRetried = true;
+    log.warn(
+      `${logTag} Content appears truncated mid-code, nudging continuation (round ${roundNumber})`,
+      conversationId,
+    );
+    currentMessages.push(
+      { role: "assistant" as const, content: result.assistantContent },
+      { role: "user" as const, content: "[System] Your output was cut off mid-code. Continue exactly where you left off — do not repeat what you already wrote." },
+    );
+    return {
+      action: { action: "continue", messages: currentMessages },
+      nudgeRetried,
+      truncationRetried,
+    };
+  }
+
+  // If the round ended due to a handled error, telemetry was already reported
+  if (result.finishReason === "error" || result.finishReason === "stalled" || result.finishReason === "timeout") {
+    return { action: { action: "return" }, nudgeRetried, truncationRetried };
+  }
+
+  // No tool calls → either finalize or retry if content is empty
+  if (!result.hasToolCalls) {
+    // Warn when model dumps large content without using file-writing tools
+    const INLINE_DUMP_THRESHOLD = 5000;
+    if (
+      result.assistantContent &&
+      result.assistantContent.length > INLINE_DUMP_THRESHOLD &&
+      !roundState.usedToolNames.has("write_file") &&
+      !roundState.usedToolNames.has("exec_script")
+    ) {
+      log.warn(
+        `${logTag} Large inline content (${result.assistantContent.length} chars) without write_file — model may be dumping code inline`,
+        conversationId,
+      );
+    }
+
+    // Abandoned tool intent: model said "let me scrape...", "I'll search..." etc.
+    // but emitted EOS without generating the tool call XML. Common with smaller
+    // local models on XML tool calling. Nudge once to continue.
+    const INTENT_TOKEN_CAP = 150;
+    const abandonedIntent =
+      result.assistantContent &&
+      isLocalRequest &&
+      roundUsage &&
+      roundUsage.completion_tokens < INTENT_TOKEN_CAP &&
+      maxRoundsRemaining > 0 &&
+      !nudgeRetried &&
+      /(?:let me|i'll|i will|i'm going to)\s+(?!know\b|let\b)\w/i.test(
+        result.assistantContent.slice(-250),
+      );
+    if (abandonedIntent) {
+      nudgeRetried = true;
+      log.warn(
+        `${logTag} Abandoned tool intent detected (${roundUsage!.completion_tokens} tokens), nudging continuation`,
+        conversationId,
+      );
+      currentMessages.push(
+        { role: "assistant" as const, content: result.assistantContent },
+        { role: "user" as const, content: "[System] You stopped mid-task. Continue — execute the tool call you described." },
+      );
+      return {
+        action: { action: "continue", messages: currentMessages },
+        nudgeRetried,
+        truncationRetried,
+      };
+    } else if (isFollowUpRound && !result.assistantContent && maxRoundsRemaining > 0 && !nudgeRetried) {
+      nudgeRetried = true;
+      log.warn(
+        `${logTag} Follow-up round produced no content, retrying once`,
+        conversationId,
+      );
+      if (remoteConfig) {
+        currentMessages.push({
+          role: "user" as const,
+          content: "[System] You have tool results available above. Synthesize them into a clear, helpful response for the user. Do not call any more tools.",
+        });
+      }
+      return {
+        action: { action: "continue", messages: currentMessages },
+        nudgeRetried,
+        truncationRetried,
+      };
+    } else {
+      // Guard: if stream ended with zero content, try to rescue from thinking
+      if (roundState.totalContentChars === 0) {
+        const thinking = roundState.accumulatedThinking?.trim();
+        // Rescue substantive thinking text (strip any DSML markup)
+        const rescued = thinking && thinking.length > 50
+          ? thinking.replace(/<\uff5c[A-Z]+\uff5c[\s\S]*$/g, "").trim()
+          : "";
+        if (rescued) {
+          log.warn(
+            `${logTag} Rescuing ${rescued.length} chars from thinking as content (model misrouted output)`,
+            conversationId,
+          );
+          await writeSSE(JSON.stringify({ type: "content", content: rescued }));
+          roundState.totalContentChars = rescued.length;
+          roundState.finalAssistantContent = rescued;
+        } else {
+          log.warn(
+            `${logTag} Stream ended with zero content chars (model may have only emitted thinking tokens or returned empty)`,
+            conversationId,
+          );
+          await writeSSE(
+            JSON.stringify({
+              type: "content",
+              content:
+                "*The model returned an empty response. This can happen when the model spends its entire token budget on reasoning without producing a final answer. Try rephrasing your question or switching to a different model.*",
+            }),
+          );
+        }
+      }
+      return { action: { action: "finalize" }, nudgeRetried, truncationRetried };
+    }
+  }
+
+  // Has tool calls → continue to next round
+  return {
+    action: { action: "continue", messages: currentMessages },
+    nudgeRetried,
+    truncationRetried,
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Orchestration interface & main function
 // ---------------------------------------------------------------------------
 
@@ -154,6 +500,7 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
   const accumulatedUsage = { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 };
   let isFollowUpRound = false; // Track if we're in a post-tool-execution round
   let nudgeRetried = false; // Limit empty-response retry to exactly one attempt
+  let truncationRetried = false; // Limit truncation-continuation to one attempt
 
   // Shared mutable state for the round executor
   const roundState: RoundState = {
@@ -225,70 +572,20 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
     // --- Stream configuration for this round ---
     const streamConfig = getStreamConfig(remoteConfig, isFollowUpRound);
 
-    // --- Layers 1 + 2: progressive compression before trim ---
-    const roundStartIndex = currentMessages.length;
-    let toolResultsAged = 0;
-    let compactionFired = false;
-    if (isLocalRequest) {
-      const compressedBefore = currentMessages.filter(m =>
-        m.role === "tool" && typeof m.content === "string" && m.content.startsWith("[Compressed]")
-      ).length;
-      setCompactionMode(true);
-      try {
-        currentMessages = await ageToolResults(currentMessages, roundStartIndex);
-        toolResultsAged = currentMessages.filter(m =>
-          m.role === "tool" && typeof m.content === "string" && m.content.startsWith("[Compressed]")
-        ).length - compressedBefore;
-        if (softBudget > 0) {
-          const beforeCompact = currentMessages;
-          currentMessages = await compactIfNeeded(currentMessages, softBudget);
-          compactionFired = currentMessages !== beforeCompact;
-        }
-      } catch (compactErr) {
-        log.warn(`compaction failed, proceeding without: ${getErrorMessage(compactErr)}`, conversationId);
-      } finally {
-        setCompactionMode(false);
-        // Compaction counts as progress -- prevent stall detector false positives
-        // when summarizer timeouts consume 15-30s between rounds.
-        llamaManager.markChunkReceived();
-      }
-    }
-
-    // Smart trim: embedding-based relevance scoring + optional summarization.
-    // Falls back to basic oldest-first trimming if melmbox is unreachable.
-    try {
-      const budget = computePromptBudget(
-        preset?.contextSize ?? 8192,
-        streamConfig.effectiveMaxTokens,
-      );
-      const tokensBefore = estimateMessagesTokens(currentMessages);
-      const msgCountBefore = currentMessages.length;
-      currentMessages = await smartTrimMessages(currentMessages, budget, userMessage);
-      const tokensAfter = estimateMessagesTokens(currentMessages);
-      const msgCountAfter = currentMessages.length;
-
-      if (roundNumber === 1) {
-        recordTrim(reqTelemetry, {
-          method: tokensBefore > budget ? "smart" : "none",
-          tokensBefore,
-          tokensAfter,
-          budget,
-          messagesTotal: msgCountBefore,
-          messagesKept: msgCountAfter,
-          messagesDropped: msgCountBefore - msgCountAfter,
-          summarizationUsed: false,
-          toolResultsAged,
-          compactionFired,
-        });
-      }
-    } catch (trimErr) {
-      log.warn(
-        `smartTrim failed, falling back to basic trimming: ${getErrorMessage(trimErr)}`,
-        conversationId,
-      );
-      const budget = computePromptBudget(preset?.contextSize ?? 8192, streamConfig.effectiveMaxTokens);
-      currentMessages = trimMessages(currentMessages, budget);
-    }
+    // --- Layers 1+2+3: progressive context compression & smart trim ---
+    const compressed = await compressAndTrimContext({
+      messages: currentMessages,
+      roundStartIndex: currentMessages.length,
+      isLocalRequest,
+      softBudget,
+      preset,
+      effectiveMaxTokens: streamConfig.effectiveMaxTokens,
+      userMessage,
+      roundNumber,
+      reqTelemetry,
+      conversationId,
+    });
+    currentMessages = compressed.messages;
 
     // On follow-up rounds, prune tools to only those already used + core
     // to reduce prompt overhead for the 9B model.
@@ -387,94 +684,46 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
     }
     if (currentRound) endRound(currentRound, roundUsage, result.finishReason);
 
-    // Detect output truncation: model hit max_tokens ceiling but reported "stop"
-    // instead of "length". The streamInterceptor already handles honest "length"
-    // finish reasons — this catches the case where the backend misreports "stop".
-    const effectiveMaxTokens = streamConfig.effectiveMaxTokens;
-    if (
-      roundUsage &&
-      !result.hasToolCalls &&
-      result.finishReason === "stop" &&
-      roundUsage.completion_tokens >= effectiveMaxTokens
-    ) {
-      log.warn(
-        `${logTag} Output truncated: completion_tokens (${roundUsage.completion_tokens}) reached max_tokens (${effectiveMaxTokens})`,
-        conversationId,
-      );
-      await writeSSE(JSON.stringify({
-        type: "content",
-        content: "\n\n---\n*[Output truncated — reached token limit. Send a follow-up message to continue.]*\n",
-      }));
-    }
+    // --- Post-round outcome analysis ---
+    const outcome = await handlePostRoundOutcome({
+      result,
+      roundUsage,
+      effectiveMaxTokens: streamConfig.effectiveMaxTokens,
+      currentMessages,
+      roundState,
+      isFollowUpRound,
+      isLocalRequest,
+      remoteConfig,
+      maxRoundsRemaining: maxRounds,
+      nudgeRetried,
+      truncationRetried,
+      roundNumber,
+      conversationId,
+      logTag,
+      writeSSE,
+    });
+    nudgeRetried = outcome.nudgeRetried;
+    truncationRetried = outcome.truncationRetried;
 
-    // If the round ended due to a handled error, telemetry was already reported
-    if (result.finishReason === "error" || result.finishReason === "stalled" || result.finishReason === "timeout") {
+    if (outcome.action.action === "return") {
       endRequest(reqTelemetry);
       return;
     }
-
-    // No tool calls → either finalize or retry if content is empty
-    if (!result.hasToolCalls) {
-      // Follow-up round produced no content (thinking exhaustion / DSML confusion).
-      // Retry exactly once. For remote models, inject a synthesis nudge since
-      // disableThinking only affects local models.
-      if (isFollowUpRound && !result.assistantContent && maxRounds > 0 && !nudgeRetried) {
-        nudgeRetried = true;
-        log.warn(
-          `${logTag} Follow-up round produced no content, retrying once`,
-          conversationId,
-        );
-        if (remoteConfig) {
-          currentMessages.push({
-            role: "user" as const,
-            content: "[System] You have tool results available above. Synthesize them into a clear, helpful response for the user. Do not call any more tools.",
-          });
-        }
-        // Let the while loop continue for one more attempt.
-      } else {
-        // Guard: if stream ended with zero content, try to rescue from thinking
-        if (roundState.totalContentChars === 0) {
-          const thinking = roundState.accumulatedThinking?.trim();
-          // Rescue substantive thinking text (strip any DSML markup)
-          const rescued = thinking && thinking.length > 50
-            ? thinking.replace(/<\uff5c[A-Z]+\uff5c[\s\S]*$/g, "").trim()
-            : "";
-          if (rescued) {
-            log.warn(
-              `${logTag} Rescuing ${rescued.length} chars from thinking as content (model misrouted output)`,
-              conversationId,
-            );
-            await writeSSE(JSON.stringify({ type: "content", content: rescued }));
-            roundState.totalContentChars = rescued.length;
-            roundState.finalAssistantContent = rescued;
-          } else {
-            log.warn(
-              `${logTag} Stream ended with zero content chars (model may have only emitted thinking tokens or returned empty)`,
-              conversationId,
-            );
-            await writeSSE(
-              JSON.stringify({
-                type: "content",
-                content:
-                  "*The model returned an empty response. This can happen when the model spends its entire token budget on reasoning without producing a final answer. Try rephrasing your question or switching to a different model.*",
-              }),
-            );
-          }
-        }
-        await finalizeStream({
-          accumulatedUsage,
-          totalContentChars: roundState.totalContentChars,
-          reqTelemetry,
-          writeSSE,
-          userMessage,
-          finalAssistantContent: roundState.finalAssistantContent,
-          conversationId,
-        });
-        return;
-      }
+    if (outcome.action.action === "finalize") {
+      await finalizeStream({
+        accumulatedUsage,
+        totalContentChars: roundState.totalContentChars,
+        reqTelemetry,
+        writeSSE,
+        userMessage,
+        finalAssistantContent: roundState.finalAssistantContent,
+        conversationId,
+      });
+      return;
     }
-
-    isFollowUpRound = true; // Next round is a follow-up after tool execution
+    // action === "continue" — update messages and loop
+    currentMessages = outcome.action.messages;
+    isFollowUpRound = true;
   }
 
   // Max rounds exceeded
