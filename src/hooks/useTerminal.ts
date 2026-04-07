@@ -2,8 +2,14 @@ import { useEffect, useRef, useCallback, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
+import { WebglAddon } from "@xterm/addon-webgl";
+import { Unicode11Addon } from "@xterm/addon-unicode11";
+import { LigaturesAddon } from "@xterm/addon-ligatures";
+import { SearchAddon } from "@xterm/addon-search";
+import { ImageAddon } from "xterm-addon-image";
 import { TerminalWS } from "../services/terminalService";
 import { useUIStore } from "../stores/uiStore.js";
+import { findTerminalTheme } from "../components/terminal/terminalThemes";
 import type { DistroId } from "../components/terminal/distroIcons";
 
 interface UseTerminalOptions {
@@ -13,6 +19,7 @@ interface UseTerminalOptions {
 export function useTerminal({ conversationId }: UseTerminalOptions) {
   const terminalRef = useRef<Terminal | null>(null);
   const fitAddonRef = useRef<FitAddon | null>(null);
+  const searchAddonRef = useRef<SearchAddon | null>(null);
   const wsRef = useRef<TerminalWS | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [detectedDistro, setDetectedDistro] = useState<DistroId | null>(null);
@@ -25,23 +32,47 @@ export function useTerminal({ conversationId }: UseTerminalOptions) {
     const container = containerRef.current;
     if (!container || !conversationId) return;
 
+    const uiState = useUIStore.getState();
+    const initialTheme = findTerminalTheme(uiState.terminalTheme);
+
     const term = new Terminal({
       cursorBlink: true,
-      fontSize: 14,
+      fontSize: uiState.terminalFontSize,
       fontFamily: "'JetBrains Mono', 'Fira Code', 'Cascadia Code', 'MesloLGM Nerd Font Mono', monospace",
-      theme: {
-        background: "#1a1b1e",
-        foreground: "#c9d1d9",
-        cursor: "#c9d1d9",
-      },
+      theme: initialTheme.theme,
+      allowProposedApi: true,
     });
 
     const fitAddon = new FitAddon();
     const webLinksAddon = new WebLinksAddon();
+    const searchAddon = new SearchAddon();
 
     term.loadAddon(fitAddon);
     term.loadAddon(webLinksAddon);
+    term.loadAddon(searchAddon);
     term.open(container);
+
+    // GPU-accelerated rendering (must load after open)
+    try {
+      term.loadAddon(new WebglAddon());
+    } catch {
+      // WebGL2 not available — falls back to canvas renderer
+    }
+
+    // Unicode 11 — proper emoji and CJK character widths
+    const unicode11 = new Unicode11Addon();
+    term.loadAddon(unicode11);
+    term.unicode.activeVersion = "11";
+
+    // Font ligatures (JetBrains Mono arrows, operators)
+    try {
+      term.loadAddon(new LigaturesAddon());
+    } catch {
+      // Ligatures require font access — degrade silently
+    }
+
+    // Inline image rendering (Sixel, iTerm2, Kitty protocols)
+    term.loadAddon(new ImageAddon());
 
     // Delay fit to ensure container is sized
     requestAnimationFrame(() => {
@@ -50,6 +81,7 @@ export function useTerminal({ conversationId }: UseTerminalOptions) {
 
     terminalRef.current = term;
     fitAddonRef.current = fitAddon;
+    searchAddonRef.current = searchAddon;
 
     // WebSocket connection
     const ws = new TerminalWS();
@@ -98,19 +130,32 @@ export function useTerminal({ conversationId }: UseTerminalOptions) {
     });
     resizeObserver.observe(container);
 
+    // Live theme/font updates from settings
+    const unsubStore = useUIStore.subscribe((s, prev) => {
+      if (s.terminalTheme !== prev.terminalTheme) {
+        term.options.theme = findTerminalTheme(s.terminalTheme).theme;
+      }
+      if (s.terminalFontSize !== prev.terminalFontSize) {
+        term.options.fontSize = s.terminalFontSize;
+        fitAddon.fit();
+      }
+    });
+
     return () => {
+      unsubStore();
       cancelAnimationFrame(rafId);
       resizeObserver.disconnect();
       onDataDisposable.dispose();
       ws.disconnect();
-      term.dispose();
+      try { term.dispose(); } catch { /* WebglAddon dispose race in StrictMode */ }
       terminalRef.current = null;
       fitAddonRef.current = null;
+      searchAddonRef.current = null;
       wsRef.current = null;
       useUIStore.getState().setSendToTerminal(null);
       setDetectedDistro(null);
     };
   }, [conversationId]);
 
-  return { attach, terminalRef, wsRef, detectedDistro };
+  return { attach, terminalRef, wsRef, detectedDistro, searchAddonRef };
 }

@@ -4,6 +4,7 @@ import { extractCrawl4aiMarkdown } from "./crawl4aiUtils.js";
 import { filterByIntent } from "../services/toolResultStore.js";
 import { getSessionState } from "../services/sessionState.js";
 import { extractMcpText } from "../utils/mcpHelpers.js";
+import { getProxyForUrl } from "../config/proxyConfig.js";
 import { createLogger } from "../utils/logger.js";
 
 const log = createLogger("web-scrape");
@@ -50,10 +51,17 @@ function htmlToText(html: string): string {
  */
 async function curlFallback(url: string): Promise<string | null> {
   try {
+    const curlArgs = ["curl", "-sL", "--max-time", "12", "--max-filesize", "2097152",
+       "-H", "User-Agent: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"];
+
+    // Inject proxy for public URLs
+    const proxy = getProxyForUrl(url, "web");
+    if (proxy) curlArgs.push("--proxy", proxy);
+
+    curlArgs.push(url);
+
     const proc = Bun.spawn(
-      ["curl", "-sL", "--max-time", "12", "--max-filesize", "2097152",
-       "-H", "User-Agent: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-       url],
+      curlArgs,
       { stdout: "pipe", stderr: "pipe" },
     );
 

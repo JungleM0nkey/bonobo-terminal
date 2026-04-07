@@ -10,9 +10,11 @@ export interface StreamState {
   accumulatedThinking: string;
   contentDirty: boolean;
   thinkingDirty: boolean;
-  rafId: number | null;
+  flushTimerId: ReturnType<typeof setTimeout> | null;
   /** Track tool call id → name so onToolResult can detect save_memory completions */
   pendingToolCalls: Map<string, string>;
+  /** Counter for orchestrator rounds (incremented on each tool_calls SSE event) */
+  toolRound: number;
 }
 
 interface StreamCallbacksOptions {
@@ -26,9 +28,9 @@ export function createStreamCallbacks(opts: StreamCallbacksOptions) {
   const { conversationId, streamStart, state, abortControllers } = opts;
 
   function scheduleFlush() {
-    if (state.rafId !== null) return;
-    state.rafId = requestAnimationFrame(() => {
-      state.rafId = null;
+    if (state.flushTimerId !== null) return;
+    state.flushTimerId = setTimeout(() => {
+      state.flushTimerId = null;
       if (state.contentDirty) {
         useConversationStore.getState().updateLastMessage(conversationId, state.accumulated);
         state.contentDirty = false;
@@ -37,12 +39,12 @@ export function createStreamCallbacks(opts: StreamCallbacksOptions) {
         useConversationStore.getState().updateLastMessageThinking(conversationId, state.accumulatedThinking);
         state.thinkingDirty = false;
       }
-    });
+    }, 80);
   }
 
-  /** Cancel pending RAF, flush any buffered content/thinking, clear streaming state. */
+  /** Cancel pending flush timer, flush any buffered content/thinking, clear streaming state. */
   function flushAndCleanup() {
-    if (state.rafId !== null) { cancelAnimationFrame(state.rafId); state.rafId = null; }
+    if (state.flushTimerId !== null) { clearTimeout(state.flushTimerId); state.flushTimerId = null; }
     const convStore = useConversationStore.getState();
     if (state.contentDirty) convStore.updateLastMessage(conversationId, state.accumulated);
     if (state.thinkingDirty) convStore.updateLastMessageThinking(conversationId, state.accumulatedThinking);
@@ -88,11 +90,14 @@ export function createStreamCallbacks(opts: StreamCallbacksOptions) {
       }
     },
     onToolCalls: (calls: Array<{ id: string; name: string; arguments: unknown }>) => {
+      state.toolRound++;
+      const round = state.toolRound;
       const inlineCalls: InlineToolCall[] = calls.map((c) => ({
         id: c.id,
         name: c.name,
         arguments: (c.arguments ?? {}) as Record<string, unknown>,
         status: "running" as const,
+        round,
       }));
       // Track tool call id → name for detecting memory saves in onToolResult
       for (const c of calls) state.pendingToolCalls.set(c.id, c.name);
@@ -116,7 +121,7 @@ export function createStreamCallbacks(opts: StreamCallbacksOptions) {
       flushAndCleanup();
     },
     onRateLimit: (data: { error: string; retryAfter?: number | null }) => {
-      if (state.rafId !== null) { cancelAnimationFrame(state.rafId); state.rafId = null; }
+      if (state.flushTimerId !== null) { clearTimeout(state.flushTimerId); state.flushTimerId = null; }
       const retryMsg = data.retryAfter ? ` (retry in ${data.retryAfter}s)` : "";
       useConversationStore.getState().updateLastMessage(
         conversationId,

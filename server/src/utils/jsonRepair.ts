@@ -17,6 +17,7 @@ export function repairJson(raw: string): string | null {
 
   // Count open braces/brackets
   let braces = 0;
+  let brackets = 0;
   let inString = false;
   let escaped = false;
 
@@ -31,14 +32,17 @@ export function repairJson(raw: string): string | null {
     if (!inString) {
       if (ch === "{") braces++;
       else if (ch === "}") braces--;
+      else if (ch === "[") brackets++;
+      else if (ch === "]") brackets--;
     }
   }
 
-  if (braces <= 0) return null; // already balanced or weird
+  if (braces <= 0 && brackets <= 0) return null; // already balanced or weird
 
-  // Build repair suffix
+  // Build repair suffix — close brackets before braces (inner to outer)
   let suffix = "";
   if (inString) suffix += '"'; // close unclosed string
+  for (let i = 0; i < brackets; i++) suffix += "]";
   for (let i = 0; i < braces; i++) suffix += "}";
 
   const repaired = trimmed + suffix;

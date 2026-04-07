@@ -9,6 +9,7 @@ import type { ModelPreset } from "../config/modelPresets.js";
 import { collectLocal } from "./resourceCollector.js";
 import { getSpeedTests } from "./speedTestDb.js";
 import { createLogger } from "../utils/logger.js";
+import { getProxyForUrl } from "../config/proxyConfig.js";
 
 const log = createLogger("auto-tune");
 
@@ -250,9 +251,10 @@ export async function runAutoTune(req: AutoTuneRequest): Promise<AutoTuneResult>
   };
   const fetchUrl = `${remotePreset.baseUrl}/chat/completions`;
 
+  const tuneProxy = getProxyForUrl(fetchUrl, "llm");
   let response: Response | null = null;
   for (let attempt = 0; attempt < 2; attempt++) {
-    response = await fetch(fetchUrl, { ...fetchInit, signal: AbortSignal.timeout(60_000) });
+    response = await fetch(fetchUrl, { ...fetchInit, signal: AbortSignal.timeout(60_000), ...(tuneProxy ? { proxy: tuneProxy } : {}) } as RequestInit);
     if (response.ok || (response.status < 500 && response.status !== 429)) break;
     if (attempt === 0) {
       log.warn(`Transient error ${response.status}, retrying in 2s`);

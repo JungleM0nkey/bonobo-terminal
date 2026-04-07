@@ -224,3 +224,62 @@
   font-size: 12px;
   color: var(--mantine-color-text);
 }
+
+/* ── VPN Proxy ──────────────────────────────────────── */
+
+.proxyRegionBtn {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--mantine-color-dimmed);
+  cursor: pointer;
+  transition: all 60ms ease;
+}
+
+.proxyRegionBtn:hover {
+  color: var(--mantine-color-text);
+  border-color: var(--mantine-color-text);
+}
+
+.proxyRegionBtn[data-active] {
+  background: var(--mantine-color-teal-9);
+  border-color: var(--mantine-color-teal-9);
+  color: white;
+}
+
+.proxyTestBtn {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--mantine-color-dimmed);
+  cursor: pointer;
+  text-transform: uppercase;
+}
+
+.proxyTestBtn:hover {
+  color: var(--mantine-color-text);
+  border-color: var(--mantine-color-text);
+}
+
+.proxyTestResult {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  padding: 3px 6px;
+  margin-top: 2px;
+  border-radius: 2px;
+  color: var(--mantine-color-red-5);
+  background: color-mix(in srgb, var(--mantine-color-red-9) 10%, transparent);
+}
+
+.proxyTestResult[data-ok] {
+  color: var(--mantine-color-teal-5);
+  background: color-mix(in srgb, var(--mantine-color-teal-9) 10%, transparent);
+}

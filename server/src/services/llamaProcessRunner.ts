@@ -39,12 +39,15 @@ export async function pipeOutput(
   let droppedCount = 0;
   let windowStart = Date.now();
 
+  let remainder = "";
   try {
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
-      const text = decoder.decode(value, { stream: true });
-      for (const line of text.split("\n")) {
+      const text = remainder + decoder.decode(value, { stream: true });
+      const parts = text.split("\n");
+      remainder = parts.pop() ?? ""; // last element may be incomplete
+      for (const line of parts) {
         if (!line.trim()) continue;
 
         const now = Date.now();
@@ -59,16 +62,22 @@ export async function pipeOutput(
         }
 
         lineCount++;
-        if (lineCount <= maxLinesPerSec) {
-          // Promote stderr lines containing crash indicators to warn level
-          if (label === "stderr" && STDERR_CRASH_PATTERN.test(line)) {
-            log.warn(`[${label}] ${line}`);
-          } else {
-            log.debug(`[${label}] ${line}`);
-          }
+        // Always log crash-pattern lines regardless of rate limit
+        if (label === "stderr" && STDERR_CRASH_PATTERN.test(line)) {
+          log.warn(`[${label}] ${line}`);
+        } else if (lineCount <= maxLinesPerSec) {
+          log.debug(`[${label}] ${line}`);
         } else {
           droppedCount++;
         }
+      }
+    }
+    // Process any final partial line
+    if (remainder.trim()) {
+      if (label === "stderr" && STDERR_CRASH_PATTERN.test(remainder)) {
+        log.warn(`[${label}] ${remainder}`);
+      } else {
+        log.debug(`[${label}] ${remainder}`);
       }
     }
   } catch {

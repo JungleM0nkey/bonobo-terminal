@@ -239,6 +239,16 @@ export function InferenceTuning({ presetId, isRemote, isRunning, onRestartNeeded
   // Effective values: override wins, then base preset, then false
   const effectiveAutoFit = overrides.autoFit ?? (base.autoFit as boolean | undefined) ?? false;
   const effectiveCpuMoe = overrides.cpuMoe ?? (base.cpuMoe as boolean | undefined) ?? false;
+  const effectiveNativeTools = overrides.nativeToolCalling ?? (base.nativeToolCalling as boolean | undefined) ?? true;
+  const hasMmproj = !!(base as Record<string, unknown>).mmproj;
+  const hasUseModelTemplate = !!(base as Record<string, unknown>).useModelTemplate;
+  // Spec decoding is incompatible with native tool calling, vision (mmproj), and useModelTemplate+jinja
+  const specDisabled = effectiveNativeTools || hasMmproj || hasUseModelTemplate;
+  const specDisabledReason = effectiveNativeTools
+    ? "Incompatible with native tool calling"
+    : hasMmproj
+      ? "Incompatible with vision (mmproj)"
+      : "Incompatible with model template";
 
   return (
     <div className={headless ? undefined : classes.tuningSection}>
@@ -380,19 +390,23 @@ export function InferenceTuning({ presetId, isRemote, isRunning, onRestartNeeded
             {/* ── Speculative Decoding ── */}
             <SectionLabel>Speculative Decoding</SectionLabel>
 
-            <div className={classes.tuningRow} data-changed={ch("specType")} data-suggested={sg("specType")}>
-              <Label name="Spec type" desc="Predict tokens ahead for speed. Incompatible with native tools." changed={ch("specType")} />
-              <Select size="xs" w={140} radius={0}
-                data={[
-                  { value: "ngram-mod", label: "ngram-mod" },
-                  { value: "ngram-simple", label: "ngram-simple" },
-                  { value: "ngram-cache", label: "ngram-cache" },
-                ]}
-                value={overrides.specType ?? null} onChange={(v) => update("specType", v || undefined)}
-                placeholder="none" clearable />
+            <div className={classes.tuningRow} data-changed={ch("specType")} data-suggested={sg("specType")} data-disabled={specDisabled || undefined}>
+              <Label name="Spec type" desc={specDisabled ? specDisabledReason : "Predict tokens ahead for speed. Incompatible with native tools."} changed={ch("specType")} />
+              <Tooltip label={specDisabledReason} disabled={!specDisabled}>
+                <Select size="xs" w={140} radius={0}
+                  data={[
+                    { value: "ngram-mod", label: "ngram-mod" },
+                    { value: "ngram-simple", label: "ngram-simple" },
+                    { value: "ngram-cache", label: "ngram-cache" },
+                  ]}
+                  value={specDisabled ? null : (overrides.specType ?? null)}
+                  onChange={(v) => update("specType", v || undefined)}
+                  placeholder={specDisabled ? "disabled" : (bp("specType") || "none")}
+                  clearable disabled={specDisabled} />
+              </Tooltip>
             </div>
 
-            {overrides.specType && (
+            {overrides.specType && !specDisabled && (
               <>
                 <div className={classes.tuningRow} data-changed={ch("draftMax")} data-suggested={sg("draftMax")}>
                   <Label name="Draft max" desc="Max draft tokens per speculation step. Higher = more aggressive." changed={ch("draftMax")} />

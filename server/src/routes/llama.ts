@@ -185,6 +185,13 @@ llamaRoutes.get("/llama/overrides", (c) => {
         cpuMoe: base.cpuMoe,
         autoFit: base.autoFit,
         fitMargin: base.fitMargin,
+        specType: base.specType,
+        temperature: base.temperature,
+        repeatPenalty: base.repeatPenalty,
+        topP: base.topP,
+        minP: base.minP,
+        mmproj: !!base.mmproj,
+        useModelTemplate: base.useModelTemplate,
       } : null,
     });
   }

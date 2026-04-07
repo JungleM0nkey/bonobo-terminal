@@ -19,6 +19,7 @@ import { createLogger } from "../utils/logger.js";
 import { AsyncLock } from "../utils/asyncLock.js";
 import { getDevAuthToken } from "./auth.js";
 import { USER_DATA_DIR } from "../config/paths.js";
+import { findBinaryInDir } from "../utils/findBinary.js";
 
 const log = createLogger("llama");
 import {
@@ -114,12 +115,13 @@ class LlamaManagerImpl extends EventEmitter {
 
     const envExtraArgs = process.env.LLAMA_EXTRA_ARGS;
 
-    const managedBinary = join(
+    const managedDir = join(
       process.env.LLAMA_BINARIES_DIR ?? join(USER_DATA_DIR, "binaries/ik_llama"),
-      "current/llama-server",
+      "current",
     );
+    const managedBinary = existsSync(managedDir) ? findBinaryInDir(managedDir, "llama-server", 3) : null;
     const binary = process.env.LLAMA_BINARY
-      ?? (existsSync(managedBinary) ? managedBinary : join(home, "ik_llama.cpp/build/bin/llama-server"));
+      ?? (managedBinary ?? join(home, "ik_llama.cpp/build/bin/llama-server"));
     const port = parseInt(url.port, 10) || 8080;
     if (port < 1 || port > 65535) {
       throw new Error(`Invalid LLM port: ${port}. Must be between 1 and 65535.`);
@@ -446,20 +448,31 @@ class LlamaManagerImpl extends EventEmitter {
       this.proc = null;
     }
 
+    // Free VRAM: unload local Ollama summarizer model before spawning llama-server.
+    // Granite 350M occupies ~900MB VRAM which can cause KV cache allocation to fail.
+    try {
+      const { unloadLocalSummarizer } = await import("./localSummarizerService.js");
+      await unloadLocalSummarizer();
+    } catch { /* not critical — summarizer may not be initialized */ }
+
     // Port guard: kill any stale process occupying our port
-    await ensurePortFree(this.config.port);
+    const killedStale = await ensurePortFree(this.config.port);
+    if (killedStale) {
+      // GPU cooldown — VRAM may still be releasing after an external kill
+      await new Promise<void>((r) => setTimeout(r, GPU_COOLDOWN_MS));
+    }
 
     // Pre-spawn file existence checks — produce clear config errors instead of
     // opaque SIGSEGV / SIGABRT crashes from within llama-server.
     if (!existsSync(this.config.binary)) {
       this._error = `llama-server binary not found at ${this.config.binary}`;
       this.setStatus("error");
-      return;
+      throw new Error(this._error);
     }
     if (!this.config.routerMode && !existsSync(this.config.model)) {
       this._error = `Model file not found at ${this.config.model}`;
       this.setStatus("error");
-      return;
+      throw new Error(this._error);
     }
     if (!this.config.routerMode) {
       const mmprojIdx = this.config.extraArgs.indexOf("--mmproj");
@@ -468,7 +481,7 @@ class LlamaManagerImpl extends EventEmitter {
         if (mmprojPath && !existsSync(mmprojPath)) {
           this._error = `Vision model (mmproj) not found at ${mmprojPath}`;
           this.setStatus("error");
-          return;
+          throw new Error(this._error);
         }
       }
     }
@@ -528,6 +541,7 @@ class LlamaManagerImpl extends EventEmitter {
       pipeOutput(this.proc.stderr as ReadableStream<Uint8Array> | null, "stderr");
 
       // Watch for unexpected exit — auto-restart if the server ran long enough
+      const spawnedProc = this.proc; // capture reference for safe comparison in callback
       this.proc.exited.then((code) => {
         if (this._status !== "stopping" && this._status !== "stopped") {
           const uptime = Date.now() - this.startedAt;
@@ -560,7 +574,9 @@ class LlamaManagerImpl extends EventEmitter {
           }
         }
         this.healthMonitor.stop();
-        this.proc = null;
+        // Only null proc if it's still the same process — a concurrent restart
+        // may have already replaced it with a new process reference
+        if (this.proc === spawnedProc) this.proc = null;
       });
 
       this.healthMonitor.start();
@@ -618,6 +634,7 @@ class LlamaManagerImpl extends EventEmitter {
     } else {
       // Externally managed process (detected via probe) — kill by port
       await killByPort(this.config.port);
+      await ensurePortFree(this.config.port);
     }
 
     // GPU memory cooldown: NVIDIA needs time to release VRAM after process death.
@@ -625,6 +642,14 @@ class LlamaManagerImpl extends EventEmitter {
     await new Promise<void>((r) => setTimeout(r, GPU_COOLDOWN_MS));
 
     this.setStatus("stopped");
+
+    // Reload local Ollama summarizer model now that VRAM is freed.
+    try {
+      const { reloadLocalSummarizer } = await import("./localSummarizerService.js");
+      reloadLocalSummarizer().catch((err) => {
+        log.warn(`failed to reload local summarizer: ${getErrorMessage(err)}`);
+      });
+    } catch { /* not critical */ }
   }
 
   destroy(): void {

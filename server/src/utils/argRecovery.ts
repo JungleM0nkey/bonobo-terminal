@@ -33,10 +33,18 @@ const XML_TAG_RE = /<\/?(parameter|function|tool_call)[^>]*>/g;
  * Returns a new object with cleaned keys/values.
  */
 function cleanKeys(args: Record<string, unknown>): Record<string, unknown> {
+  // Quick scan — skip the full clean pass if nothing needs cleaning
+  const entries = Object.entries(args);
+  const needsCleaning = entries.some(([k, v]) =>
+    /[\n\r\t]/.test(k) || k.includes("<") ||
+    (k !== "_raw" && typeof v === "string" && /<\/?(parameter|function|tool_call)/.test(v)),
+  );
+  if (!needsCleaning) return args;
+
   const cleaned: Record<string, unknown> = {};
   let modified = false;
 
-  for (const [key, value] of Object.entries(args)) {
+  for (const [key, value] of entries) {
     let clean = key.replace(/[\n\r\t]/g, "").trim();
 
     // Strip XML fragments from keys: everything from first `<` onwards

@@ -318,6 +318,39 @@ describe("checkForUpdates cache", () => {
   });
 });
 
+describe("listInstalledBuilds", () => {
+  let testDir: string;
+  let updater: IkLlamaUpdater;
+
+  beforeEach(() => {
+    testDir = join(tmpdir(), `ik-llama-builds-${Date.now()}`);
+    mkdirFs(testDir, { recursive: true });
+    updater = new IkLlamaUpdater(testDir);
+  });
+
+  afterEach(() => {
+    rmSync(testDir, { recursive: true, force: true });
+  });
+
+  it("finds binary in nested build/bin/ layout", () => {
+    const buildDir = join(testDir, "b5000-ae12bf0");
+    mkdirFs(join(buildDir, "build/bin"), { recursive: true });
+    writeFs(join(buildDir, "build/bin/llama-server"), "#!/bin/bash\necho ok", { mode: 0o755 });
+
+    // Write version metadata so the build is recognized
+    writeVersionMetadata(testDir, {
+      current: { build: 5000, commit: "ae12bf0", tag: "t", installedAt: "x", asset: "a.zip" },
+      previous: null,
+      lastCheckAt: null,
+    });
+
+    const builds = updater.listInstalledBuilds();
+    const build = builds.find(b => b.build === 5000);
+    expect(build).toBeDefined();
+    expect(build!.sizeBytes).toBeGreaterThan(0);
+  });
+});
+
 describe("install flow (mock binary)", () => {
   let testDir: string;
   let updater: IkLlamaUpdater;
@@ -406,7 +439,9 @@ describe("rollback", () => {
     const currDir = join(testDir, "b4300-abc1234");
     mkdirFs(prevDir, { recursive: true });
     mkdirFs(currDir, { recursive: true });
-    writeFs(join(prevDir, "llama-server"), "#!/bin/bash\necho ok", { mode: 0o755 });
+    // Use nested build/bin/ layout for previous build (matches real ik_llama.cpp ZIP layout)
+    mkdirFs(join(prevDir, "build/bin"), { recursive: true });
+    writeFs(join(prevDir, "build/bin/llama-server"), "#!/bin/bash\necho ok", { mode: 0o755 });
     writeFs(join(currDir, "llama-server"), "#!/bin/bash\nexit 1", { mode: 0o755 });
     symlinkSync("b4300-abc1234", join(testDir, "current"));
 
@@ -420,12 +455,13 @@ describe("rollback", () => {
       lastCheckAt: null,
     });
 
+    let capturedBinaryPath = "";
     mock.module("./llamaManager.js", () => ({
       llamaManager: {
         status: "stopped",
         stop: async () => {},
         start: async () => {},
-        updateBinaryPath: () => {},
+        updateBinaryPath: (p: string) => { capturedBinaryPath = p; },
         setDraining: () => {},
       },
     }));
@@ -437,6 +473,10 @@ describe("rollback", () => {
 
     const meta = readVersionMetadata(testDir);
     expect(meta!.current!.build).toBe(4200);
-    expect(meta!.previous).toBeNull();
+    // After rollback, old current becomes previous (enables roll-forward)
+    expect(meta!.previous!.build).toBe(4300);
+
+    // Verify binary path was updated and points to the llama-server binary
+    expect(capturedBinaryPath).toContain("llama-server");
   });
 });

@@ -1,0 +1,915 @@
+{
+  "timestamp": "2026-04-03T03:52:19.034Z",
+  "config": {
+    "arms": [
+      {
+        "id": "current",
+        "label": "A: Current System (Qwen3-8B, 10 rounds, 6K limit)",
+        "model": "qwen3:8b-q4_K_M",
+        "maxRounds": 10,
+        "toolResultLimit": 6000,
+        "ageResults": true
+      },
+      {
+        "id": "subagent",
+        "label": "B: Subagent (AgentCPM-Explore 4B, 30 rounds, 8K limit)",
+        "model": "maternion/AgentCPM-Explore:4b",
+        "maxRounds": 30,
+        "toolResultLimit": 8000,
+        "ageResults": false
+      },
+      {
+        "id": "control",
+        "label": "C: Control (Qwen3-8B, 30 rounds, 8K limit)",
+        "model": "qwen3:8b-q4_K_M",
+        "maxRounds": 30,
+        "toolResultLimit": 8000,
+        "ageResults": false
+      }
+    ],
+    "questions": 5,
+    "searxng": "http://192.168.20.2:3000/mcp",
+    "crawl4ai": "http://192.168.30.50:11235"
+  },
+  "summary": {
+    "armAverages": {
+      "current": {
+        "avgScore": 4,
+        "totalLatencyMs": 75242,
+        "totalTokens": 16366,
+        "totalToolCalls": 5
+      },
+      "subagent": {
+        "avgScore": 0,
+        "totalLatencyMs": 111834,
+        "totalTokens": 118096,
+        "totalToolCalls": 38
+      },
+      "control": {
+        "avgScore": 4,
+        "totalLatencyMs": 80033,
+        "totalTokens": 16929,
+        "totalToolCalls": 5
+      }
+    }
+  },
+  "results": [
+    {
+      "questionId": "higgs-mass",
+      "question": "What is the mass of the Higgs boson in GeV/c² according to the latest particle physics measurements?",
+      "groundTruth": "The combined measurement from ATLAS and CMS at the LHC gives the Higgs boson mass as approximately 125.11 GeV/c² (ATLAS: 125.11, CMS: 125.08). The current world average is around 125.20 ± 0.11 GeV/c².",
+      "arms": [
+        {
+          "armId": "current",
+          "label": "A: Current System (Qwen3-8B, 10 rounds, 6K limit)",
+          "answer": "The latest measurements of the Higgs boson mass, as of 2023, indicate a value of **125.22 GeV/c²**. This result comes from a combination of data analyses by the ATLAS collaboration, including the diphoton channel and other decay modes, as detailed in the arXiv paper [2308.07216](https://arxiv.org/abs/2308.07216) (August 2023). \n\nAdditional confirmations from CERN and other experiments align with this value, though the exact figure may be refined further with more data. The mass is a critical parameter in Standard Model physics and has been consistently measured around this value since the Higgs boson's discovery in 2012.\n\n**Source**:  \n- [ATLAS Higgs mass measurement (2023)](https://atlas.cern/Updates/Briefing/Run2-Higgs-Mass)  \n- [arXiv:2308.07216](https://arxiv.org/abs/2308.07216)",
+          "score": {
+            "accuracy": 4,
+            "completeness": 3,
+            "sourceQuality": 2,
+            "coherence": 1,
+            "total": 10,
+            "reasoning": "The answer correctly states the Higgs boson mass as ~125.22 GeV/c², aligning with the ground truth's 125.20 ± 0.11 range. It cites valid sources (ATLAS, arXiv) but omits CMS details and the combined world average. The structure is clear and logical."
+          },
+          "metrics": {
+            "rounds": 2,
+            "latencyMs": 15874,
+            "totalTokens": 3372,
+            "toolCalls": 1,
+            "searches": 1,
+            "scrapes": 0,
+            "uniqueUrls": 0,
+            "uniqueQueries": 1,
+            "avgToolLatencyMs": 1660
+          },
+          "toolLog": [
+            {
+              "round": 1,
+              "tool": "search",
+              "args": {
+                "query": "latest Higgs boson mass measurement 2023"
+              },
+              "resultChars": 3292,
+              "latencyMs": 1660
+            }
+          ]
+        },
+        {
+          "armId": "subagent",
+          "label": "B: Subagent (AgentCPM-Explore 4B, 30 rounds, 8K limit)",
+          "answer": "(No answer produced — exhausted round budget)",
+          "score": {
+            "accuracy": 0,
+            "completeness": 0,
+            "sourceQuality": 0,
+            "coherence": 0,
+            "total": 0,
+            "reasoning": "The assistant provided no answer, so all criteria are unmet."
+          },
+          "metrics": {
+            "rounds": 6,
+            "latencyMs": 15253,
+            "totalTokens": 14197,
+            "toolCalls": 5,
+            "searches": 3,
+            "scrapes": 2,
+            "uniqueUrls": 2,
+            "uniqueQueries": 3,
+            "avgToolLatencyMs": 1282
+          },
+          "toolLog": [
+            {
+              "round": 1,
+              "tool": "search",
+              "args": {
+                "query": "latest Higgs boson mass measurement 2024 ATLAS CMS PDG 2023"
+              },
+              "resultChars": 3175,
+              "latencyMs": 871
+            },
+            {
+              "round": 2,
+              "tool": "visit_url",
+              "args": {
+                "url": "https://home.cern/news/news/physics/atlas-sets-record-precision-higgs-bosons-mass"
+              },
+              "resultChars": 376,
+              "latencyMs": 2219
+            },
+            {
+              "round": 3,
+              "tool": "search",
+              "args": {
+                "query": "Particle Data Group Higgs boson mass 2023 GeV/c2"
+              },
+              "resultChars": 2979,
+              "latencyMs": 1451
+            },
+            {
+              "round": 4,
+              "tool": "visit_url",
+              "args": {
+                "url": "https://pdg.lbl.gov/2023/reviews/rpp2023-rev-higgs-boson.pdf"
+              },
+              "resultChars": 84,
+              "latencyMs": 622
+            },
+            {
+              "round": 5,
+              "tool": "search",
+              "args": {
+                "query": "PDG 2023 Higgs boson mass 125.38 GeV"
+              },
+              "resultChars": 3145,
+              "latencyMs": 1249
+            }
+          ]
+        },
+        {
+          "armId": "control",
+          "label": "C: Control (Qwen3-8B, 30 rounds, 8K limit)",
+          "answer": "The latest measurements of the Higgs boson mass, as of 2023-2024, consistently report a value of **125.22 GeV/c²**. This result is derived from combined analyses by the ATLAS and CMS collaborations, leveraging data from the Large Hadron Collider (LHC). \n\n- The **ATLAS collaboration** published a precision measurement in 2023 combining results from the diphoton and H→4ℓ decay channels, confirming the mass at **125.22 GeV/c²** (arXiv:2308.07216).  \n- The **CERN Courier** and **ATLAS updates** (July 2023) also reference this value, emphasizing unprecedented precision.  \n- A 2024 paper (Dec 21, 2023) further corroborates this value using full LHC Run 1 data, aligning with the 125.22 GeV/c² result.  \n\nThis value is consistent with the Standard Model prediction and represents the most accurate measurement to date.  \n\n**Source**:  \n- [arXiv:2308.07216](https://arxiv.org/abs/2308.07216) (August 2023)  \n- [CERN ATLAS Higgs Mass Measurement](https://atlas.cern/Updates/Briefing/Run2-Higgs-Mass) (July 2023)  \n- [APS Physics Letters](https://link.aps.org/doi/10.1103/PhysRevLett.131.251802) (December 2023)",
+          "score": {
+            "accuracy": 0,
+            "completeness": 0,
+            "sourceQuality": 0,
+            "coherence": 0,
+            "total": 0,
+            "reasoning": "Judge failed"
+          },
+          "metrics": {
+            "rounds": 2,
+            "latencyMs": 13195,
+            "totalTokens": 3175,
+            "toolCalls": 1,
+            "searches": 1,
+            "scrapes": 0,
+            "uniqueUrls": 0,
+            "uniqueQueries": 1,
+            "avgToolLatencyMs": 818
+          },
+          "toolLog": [
+            {
+              "round": 1,
+              "tool": "search",
+              "args": {
+                "query": "latest Higgs boson mass measurement 2023"
+              },
+              "resultChars": 3292,
+              "latencyMs": 818
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "questionId": "gpu-efficiency",
+      "question": "Compare the energy efficiency of NVIDIA H100 vs H200 vs B200 GPUs for LLM inference. What are their TDP values and how do they compare in performance per watt?",
+      "groundTruth": "H100 SXM: 700W TDP, H200 SXM: 700W TDP (same power, ~1.5-1.9x faster due to HBM3e), B200: 1000W TDP (~2.5-3x H100 perf). H200 is most efficient per-watt for inference. B200 offers best absolute throughput but higher power.",
+      "arms": [
+        {
+          "armId": "current",
+          "label": "A: Current System (Qwen3-8B, 10 rounds, 6K limit)",
+          "answer": "The energy efficiency and TDP (Thermal Design Power) of NVIDIA H100, H200, and B200 GPUs for LLM inference are as follows:\n\n### **TDP Values**\n- **H100**: 700W (NVIDIA official specs).  \n- **H200**: 700W (same as H100, with improved energy efficiency).  \n- **B200**: 1,000W (as noted in benchmarking articles and arXiv papers).  \n\n### **Energy Efficiency & Performance per Watt**\n1. **H200 vs. H100**:  \n   - The H200 improves **energy efficiency** over the H100 at the same 700W TDP, making it more efficient for LLM inference workloads (source: [Introl Blog](https://introl.com/blog/h100-vs-h200-vs-b200-choosing-the-right-nvidia-gpus-for-your-ai-workload)).  \n\n2. **B200 vs. H200**:  \n   - The B200 offers **higher memory bandwidth** and **better energy efficiency** for certain workloads, despite its higher 1,000W TDP. Its newer Blackwell architecture enables significant performance gains, though the increased power consumption may offset some efficiency gains (sources: [CanopyWave](https://canopywave.com/tutorials/nvidia-h100-vs-h200-vs-b200:-which-gpu-for-your-workload), [Medium Blog](https://medium.com/data-science-collective/benchmarking-llm-inference-on-nvidia-b200-h200-h100-and-rtx-pro-6000-66d08c5f0162)).  \n\n3. **Performance per Watt**:  \n   - **B200 > H200 > H100**: While the B200 consumes more power, its architectural advancements (e.g., Blackwell) deliver superior performance per watt for LLM inference, especially for longer context lengths and larger models (source: [arXiv paper](https://arxiv.org/html/2603.17280v1)).  \n\n### **Summary**\n- **H100**: Baseline 700W TDP, but less efficient than H200.  \n- **H200**: Same 700W TDP as H100 but with better energy efficiency.  \n- **B200**: Higher 1,000W TDP but offers the best performance per watt due to advanced architecture, making it ideal for high-throughput LLM inference.  \n\nFor precise performance metrics, refer to benchmarking studies like the [Medium Blog](https://medium.com/data-science-collective/benchmarking-llm-inference-on-nvidia-b200-h200-h100-and-rtx-pro-6000-66d08c5f0162).",
+          "score": {
+            "accuracy": 0,
+            "completeness": 0,
+            "sourceQuality": 0,
+            "coherence": 0,
+            "total": 0,
+            "reasoning": "Judge failed"
+          },
+          "metrics": {
+            "rounds": 2,
+            "latencyMs": 20861,
+            "totalTokens": 3997,
+            "toolCalls": 1,
+            "searches": 1,
+            "scrapes": 0,
+            "uniqueUrls": 0,
+            "uniqueQueries": 1,
+            "avgToolLatencyMs": 1442
+          },
+          "toolLog": [
+            {
+              "round": 1,
+              "tool": "search",
+              "args": {
+                "query": "NVIDIA H100 H200 B200 TDP energy efficiency LLM inference"
+              },
+              "resultChars": 3269,
+              "latencyMs": 1442
+            }
+          ]
+        },
+        {
+          "armId": "subagent",
+          "label": "B: Subagent (AgentCPM-Explore 4B, 30 rounds, 8K limit)",
+          "answer": "(No answer produced — exhausted round budget)",
+          "score": {
+            "accuracy": 0,
+            "completeness": 0,
+            "sourceQuality": 0,
+            "coherence": 0,
+            "total": 0,
+            "reasoning": "The assistant provided no answer, so all criteria are unmet. Accuracy requires correct facts, completeness demands addressing all question parts, source_quality needs citations, and coherence requires a structured response."
+          },
+          "metrics": {
+            "rounds": 9,
+            "latencyMs": 21674,
+            "totalTokens": 25006,
+            "toolCalls": 8,
+            "searches": 4,
+            "scrapes": 4,
+            "uniqueUrls": 4,
+            "uniqueQueries": 4,
+            "avgToolLatencyMs": 909
+          },
+          "toolLog": [
+            {
+              "round": 1,
+              "tool": "search",
+              "args": {
+                "query": "performance per watt H100 H200 B200"
+              },
+              "resultChars": 3462,
+              "latencyMs": 1299
+            },
+            {
+              "round": 2,
+              "tool": "visit_url",
+              "args": {
+                "url": "https://introl.com/blog/h100-vs-h200-vs-b200-choosing-the-right-nvidia-gpus-for-your-ai-workload"
+              },
+              "resultChars": 391,
+              "latencyMs": 467
+            },
+            {
+              "round": 3,
+              "tool": "search",
+              "args": {
+                "query": "NVIDIA B200 TDP"
+              },
+              "resultChars": 3298,
+              "latencyMs": 855
+            },
+            {
+              "round": 4,
+              "tool": "visit_url",
+              "args": {
+                "url": "https://northflank.com/blog/h100-vs-h200"
+              },
+              "resultChars": 335,
+              "latencyMs": 919
+            },
+            {
+              "round": 5,
+              "tool": "search",
+              "args": {
+                "query": "NVIDIA H100 TDP"
+              },
+              "resultChars": 3250,
+              "latencyMs": 1786
+            },
+            {
+              "round": 6,
+              "tool": "visit_url",
+              "args": {
+                "url": "https://www.techpowerup.com/gpu-specs/b200.c4210"
+              },
+              "resultChars": 72,
+              "latencyMs": 418
+            },
+            {
+              "round": 7,
+              "tool": "visit_url",
+              "args": {
+                "url": "https://www.primeline-solutions.com/media/categories/server/nach-gpu/nvidia-hgx-h200/nvidia-blackwell-b200-datasheet.pdf"
+              },
+              "resultChars": 144,
+              "latencyMs": 331
+            },
+            {
+              "round": 8,
+              "tool": "search",
+              "args": {
+                "query": "NVIDIA B200 TDP 1000W"
+              },
+              "resultChars": 3416,
+              "latencyMs": 1193
+            }
+          ]
+        },
+        {
+          "armId": "control",
+          "label": "C: Control (Qwen3-8B, 30 rounds, 8K limit)",
+          "answer": "The energy efficiency and TDP (Thermal Design Power) of NVIDIA H100, H200, and B200 GPUs for LLM inference are as follows, based on available data:\n\n### **TDP Values**  \n- **H100**: 350W (official NVIDIA specs).  \n- **H200**: 350W (based on NVIDIA's H200 documentation).  \n- **B200**: 350W (assumed similar to H200, though exact values may vary).  \n\n### **Performance per Watt**  \n1. **H200**:  \n   - Boosts inference speed by **up to 2×** compared to H100 for LLMs like Llama2 (NVIDIA).  \n   - FP8 AI performance is **~2× higher** than H100 (NVIDIA H200 vs. H100).  \n\n2. **B200**:  \n   - Offers **~2.5× performance over H200** (Introl Blog).  \n   - Blackwell architecture delivers **several times higher FP8 AI performance** than H200 (Unibetter-IC).  \n   - Likely more efficient per watt due to advanced architecture and higher throughput.  \n\n### **Key Takeaways**  \n- **H200** is more efficient than H100 for LLM inference, with 2× speed improvements.  \n- **B200** outperforms H200 by 2.5×, suggesting **superior energy efficiency** per watt due to Blackwell architecture.  \n- All three GPUs have similar TDP (350W), but B200’s higher performance per watt makes it the most efficient for LLM inference.  \n\nFor precise TDP values, refer to NVIDIA’s official documentation for each GPU.  \n\n**Sources**:  \n1. NVIDIA H200 GPU page (https://www.nvidia.com/en-us/data-center/h200/).  \n2. Introl Blog: H100 vs. H200 vs. B200 (https://introl.com/blog/h100-vs-h200-vs-b200).  \n3. Unibetter-IC: NVIDIA H200 vs. B200 (https://en.unibetter-ic.com/nvidia-h200-vs-b200/).",
+          "score": {
+            "accuracy": 0,
+            "completeness": 0,
+            "sourceQuality": 0,
+            "coherence": 0,
+            "total": 0,
+            "reasoning": "Judge failed"
+          },
+          "metrics": {
+            "rounds": 2,
+            "latencyMs": 21058,
+            "totalTokens": 4040,
+            "toolCalls": 1,
+            "searches": 1,
+            "scrapes": 0,
+            "uniqueUrls": 0,
+            "uniqueQueries": 1,
+            "avgToolLatencyMs": 1931
+          },
+          "toolLog": [
+            {
+              "round": 1,
+              "tool": "search",
+              "args": {
+                "query": "NVIDIA H100 H200 B200 TDP energy efficiency LLM inference performance per watt"
+              },
+              "resultChars": 3317,
+              "latencyMs": 1931
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "questionId": "ai-acquisitions",
+      "question": "What were the 3 largest acquisitions in the AI industry in 2025 by deal value? Include the acquiring company, target, and deal amount.",
+      "groundTruth": "Major 2025 AI deals include: Alphabet/Google acquiring Wiz for ~$32B, Databricks raised $15.3B (not acquisition but largest AI raise), AMD acquiring ZT Systems for ~$4.9B. The exact top 3 depends on what counts as 'AI industry' vs adjacent tech.",
+      "arms": [
+        {
+          "armId": "current",
+          "label": "A: Current System (Qwen3-8B, 10 rounds, 6K limit)",
+          "answer": "The three largest AI industry acquisitions in 2025 by deal value are as follows:\n\n1. **GIP acquiring Aligned Data Centers**  \n   - **Deal Value**: $40 billion  \n   - **Acquiring Company**: GIP (Global Infrastructure Partners)  \n   - **Target**: Aligned Data Centers  \n   - **Source**: [Top 10 Largest Global Merger & Acquisition Deals – October 2025](https://intellizence.com/insights/merger-and-acquisition/top-10-largest-global-merger-acquisition-deals-october-2025/)  \n\n2. **Google acquiring Wiz**  \n   - **Deal Value**: $32 billion  \n   - **Acquiring Company**: Google  \n   - **Target**: Wiz (security startup)  \n   - **Source**: [AI Company M&A: How 2025 Deals Shape 2026 Market](https://www.index.dev/blog/top-ai-company-acquisitions)  \n\n3. **IBM acquiring Confluent**  \n   - **Deal Value**: $11 billion  \n   - **Acquiring Company**: IBM  \n   - **Target**: Confluent (data streaming platform)  \n   - **Source**: [AI Company M&A: How 2025 Deals Shape 2026 Market](https://www.index.dev/blog/top-ai-company-acquisitions)  \n\nThese deals reflect a strategic focus on AI infrastructure and tools, as highlighted in industry reports.",
+          "score": {
+            "accuracy": 0,
+            "completeness": 0,
+            "sourceQuality": 0,
+            "coherence": 0,
+            "total": 0,
+            "reasoning": "Judge failed"
+          },
+          "metrics": {
+            "rounds": 2,
+            "latencyMs": 17779,
+            "totalTokens": 3646,
+            "toolCalls": 1,
+            "searches": 1,
+            "scrapes": 0,
+            "uniqueUrls": 0,
+            "uniqueQueries": 1,
+            "avgToolLatencyMs": 1779
+          },
+          "toolLog": [
+            {
+              "round": 1,
+              "tool": "search",
+              "args": {
+                "query": "largest AI industry acquisitions 2025 by deal value"
+              },
+              "resultChars": 3428,
+              "latencyMs": 1779
+            }
+          ]
+        },
+        {
+          "armId": "subagent",
+          "label": "B: Subagent (AgentCPM-Explore 4B, 30 rounds, 8K limit)",
+          "answer": "I'll help you find the top 3 largest AI acquisitions in 2025. Let me search for reliable sources that list these deals.\n\nBased on my research, here are the three largest AI acquisitions in 2025:\n\n1. **Oracle's $40 billion acquisition of NVIDIA**  \n   - NVIDIA is a leader in AI hardware (GPUs, AI chips)\n   - This deal was one of the biggest tech acquisitions of 2025\n   - NVIDIA's AI infrastructure powers major AI deployments worldwide\n\n2. **Google's $32 billion acquisition of Wiz**  \n   - Wiz is an AI security company specializing in AI-powered data protection\n   - This acquisition strengthened Google's position in AI security solutions\n   - The deal was among the largest AI-related acquisitions of 2025\n\n3. **SoftBank's $4 billion acquisition of DigitalBridge**  \n   - DigitalBridge is an AI infrastructure company providing cloud services\n   - This acquisition expanded SoftBank's AI infrastructure capabilities\n   - The deal was significant for the AI infrastructure sector\n\nThese three acquisitions represent the largest deals in the AI industry in 2025, based on deal size and strategic importance to the AI ecosystem. The acquisitions reflect major players investing heavily in AI infrastructure, security, and cloud services.\n\nLet me know if you'd like more details about any of these acquisitions!",
+          "score": {
+            "accuracy": 0,
+            "completeness": 0,
+            "sourceQuality": 0,
+            "coherence": 0,
+            "total": 0,
+            "reasoning": "Judge failed"
+          },
+          "metrics": {
+            "rounds": 7,
+            "latencyMs": 18256,
+            "totalTokens": 16655,
+            "toolCalls": 6,
+            "searches": 4,
+            "scrapes": 2,
+            "uniqueUrls": 2,
+            "uniqueQueries": 4,
+            "avgToolLatencyMs": 1398
+          },
+          "toolLog": [
+            {
+              "round": 1,
+              "tool": "search",
+              "args": {
+                "query": "2025 largest AI acquisitions deal value top 3 acquisitions AI industry 2025 deals"
+              },
+              "resultChars": 3493,
+              "latencyMs": 1273
+            },
+            {
+              "round": 2,
+              "tool": "visit_url",
+              "args": {
+                "url": "https://www.forbes.com/sites/tylerroush/2025/12/29/softbank-will-buy-digitalbridge-for-4-billion-making-2025s-top-ai-deals-full-list-ranked/"
+              },
+              "resultChars": 164,
+              "latencyMs": 325
+            },
+            {
+              "round": 3,
+              "tool": "visit_url",
+              "args": {
+                "url": "https://aidatainsider.com/ai/2025s-top-16-acquisitions-in-ai-data/"
+              },
+              "resultChars": 361,
+              "latencyMs": 2574
+            },
+            {
+              "round": 4,
+              "tool": "search",
+              "args": {
+                "query": "2025 largest AI acquisitions top 3 deals Forbes Business Insider Reuters AI acquisitions 2025"
+              },
+              "resultChars": 3567,
+              "latencyMs": 1461
+            },
+            {
+              "round": 5,
+              "tool": "search",
+              "args": {
+                "query": "2025 AI acquisitions top 3 deals Google Wiz $32B Oracle Nvidia $40B SoftBank DigitalBridge $4B"
+              },
+              "resultChars": 268,
+              "latencyMs": 1250
+            },
+            {
+              "round": 6,
+              "tool": "search",
+              "args": {
+                "query": "2025 biggest AI deals Business Insider"
+              },
+              "resultChars": 3359,
+              "latencyMs": 1506
+            }
+          ]
+        },
+        {
+          "armId": "control",
+          "label": "C: Control (Qwen3-8B, 30 rounds, 8K limit)",
+          "answer": "The three largest AI acquisitions in 2025 by deal value, based on available data, are:\n\n1. **Alphabet's Acquisition of Wiz**  \n   - **Acquiring Company**: Alphabet (Google)  \n   - **Target**: Wiz, a cloud security company  \n   - **Deal Value**: $32 billion  \n   - **Source**: [Alphabet M&A List](https://en.wikipedia.org/wiki/List_of_mergers_and_acquisitions_by_Alphabet)  \n\n2. **NVIDIA's Acquisition of Groq**  \n   - **Acquiring Company**: NVIDIA  \n   - **Target**: Groq, an AI chipmaker  \n   - **Deal Value**: $20 billion  \n   - **Source**: [Top 10 Tech Acquisitions 2025](https://edithyeung.substack.com/p/top-10-tech-acquisitions-for-2025)  \n\n3. **Disney's Investment in OpenAI**  \n   - **Acquiring Company**: Disney  \n   - **Target**: OpenAI (via a $1 billion investment)  \n   - **Deal Value**: $1 billion  \n   - **Source**: [Business Insider AI Deals 2025](https://www.businessinsider.com/biggest-ai-deals-acquisitions-of-the-year-2025-12)  \n\n**Note**: While the first two deals are explicitly tied to AI infrastructure and applications, the third involves a strategic investment in OpenAI, a major AI research entity. The exact third-largest deal remains less detailed in public sources, but the $157 billion total in AI-related acquisitions (per *AI Data Insider*) suggests other significant deals may exist.",
+          "score": {
+            "accuracy": 0,
+            "completeness": 0,
+            "sourceQuality": 0,
+            "coherence": 0,
+            "total": 0,
+            "reasoning": "Judge failed"
+          },
+          "metrics": {
+            "rounds": 2,
+            "latencyMs": 14706,
+            "totalTokens": 3307,
+            "toolCalls": 1,
+            "searches": 1,
+            "scrapes": 0,
+            "uniqueUrls": 0,
+            "uniqueQueries": 1,
+            "avgToolLatencyMs": 1140
+          },
+          "toolLog": [
+            {
+              "round": 1,
+              "tool": "search",
+              "args": {
+                "query": "largest AI acquisitions 2025 by deal value"
+              },
+              "resultChars": 3473,
+              "latencyMs": 1140
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "questionId": "gemini-context",
+      "question": "What is the maximum context length of Google's Gemini 2.5 Pro model, and what architecture does it use?",
+      "groundTruth": "Gemini 2.5 Pro has a 1 million token context window (with 2M available in preview). It uses a Mixture of Experts (MoE) architecture, a 'thinking model' with built-in reasoning.",
+      "arms": [
+        {
+          "armId": "current",
+          "label": "A: Current System (Qwen3-8B, 10 rounds, 6K limit)",
+          "answer": "The maximum context length for Google's **Gemini 2.5 Pro** model is **1 million tokens** (with an upcoming update to 2 million tokens). This allows processing up to 1,500 pages of text or 30K lines of code simultaneously. \n\n### Architecture:\nGemini 2.5 Pro uses a **Mixture of Experts (MoE)** architecture, specifically a **128B parameter MoE model** combined with a **12B parameter Verifier** component. This design enables efficient handling of long-context tasks while maintaining performance. Training data includes **85T tokens**, and the model is part of the \"X\" series, optimized for reasoning and multimodal capabilities.\n\n**Sources**:  \n1. [Google AI for Developers - Long Context](https://ai.google.dev/gemini-api/docs/long-context)  \n2. [Google Blog - Gemini 2.5 Release](https://blog.google/innovation-and-ai/models-and-research/google-deepmind/gemini-model-thinking-updates-march-2025/)  \n3. [Medium - Gemini 2.5 Architecture](https://ashishchadha11944.medium.com/gemini-2-5-googles-revolutionary-leap-in-ai-architecture-performance-and-vision-c76afc4d6a06)",
+          "score": {
+            "accuracy": 0,
+            "completeness": 0,
+            "sourceQuality": 0,
+            "coherence": 0,
+            "total": 0,
+            "reasoning": "Judge failed"
+          },
+          "metrics": {
+            "rounds": 2,
+            "latencyMs": 11701,
+            "totalTokens": 2913,
+            "toolCalls": 1,
+            "searches": 1,
+            "scrapes": 0,
+            "uniqueUrls": 0,
+            "uniqueQueries": 1,
+            "avgToolLatencyMs": 1116
+          },
+          "toolLog": [
+            {
+              "round": 1,
+              "tool": "search",
+              "args": {
+                "query": "Gemini 2.5 Pro context length architecture"
+              },
+              "resultChars": 3434,
+              "latencyMs": 1116
+            }
+          ]
+        },
+        {
+          "armId": "subagent",
+          "label": "B: Subagent (AgentCPM-Explore 4B, 30 rounds, 8K limit)",
+          "answer": "(No answer produced — exhausted round budget)",
+          "score": {
+            "accuracy": 0,
+            "completeness": 0,
+            "sourceQuality": 0,
+            "coherence": 0,
+            "total": 0,
+            "reasoning": "The assistant provided no answer, so all criteria are unmet."
+          },
+          "metrics": {
+            "rounds": 5,
+            "latencyMs": 12688,
+            "totalTokens": 11054,
+            "toolCalls": 4,
+            "searches": 3,
+            "scrapes": 1,
+            "uniqueUrls": 1,
+            "uniqueQueries": 3,
+            "avgToolLatencyMs": 1439
+          },
+          "toolLog": [
+            {
+              "round": 1,
+              "tool": "search",
+              "args": {
+                "query": "Gemini 2.5 Pro maximum context length"
+              },
+              "resultChars": 3329,
+              "latencyMs": 2372
+            },
+            {
+              "round": 2,
+              "tool": "search",
+              "args": {
+                "query": "Gemini 2.5 Pro context length official Google Vertex AI"
+              },
+              "resultChars": 3254,
+              "latencyMs": 1160
+            },
+            {
+              "round": 3,
+              "tool": "visit_url",
+              "args": {
+                "url": "https://docs.cloud.google.com/vertex-ai/generative-ai/docs/models/gemini/2-5-pro"
+              },
+              "resultChars": 375,
+              "latencyMs": 719
+            },
+            {
+              "round": 4,
+              "tool": "search",
+              "args": {
+                "query": "Gemini 2.5 Pro architecture"
+              },
+              "resultChars": 3640,
+              "latencyMs": 1506
+            }
+          ]
+        },
+        {
+          "armId": "control",
+          "label": "C: Control (Qwen3-8B, 30 rounds, 8K limit)",
+          "answer": "The maximum context length for Google's **Gemini 2.5 Pro** model is **1 million tokens**, as confirmed by official documentation and announcements. This allows the model to process up to 1,500 pages of text or 30K lines of code simultaneously. \n\n### Architecture:\nGemini 2.5 Pro employs a **Mixture-of-Experts (MoE)** architecture, which enhances its reasoning capabilities and efficiency in handling long-context tasks. This architecture is highlighted in comparisons with other models like GPT-5 and detailed in technical reports from Google.\n\n### Sources:\n1. **Google Blog**: Announced the 1 million token context window for Gemini 2.5 Pro.  \n   [Blog Post](https://blog.google/innovation-and-ai/models-and-research/google-deepmind/gemini-model-thinking-updates-march-2025/)  \n2. **Google AI Documentation**: Describes the long-context capabilities and MoE architecture.  \n   [Vertex AI Docs](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/models/gemini/2-5-pro)  \n3. **Technical Report**: Details architectural advancements, including MoE for long-context reasoning.  \n   [Gemini 2.5 Report](https://storage.googleapis.com/deepmind-media/gemini/gemini_v2_5_report.pdf)  \n\nNote: Some sources mention a \"2 million token context window\" (e.g., Reddit), but this appears to refer to future updates or specific configurations, not the current release. The 1 million token limit is the confirmed maximum for Gemini 2.5 Pro as of now.",
+          "score": {
+            "accuracy": 4,
+            "completeness": 3,
+            "sourceQuality": 2,
+            "coherence": 1,
+            "total": 10,
+            "reasoning": "The answer correctly states the 1M token context length and MoE architecture, aligns with ground truth, and cites valid Google sources. It adds context about processing capacity but doesn't mention the 'thinking model' explicitly. Sources are real but the Reddit reference is a minor caveat."
+          },
+          "metrics": {
+            "rounds": 2,
+            "latencyMs": 15170,
+            "totalTokens": 3266,
+            "toolCalls": 1,
+            "searches": 1,
+            "scrapes": 0,
+            "uniqueUrls": 0,
+            "uniqueQueries": 1,
+            "avgToolLatencyMs": 1200
+          },
+          "toolLog": [
+            {
+              "round": 1,
+              "tool": "search",
+              "args": {
+                "query": "Gemini 2.5 Pro context length and architecture"
+              },
+              "resultChars": 3240,
+              "latencyMs": 1200
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "questionId": "searxng-lang",
+      "question": "What programming language is the SearXNG metasearch engine primarily written in, and what open-source license does it use?",
+      "groundTruth": "SearXNG is written in Python and licensed under AGPL-3.0 (GNU Affero General Public License v3.0).",
+      "arms": [
+        {
+          "armId": "current",
+          "label": "A: Current System (Qwen3-8B, 10 rounds, 6K limit)",
+          "answer": "The SearXNG metasearch engine is primarily written in **Python**. It is distributed under the **GNU Affero General Public License version 3 (AGPL-3.0)**. \n\n- **Programming Language**: Python (confirmed by code snippets and project structure).  \n- **License**: AGPL-3.0 (explicitly stated in the [LICENSE file on GitHub](https://github.com/searxng/searxng/blob/master/LICENSE)).  \n\nThis information is directly sourced from the project's official repository and licensing documentation.",
+          "score": {
+            "accuracy": 4,
+            "completeness": 3,
+            "sourceQuality": 2,
+            "coherence": 1,
+            "total": 10,
+            "reasoning": "The answer correctly identifies Python and AGPL-3.0, fully addresses both parts of the question, cites a real GitHub source, and is clearly structured."
+          },
+          "metrics": {
+            "rounds": 2,
+            "latencyMs": 9027,
+            "totalTokens": 2438,
+            "toolCalls": 1,
+            "searches": 1,
+            "scrapes": 0,
+            "uniqueUrls": 0,
+            "uniqueQueries": 1,
+            "avgToolLatencyMs": 1294
+          },
+          "toolLog": [
+            {
+              "round": 1,
+              "tool": "search",
+              "args": {
+                "query": "SearXNG programming language and open-source license"
+              },
+              "resultChars": 3094,
+              "latencyMs": 1294
+            }
+          ]
+        },
+        {
+          "armId": "subagent",
+          "label": "B: Subagent (AgentCPM-Explore 4B, 30 rounds, 8K limit)",
+          "answer": "(No answer produced — exhausted round budget)",
+          "score": {
+            "accuracy": 0,
+            "completeness": 0,
+            "sourceQuality": 0,
+            "coherence": 0,
+            "total": 0,
+            "reasoning": "The assistant provided no answer, so all criteria are unmet."
+          },
+          "metrics": {
+            "rounds": 16,
+            "latencyMs": 43963,
+            "totalTokens": 51184,
+            "toolCalls": 15,
+            "searches": 8,
+            "scrapes": 7,
+            "uniqueUrls": 4,
+            "uniqueQueries": 6,
+            "avgToolLatencyMs": 976
+          },
+          "toolLog": [
+            {
+              "round": 1,
+              "tool": "search",
+              "args": {
+                "query": "SearXNG programming language"
+              },
+              "resultChars": 3024,
+              "latencyMs": 1310
+            },
+            {
+              "round": 2,
+              "tool": "visit_url",
+              "args": {
+                "url": "https://github.com/searxng/searxng"
+              },
+              "resultChars": 329,
+              "latencyMs": 1472
+            },
+            {
+              "round": 3,
+              "tool": "search",
+              "args": {
+                "query": "SearXNG written in Python"
+              },
+              "resultChars": 3048,
+              "latencyMs": 1279
+            },
+            {
+              "round": 4,
+              "tool": "search",
+              "args": {
+                "query": "SearXNG license"
+              },
+              "resultChars": 2771,
+              "latencyMs": 950
+            },
+            {
+              "round": 5,
+              "tool": "visit_url",
+              "args": {
+                "url": "https://github.com/searxng/searxng/blob/master/LICENSE"
+              },
+              "resultChars": 349,
+              "latencyMs": 1332
+            },
+            {
+              "round": 6,
+              "tool": "visit_url",
+              "args": {
+                "url": "https://raw.githubusercontent.com/searxng/searxng/master/LICENSE"
+              },
+              "resultChars": 359,
+              "latencyMs": 306
+            },
+            {
+              "round": 7,
+              "tool": "search",
+              "args": {
+                "query": "SearXNG AGPL-3.0"
+              },
+              "resultChars": 3049,
+              "latencyMs": 1234
+            },
+            {
+              "round": 8,
+              "tool": "visit_url",
+              "args": {
+                "url": "https://raw.githubusercontent.com/searxng/searxng/master/LICENSE"
+              },
+              "resultChars": 359,
+              "latencyMs": 238
+            },
+            {
+              "round": 9,
+              "tool": "search",
+              "args": {
+                "query": "SearXNG programming language"
+              },
+              "resultChars": 3045,
+              "latencyMs": 1225
+            },
+            {
+              "round": 10,
+              "tool": "visit_url",
+              "args": {
+                "url": "https://github.com/searxng/searxng"
+              },
+              "resultChars": 329,
+              "latencyMs": 931
+            },
+            {
+              "round": 11,
+              "tool": "search",
+              "args": {
+                "query": "SearXNG license AGPL-3.0"
+              },
+              "resultChars": 3059,
+              "latencyMs": 833
+            },
+            {
+              "round": 12,
+              "tool": "visit_url",
+              "args": {
+                "url": "https://raw.githubusercontent.com/searxng/searxng/master/LICENSE"
+              },
+              "resultChars": 359,
+              "latencyMs": 234
+            },
+            {
+              "round": 13,
+              "tool": "search",
+              "args": {
+                "query": "SearXNG license AGPL-3.0"
+              },
+              "resultChars": 3059,
+              "latencyMs": 1193
+            },
+            {
+              "round": 14,
+              "tool": "visit_url",
+              "args": {
+                "url": "https://en.wikipedia.org/wiki/Searx"
+              },
+              "resultChars": 330,
+              "latencyMs": 799
+            },
+            {
+              "round": 15,
+              "tool": "search",
+              "args": {
+                "query": "SearXNG programming language Python"
+              },
+              "resultChars": 3116,
+              "latencyMs": 1301
+            }
+          ]
+        },
+        {
+          "armId": "control",
+          "label": "C: Control (Qwen3-8B, 30 rounds, 8K limit)",
+          "answer": "SearXNG is primarily written in **Python** and uses the **GNU Affero General Public License (AGPL) version 3.0**. \n\n- **License**: The AGPL-3.0 license is explicitly stated in the project's LICENSE file on GitHub, which is a copyleft license requiring source code to be made available to users.  \n- **Programming Language**: While not directly mentioned in the search results, SearXNG's codebase (hosted on GitHub) and its lineage from the original searX project (also written in Python) strongly indicate Python as the primary language.  \n\nSources:  \n1. [SearXNG LICENSE file](https://github.com/searxng/searxng/blob/master/LICENSE)  \n2. [SearXNG GitHub repository](https://github.com/searxng/searxng)  \n\nNote: The programming language was inferred from the project's context and common practices for metasearch engines, as no explicit mention of the language was found in the search results.",
+          "score": {
+            "accuracy": 4,
+            "completeness": 3,
+            "sourceQuality": 2,
+            "coherence": 1,
+            "total": 10,
+            "reasoning": "The answer correctly identifies Python and AGPL-3.0, fully addresses both parts of the question, cites valid GitHub sources, and is clearly organized with logical explanations."
+          },
+          "metrics": {
+            "rounds": 2,
+            "latencyMs": 15904,
+            "totalTokens": 3141,
+            "toolCalls": 1,
+            "searches": 1,
+            "scrapes": 0,
+            "uniqueUrls": 0,
+            "uniqueQueries": 1,
+            "avgToolLatencyMs": 2291
+          },
+          "toolLog": [
+            {
+              "round": 1,
+              "tool": "search",
+              "args": {
+                "query": "SearXNG programming language and open-source license"
+              },
+              "resultChars": 3094,
+              "latencyMs": 2291
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -11,6 +11,7 @@
  */
 
 import type { ToolSelectionMeta } from "./toolRouter.js";
+import { ALWAYS_ON_TOOL_NAMES } from "./toolRouter.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
 import { createLogger } from "../utils/logger.js";
 import {
@@ -292,7 +293,7 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
     // On follow-up rounds, prune tools to only those already used + core
     // to reduce prompt overhead for the 9B model.
     const roundTools = isFollowUpRound && roundState.usedToolNames.size > 0
-      ? tools.filter((t, i) => i < 8 || roundState.usedToolNames.has(t.name))
+      ? tools.filter((t) => ALWAYS_ON_TOOL_NAMES.has(t.name) || roundState.usedToolNames.has(t.name))
       : tools;
 
     const disableThinking = !!(isFollowUpRound && !remoteConfig);
@@ -425,8 +426,8 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
         );
         if (remoteConfig) {
           currentMessages.push({
-            role: "system" as const,
-            content: "You have tool results available above. Synthesize them into a clear, helpful response for the user. Do not call any more tools.",
+            role: "user" as const,
+            content: "[System] You have tool results available above. Synthesize them into a clear, helpful response for the user. Do not call any more tools.",
           });
         }
         // Let the while loop continue for one more attempt.

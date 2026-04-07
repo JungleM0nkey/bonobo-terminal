@@ -230,7 +230,7 @@ export async function isSummarizerAvailable(): Promise<boolean> {
 // compaction mode (when the LLM slot is free between chat rounds).
 // ---------------------------------------------------------------------------
 
-const LOCAL_SUMMARIZE_TIMEOUT_MS = 10_000;
+const LOCAL_SUMMARIZE_TIMEOUT_MS = 3_000;
 
 /**
  * Summarize text using the local 9B model via ik_llama.cpp.

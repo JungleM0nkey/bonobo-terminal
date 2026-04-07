@@ -5,6 +5,7 @@ import { ALL_PRESETS, resolveApiKey } from "../config/modelPresets.js";
 import { SERVER_DATA_DIR } from "../config/paths.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
 import { createLogger } from "../utils/logger.js";
+import { getProxyForUrl } from "../config/proxyConfig.js";
 
 const log = createLogger("providers");
 const syntheticRoutes = new Hono();
@@ -96,10 +97,13 @@ syntheticRoutes.get("/synthetic/status", async (c) => {
   }
 
   try {
-    const modelsRes = await fetch(PROVIDERS.Synthetic.healthUrl(cfg.baseUrl), {
+    const modelsUrl = PROVIDERS.Synthetic.healthUrl(cfg.baseUrl);
+    const modelsProxy = getProxyForUrl(modelsUrl, "llm");
+    const modelsRes = await fetch(modelsUrl, {
       headers: { Authorization: `Bearer ${cfg.apiKey}` },
       signal: AbortSignal.timeout(10_000),
-    });
+      ...(modelsProxy ? { proxy: modelsProxy } : {}),
+    } as RequestInit);
 
     if (!modelsRes.ok) {
       return c.json({
@@ -115,10 +119,12 @@ syntheticRoutes.get("/synthetic/status", async (c) => {
     // Fetch quota (also free)
     let quota: { limit?: number; requests?: number; renewsAt?: string } | null = null;
     try {
+      const quotaProxy = getProxyForUrl("https://api.synthetic.new/v2/quotas", "llm");
       const quotaRes = await fetch("https://api.synthetic.new/v2/quotas", {
         headers: { Authorization: `Bearer ${cfg.apiKey}` },
         signal: AbortSignal.timeout(5_000),
-      });
+        ...(quotaProxy ? { proxy: quotaProxy } : {}),
+      } as RequestInit);
       if (quotaRes.ok) {
         const quotaData = (await quotaRes.json()) as {
           subscription?: { limit: number; requests: number; renewsAt: string };
@@ -158,10 +164,13 @@ syntheticRoutes.get("/synthetic/provider-status/:provider", async (c) => {
   }
 
   try {
-    const res = await fetch(meta.healthUrl(cfg.baseUrl), {
+    const healthUrl = meta.healthUrl(cfg.baseUrl);
+    const healthProxy = getProxyForUrl(healthUrl, "llm");
+    const res = await fetch(healthUrl, {
       headers: { Authorization: `Bearer ${cfg.apiKey}` },
       signal: AbortSignal.timeout(10_000),
-    });
+      ...(healthProxy ? { proxy: healthProxy } : {}),
+    } as RequestInit);
 
     if (!res.ok) {
       const status = res.status;
@@ -211,10 +220,13 @@ syntheticRoutes.put("/synthetic/api-key", async (c) => {
   }
 
   try {
-    const res = await fetch(meta.healthUrl(cfg.baseUrl), {
+    const verifyUrl = meta.healthUrl(cfg.baseUrl);
+    const verifyProxy = getProxyForUrl(verifyUrl, "llm");
+    const res = await fetch(verifyUrl, {
       headers: { Authorization: `Bearer ${cfg.apiKey}` },
       signal: AbortSignal.timeout(10_000),
-    });
+      ...(verifyProxy ? { proxy: verifyProxy } : {}),
+    } as RequestInit);
 
     if (!res.ok) {
       const status = res.status;

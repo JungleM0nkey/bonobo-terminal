@@ -8,6 +8,7 @@
  */
 
 import { getErrorMessage } from "./errorMessage.js";
+import { getProxyForUrl } from "../config/proxyConfig.js";
 
 export interface RemoteServiceClientConfig {
   /** Human-readable service name for error messages (e.g. "Qdrant"). */
@@ -57,14 +58,21 @@ export class RemoteServiceClient {
     const timer = setTimeout(() => controller.abort(), timeout);
 
     try {
+      const proxy = getProxyForUrl(url);
+      // Combine internal timeout with any caller-provided signal (e.g. round abort)
+      const signals = [controller.signal];
+      if (init?.signal) signals.push(init.signal as AbortSignal);
+      const signal = signals.length === 1 ? signals[0] : AbortSignal.any(signals);
+
       return await fetch(url, {
         ...init,
-        signal: controller.signal,
+        signal,
         headers: {
           ...this.defaultHeaders,
           ...init?.headers,
         },
-      });
+        ...(proxy ? { proxy } : {}),
+      } as RequestInit);
     } catch (err) {
       if (err instanceof Error && err.name === "AbortError") {
         throw new Error(

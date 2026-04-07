@@ -74,6 +74,8 @@ export interface InlineToolCall {
   error?: string;
   /** Real-time progress text from long-running tools (e.g., "Downloading 45%"). */
   progress?: string;
+  /** Which orchestrator round this tool call belongs to (1-based). */
+  round?: number;
 }
 
 

@@ -158,17 +158,41 @@ export function normalizeMarkdown(md: string): string {
   //    Only at start of line to avoid breaking anchor links like [](#foo).
   result = result.replace(/^(#{1,6})([^\s#\n])/gm, "$1 $2");
 
+  // 3.5. Ensure blank line AFTER headings when body text follows on the same line.
+  //      "## Access StatusPrevious SSH" → "## Access Status\n\nPrevious SSH"
+  //      "## Services Running on melmboxThe server" → "...melmbox\n\nThe server"
+  //      Detects sentence boundary via lowercase→Uppercase-lowercase transition.
+  //      Only fires on heading lines (^#{1,6}) to avoid false positives in prose.
+  result = result.replace(/^(#{1,6}\s+.+?[a-z])([A-Z][a-z])/gm, "$1\n\n$2");
+
   // 4. Split bold text acting as section headers from preceding prose.
   //    "text**Section Title**" → "text\n\n**Section Title**"
-  //    Only when bold starts with uppercase and is preceded by lowercase/digit/punctuation,
-  //    signaling a section break rather than inline emphasis.
-  result = result.replace(/([a-z0-9).\]"'])(\*\*[A-Z][a-zA-Z])/g, "$1\n\n$2");
+  //    Handles both uppercase and lowercase bold starts after headings/prose.
+  result = result.replace(/([a-z0-9).\]"':])(\*\*[A-Za-z])/g, "$1\n\n$2");
 
   // 5. Split inline list items from preceding text.
   //    "text- Item" → "text\n- Item"
   //    Only when - follows word-ending chars and the item starts with uppercase/bold/tilde.
   //    Avoids splitting hyphenated words ("high-performance") by requiring list-item-like start.
-  result = result.replace(/([a-zA-Z0-9).>\]"'])- (\*\*|[A-Z~`])/g, "$1\n- $2");
+  result = result.replace(/([a-zA-Z0-9).>\]"'`:])- (\*\*|[A-Z~`])/g, "$1\n- $2");
+
+  // 5.5. Split inline numbered list items from preceding text.
+  //      "either:1. The SSH" → "either:\n1. The SSH"
+  //      "text2. Second item" → "text\n2. Second item"
+  result = result.replace(/([a-zA-Z0-9).\]"':])(\d+\.\s+[A-Z])/g, "$1\n$2");
+
+  // 5.6. Ensure blank line before table start glued to preceding text.
+  //      "servers:| Server | IP |" → "servers:\n\n| Server | IP |"
+  //      Only fires when a word/punctuation char is immediately before the first pipe.
+  //      Excludes spaces and pipes to avoid splitting inside existing table cells.
+  result = result.replace(/([a-zA-Z0-9).\]"'`:])(\|\s*\w+\s*\|)/g, "$1\n\n$2");
+
+  // 5.7. Split concatenated markdown table rows.
+  //      "| col1 | col2 || val1 | val2 |" → "| col1 | col2 |\n| val1 | val2 |"
+  //      In standard markdown, || never appears — tables have rows on separate lines.
+  //      Concatenated || only occurs when the model omits newlines between table rows.
+  //      Lookahead ensures we're in a table context (dash, space, colon, or alphanumeric).
+  result = result.replace(/\|\|(?=[-\s:|A-Za-z\d])/g, "|\n|");
 
   // 6. Ensure blank line before OPENING code fences (those with a language identifier).
   //    "text\n```mermaid" → "text\n\n```mermaid"
@@ -192,7 +216,12 @@ export function normalizeMarkdown(md: string): string {
   //      concatenate statements without line breaks (e.g., "import osimport sys").
   result = repairCodeNewlines(result);
 
-  // 9. Collapse excessive blank lines (4+ newlines → 3, i.e. double blank line max)
+  // 9. Fix missing space after sentence-ending periods.
+  //    "running.I'm" → "running. I'm"
+  //    Only when preceded by 2+ lowercase letters (avoids abbreviations like U.S.A).
+  result = result.replace(/([a-z]{2})\.([A-Z])/g, "$1. $2");
+
+  // 10. Collapse excessive blank lines (4+ newlines → 3, i.e. double blank line max)
   result = result.replace(/\n{4,}/g, "\n\n\n");
 
   return result;

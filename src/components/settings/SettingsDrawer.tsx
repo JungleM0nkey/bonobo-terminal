@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef, useCallback } from "react";
-import { Drawer, PasswordInput, Switch, useMantineColorScheme, useComputedColorScheme } from "@mantine/core";
+import { Drawer, Loader, PasswordInput, Select, Switch, TextInput, useMantineColorScheme, useComputedColorScheme } from "@mantine/core";
 import {
   IconCpu,
   IconKey,
@@ -15,20 +15,28 @@ import {
   IconTools,
   IconVideo,
   IconApi,
+  IconBrain,
+  IconShield,
+  IconTerminal2,
 } from "@tabler/icons-react";
 import { ModelPanel } from "./ModelPanel";
+import { TERMINAL_THEMES } from "../terminal/terminalThemes";
 import { ExternalSourceSettings } from "./ExternalSourceSettings";
 import { InfrastructureSettings } from "./InfrastructureSettings";
 import { BuiltinToolsSection } from "./BuiltinToolsSection";
 import { ToolBudgetBar } from "./ToolBudgetBar";
 import { VideoModelSelector } from "./VideoModelSelector";
 import { ApiKeysSection } from "./ApiKeysSection";
+import { AgentsPanel } from "./AgentsPanel";
 import { useUIStore } from "../../stores/uiStore.js";
 import { useSettingsStore } from "../../stores/settingsStore.js";
+import { apiFetch, fetchJson } from "../../services/api.js";
 import { onAuthRequired } from "../../utils/events.js";
 import classes from "./SettingsDrawer.module.css";
 
-type SettingsTab = "local" | "remote" | "toolbox" | "general";
+interface ProxyRegion { id: string; label: string; url: string }
+
+type SettingsTab = "local" | "remote" | "toolbox" | "agents" | "general";
 
 type TabDef = { id: SettingsTab; label: string; icon: React.ReactNode };
 
@@ -39,6 +47,7 @@ const INFERENCE_TABS: TabDef[] = [
 
 const OTHER_TABS: TabDef[] = [
   { id: "toolbox", label: "Toolbox", icon: <IconTools size={14} /> },
+  { id: "agents", label: "Agents", icon: <IconBrain size={14} /> },
   { id: "general", label: "General", icon: <IconSettings size={14} /> },
 ];
 
@@ -52,11 +61,65 @@ export function SettingsDrawer() {
   const isDark = computedColorScheme === "dark";
   const [activeTab, setActiveTab] = useState<SettingsTab>("local");
   const settingsRequestedTab = useUIStore((s) => s.settingsRequestedTab);
+  const codeWordWrap = useUIStore((s) => s.codeWordWrap);
+  const terminalTheme = useUIStore((s) => s.terminalTheme);
+  const terminalFontSize = useUIStore((s) => s.terminalFontSize);
+  const [proxyUrl, setProxyUrl] = useState("");
+  const [proxyScope, setProxyScope] = useState("all");
+  const [proxyRegions, setProxyRegions] = useState<ProxyRegion[]>([]);
+  const [proxyLoaded, setProxyLoaded] = useState(false);
+  const [proxyTestResult, setProxyTestResult] = useState<{ ok: boolean; ip?: string; latencyMs?: number; error?: string } | null>(null);
+  const [proxyTesting, setProxyTesting] = useState(false);
+
+  // Fetch proxy config on mount
+  useEffect(() => {
+    fetchJson<{ proxyUrl: string | null; scope: string; regions: ProxyRegion[] }>("/api/vpn-gateway/proxy").then((data) => {
+      if (data?.proxyUrl) setProxyUrl(data.proxyUrl);
+      if (data?.scope) setProxyScope(data.scope);
+      if (data?.regions) setProxyRegions(data.regions);
+      setProxyLoaded(true);
+    }).catch(() => setProxyLoaded(true));
+  }, []);
+
+  // Save proxy config
+  const saveProxy = useCallback((url?: string, scope?: string) => {
+    const body: Record<string, unknown> = {};
+    if (url !== undefined) body.proxyUrl = url.trim() || null;
+    if (scope !== undefined) body.scope = scope;
+    apiFetch("/api/vpn-gateway/proxy", {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }).then((res) => {
+      if (!res.ok) setProxyTestResult({ ok: false, error: "Failed to save" });
+      else useUIStore.getState().signalProxyChanged();
+    }).catch(() => {
+      setProxyTestResult({ ok: false, error: "Failed to save" });
+    });
+    setProxyTestResult(null);
+  }, []);
+
+  // Test proxy connectivity
+  const testProxy = useCallback(async () => {
+    if (!proxyUrl.trim()) return;
+    setProxyTesting(true);
+    setProxyTestResult(null);
+    try {
+      const data = await fetchJson<{ ok: boolean; ip?: string; latencyMs?: number; error?: string }>(
+        "/api/vpn-gateway/proxy/test",
+        { method: "POST", body: JSON.stringify({ proxyUrl: proxyUrl.trim() }) },
+      );
+      setProxyTestResult(data ?? { ok: false, error: "No response" });
+    } catch {
+      setProxyTestResult({ ok: false, error: "Request failed" });
+    } finally {
+      setProxyTesting(false);
+    }
+  }, [proxyUrl]);
 
   // Apply requested tab when settings opens with a specific tab target
   useEffect(() => {
     if (settingsOpen && settingsRequestedTab) {
-      const valid: SettingsTab[] = ["local", "remote", "toolbox", "general"];
+      const valid: SettingsTab[] = ["local", "remote", "toolbox", "agents", "general"];
       if (valid.includes(settingsRequestedTab as SettingsTab)) {
         setActiveTab(settingsRequestedTab as SettingsTab);
       }
@@ -273,6 +336,8 @@ export function SettingsDrawer() {
           </>
         )}
 
+        {activeTab === "agents" && <AgentsPanel />}
+
         {activeTab === "general" && (
           <>
             <div className={classes.sectionLabel}>
@@ -299,9 +364,42 @@ export function SettingsDrawer() {
             <div className={classes.settingRow}>
               <span className={classes.settingLabel}>Word wrap</span>
               <Switch
-                checked={useUIStore((s) => s.codeWordWrap)}
+                checked={codeWordWrap}
                 onChange={(e) => useUIStore.getState().setCodeWordWrap(e.currentTarget.checked)}
                 size="sm"
+              />
+            </div>
+
+            <div className={classes.sectionDivider} />
+
+            <div className={classes.sectionLabel}>
+              <span className={classes.sectionLabelIcon}><IconTerminal2 size={13} /></span>
+              Terminal
+            </div>
+            <div className={classes.settingRow}>
+              <span className={classes.settingLabel}>Theme</span>
+              <Select
+                size="xs"
+                w={140}
+                radius={0}
+                data={TERMINAL_THEMES.map((t) => ({ value: t.id, label: t.label }))}
+                value={terminalTheme}
+                onChange={(v) => v && useUIStore.getState().setTerminalTheme(v)}
+                allowDeselect={false}
+                styles={{ input: { fontFamily: "var(--font-mono)", fontSize: 11 } }}
+              />
+            </div>
+            <div className={classes.settingRow}>
+              <span className={classes.settingLabel}>Font size</span>
+              <Select
+                size="xs"
+                w={80}
+                radius={0}
+                data={["10", "11", "12", "13", "14", "15", "16", "18", "20"]}
+                value={String(terminalFontSize)}
+                onChange={(v) => v && useUIStore.getState().setTerminalFontSize(Number(v))}
+                allowDeselect={false}
+                styles={{ input: { fontFamily: "var(--font-mono)", fontSize: 11 } }}
               />
             </div>
 
@@ -333,6 +431,92 @@ export function SettingsDrawer() {
               API Keys
             </div>
             <ApiKeysSection />
+
+            <div className={classes.sectionDivider} />
+
+            <div className={classes.sectionLabel}>
+              <span className={classes.sectionLabelIcon}><IconShield size={13} /></span>
+              VPN Proxy
+            </div>
+
+            {/* Region quick-select */}
+            {proxyRegions.length > 0 && (
+              <div className={classes.settingRow} style={{ gap: 4, flexWrap: "wrap" }}>
+                {proxyRegions.map((r) => (
+                  <button
+                    key={r.id}
+                    type="button"
+                    className={classes.proxyRegionBtn}
+                    data-active={proxyUrl === r.url || undefined}
+                    onClick={() => { setProxyUrl(r.url); saveProxy(r.url); }}
+                  >
+                    {r.label}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className={classes.proxyRegionBtn}
+                  data-active={!proxyUrl || undefined}
+                  onClick={() => { setProxyUrl(""); saveProxy(""); }}
+                >
+                  Off
+                </button>
+              </div>
+            )}
+
+            {/* Custom URL */}
+            <TextInput
+              value={proxyUrl}
+              onChange={(e) => { setProxyUrl(e.currentTarget.value); setProxyTestResult(null); }}
+              onBlur={(e) => {
+                // Skip save if focus is moving to a region button (blur fires before click)
+                if (e.relatedTarget instanceof HTMLButtonElement) return;
+                saveProxy(proxyUrl);
+              }}
+              placeholder={proxyLoaded ? "http://proxy:port" : "Loading..."}
+              size="xs"
+              styles={{
+                input: {
+                  fontFamily: "var(--font-mono)",
+                  fontSize: "10px",
+                  borderRadius: 0,
+                },
+              }}
+              rightSection={
+                proxyTesting
+                  ? <Loader size={10} />
+                  : proxyUrl.trim()
+                    ? <button type="button" className={classes.proxyTestBtn} onClick={testProxy}>Test</button>
+                    : null
+              }
+              rightSectionWidth={proxyUrl.trim() ? 40 : 0}
+            />
+
+            {/* Test result */}
+            {proxyTestResult && (
+              <div className={classes.proxyTestResult} data-ok={proxyTestResult.ok || undefined}>
+                {proxyTestResult.ok
+                  ? `Exit IP: ${proxyTestResult.ip} (${proxyTestResult.latencyMs}ms)`
+                  : `Failed: ${proxyTestResult.error}`
+                }
+              </div>
+            )}
+
+            {/* Scope selector */}
+            <Select
+              value={proxyScope}
+              onChange={(v) => { if (v) { setProxyScope(v); saveProxy(undefined, v); } }}
+              data={[
+                { value: "all", label: "All outbound requests" },
+                { value: "web", label: "Web scraping only" },
+                { value: "llm", label: "Remote LLM APIs only" },
+              ]}
+              size="xs"
+              description="Which requests go through the proxy"
+              styles={{
+                input: { fontFamily: "var(--font-mono)", fontSize: "10px", borderRadius: 0 },
+              }}
+            />
           </>
         )}
       </div>

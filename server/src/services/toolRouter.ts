@@ -27,6 +27,9 @@ const ALWAYS_ON_TOOLS: ToolDefinition[] = [
   ...META_TOOLS,
 ];
 
+/** Names of always-on tools — used by orchestrator to prune follow-up rounds safely. */
+export const ALWAYS_ON_TOOL_NAMES = new Set(ALWAYS_ON_TOOLS.map((t) => t.name));
+
 /** Tools available via find_tool/call_tool but NOT injected into <tools>.
  *  Removing a name from this set instantly restores keyword routing (rollback). */
 export const DISCOVERABLE_TOOL_NAMES = new Set([
@@ -71,7 +74,7 @@ export const TOOL_TRIGGERS: Array<{
   {
     label: "web",
     pattern:
-      /https?:\/\/|browse|scrape|web|search online|look up|url|website|page/i,
+      /https?:\/\/|\bbrowse\b|\bscrape\b|\bweb\b|search online|look up|\burl\b|website|\bpages?\b/i,
     tools: WEB_TOOLS,
   },
   {
@@ -174,7 +177,7 @@ function mcpToolToDefinition(tool: McpToolInfo): ToolDefinition {
 
 /** Patterns that suggest the user wants web/tool-related functionality. */
 const MCP_WEB_PATTERN =
-  /https?:\/\/|browse|scrape|web|search online|look up|url|website|page|crawl|research|investigate|find out|learn about|look into|check online/i;
+  /https?:\/\/|\bbrowse\b|\bscrape\b|\bweb\b|search online|look up|\burl\b|website|\bpages?\b|crawl|research|investigate|find out|learn about|look into|check online/i;
 const MCP_TOOL_PATTERN =
   /find.*tool|discover|what can you|is there a way|available tools|mcp/i;
 

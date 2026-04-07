@@ -11,7 +11,7 @@ export function parseSSELines(text: string): string[] {
   const lines = text.split("\n");
   for (const line of lines) {
     if (line.startsWith("data: ")) {
-      results.push(line.slice(6).trim());
+      results.push(line.slice(6));
     }
   }
   return results;
@@ -40,7 +40,7 @@ export class SSELineBuffer {
     const results: string[] = [];
     for (const line of lines) {
       if (line.startsWith("data: ")) {
-        results.push(line.slice(6).trim());
+        results.push(line.slice(6));
       }
     }
     return results;
@@ -54,7 +54,7 @@ export class SSELineBuffer {
     const line = this.partial;
     this.partial = "";
     if (line.startsWith("data: ")) {
-      return [line.slice(6).trim()];
+      return [line.slice(6)];
     }
     return [];
   }

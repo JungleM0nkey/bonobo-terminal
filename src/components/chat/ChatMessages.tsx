@@ -1,9 +1,11 @@
-import { useRef, useEffect, useCallback, type Ref } from "react";
+import { useRef, useEffect, useCallback, useState, type Ref } from "react";
 import { Stack, ScrollArea } from "@mantine/core";
+import { IconArrowDown } from "@tabler/icons-react";
 import { ChatMessage } from "./ChatMessage";
 import type { ChatMessage as ChatMessageType, InlineToolCall } from "../../types/chat";
 import type { RiskTier } from "../../types/tools";
 import { useUIStore } from "../../stores/uiStore.js";
+import classes from "./ChatMessages.module.css";
 
 interface PendingApprovalEntry {
   toolCall: InlineToolCall & { riskTier?: RiskTier; approvalIndex?: number; approvalTotal?: number };
@@ -23,12 +25,24 @@ interface ChatMessagesProps {
 export function ChatMessages({ messages, streamingMessageId, model, pendingApprovals, contentRef }: ChatMessagesProps) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const userScrolledUp = useRef(false);
+  const [showScrollBtn, setShowScrollBtn] = useState(false);
+  const lastScrollTime = useRef(0);
+  const scrollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const handleScroll = useCallback(() => {
     const vp = viewportRef.current;
     if (!vp) return;
     const distanceFromBottom = vp.scrollHeight - vp.scrollTop - vp.clientHeight;
     userScrolledUp.current = distanceFromBottom > 100;
+    setShowScrollBtn(distanceFromBottom > 200);
+  }, []);
+
+  const scrollToBottom = useCallback(() => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+    userScrolledUp.current = false;
+    setShowScrollBtn(false);
+    vp.scrollTo({ top: vp.scrollHeight, behavior: "smooth" });
   }, []);
 
   const approvalCount = pendingApprovals?.length ?? 0;
@@ -41,8 +55,54 @@ export function ChatMessages({ messages, streamingMessageId, model, pendingAppro
       userScrolledUp.current = false;
     }
     if (userScrolledUp.current) return;
-    vp.scrollTo({ top: vp.scrollHeight, behavior: streamingMessageId ? "instant" : "smooth" });
+    setShowScrollBtn(false);
+
+    const doScroll = () => {
+      vp.scrollTo({ top: vp.scrollHeight, behavior: streamingMessageId ? "instant" : "smooth" });
+      lastScrollTime.current = Date.now();
+    };
+
+    // During streaming, throttle scroll-to-bottom to at most every 150ms.
+    // Approvals always scroll immediately (approvalCount check above already cleared userScrolledUp).
+    if (streamingMessageId && approvalCount === 0) {
+      const THROTTLE_MS = 150;
+      const elapsed = Date.now() - lastScrollTime.current;
+      if (elapsed >= THROTTLE_MS) {
+        // Enough time passed — scroll now
+        if (scrollTimeoutRef.current) {
+          clearTimeout(scrollTimeoutRef.current);
+          scrollTimeoutRef.current = null;
+        }
+        doScroll();
+      } else {
+        // Schedule a scroll for the remaining time (if not already scheduled)
+        if (!scrollTimeoutRef.current) {
+          scrollTimeoutRef.current = setTimeout(() => {
+            scrollTimeoutRef.current = null;
+            if (!userScrolledUp.current) {
+              doScroll();
+            }
+          }, THROTTLE_MS - elapsed);
+        }
+      }
+    } else {
+      // Not streaming — scroll immediately as before
+      if (scrollTimeoutRef.current) {
+        clearTimeout(scrollTimeoutRef.current);
+        scrollTimeoutRef.current = null;
+      }
+      doScroll();
+    }
   }, [messages.length, messages[messages.length - 1]?.content, messages[messages.length - 1]?.inlineToolCalls?.length, streamingMessageId, approvalCount]);
+
+  // Clean up pending scroll timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (scrollTimeoutRef.current) {
+        clearTimeout(scrollTimeoutRef.current);
+      }
+    };
+  }, []);
 
   // Listen for scroll-to-message signals from the 3D memory graph (via store)
   const scrollToMessageIndex = useUIStore((s) => s.scrollToMessageIndex);
@@ -69,7 +129,13 @@ export function ChatMessages({ messages, streamingMessageId, model, pendingAppro
   }, [scrollToMessageIndex, clearScrollToMessage, messages.length]);
 
   if (messages.length === 0) {
-    return <div style={{ height: "100%" }} />;
+    return (
+      <div className={classes.emptyState}>
+        <div className={classes.emptyLabel}>
+          {model || ""}
+        </div>
+      </div>
+    );
   }
 
   // Only show regenerate on the last assistant message
@@ -82,19 +148,31 @@ export function ChatMessages({ messages, streamingMessageId, model, pendingAppro
   }
 
   return (
-    <ScrollArea h="100%" viewportRef={viewportRef} type="auto" onScrollPositionChange={handleScroll}>
-      <Stack gap={0} ref={contentRef}>
-        {messages.map((msg, idx) => (
-          <div key={msg.id} data-message-index={idx}>
-            <ChatMessage
-              message={msg}
-              isStreaming={msg.id === streamingMessageId}
-              model={model}
-              pendingApprovals={msg.id === lastAssistantId ? pendingApprovals : undefined}
-            />
-          </div>
-        ))}
-      </Stack>
-    </ScrollArea>
+    <div style={{ position: "relative", height: "100%" }}>
+      <ScrollArea h="100%" viewportRef={viewportRef} type="auto" onScrollPositionChange={handleScroll}>
+        <Stack gap={0} ref={contentRef}>
+          {messages.map((msg, idx) => (
+            <div key={msg.id} data-message-index={idx}>
+              <ChatMessage
+                message={msg}
+                isStreaming={msg.id === streamingMessageId}
+                model={model}
+                pendingApprovals={msg.id === lastAssistantId ? pendingApprovals : undefined}
+              />
+            </div>
+          ))}
+        </Stack>
+      </ScrollArea>
+      {showScrollBtn && (
+        <button
+          type="button"
+          className={classes.scrollToBottom}
+          onClick={scrollToBottom}
+          aria-label="Scroll to bottom"
+        >
+          <IconArrowDown size={16} />
+        </button>
+      )}
+    </div>
   );
 }

@@ -93,6 +93,7 @@ ChatInput → POST /api/chat → chat.ts → chatOrchestrator.ts
 | `ssh.ts` | `/api/ssh` | SSH connection management |
 | `knowledge.ts` | `/api/knowledge` | Document ingestion for RAG knowledge base |
 | `benchmarks.ts` | `/api/benchmarks` | Streaming performance benchmarks |
+| `agents.ts` | `/api/agents` | Sub-agent model config (list/update/reset, Ollama model discovery) |
 
 ### LLM Integration
 
@@ -354,6 +355,22 @@ Interactive architecture visualization built with React Flow (`@xyflow/react`). 
 
 **Behaviors:** Hover highlights connected nodes and dims others. Click opens detail panel with description, status, and component list. Live status from melmbox probes (embedding/summarizer online/offline). Polls every 30s + instant refresh on model state changes.
 
+### Chat Streaming UX
+
+**Typing indicator:** When `isStreaming && !hasAnyContent` (waiting for first token), three pulsing teal dots appear in the assistant message (`ChatMessage.module.css:typingIndicator`). Replaces the previous empty message state during TTFT.
+
+**Scroll-to-bottom button:** Floating circular FAB appears when user scrolls >200px from bottom (`ChatMessages.tsx:scrollToBottom`). Auto-hides when auto-scroll kicks in. Entrance animation: 150ms fade+translate.
+
+**Auto-scroll throttle:** During streaming, scroll-to-bottom fires at most every 150ms (was every RAF frame). Approvals force-scroll immediately. Throttle state tracked via `lastScrollTime` ref with scheduled fallback timeout.
+
+**Store flush throttle:** `streamCallbacks.ts:scheduleFlush` uses `setTimeout(80ms)` instead of `requestAnimationFrame` (~16ms). Reduces Zustand store allocations from ~200/response to ~40/response. Field renamed from `rafId` to `flushTimerId`.
+
+**Tool call round numbers:** Each `tool_calls` SSE event increments a `toolRound` counter in `StreamState`. Round number stored on each `InlineToolCall`. "Round N" dividers appear between tool call groups from different rounds in `ChatMessage.tsx`.
+
+**Quick approve:** Pending tool calls show a teal checkmark `ActionIcon` directly on the collapsed header row (`ToolCallInline.tsx`). `e.stopPropagation()` prevents toggling the collapse. Deny button remains in expanded detail only.
+
+**Data URL stripping:** `chatService.ts:serializeHistory` replaces `data:image/*` URLs with `"[Image was attached to this message]"` text placeholders before serialization. Prevents re-sending ~1.3MB per image on every subsequent request.
+
 ### Frontend State
 
 Zustand store (`src/stores/appStore.ts`) with DRY mutation helpers (`updateConv`, `updateLastMsg`). Client-side persistence via Dexie (IndexedDB).
@@ -406,6 +423,52 @@ Markdown rendering uses **Streamdown** v2.4.0 with **Shiki** v4.0.2 for syntax h
 - `BuiltinToolsSection` — expandable list of keyword-triggered tool groups with `[active]`/`[cond.]`/`[remote]` badges
 - `ExternalSourceSettings` — unified MCP servers + CLI tools list with consistent card design, single add modal with type toggle
 - `InfrastructureSettings` — SSH hosts + active connections (collapsed by default)
+
+**Inference Tuning** (`InferenceTuning.tsx` — collapsible section in Local model panel):
+- Per-preset parameter overrides (GPU layers, context size, batch size, sampling, etc.)
+- Overrides persisted to `server/data/preset-overrides.json` via `PUT /api/llama/overrides/:presetId`
+- Debounced auto-save (600ms) with "Restart to apply" button when dirty
+- **Incompatibility guards:** Spec decoding is disabled (with tooltip) when native tool calling is active, vision model (mmproj) is loaded, or `useModelTemplate` is set. The `data-disabled` attribute dims the row.
+- Base values from `GET /api/llama/overrides?presetId=` include `specType`, `temperature`, `repeatPenalty`, `topP`, `minP`, `mmproj`, `useModelTemplate` — shown as placeholders instead of "default".
+
+**Settings Agents tab** (`AgentsPanel.tsx`):
+- Shows 6 sub-agent models grouped by host (Local Ollama / melmbox)
+- Each agent card: name, description, searchable model dropdown (populated from Ollama `/api/tags`)
+- Model sizes shown in dropdown options (right-aligned, faded)
+- Status dot on host group header (online/offline via Ollama `/api/show` probes)
+- Changes persisted to `server/data/agent-config.json` (atomic writes, requires server restart)
+- Reset button per-agent when overridden from default
+- Backend: `server/src/routes/agents.ts` — `GET /api/agents`, `GET /api/agents/ollama-models?host=`, `PUT /api/agents/:id`, `DELETE /api/agents/:id`
+
+**Settings General tab** — Terminal section:
+- Theme selector — 8 presets (Default, Dracula, Nord, Monokai, Catppuccin, Solarized, Tokyo Night, Gruvbox)
+- Font size selector — 10-20px
+- Both apply live to running terminal via `useUIStore` subscription in `useTerminal.ts`
+- Theme definitions: `src/components/terminal/terminalThemes.ts`
+
+### Terminal Panel
+
+Web terminal using **xterm.js 5.5.0** with PTY I/O via WebSocket (`/ws/terminal/:convId`).
+
+**Addons loaded:**
+| Addon | Package | Purpose |
+|-------|---------|---------|
+| FitAddon | `@xterm/addon-fit` | Auto-resize to container |
+| WebLinksAddon | `@xterm/addon-web-links` | Clickable URLs |
+| WebglAddon | `@xterm/addon-webgl` | GPU-accelerated rendering (canvas fallback) |
+| Unicode11Addon | `@xterm/addon-unicode11` | Proper emoji/CJK character widths |
+| LigaturesAddon | `@xterm/addon-ligatures` | JetBrains Mono font ligatures |
+| SearchAddon | `@xterm/addon-search` | Ctrl+Shift+F search with highlight |
+| ImageAddon | `xterm-addon-image` | Inline image rendering (Sixel/iTerm2/Kitty) |
+
+**Terminal search** (`TerminalSearch.tsx`): Ctrl+Shift+F toggles overlay in top-right corner. Incremental search-as-you-type with amber highlights. Enter/Shift+Enter for next/prev, Escape to close.
+
+**Live theming:** Terminal reads `terminalTheme` and `terminalFontSize` from `uiStore`. A Zustand `subscribe()` in `useTerminal.ts` applies changes instantly to the running xterm instance without restart.
+
+**Component files:**
+- `Terminal.tsx` — wrapper with search overlay + distro watermark
+- `TerminalSearch.tsx` + CSS — search overlay component
+- `terminalThemes.ts` — 8 ITheme preset definitions
 
 ### External Services
 

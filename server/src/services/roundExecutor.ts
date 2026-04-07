@@ -438,8 +438,12 @@ async function executeToolBatch(
     });
 
     // Track consecutive web_scrape failures for warning injection
-    if (tc.name === "web_scrape" && toolResult.status === "error") {
-      state.scrapeFailures++;
+    if (tc.name === "web_scrape") {
+      if (toolResult.status === "error") {
+        state.scrapeFailures++;
+      } else {
+        state.scrapeFailures = 0; // Reset — only consecutive failures trigger warning
+      }
     }
 
     // Notify frontend of tool result
@@ -474,7 +478,7 @@ function processStuckDetection(
     const content = typeof result?.content === "string" ? result.content : "";
     return (
       content.startsWith("[stderr]") ||
-      (content === "[exit code: 0]" && content.length < 20)
+      (content.startsWith("[exit code:") && content.length < 25)
     );
   });
 

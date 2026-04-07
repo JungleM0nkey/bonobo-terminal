@@ -64,12 +64,7 @@ export function RightPanel() {
   const diagramPanelSvg = useUIStore((s) => s.diagramPanelSvg);
   const closeDiagramPanel = useUIStore((s) => s.closeDiagramPanel);
   const recording = useUIStore((s) => s.recording);
-  const { vpnGatewayActive, toggling: vpnToggling, toggle: toggleVpn } = useVpnGateway();
-  const handleVpnToggle = useCallback(() => {
-    const action = vpnGatewayActive ? "disable" : "enable";
-    if (!window.confirm(`${action === "enable" ? "Enable" : "Disable"} VPN gateway? This will ${action === "enable" ? "route BIGBOX internet traffic through Hetzner VPS" : "restore direct internet routing"}.`)) return;
-    toggleVpn();
-  }, [vpnGatewayActive, toggleVpn]);
+  const { proxyActive } = useVpnGateway();
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
   const toggleUpdateModal = useCallback(() => setUpdateModalOpen((v) => !v), []);
 
@@ -230,17 +225,19 @@ export function RightPanel() {
               {recording ? <IconPlayerStop size={15} stroke={1.5} /> : <IconScreenShare size={15} stroke={1.5} />}
             </ActionIcon>
           </Tooltip>
-          <Tooltip label={vpnGatewayActive ? "VPN gateway: ON (Hetzner VPS)" : vpnGatewayActive === false ? "VPN gateway: OFF" : "VPN gateway: checking..."}>
+          <Tooltip label={proxyActive ? "VPN proxy: ON" : "VPN proxy: OFF"}>
             <ActionIcon
               variant="subtle"
               size="sm"
-              color={vpnGatewayActive ? "green" : undefined}
-              aria-label="Toggle VPN gateway"
-              onClick={handleVpnToggle}
-              loading={vpnToggling}
-              className={vpnGatewayActive ? classes.vpnActiveBtn : undefined}
+              color={proxyActive ? "green" : undefined}
+              aria-label="VPN proxy settings"
+              onClick={() => {
+                useUIStore.setState({ settingsRequestedTab: "general" });
+                if (!useUIStore.getState().settingsOpen) toggleSettings();
+              }}
+              className={proxyActive ? classes.vpnActiveBtn : undefined}
             >
-              {vpnGatewayActive ? <IconShieldLock size={15} stroke={1.5} /> : <IconShield size={15} stroke={1.5} />}
+              {proxyActive ? <IconShieldLock size={15} stroke={1.5} /> : <IconShield size={15} stroke={1.5} />}
             </ActionIcon>
           </Tooltip>
           <Tooltip label="ik_llama.cpp Updates">
@@ -347,7 +344,7 @@ export function RightPanel() {
           <div className={classes.updateToastContent} onClick={handleToastClick}>
             <div className={classes.updateToastTitle}>ik_llama.cpp update</div>
             <div className={classes.updateToastMeta}>
-              b{updateToast.latestBuild} available &middot; current: b{updateToast.currentBuild}
+              b{updateToast.latestBuild} available &middot; current: {typeof updateToast.currentBuild === "number" ? `b${updateToast.currentBuild}` : updateToast.currentBuild}
             </div>
           </div>
           <button className={classes.updateToastClose} onClick={dismissToast} aria-label="Dismiss">

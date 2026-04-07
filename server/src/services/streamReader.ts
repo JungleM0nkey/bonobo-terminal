@@ -143,6 +143,7 @@ export async function readLLMStream(
 
         // Forward thinking deltas to the client
         if (result.thinkingDelta) {
+          callbacks.markChunkReceived?.();
           await callbacks.onThinkingDelta(result.thinkingDelta);
           if (callbacks.isStreamClosed()) break;
         }
@@ -188,14 +189,19 @@ export async function readLLMStream(
           );
           if (rescued.length > 0) {
             log.info(`Rescued ${rescued.length} XML tool call(s) from content stream`);
+            hasToolCalls = true;
             for (let i = 0; i < rescued.length; i++) {
               const rc = rescued[i];
               interceptor.injectToolCall(i, rc.id, rc.name, rc.arguments);
             }
-            result.isToolCallComplete = true;
-            result.isDone = false;
-            // Fall through to the isToolCallComplete handler above
-            continue;
+            const shouldContinue = await callbacks.onToolCallsComplete(
+              interceptor.flushToolCalls(),
+              interceptor,
+              assistantContent,
+            );
+            if (shouldContinue) assistantContent = "";
+            streamDone = !shouldContinue;
+            break;
           }
           streamDone = true;
           break;

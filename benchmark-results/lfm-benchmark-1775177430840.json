@@ -1,0 +1,1179 @@
+{
+  "timestamp": "2026-04-03T00:50:30.839Z",
+  "toolRouting": {
+    "regex": [
+      {
+        "testId": "ssh-explicit",
+        "system": "regex",
+        "triggersMatched": [
+          "ssh"
+        ],
+        "toolsSelected": [
+          "exec_command",
+          "read_terminal",
+          "read_file",
+          "write_file",
+          "get_working_directory",
+          "web_scrape",
+          "query_url",
+          "batch_commands",
+          "save_memory",
+          "search_memory",
+          "run_code",
+          "find_tool",
+          "call_tool",
+          "ssh_connect",
+          "ssh_run",
+          "ssh_read_file"
+        ],
+        "expectedTriggers": [
+          "ssh"
+        ],
+        "mustIncludeTools": [
+          "ssh_connect",
+          "ssh_run"
+        ],
+        "triggerAccuracy": 1,
+        "toolAccuracy": 1,
+        "falsePositives": [],
+        "latencyMs": 0.3151989999999998
+      },
+      {
+        "testId": "code-search",
+        "system": "regex",
+        "triggersMatched": [
+          "search",
+          "discover"
+        ],
+        "toolsSelected": [
+          "exec_command",
+          "read_terminal",
+          "read_file",
+          "write_file",
+          "get_working_directory",
+          "web_scrape",
+          "query_url",
+          "batch_commands",
+          "save_memory",
+          "search_memory",
+          "run_code",
+          "find_tool",
+          "call_tool",
+          "search_code",
+          "find_files",
+          "search_code_structural"
+        ],
+        "expectedTriggers": [
+          "search"
+        ],
+        "mustIncludeTools": [
+          "search_code",
+          "find_files"
+        ],
+        "triggerAccuracy": 1,
+        "toolAccuracy": 1,
+        "falsePositives": [
+          "discover"
+        ],
+        "latencyMs": 0.1287400000001071
+      },
+      {
+        "testId": "web-url",
+        "system": "regex",
+        "triggersMatched": [
+          "web"
+        ],
+        "toolsSelected": [
+          "exec_command",
+          "read_terminal",
+          "read_file",
+          "write_file",
+          "get_working_directory",
+          "web_scrape",
+          "query_url",
+          "batch_commands",
+          "save_memory",
+          "search_memory",
+          "run_code",
+          "find_tool",
+          "call_tool",
+          "web_crawl",
+          "internet_search",
+          "search_web_index"
+        ],
+        "expectedTriggers": [
+          "web"
+        ],
+        "mustIncludeTools": [
+          "web_crawl"
+        ],
+        "triggerAccuracy": 1,
+        "toolAccuracy": 1,
+        "falsePositives": [],
+        "latencyMs": 0.13632899999993242
+      },
+      {
+        "testId": "internet-search",
+        "system": "regex",
+        "triggersMatched": [
+          "web",
+          "internet-search"
+        ],
+        "toolsSelected": [
+          "exec_command",
+          "read_terminal",
+          "read_file",
+          "write_file",
+          "get_working_directory",
+          "web_scrape",
+          "query_url",
+          "batch_commands",
+          "save_memory",
+          "search_memory",
+          "run_code",
+          "find_tool",
+          "call_tool",
+          "web_crawl",
+          "internet_search",
+          "search_web_index"
+        ],
+        "expectedTriggers": [
+          "web",
+          "internet-search"
+        ],
+        "mustIncludeTools": [
+          "internet_search"
+        ],
+        "triggerAccuracy": 1,
+        "toolAccuracy": 1,
+        "falsePositives": [],
+        "latencyMs": 0.09756000000015774
+      },
+      {
+        "testId": "knowledge-base",
+        "system": "regex",
+        "triggersMatched": [
+          "knowledge"
+        ],
+        "toolsSelected": [
+          "exec_command",
+          "read_terminal",
+          "read_file",
+          "write_file",
+          "get_working_directory",
+          "web_scrape",
+          "query_url",
+          "batch_commands",
+          "save_memory",
+          "search_memory",
+          "run_code",
+          "find_tool",
+          "call_tool",
+          "search_knowledge"
+        ],
+        "expectedTriggers": [
+          "knowledge"
+        ],
+        "mustIncludeTools": [
+          "search_knowledge"
+        ],
+        "triggerAccuracy": 1,
+        "toolAccuracy": 1,
+        "falsePositives": [],
+        "latencyMs": 0.07211000000097556
+      },
+      {
+        "testId": "mcp-connect",
+        "system": "regex",
+        "triggersMatched": [
+          "discover",
+          "mcp"
+        ],
+        "toolsSelected": [
+          "exec_command",
+          "read_terminal",
+          "read_file",
+          "write_file",
+          "get_working_directory",
+          "web_scrape",
+          "query_url",
+          "batch_commands",
+          "save_memory",
+          "search_memory",
+          "run_code",
+          "find_tool",
+          "call_tool",
+          "discover_tools",
+          "connect_mcp_server"
+        ],
+        "expectedTriggers": [
+          "mcp"
+        ],
+        "mustIncludeTools": [
+          "connect_mcp_server"
+        ],
+        "triggerAccuracy": 1,
+        "toolAccuracy": 1,
+        "falsePositives": [
+          "discover"
+        ],
+        "latencyMs": 0.09243900000001304
+      },
+      {
+        "testId": "ambiguous-deploy",
+        "system": "regex",
+        "triggersMatched": [],
+        "toolsSelected": [
+          "exec_command",
+          "read_terminal",
+          "read_file",
+          "write_file",
+          "get_working_directory",
+          "web_scrape",
+          "query_url",
+          "batch_commands",
+          "save_memory",
+          "search_memory",
+          "run_code",
+          "find_tool",
+          "call_tool"
+        ],
+        "expectedTriggers": [
+          "ssh"
+        ],
+        "mustIncludeTools": [
+          "ssh_connect",
+          "ssh_run"
+        ],
+        "triggerAccuracy": 0,
+        "toolAccuracy": 0,
+        "falsePositives": [],
+        "latencyMs": 0.09096999999928812
+      },
+      {
+        "testId": "ambiguous-analyze-logs",
+        "system": "regex",
+        "triggersMatched": [],
+        "toolsSelected": [
+          "exec_command",
+          "read_terminal",
+          "read_file",
+          "write_file",
+          "get_working_directory",
+          "web_scrape",
+          "query_url",
+          "batch_commands",
+          "save_memory",
+          "search_memory",
+          "run_code",
+          "find_tool",
+          "call_tool"
+        ],
+        "expectedTriggers": [
+          "search"
+        ],
+        "mustIncludeTools": [
+          "search_code"
+        ],
+        "triggerAccuracy": 0,
+        "toolAccuracy": 0,
+        "falsePositives": [],
+        "latencyMs": 0.07479899999998452
+      },
+      {
+        "testId": "ambiguous-architecture",
+        "system": "regex",
+        "triggersMatched": [],
+        "toolsSelected": [
+          "exec_command",
+          "read_terminal",
+          "read_file",
+          "write_file",
+          "get_working_directory",
+          "web_scrape",
+          "query_url",
+          "batch_commands",
+          "save_memory",
+          "search_memory",
+          "run_code",
+          "find_tool",
+          "call_tool"
+        ],
+        "expectedTriggers": [
+          "search"
+        ],
+        "mustIncludeTools": [
+          "search_code"
+        ],
+        "triggerAccuracy": 0,
+        "toolAccuracy": 0,
+        "falsePositives": [],
+        "latencyMs": 0.10270000000127766
+      },
+      {
+        "testId": "ambiguous-download",
+        "system": "regex",
+        "triggersMatched": [],
+        "toolsSelected": [
+          "exec_command",
+          "read_terminal",
+          "read_file",
+          "write_file",
+          "get_working_directory",
+          "web_scrape",
+          "query_url",
+          "batch_commands",
+          "save_memory",
+          "search_memory",
+          "run_code",
+          "find_tool",
+          "call_tool"
+        ],
+        "expectedTriggers": [],
+        "mustIncludeTools": [],
+        "triggerAccuracy": 1,
+        "toolAccuracy": 1,
+        "falsePositives": [],
+        "latencyMs": 0.09677999999985332
+      },
+      {
+        "testId": "ambiguous-compare",
+        "system": "regex",
+        "triggersMatched": [],
+        "toolsSelected": [
+          "exec_command",
+          "read_terminal",
+          "read_file",
+          "write_file",
+          "get_working_directory",
+          "web_scrape",
+          "query_url",
+          "batch_commands",
+          "save_memory",
+          "search_memory",
+          "run_code",
+          "find_tool",
+          "call_tool"
+        ],
+        "expectedTriggers": [],
+        "mustIncludeTools": [],
+        "triggerAccuracy": 1,
+        "toolAccuracy": 1,
+        "falsePositives": [],
+        "latencyMs": 0.07903999999689404
+      },
+      {
+        "testId": "ambiguous-research",
+        "system": "regex",
+        "triggersMatched": [
+          "web"
+        ],
+        "toolsSelected": [
+          "exec_command",
+          "read_terminal",
+          "read_file",
+          "write_file",
+          "get_working_directory",
+          "web_scrape",
+          "query_url",
+          "batch_commands",
+          "save_memory",
+          "search_memory",
+          "run_code",
+          "find_tool",
+          "call_tool",
+          "web_crawl",
+          "internet_search",
+          "search_web_index"
+        ],
+        "expectedTriggers": [
+          "research",
+          "web"
+        ],
+        "mustIncludeTools": [
+          "internet_search"
+        ],
+        "triggerAccuracy": 0.5,
+        "toolAccuracy": 1,
+        "falsePositives": [],
+        "latencyMs": 0.08828899999934947
+      },
+      {
+        "testId": "edge-no-tools",
+        "system": "regex",
+        "triggersMatched": [],
+        "toolsSelected": [
+          "exec_command",
+          "read_terminal",
+          "read_file",
+          "write_file",
+          "get_working_directory",
+          "web_scrape",
+          "query_url",
+          "batch_commands",
+          "save_memory",
+          "search_memory",
+          "run_code",
+          "find_tool",
+          "call_tool"
+        ],
+        "expectedTriggers": [],
+        "mustIncludeTools": [],
+        "triggerAccuracy": 1,
+        "toolAccuracy": 1,
+        "falsePositives": [],
+        "latencyMs": 0.08883900000000722
+      },
+      {
+        "testId": "edge-multi-tool",
+        "system": "regex",
+        "triggersMatched": [
+          "ssh",
+          "search"
+        ],
+        "toolsSelected": [
+          "exec_command",
+          "read_terminal",
+          "read_file",
+          "write_file",
+          "get_working_directory",
+          "web_scrape",
+          "query_url",
+          "batch_commands",
+          "save_memory",
+          "search_memory",
+          "run_code",
+          "find_tool",
+          "call_tool",
+          "ssh_connect",
+          "ssh_run",
+          "ssh_read_file"
+        ],
+        "expectedTriggers": [
+          "ssh",
+          "search"
+        ],
+        "mustIncludeTools": [
+          "ssh_connect",
+          "ssh_run",
+          "search_code"
+        ],
+        "triggerAccuracy": 1,
+        "toolAccuracy": 0.6666666666666666,
+        "falsePositives": [],
+        "latencyMs": 0.12224000000060187
+      },
+      {
+        "testId": "edge-browser",
+        "system": "regex",
+        "triggersMatched": [
+          "web",
+          "browser"
+        ],
+        "toolsSelected": [
+          "exec_command",
+          "read_terminal",
+          "read_file",
+          "write_file",
+          "get_working_directory",
+          "web_scrape",
+          "query_url",
+          "batch_commands",
+          "save_memory",
+          "search_memory",
+          "run_code",
+          "find_tool",
+          "call_tool",
+          "web_crawl",
+          "internet_search",
+          "search_web_index"
+        ],
+        "expectedTriggers": [
+          "browser"
+        ],
+        "mustIncludeTools": [
+          "browse_web"
+        ],
+        "triggerAccuracy": 1,
+        "toolAccuracy": 0,
+        "falsePositives": [
+          "web"
+        ],
+        "latencyMs": 0.10753000000113389
+      },
+      {
+        "testId": "edge-previous-result",
+        "system": "regex",
+        "triggersMatched": [],
+        "toolsSelected": [
+          "exec_command",
+          "read_terminal",
+          "read_file",
+          "write_file",
+          "get_working_directory",
+          "web_scrape",
+          "query_url",
+          "batch_commands",
+          "save_memory",
+          "search_memory",
+          "run_code",
+          "find_tool",
+          "call_tool"
+        ],
+        "expectedTriggers": [
+          "tool-results"
+        ],
+        "mustIncludeTools": [
+          "search_tool_results"
+        ],
+        "triggerAccuracy": 0,
+        "toolAccuracy": 0,
+        "falsePositives": [],
+        "latencyMs": 0.07581999999820255
+      },
+      {
+        "testId": "edge-false-positive-button",
+        "system": "regex",
+        "triggersMatched": [],
+        "toolsSelected": [
+          "exec_command",
+          "read_terminal",
+          "read_file",
+          "write_file",
+          "get_working_directory",
+          "web_scrape",
+          "query_url",
+          "batch_commands",
+          "save_memory",
+          "search_memory",
+          "run_code",
+          "find_tool",
+          "call_tool"
+        ],
+        "expectedTriggers": [],
+        "mustIncludeTools": [],
+        "triggerAccuracy": 1,
+        "toolAccuracy": 1,
+        "falsePositives": [],
+        "latencyMs": 0.09838899999886053
+      },
+      {
+        "testId": "edge-false-positive-page",
+        "system": "regex",
+        "triggersMatched": [
+          "web"
+        ],
+        "toolsSelected": [
+          "exec_command",
+          "read_terminal",
+          "read_file",
+          "write_file",
+          "get_working_directory",
+          "web_scrape",
+          "query_url",
+          "batch_commands",
+          "save_memory",
+          "search_memory",
+          "run_code",
+          "find_tool",
+          "call_tool",
+          "web_crawl",
+          "internet_search",
+          "search_web_index"
+        ],
+        "expectedTriggers": [],
+        "mustIncludeTools": [],
+        "triggerAccuracy": 0,
+        "toolAccuracy": 1,
+        "falsePositives": [
+          "web"
+        ],
+        "latencyMs": 0.10037000000011176
+      },
+      {
+        "testId": "edge-implicit-web",
+        "system": "regex",
+        "triggersMatched": [
+          "internet-search"
+        ],
+        "toolsSelected": [
+          "exec_command",
+          "read_terminal",
+          "read_file",
+          "write_file",
+          "get_working_directory",
+          "web_scrape",
+          "query_url",
+          "batch_commands",
+          "save_memory",
+          "search_memory",
+          "run_code",
+          "find_tool",
+          "call_tool",
+          "internet_search"
+        ],
+        "expectedTriggers": [
+          "web",
+          "internet-search"
+        ],
+        "mustIncludeTools": [
+          "internet_search"
+        ],
+        "triggerAccuracy": 0.5,
+        "toolAccuracy": 1,
+        "falsePositives": [],
+        "latencyMs": 0.1233490000013262
+      },
+      {
+        "testId": "edge-file-ops",
+        "system": "regex",
+        "triggersMatched": [],
+        "toolsSelected": [
+          "exec_command",
+          "read_terminal",
+          "read_file",
+          "write_file",
+          "get_working_directory",
+          "web_scrape",
+          "query_url",
+          "batch_commands",
+          "save_memory",
+          "search_memory",
+          "run_code",
+          "find_tool",
+          "call_tool"
+        ],
+        "expectedTriggers": [],
+        "mustIncludeTools": [],
+        "triggerAccuracy": 1,
+        "toolAccuracy": 1,
+        "falsePositives": [],
+        "latencyMs": 0.07080900000437396
+      }
+    ],
+    "lfm": [
+      {
+        "testId": "ssh-explicit",
+        "system": "lfm",
+        "triggersMatched": [
+          "ssh",
+          "search"
+        ],
+        "toolsSelected": [
+          "ssh_connect",
+          "web_crawl"
+        ],
+        "expectedTriggers": [
+          "ssh"
+        ],
+        "mustIncludeTools": [
+          "ssh_connect",
+          "ssh_run"
+        ],
+        "triggerAccuracy": 1,
+        "toolAccuracy": 0.5,
+        "falsePositives": [
+          "search"
+        ],
+        "latencyMs": 2295.200136
+      },
+      {
+        "testId": "code-search",
+        "system": "lfm",
+        "triggersMatched": [],
+        "toolsSelected": [],
+        "expectedTriggers": [
+          "search"
+        ],
+        "mustIncludeTools": [
+          "search_code",
+          "find_files"
+        ],
+        "triggerAccuracy": 0,
+        "toolAccuracy": 0,
+        "falsePositives": [],
+        "latencyMs": 4922.098545
+      },
+      {
+        "testId": "web-url",
+        "system": "lfm",
+        "triggersMatched": [
+          "search",
+          "web"
+        ],
+        "toolsSelected": [
+          "web_scrape"
+        ],
+        "expectedTriggers": [
+          "web"
+        ],
+        "mustIncludeTools": [
+          "web_crawl"
+        ],
+        "triggerAccuracy": 1,
+        "toolAccuracy": 0,
+        "falsePositives": [
+          "search"
+        ],
+        "latencyMs": 1082.9388239999998
+      },
+      {
+        "testId": "internet-search",
+        "system": "lfm",
+        "triggersMatched": [
+          "web",
+          "search"
+        ],
+        "toolsSelected": [
+          "web_crawl",
+          "internet_search"
+        ],
+        "expectedTriggers": [
+          "web",
+          "internet-search"
+        ],
+        "mustIncludeTools": [
+          "internet_search"
+        ],
+        "triggerAccuracy": 0.5,
+        "toolAccuracy": 1,
+        "falsePositives": [
+          "search"
+        ],
+        "latencyMs": 1026.179381
+      },
+      {
+        "testId": "knowledge-base",
+        "system": "lfm",
+        "triggersMatched": [
+          "knowledge"
+        ],
+        "toolsSelected": [],
+        "expectedTriggers": [
+          "knowledge"
+        ],
+        "mustIncludeTools": [
+          "search_knowledge"
+        ],
+        "triggerAccuracy": 1,
+        "toolAccuracy": 0,
+        "falsePositives": [],
+        "latencyMs": 667.6624769999999
+      },
+      {
+        "testId": "mcp-connect",
+        "system": "lfm",
+        "triggersMatched": [
+          "mcp"
+        ],
+        "toolsSelected": [
+          "connect_mcp_server"
+        ],
+        "expectedTriggers": [
+          "mcp"
+        ],
+        "mustIncludeTools": [
+          "connect_mcp_server"
+        ],
+        "triggerAccuracy": 1,
+        "toolAccuracy": 1,
+        "falsePositives": [],
+        "latencyMs": 825.6393520000001
+      },
+      {
+        "testId": "ambiguous-deploy",
+        "system": "lfm",
+        "triggersMatched": [],
+        "toolsSelected": [],
+        "expectedTriggers": [
+          "ssh"
+        ],
+        "mustIncludeTools": [
+          "ssh_connect",
+          "ssh_run"
+        ],
+        "triggerAccuracy": 0,
+        "toolAccuracy": 0,
+        "falsePositives": [],
+        "latencyMs": 1809.574156999999
+      },
+      {
+        "testId": "ambiguous-analyze-logs",
+        "system": "lfm",
+        "triggersMatched": [
+          "search",
+          "web"
+        ],
+        "toolsSelected": [
+          "search_code",
+          "find_files",
+          "search_web_index"
+        ],
+        "expectedTriggers": [
+          "search"
+        ],
+        "mustIncludeTools": [
+          "search_code"
+        ],
+        "triggerAccuracy": 1,
+        "toolAccuracy": 1,
+        "falsePositives": [
+          "web"
+        ],
+        "latencyMs": 1135.1169399999999
+      },
+      {
+        "testId": "ambiguous-architecture",
+        "system": "lfm",
+        "triggersMatched": [],
+        "toolsSelected": [],
+        "expectedTriggers": [
+          "search"
+        ],
+        "mustIncludeTools": [
+          "search_code"
+        ],
+        "triggerAccuracy": 0,
+        "toolAccuracy": 0,
+        "falsePositives": [],
+        "latencyMs": 294.10150599999906
+      },
+      {
+        "testId": "ambiguous-download",
+        "system": "lfm",
+        "triggersMatched": [
+          "web",
+          "search",
+          "internet-search"
+        ],
+        "toolsSelected": [
+          "ffmpeg",
+          "web_crawl",
+          "query_url"
+        ],
+        "expectedTriggers": [],
+        "mustIncludeTools": [],
+        "triggerAccuracy": 0,
+        "toolAccuracy": 1,
+        "falsePositives": [
+          "web",
+          "search",
+          "internet-search"
+        ],
+        "latencyMs": 1329.2957450000013
+      },
+      {
+        "testId": "ambiguous-compare",
+        "system": "lfm",
+        "triggersMatched": [
+          "ssh",
+          "search",
+          "web",
+          "internet-search"
+        ],
+        "toolsSelected": [
+          "ssh_connect",
+          "ssh_run",
+          "ssh_read_file",
+          "ssh_write_file",
+          "ssh_tunnel",
+          "ssh_list_connections",
+          "ssh_disconnect"
+        ],
+        "expectedTriggers": [],
+        "mustIncludeTools": [],
+        "triggerAccuracy": 0,
+        "toolAccuracy": 1,
+        "falsePositives": [
+          "ssh",
+          "search",
+          "web",
+          "internet-search"
+        ],
+        "latencyMs": 7130.823500000002
+      },
+      {
+        "testId": "ambiguous-research",
+        "system": "lfm",
+        "triggersMatched": [],
+        "toolsSelected": [],
+        "expectedTriggers": [
+          "research",
+          "web"
+        ],
+        "mustIncludeTools": [
+          "internet_search"
+        ],
+        "triggerAccuracy": 0,
+        "toolAccuracy": 0,
+        "falsePositives": [],
+        "latencyMs": 600.4343779999981
+      },
+      {
+        "testId": "edge-no-tools",
+        "system": "lfm",
+        "triggersMatched": [
+          "search",
+          "internet-search"
+        ],
+        "toolsSelected": [
+          "query_url"
+        ],
+        "expectedTriggers": [],
+        "mustIncludeTools": [],
+        "triggerAccuracy": 0,
+        "toolAccuracy": 1,
+        "falsePositives": [
+          "search",
+          "internet-search"
+        ],
+        "latencyMs": 769.8534790000012
+      },
+      {
+        "testId": "edge-multi-tool",
+        "system": "lfm",
+        "triggersMatched": [
+          "search",
+          "ssh",
+          "internet-search"
+        ],
+        "toolsSelected": [
+          "grep",
+          "search_code",
+          "search_knowledge"
+        ],
+        "expectedTriggers": [
+          "ssh",
+          "search"
+        ],
+        "mustIncludeTools": [
+          "ssh_connect",
+          "ssh_run",
+          "search_code"
+        ],
+        "triggerAccuracy": 1,
+        "toolAccuracy": 0.3333333333333333,
+        "falsePositives": [
+          "internet-search"
+        ],
+        "latencyMs": 3015.7010149999987
+      },
+      {
+        "testId": "edge-browser",
+        "system": "lfm",
+        "triggersMatched": [],
+        "toolsSelected": [],
+        "expectedTriggers": [
+          "browser"
+        ],
+        "mustIncludeTools": [
+          "browse_web"
+        ],
+        "triggerAccuracy": 0,
+        "toolAccuracy": 0,
+        "falsePositives": [],
+        "latencyMs": 581.2015490000013
+      },
+      {
+        "testId": "edge-previous-result",
+        "system": "lfm",
+        "triggersMatched": [
+          "search",
+          "web"
+        ],
+        "toolsSelected": [
+          "ssh_connect",
+          "ssh_run",
+          "ssh_read_file",
+          "ssh_write_file",
+          "ssh_tunnel",
+          "ssh_list_connections",
+          "ssh_disconnect"
+        ],
+        "expectedTriggers": [
+          "tool-results"
+        ],
+        "mustIncludeTools": [
+          "search_tool_results"
+        ],
+        "triggerAccuracy": 0,
+        "toolAccuracy": 0,
+        "falsePositives": [
+          "search",
+          "web"
+        ],
+        "latencyMs": 1781.6454410000006
+      },
+      {
+        "testId": "edge-false-positive-button",
+        "system": "lfm",
+        "triggersMatched": [],
+        "toolsSelected": [],
+        "expectedTriggers": [],
+        "mustIncludeTools": [],
+        "triggerAccuracy": 1,
+        "toolAccuracy": 1,
+        "falsePositives": [],
+        "latencyMs": 1112.3442179999984
+      },
+      {
+        "testId": "edge-false-positive-page",
+        "system": "lfm",
+        "triggersMatched": [],
+        "toolsSelected": [],
+        "expectedTriggers": [],
+        "mustIncludeTools": [],
+        "triggerAccuracy": 1,
+        "toolAccuracy": 1,
+        "falsePositives": [],
+        "latencyMs": 7607.261316999997
+      },
+      {
+        "testId": "edge-implicit-web",
+        "system": "lfm",
+        "triggersMatched": [],
+        "toolsSelected": [],
+        "expectedTriggers": [
+          "web",
+          "internet-search"
+        ],
+        "mustIncludeTools": [
+          "internet_search"
+        ],
+        "triggerAccuracy": 0,
+        "toolAccuracy": 0,
+        "falsePositives": [],
+        "latencyMs": 1177.331861999999
+      },
+      {
+        "testId": "edge-file-ops",
+        "system": "lfm",
+        "triggersMatched": [],
+        "toolsSelected": [],
+        "expectedTriggers": [],
+        "mustIncludeTools": [],
+        "triggerAccuracy": 1,
+        "toolAccuracy": 1,
+        "falsePositives": [],
+        "latencyMs": 1720.426539
+      }
+    ],
+    "regexAvgAccuracy": 0.7166666666666667,
+    "lfmAvgAccuracy": 0.4833333333333334,
+    "regexAvgLatencyMs": 0.10811505000012253,
+    "lfmAvgLatencyMs": 2044.24151805,
+    "regexFalsePositiveRate": 0.125,
+    "lfmFalsePositiveRate": 0.31666666666666665
+  },
+  "summarization": {
+    "qwen3": [
+      {
+        "testId": "sum-technical",
+        "system": "qwen3-8b",
+        "summary": "",
+        "factsRetained": [],
+        "factsMissing": [
+          "CUDA OOM",
+          "llama-server",
+          "Q8_0",
+          "65536",
+          "32768",
+          "16GB"
+        ],
+        "retentionRate": 0,
+        "latencyMs": 38292.291087,
+        "tokenCount": 1
+      },
+      {
+        "testId": "sum-multi-tool",
+        "system": "qwen3-8b",
+        "summary": "- **SSH Connection**: Established to 192.168.20.2 as ishevchenko (Session",
+        "factsRetained": [
+          "192.168.20.2"
+        ],
+        "factsMissing": [
+          "raidbox",
+          "Gitea",
+          "restarted",
+          "61%",
+          "/data"
+        ],
+        "retentionRate": 0.16666666666666666,
+        "latencyMs": 41847.012422,
+        "tokenCount": 9
+      },
+      {
+        "testId": "sum-short",
+        "system": "qwen3-8b",
+        "summary": "",
+        "factsRetained": [],
+        "factsMissing": [
+          "LTX-2.3",
+          "ComfyUI",
+          "melmbox",
+          "8188"
+        ],
+        "retentionRate": 0,
+        "latencyMs": 35831.91115600002,
+        "tokenCount": 1
+      }
+    ],
+    "lfm": [
+      {
+        "testId": "sum-technical",
+        "system": "lfm",
+        "summary": "Here is a concise summary of the conversation:\n\n- Ran `journalctl` to check server logs and found CUDA OOM errors in llama-server.\n- Identified crash cause as GPU memory exhaustion due to Q8_0 preset exceeding VRAM.\n- Reduced context size from 65K to 32K, resolving issue.",
+        "factsRetained": [
+          "CUDA OOM",
+          "llama-server",
+          "Q8_0"
+        ],
+        "factsMissing": [
+          "65536",
+          "32768",
+          "16GB"
+        ],
+        "retentionRate": 0.5,
+        "latencyMs": 3235.2391729999945,
+        "tokenCount": 46
+      },
+      {
+        "testId": "sum-multi-tool",
+        "system": "lfm",
+        "summary": "User: Check if the Gitea service is running and restart it if it's not.\nAssistant: Checking Gitea status.\n[Tool result: ssh_run] systemctl status gitea: inactive (dead) since Wed 2026-04-02 08:30:12 UTC\nAssistant: Gitea is down. Restarting it now.\n[Tool result: ssh_run] systemctl restart gitea: Started. Active: active (running) since Wed 2026-04-02 10:15:33 UTC. PID: 4521.\nAssistant: Gitea is back up and running on raidbox. PID 4521.\nUser: Great, also check the disk usage on /data.\n[Tool result: ssh_run] df -h /data: /dev/sda1 3.6T 2.1T 1.4T 61% /data\nAssistant: The /data partition is at 61% usage (2.1TB used of 3.6TB). You have 1.4TB free.",
+        "factsRetained": [
+          "raidbox",
+          "Gitea",
+          "61%",
+          "/data"
+        ],
+        "factsMissing": [
+          "192.168.20.2",
+          "restarted"
+        ],
+        "retentionRate": 0.6666666666666666,
+        "latencyMs": 9427.866587000011,
+        "tokenCount": 103
+      },
+      {
+        "testId": "sum-short",
+        "system": "lfm",
+        "summary": "* Key decision: The LTX-2.3 video service is running on ComfyUI at melmbox (192.168.30.50) and uses the img2vid workflow.\n* Important technical details:\n\t+ Port: 8188\n\t+ IP address: 192.168.30.50\n\t+ Service name: LTX-2.3 video generation",
+        "factsRetained": [
+          "LTX-2.3",
+          "ComfyUI",
+          "melmbox",
+          "8188"
+        ],
+        "factsMissing": [],
+        "retentionRate": 1,
+        "latencyMs": 3654.172103000019,
+        "tokenCount": 36
+      }
+    ],
+    "qwen3AvgRetention": 0.05555555555555555,
+    "lfmAvgRetention": 0.7222222222222222,
+    "qwen3AvgLatencyMs": 38657.071555,
+    "lfmAvgLatencyMs": 5439.092621000008
+  }
+}

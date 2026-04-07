@@ -9,9 +9,16 @@ import type { ChatMessage } from "../types/index.js";
 import { embedText, embedTexts, cosineSimilarity } from "./embeddingService.js";
 import { summarizeMessages } from "./summarizerService.js";
 
-/** Rough token estimate: ~3.5 chars per token for English text + JSON. */
+/** Rough token estimate — blends between 3.5 (English/JSON) and 1.5 (CJK-heavy). */
 export function estimateTokens(text: string): number {
-  return Math.ceil(text.length / 3.5);
+  // Count non-ASCII chars (CJK, emoji, etc.) — these tend toward 1-2 chars/token
+  let nonAscii = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (text.charCodeAt(i) > 127) nonAscii++;
+  }
+  const ratio = nonAscii / (text.length || 1);
+  const charsPerToken = 3.5 - ratio * 2.0;
+  return Math.ceil(text.length / charsPerToken);
 }
 
 /** Estimate total tokens for a messages array. */

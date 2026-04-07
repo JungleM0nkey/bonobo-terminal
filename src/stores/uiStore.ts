@@ -32,12 +32,14 @@ export interface UIStore {
   syntheticQuota: { limit: number; requests: number; renewsAt: string } | null;
   /** Whether usePresetSync has successfully fetched and applied server state. */
   presetSynced: boolean;
-  /** VPN gateway active state: true=on, false=off, null=unknown/loading. */
-  vpnGatewayActive: boolean | null;
   /** SVG string for the diagram currently open in the right panel. */
   diagramPanelSvg: string | null;
   /** Global word-wrap preference for code blocks (per-block override via toolbar). */
   codeWordWrap: boolean;
+  /** Terminal theme ID. */
+  terminalTheme: string;
+  /** Terminal font size in px. */
+  terminalFontSize: number;
   /** Callback to send text to the active terminal PTY. Set by useTerminal. */
   sendToTerminal: ((data: string) => void) | null;
   /** Signal counters — replace ta:* custom window events. Consumers useEffect on value. */
@@ -46,6 +48,7 @@ export interface UIStore {
   presetChangedSeq: number;
   knowledgeUpdatedSeq: number;
   llamaOnlineSeq: number;
+  proxyChangedSeq: number;
   scrollToMessageIndex: number | null;
 
   // Actions
@@ -73,7 +76,6 @@ export interface UIStore {
     contextSize: number | null;
   }) => void;
   setSyntheticQuota: (quota: { limit: number; requests: number; renewsAt: string } | null) => void;
-  setVpnGatewayActive: (active: boolean | null) => void;
   setRecording: (active: boolean) => void;
   showToast: (message: string) => void;
   clearToast: () => void;
@@ -84,9 +86,12 @@ export interface UIStore {
   signalPresetChanged: () => void;
   signalKnowledgeUpdated: () => void;
   signalLlamaOnline: () => void;
+  signalProxyChanged: () => void;
   scrollToMessage: (index: number) => void;
   clearScrollToMessage: () => void;
   setCodeWordWrap: (enabled: boolean) => void;
+  setTerminalTheme: (id: string) => void;
+  setTerminalFontSize: (size: number) => void;
   setSendToTerminal: (fn: ((data: string) => void) | null) => void;
 }
 
@@ -105,7 +110,6 @@ export const useUIStore = create<UIStore>()(
     melmboxOnline: null,
     terminalHasNewOutput: false,
     resourcesOpen: false,
-    vpnGatewayActive: null,
     recording: false,
     activeRightTab: "terminal",
     llamaStatus: "stopped",
@@ -118,12 +122,15 @@ export const useUIStore = create<UIStore>()(
     presetSynced: false,
     diagramPanelSvg: null,
     codeWordWrap: false,
+    terminalTheme: "default",
+    terminalFontSize: 14,
     sendToTerminal: null,
     memorySavedSeq: 0,
     messageCompleteSeq: 0,
     presetChangedSeq: 0,
     knowledgeUpdatedSeq: 0,
     llamaOnlineSeq: 0,
+    proxyChangedSeq: 0,
     scrollToMessageIndex: null,
 
     setPresetSynced: (synced) => set({ presetSynced: synced }),
@@ -166,7 +173,6 @@ export const useUIStore = create<UIStore>()(
         ...(meta.contextSize ? { contextMax: meta.contextSize } : {}),
       }),
     setSyntheticQuota: (quota) => set({ syntheticQuota: quota }),
-    setVpnGatewayActive: (active) => set({ vpnGatewayActive: active }),
     setRecording: (active) => set({ recording: active }),
     showToast: (message) => set({ toastMessage: message }),
     clearToast: () => set({ toastMessage: null }),
@@ -180,9 +186,12 @@ export const useUIStore = create<UIStore>()(
     signalPresetChanged: () => set((s) => ({ presetChangedSeq: s.presetChangedSeq + 1 })),
     signalKnowledgeUpdated: () => set((s) => ({ knowledgeUpdatedSeq: s.knowledgeUpdatedSeq + 1 })),
     signalLlamaOnline: () => set((s) => ({ llamaOnlineSeq: s.llamaOnlineSeq + 1 })),
+    signalProxyChanged: () => set((s) => ({ proxyChangedSeq: s.proxyChangedSeq + 1 })),
     scrollToMessage: (index) => set({ scrollToMessageIndex: index }),
     clearScrollToMessage: () => set({ scrollToMessageIndex: null }),
     setCodeWordWrap: (enabled) => set({ codeWordWrap: enabled }),
+    setTerminalTheme: (id) => set({ terminalTheme: id }),
+    setTerminalFontSize: (size) => set({ terminalFontSize: Math.max(8, Math.min(24, size)) }),
     setSendToTerminal: (fn) => set({ sendToTerminal: fn }),
   })
 );

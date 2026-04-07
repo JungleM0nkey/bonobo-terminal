@@ -23,6 +23,7 @@ import { benchmarkRoutes } from "./routes/benchmarks.js";
 import { knowledgeRoutes } from "./routes/knowledge.js";
 import { mediaRoutes } from "./routes/media.js";
 import { vpnGatewayRoutes } from "./routes/vpnGateway.js";
+import { agentRoutes } from "./routes/agents.js";
 import { llamaManager } from "./services/llamaManager.js";
 import { ikLlamaUpdater } from "./services/ikLlamaUpdater.js";
 import { downloadManager } from "./services/downloadManager.js";
@@ -158,6 +159,7 @@ app.route("/api", benchmarkRoutes);
 app.route("/api", knowledgeRoutes);
 app.route("/api", mediaRoutes);
 app.route("/api", vpnGatewayRoutes);
+app.route("/api", agentRoutes);
 
 // Serve frontend static files in production (Docker build copies dist → server/public)
 app.use("/*", serveStatic({ root: "./public" }));

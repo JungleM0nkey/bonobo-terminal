@@ -77,23 +77,16 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       setTimeout(() => setBannerFlash(false), 600);
     }, []);
 
-    // Select preset from picker (does not auto-start)
-    const setModel = useSettingsStore((s) => s.setModel);
-    const setPresetIsRemote = useUIStore((s) => s.setPresetIsRemote);
+    // Select preset from picker — auto-swap (stop current + start new)
     const handlePickerSelect = useCallback(async (presetId: string) => {
       setPickerOpen(false);
       try {
-        const resp = await apiFetch("/api/llama/select", {
+        await apiFetch("/api/llama/swap", {
           method: "POST",
           body: JSON.stringify({ presetId }),
         });
-        if (resp.ok) {
-          const data = await resp.json() as { presetId: string; label: string; remote: boolean };
-          setModel(presetId, data.label);
-          setPresetIsRemote(data.remote);
-        }
-      } catch (e) { console.debug("[ChatInput] preset fetch failed:", e); }
-    }, [setModel, setPresetIsRemote]);
+      } catch (e) { console.debug("[ChatInput] swap failed:", e); }
+    }, []);
 
     // Expose attachFile for parent (drag-and-drop from ChatPanel)
     useImperativeHandle(ref, () => ({ attachFile: doAttachFile }), [doAttachFile]);

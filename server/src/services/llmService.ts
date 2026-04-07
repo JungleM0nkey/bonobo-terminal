@@ -1,5 +1,6 @@
 import type { ChatMessage, ToolDefinition } from "../types/index.js";
 import { createLogger } from "../utils/logger.js";
+import { getProxyForUrl } from "../config/proxyConfig.js";
 
 const log = createLogger("llm");
 
@@ -163,12 +164,14 @@ export async function streamChatCompletion(
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (opts.authHeader) headers["Authorization"] = opts.authHeader;
 
+  const proxy = getProxyForUrl(endpoint, "llm");
   const response = await fetch(endpoint, {
     method: "POST",
     headers,
     body: JSON.stringify(body),
     signal: opts.signal,
-  });
+    ...(proxy ? { proxy } : {}),
+  } as RequestInit);
 
   if (!response.ok) {
     const text = await response.text();

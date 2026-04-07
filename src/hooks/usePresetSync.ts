@@ -4,9 +4,9 @@ import { useSettingsStore } from "../stores/settingsStore.js";
 import { useUIStore } from "../stores/uiStore.js";
 
 /**
- * On mount, fetch the server's active preset config and reconcile the
- * Zustand store so StatusBar / ChatInput don't show stale values from
- * localStorage before ModelPanel mounts.
+ * On mount (and whenever the backend signals a preset change via SSE),
+ * fetch the server's active preset config and reconcile the Zustand store
+ * so StatusBar / ChatInput don't show stale values from localStorage.
  */
 export function usePresetSync(authToken: string | null) {
   const setModel = useSettingsStore((s) => s.setModel);
@@ -14,6 +14,9 @@ export function usePresetSync(authToken: string | null) {
   const setPresetSupportsVision = useUIStore((s) => s.setPresetSupportsVision);
   const setStreamingStats = useUIStore((s) => s.setStreamingStats);
   const setPresetSynced = useUIStore((s) => s.setPresetSynced);
+  const setActivePresetMeta = useUIStore((s) => s.setActivePresetMeta);
+  // Re-run sync whenever the SSE stream detects a backend preset change
+  const presetChangedSeq = useUIStore((s) => s.presetChangedSeq);
 
   useEffect(() => {
     if (!authToken) return;
@@ -32,7 +35,7 @@ export function usePresetSync(authToken: string | null) {
 
         // Find the matching preset to get label + remote flag
         if (presetsRes.ok) {
-          const presets: { id: string; label: string; remote?: boolean; vision?: boolean; remoteModelId?: string; contextSize?: number }[] =
+          const presets: { id: string; label: string; remote?: boolean; vision?: boolean; remoteModelId?: string; contextSize?: number; provider?: string; pricing?: { inputPerMillion: number; outputPerMillion: number } | null }[] =
             await presetsRes.json();
           const active = presets.find((p) => p.id === activeId);
           if (active) {
@@ -40,6 +43,13 @@ export function usePresetSync(authToken: string | null) {
             setPresetSupportsVision(active.vision === true);
             const modelId = active.remote && active.remoteModelId ? active.remoteModelId : active.id;
             setModel(modelId, active.label);
+            setActivePresetMeta({
+              isRemote: active.remote === true,
+              supportsVision: active.vision === true,
+              provider: active.provider ?? null,
+              pricing: active.pricing ?? null,
+              contextSize: active.contextSize ?? null,
+            });
             if (active.contextSize) {
               setStreamingStats({ contextMax: active.contextSize });
             }
@@ -54,5 +64,5 @@ export function usePresetSync(authToken: string | null) {
         // Server not available — keep persisted values
       }
     })();
-  }, [authToken, setModel, setPresetIsRemote, setPresetSupportsVision, setStreamingStats, setPresetSynced]);
+  }, [authToken, presetChangedSeq, setModel, setPresetIsRemote, setPresetSupportsVision, setStreamingStats, setPresetSynced, setActivePresetMeta]);
 }

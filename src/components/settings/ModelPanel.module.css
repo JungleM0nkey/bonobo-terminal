@@ -976,6 +976,11 @@
       color: var(--mantine-color-violet-4);
     }
   }
+
+  &[data-disabled] {
+    opacity: 0.4;
+    pointer-events: none;
+  }
 }
 
 .tuningLabelCol {

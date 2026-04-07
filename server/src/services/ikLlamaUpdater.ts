@@ -3,7 +3,7 @@ import {
   renameSync, unlinkSync, symlinkSync, rmSync, copyFileSync,
   readdirSync, statSync, readlinkSync,
 } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { EventEmitter } from "node:events";
 import { homedir } from "node:os";
 import { getErrorMessage } from "../utils/errorMessage.js";
@@ -12,6 +12,8 @@ import { detectVariant, runCmd } from "../utils/systemVariant.js";
 import { parseRelease, matchAsset } from "../utils/githubRelease.js";
 import type { AssetInfo, GitHubRelease } from "../utils/githubRelease.js";
 import { USER_DATA_DIR } from "../config/paths.js";
+import { findBinaryInDir } from "../utils/findBinary.js";
+import { getProxyForUrl } from "../config/proxyConfig.js";
 
 // Re-export extracted symbols so existing consumers keep working
 export { detectVariant, detectAvxLevel, parseVariantString } from "../utils/systemVariant.js";
@@ -73,6 +75,11 @@ const CHECK_CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
 
 const DEFAULT_BINARIES_DIR = join(USER_DATA_DIR, "binaries/ik_llama");
 const CHECK_TIMEOUT_MS = 10_000;
+
+/** Find llama-server binary in a build directory, searching up to 3 levels deep. */
+function findLlamaServerBinary(buildDir: string): string | null {
+  return findBinaryInDir(buildDir, "llama-server", 3);
+}
 
 // ---------------------------------------------------------------------------
 // Source build detection
@@ -213,9 +220,9 @@ export class IkLlamaUpdater extends EventEmitter {
 
       // Get directory size (approximate — just count llama-server size)
       let sizeBytes: number | null = null;
-      const binaryPath = join(dirPath, "llama-server");
+      const foundBinary = findLlamaServerBinary(dirPath);
       try {
-        if (existsSync(binaryPath)) sizeBytes = statSync(binaryPath).size;
+        if (foundBinary) sizeBytes = statSync(foundBinary).size;
       } catch { /* ignore */ }
 
       builds.push({
@@ -252,14 +259,14 @@ export class IkLlamaUpdater extends EventEmitter {
     }
 
     const symlinkPath = join(this.baseDir, "current");
-    const binaryPath = join(this.baseDir, target.dir, "llama-server");
-    if (!existsSync(binaryPath)) {
+    const binaryPath = findLlamaServerBinary(join(this.baseDir, target.dir));
+    if (!binaryPath) {
       throw new Error(`llama-server binary not found in ${target.dir}`);
     }
 
     this._installing = true;
     try {
-      await this._switchInner(target, symlinkPath);
+      await this._switchInner(target, symlinkPath, binaryPath);
     } finally {
       this._installing = false;
     }
@@ -268,6 +275,7 @@ export class IkLlamaUpdater extends EventEmitter {
   private async _switchInner(
     target: InstalledBuild,
     symlinkPath: string,
+    discoveredBinaryPath: string,
   ): Promise<void> {
     const { llamaManager } = await import("./llamaManager.js");
     const wasRunning = llamaManager.status === "running";
@@ -309,7 +317,9 @@ export class IkLlamaUpdater extends EventEmitter {
       lastCheckAt: meta?.lastCheckAt ?? null,
     });
 
-    llamaManager.updateBinaryPath(join(this.baseDir, "current/llama-server"));
+    // Use the discovered binary path (relative to build dir) via the current symlink
+    const relPath = relative(join(this.baseDir, target.dir), discoveredBinaryPath);
+    llamaManager.updateBinaryPath(join(this.baseDir, "current", relPath));
 
     if (wasRunning) {
       try {
@@ -320,7 +330,9 @@ export class IkLlamaUpdater extends EventEmitter {
         if (previousDir) {
           try { unlinkSync(symlinkPath); } catch { /* ignore */ }
           symlinkSync(previousDir, symlinkPath);
-          llamaManager.updateBinaryPath(join(this.baseDir, "current/llama-server"));
+          const prevBinary = findLlamaServerBinary(join(this.baseDir, previousDir));
+          const prevRelPath = prevBinary ? relative(join(this.baseDir, previousDir), prevBinary) : "llama-server";
+          llamaManager.updateBinaryPath(join(this.baseDir, "current", prevRelPath));
           // Restore metadata
           writeVersionMetadata(this.baseDir, {
             current: meta?.current ?? null,
@@ -374,10 +386,20 @@ export class IkLlamaUpdater extends EventEmitter {
     if (meta?.lastCheckAt && meta.current) {
       const elapsed = Date.now() - new Date(meta.lastCheckAt).getTime();
       if (elapsed < CHECK_CACHE_TTL_MS) {
+        // Preserve prior live result if it found an update (don't overwrite
+        // available: true with available: false within the TTL window)
+        if (this._lastCheckResult) return this._lastCheckResult;
+        // Fallback: return current as latest so frontend knows the check completed
+        // (latest: null means "never checked" to the UI)
         const result: UpdateCheckResult = {
           available: false,
           current: meta.current,
-          latest: null,
+          latest: {
+            build: meta.current.build,
+            commit: meta.current.commit,
+            tag: meta.current.tag,
+            publishedAt: meta.current.installedAt,
+          },
           asset: null,
         };
         this._lastCheckResult = result;
@@ -399,12 +421,14 @@ export class IkLlamaUpdater extends EventEmitter {
       // Fetch recent releases (not just /latest) because feature-branch releases
       // often lack variant-specific assets. We scan up to 10 releases and pick the
       // highest-build-number release that has a matching asset for this system.
+      const proxy = getProxyForUrl(`https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=10`, "web");
       const res = await fetch(
         `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=10`,
         {
           headers,
           signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
-        },
+          ...(proxy ? { proxy } : {}),
+        } as RequestInit,
       );
 
       if (res.status === 403) {
@@ -453,10 +477,19 @@ export class IkLlamaUpdater extends EventEmitter {
         this.emit("update-available", { build: bestRelease!.build, commit: bestRelease!.commit });
       }
 
+      // When no newer release found but we have a current build, return it as
+      // latest so frontend knows the check completed (latest: null = "never checked")
+      const latestForResponse = bestRelease ?? (meta?.current ? {
+        build: meta.current.build,
+        commit: meta.current.commit,
+        tag: meta.current.tag,
+        publishedAt: meta.current.installedAt,
+      } : null);
+
       const result: UpdateCheckResult = {
         available,
         current: meta?.current ?? null,
-        latest: bestRelease,
+        latest: latestForResponse,
         asset: bestAsset,
       };
       this._lastCheckResult = result;
@@ -504,9 +537,10 @@ export class IkLlamaUpdater extends EventEmitter {
       const headers: Record<string, string> = { Accept: "application/vnd.github+json" };
       if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
 
+      const tagProxy = getProxyForUrl(`https://api.github.com/repos/${GITHUB_REPO}/releases/tags/${encodeURIComponent(tag)}`, "web");
       const res = await fetch(
         `https://api.github.com/repos/${GITHUB_REPO}/releases/tags/${encodeURIComponent(tag)}`,
-        { headers, signal: AbortSignal.timeout(CHECK_TIMEOUT_MS) },
+        { headers, signal: AbortSignal.timeout(CHECK_TIMEOUT_MS), ...(tagProxy ? { proxy: tagProxy } : {}) } as RequestInit,
       );
       if (!res.ok) throw new Error(`GitHub API error: ${res.status}`);
       const release = (await res.json()) as GitHubRelease;
@@ -545,12 +579,18 @@ export class IkLlamaUpdater extends EventEmitter {
     this.emit("downloading", { asset: asset.name, size: asset.size });
     await this.downloadAsset(asset.url, zipPath, asset.size);
 
-    // 5. Verify ZIP integrity
+    // 5. Verify ZIP integrity (check exit code only — unzip -t prints
+    //    "No errors detected" on success, which contains the word "error")
     this.emit("extracting");
-    const unzipTest = await runCmd(["unzip", "-t", zipPath]);
-    if (!unzipTest || unzipTest.includes("error")) {
+    const unzipTestProc = Bun.spawn(["unzip", "-t", zipPath], {
+      stdout: "ignore",
+      stderr: "pipe",
+    });
+    const unzipStderr = await new Response(unzipTestProc.stderr).text();
+    const unzipTestExit = await unzipTestProc.exited;
+    if (unzipTestExit !== 0) {
       rmSync(zipPath, { force: true });
-      throw new Error("ZIP integrity check failed");
+      throw new Error(`ZIP integrity check failed (exit ${unzipTestExit}): ${unzipStderr.trim()}`);
     }
 
     // 6. Extract to temp dir
@@ -571,12 +611,14 @@ export class IkLlamaUpdater extends EventEmitter {
     }
 
     // 7. Locate llama-server binary (up to 3 levels deep)
-    const binaryPath = await this.findBinary(tmpDir, "llama-server", 3);
+    const binaryPath = findLlamaServerBinary(tmpDir);
     if (!binaryPath) {
       rmSync(tmpDir, { recursive: true, force: true });
       rmSync(zipPath, { force: true });
       throw new Error("llama-server binary not found in extracted archive");
     }
+    // Compute path relative to build dir (e.g. "build/bin/llama-server")
+    const binaryRelPath = relative(tmpDir, binaryPath);
 
     // 8. chmod 755 on all binaries
     await this.chmodBinaries(tmpDir);
@@ -640,7 +682,7 @@ export class IkLlamaUpdater extends EventEmitter {
     rmSync(zipPath, { force: true });
 
     // 14. Update llamaManager binary path
-    const newBinaryPath = join(this.baseDir, "current/llama-server");
+    const newBinaryPath = join(this.baseDir, "current", binaryRelPath);
     llamaManager.updateBinaryPath(newBinaryPath);
 
     // 15. Restart if it was running
@@ -653,7 +695,7 @@ export class IkLlamaUpdater extends EventEmitter {
         log.error(`restart with new binary failed, rolling back: ${getErrorMessage(startErr)}`);
         llamaManager.setDraining(false);
         try {
-          await this.rollback();
+          await this._rollbackInner();
           this.emit("error", {
             message: `New binary failed to start, rolled back to previous: ${getErrorMessage(startErr)}`,
           });
@@ -675,7 +717,8 @@ export class IkLlamaUpdater extends EventEmitter {
     const maxRetries = 3;
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
       try {
-        const res = await fetch(url, { redirect: "follow" });
+        const dlProxy = getProxyForUrl(url, "web");
+        const res = await fetch(url, { redirect: "follow", ...(dlProxy ? { proxy: dlProxy } : {}) } as RequestInit);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
         const contentLength = parseInt(res.headers.get("content-length") ?? "0", 10);
@@ -734,12 +777,6 @@ export class IkLlamaUpdater extends EventEmitter {
     }
   }
 
-  /** Find a binary by name, searching up to maxDepth levels deep. */
-  private async findBinary(dir: string, name: string, maxDepth: number): Promise<string | null> {
-    const findOut = await runCmd(["find", dir, "-maxdepth", String(maxDepth), "-name", name, "-type", "f"]);
-    return findOut?.split("\n")[0] ?? null;
-  }
-
   /** chmod 755 on all regular files in a directory. */
   private async chmodBinaries(dir: string): Promise<void> {
     await runCmd(["find", dir, "-type", "f", "-exec", "chmod", "755", "{}", "+"]);
@@ -794,7 +831,12 @@ export class IkLlamaUpdater extends EventEmitter {
       lastCheckAt: meta.lastCheckAt,
     });
 
-    llamaManager.updateBinaryPath(join(this.baseDir, "current/llama-server"));
+    const prevBinary = findLlamaServerBinary(join(this.baseDir, "current"));
+    if (!prevBinary) {
+      log.error("rollback: llama-server binary not found in previous build");
+      return this.fallbackToSourceBuild(llamaManager);
+    }
+    llamaManager.updateBinaryPath(prevBinary);
     if (wasRunning) {
       try {
         await llamaManager.start();

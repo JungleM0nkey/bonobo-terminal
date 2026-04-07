@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { UnstyledButton, Collapse, Text, Group, Box, Code, Loader, Button, Badge } from "@mantine/core";
+import { UnstyledButton, Collapse, Text, Group, Box, Code, Loader, Button, Badge, ActionIcon } from "@mantine/core";
 import {
   IconChevronRight,
   IconCheck,
@@ -186,6 +186,21 @@ export function ToolCallInline({ toolCall, riskTier, approvalIndex, approvalTota
               {approvalIndex} of {approvalTotal}
             </Badge>
           )}
+          {isPending && onApprove && (
+            <ActionIcon
+              size={20}
+              variant="subtle"
+              color="teal"
+              onClick={(e: React.MouseEvent) => {
+                e.stopPropagation();
+                onApprove(toolCall.id);
+              }}
+              aria-label="Approve"
+              className={classes.quickApprove}
+            >
+              <IconCheck size={12} />
+            </ActionIcon>
+          )}
           <IconChevronRight
             size={12}
             className={classes.chevron}
@@ -203,11 +218,8 @@ export function ToolCallInline({ toolCall, riskTier, approvalIndex, approvalTota
               </Code>
             </Box>
           )}
-          {isPending && onApprove && onDeny && (
+          {isPending && onDeny && (
             <Group gap="xs" mt="xs">
-              <Button size="xs" color="teal" variant="light" onClick={() => onApprove(toolCall.id)}>
-                Approve
-              </Button>
               <Button size="xs" color="red" variant="subtle" onClick={() => onDeny(toolCall.id)}>
                 Deny
               </Button>

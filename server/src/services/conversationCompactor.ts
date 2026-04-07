@@ -23,15 +23,16 @@ import {
   isLocalSummarizerReady,
 } from "./localSummarizerService.js";
 import { createLogger } from "../utils/logger.js";
+import { LIMITS } from "../config/limits.js";
 
 const log = createLogger("compactor");
 
 /** Sentinel prefix used to detect summary messages in the conversation. */
 export const SUMMARY_SENTINEL = "[Conversation summary";
 
-const COMPACTION_TRIGGER_RATIO = 0.6;
-const COMPACTION_TARGET_RATIO = 0.5;
-const SUMMARY_MAX_TOKENS = 512;
+const COMPACTION_TRIGGER_RATIO = LIMITS.compactionTriggerRatio;
+const COMPACTION_TARGET_RATIO = LIMITS.compactionTargetRatio;
+const SUMMARY_MAX_TOKENS = LIMITS.summaryMaxTokens;
 
 const COMPACTION_PROMPT =
   "Compress this conversation history into a dense summary (max 150 words). " +
@@ -237,7 +238,7 @@ export async function compactIfNeeded(
   }
 
   log.info(
-    `compacted ${compactMessages.length} messages into summary (${estimateMessagesTokens([result[1]])} tokens)`,
+    `compacted ${compactMessages.length} messages into summary (${result.length > 1 ? estimateMessagesTokens([result[1]]) : 0} tokens)`,
   );
   return result;
 }

@@ -74,14 +74,15 @@ export function useChat() {
 
       const streamStart = Date.now();
 
-      // Mutable state for RAF-buffered updates — passed to callback factory
+      // Mutable state for timer-buffered updates — passed to callback factory
       const streamState: StreamState = {
         accumulated: "",
         accumulatedThinking: "",
         contentDirty: false,
         thinkingDirty: false,
-        rafId: null,
+        flushTimerId: null,
         pendingToolCalls: new Map(),
+        toolRound: 0,
       };
 
       const callbacks = createStreamCallbacks({

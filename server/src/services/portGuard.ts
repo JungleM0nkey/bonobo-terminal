@@ -113,8 +113,8 @@ export async function waitForPortFree(port: number): Promise<void> {
  * Ensure the port is free before spawning. If a stale process is detected,
  * kill it and wait for the port to become available.
  */
-export async function ensurePortFree(port: number): Promise<void> {
-  if (!(await isLlamaPortActive(port))) return;
+export async function ensurePortFree(port: number): Promise<boolean> {
+  if (!(await isLlamaPortActive(port))) return false;
 
   // Something is on our port that we didn't spawn
   log.warn(`port ${port} is in use — cleaning up stale process`);
@@ -124,4 +124,5 @@ export async function ensurePortFree(port: number): Promise<void> {
   }
   await waitForPortFree(port);
   log.info(`port ${port} is now free`);
+  return true;
 }

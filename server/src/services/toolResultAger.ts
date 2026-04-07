@@ -16,11 +16,12 @@ import {
   isLocalSummarizerReady,
 } from "./localSummarizerService.js";
 import { createLogger } from "../utils/logger.js";
+import { LIMITS } from "../config/limits.js";
 
 const log = createLogger("tool-ager");
 
-const STALE_THRESHOLD_CHARS = 1750;
-const TRUNCATE_TARGET_CHARS = 1750;
+const STALE_THRESHOLD_CHARS = LIMITS.staleThresholdChars;
+const TRUNCATE_TARGET_CHARS = LIMITS.truncateTargetChars;
 
 const TOOL_COMPRESS_PROMPT =
   "Compress this tool output into a brief summary. " +
@@ -29,14 +30,23 @@ const TOOL_COMPRESS_PROMPT =
   "Output only the compressed result, no preamble.";
 
 /** Timeout for LLM-based compression. Must be fast to avoid blocking orchestrator. */
-const LLM_COMPRESS_TIMEOUT_MS = 300;
+const LLM_COMPRESS_TIMEOUT_MS = LIMITS.llmCompressTimeoutMs;
+
+/**
+ * Max input chars for LLM tool compression. Higher than LOCAL_SUMMARIZER_MAX_INPUT_CHARS (400)
+ * because the tool compression prompt is simpler (extract-and-keep vs full summarization).
+ * Content above this threshold falls through to truncation — still correct since the model
+ * already consumed the full result in the previous round.
+ */
+const TOOL_COMPRESS_MAX_INPUT_CHARS = 800;
 
 /**
  * Compress a single tool result: try LLM first, fall back to truncation.
  */
 async function compressToolResult(content: string): Promise<string> {
-  // Try local Granite 350M for semantic compression
-  if (isLocalSummarizerReady()) {
+  // Try local Granite 350M for semantic compression — only for short inputs
+  // where the 350M model produces reliable summaries (beyond ~400 chars quality degrades)
+  if (isLocalSummarizerReady() && content.length <= TOOL_COMPRESS_MAX_INPUT_CHARS) {
     try {
       const summary = await Promise.race([
         summarizeLocal350M(content, TOOL_COMPRESS_PROMPT, 256),
@@ -101,7 +111,6 @@ export async function ageToolResults(
     };
   }
 
-  const method = isLocalSummarizerReady() ? "LLM" : "truncation";
-  log.info(`aged ${staleIndices.length} stale tool result(s) via ${method}`);
+  log.info(`aged ${staleIndices.length} stale tool result(s)`);
   return messages;
 }

@@ -70,9 +70,10 @@ export function ResourceBar({
         )}
         {isRunning ? (() => {
           const isStopping = llamaStatus === "stopping" || actionLoading === "stop";
-          const actionsDisabled = isStopping || !!actionLoading;
+          const isStarting = llamaStatus === "starting" || actionLoading === "start";
+          const actionsDisabled = isStopping || isStarting || !!actionLoading;
           return (
-            <span className={classes.resourceActions} data-disabled={isStopping || undefined}>
+            <span className={classes.resourceActions} data-disabled={actionsDisabled || undefined}>
               <Tooltip label="Speed test">
                 <span
                   className={classes.presetStop}

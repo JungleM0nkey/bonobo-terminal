@@ -18,6 +18,7 @@ import { stripThinkingBlock } from "../utils/stripThinking.js";
 import { createLogger } from "../utils/logger.js";
 import { MELMBOX_HOST } from "../config/networkRegistry.js";
 import { ALL_PRESETS } from "../config/modelPresets.js";
+import { getProxyForUrl } from "../config/proxyConfig.js";
 
 const log = createLogger("vision-agent");
 
@@ -201,6 +202,7 @@ class VisionAgentClient extends RemoteServiceClient {
 
     try {
       const endpoint = `${visionPreset.baseUrl}/chat/completions`;
+      const visionProxy = getProxyForUrl(endpoint, "llm");
       const res = await fetch(endpoint, {
         method: "POST",
         headers: {
@@ -215,7 +217,8 @@ class VisionAgentClient extends RemoteServiceClient {
           max_tokens: maxTokens,
         }),
         signal: signal ?? AbortSignal.timeout(REMOTE_TIMEOUT_MS),
-      });
+        ...(visionProxy ? { proxy: visionProxy } : {}),
+      } as RequestInit);
 
       if (!res.ok) {
         const errText = await res.text().catch(() => "");

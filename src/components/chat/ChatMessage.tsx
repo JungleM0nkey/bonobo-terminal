@@ -1,4 +1,4 @@
-import { memo, useMemo } from "react";
+import React, { memo, useMemo } from "react";
 import { Paper, Group, Text, ThemeIcon, Box, Image } from "@mantine/core";
 import { IconUser } from "@tabler/icons-react";
 import { StreamingMarkdown } from "./StreamingMarkdown";
@@ -144,13 +144,30 @@ export const ChatMessage = memo(function ChatMessage({ message, isStreaming = fa
           )}
           {(hasToolCalls || hasPendingApprovals) && (
             <Box mb={text ? "xs" : 0}>
-              {groupToolCalls(message.inlineToolCalls ?? []).map((item) =>
-                Array.isArray(item) ? (
-                  <ToolCallGroup key={item[0].id} calls={item} />
-                ) : (
-                  <ToolCallInline key={item.id} toolCall={item} />
-                )
-              )}
+              {(() => {
+                const grouped = groupToolCalls(message.inlineToolCalls ?? []);
+                let lastRound = 0;
+                return grouped.map((item) => {
+                  const firstCall = Array.isArray(item) ? item[0] : item;
+                  const round = firstCall.round ?? 0;
+                  const showDivider = round > 0 && round !== lastRound && lastRound > 0;
+                  lastRound = round;
+                  return (
+                    <React.Fragment key={firstCall.id}>
+                      {showDivider && (
+                        <Text size="xs" c="dimmed" mt={4} mb={2} className={classes.roundDivider}>
+                          Round {round}
+                        </Text>
+                      )}
+                      {Array.isArray(item) ? (
+                        <ToolCallGroup calls={item} />
+                      ) : (
+                        <ToolCallInline toolCall={item} />
+                      )}
+                    </React.Fragment>
+                  );
+                });
+              })()}
               {pendingApprovals?.map((pa) => (
                 <ToolCallInline
                   key={pa.toolCall.id}
@@ -184,8 +201,11 @@ export const ChatMessage = memo(function ChatMessage({ message, isStreaming = fa
               content={text}
               isStreaming={isStreaming && !isUser}
             />
-          ) : isStreaming && !hasAnyContent ? null
-            : !hasAnyContent && !errorMsg ? (
+          ) : isStreaming && !hasAnyContent ? (
+            <div className={classes.typingIndicator}>
+              <span /><span /><span />
+            </div>
+          ) : !hasAnyContent && !errorMsg ? (
             <Text c="dimmed" size="sm" fs="italic">
               (no content)
             </Text>

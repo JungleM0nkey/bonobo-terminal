@@ -30,9 +30,16 @@ export function StatusBar() {
 
   useEffect(() => {
     fetchJson<{ available: boolean; latest?: { build: number }; current?: { build: number } }>("/api/llama/updates/check")
-      .then((data) => {
+      .then(async (data) => {
         if (data?.available && data.latest) {
-          const currentBuild = data.current?.build ?? "none";
+          let currentBuild: string | number = data.current?.build ?? "unknown";
+          if (!data.current) {
+            // No managed build — try to get source build tag (e.g. "b4568-12-g93ae47e")
+            try {
+              const info = await fetchJson<{ sourceBuild?: { tag: string } }>("/api/llama/updates/info");
+              if (info?.sourceBuild?.tag) currentBuild = info.sourceBuild.tag;
+            } catch { /* non-fatal */ }
+          }
           window.dispatchEvent(new CustomEvent("ta:update-available", {
             detail: { latestBuild: data.latest.build, currentBuild },
           }));

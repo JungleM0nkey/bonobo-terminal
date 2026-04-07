@@ -100,7 +100,7 @@ class LocalSummarizerClient extends RemoteServiceClient {
         }
       } catch (err) {
         log.warn(`Failed to start local Ollama: ${getErrorMessage(err)}`);
-        return;
+        // Don't return — fall through to check if an external Ollama is already running
       }
     }
 
@@ -201,6 +201,51 @@ class LocalSummarizerClient extends RemoteServiceClient {
     }
   }
 
+  /**
+   * Unload the model from Ollama VRAM. Call before starting llama-server
+   * to free GPU memory. The model will be reloaded on next summarize() call
+   * or explicitly via reloadModel().
+   */
+  async unloadModel(): Promise<void> {
+    if (!this._ready) return;
+    try {
+      const res = await this.fetch("/api/generate", {
+        method: "POST",
+        body: JSON.stringify({ model: LOCAL_SUMMARIZER_MODEL, keep_alive: 0 }),
+      }, 5_000);
+      if (res.ok) {
+        log.info("Unloaded local summarizer model from VRAM");
+      }
+    } catch (err) {
+      log.debug(`unloadModel failed: ${getErrorMessage(err)}`);
+    }
+  }
+
+  /**
+   * Reload the model into Ollama (re-pin with keep_alive=-1).
+   * Call after llama-server stops to restore fast summarization.
+   */
+  async reloadModel(): Promise<void> {
+    if (!this._ready) return;
+    try {
+      const res = await this.fetch("/v1/chat/completions", {
+        method: "POST",
+        body: JSON.stringify({
+          model: LOCAL_SUMMARIZER_MODEL,
+          messages: [{ role: "user", content: "OK" }],
+          max_tokens: 1,
+          stream: false,
+          keep_alive: -1,
+        }),
+      }, WARMUP_TIMEOUT_MS);
+      if (res.ok) {
+        log.info("Reloaded local summarizer model into VRAM");
+      }
+    } catch (err) {
+      log.debug(`reloadModel failed: ${getErrorMessage(err)}`);
+    }
+  }
+
   /** Cleanup on server shutdown. */
   shutdown(): void {
     if (this._ollamaProc) {
@@ -243,6 +288,16 @@ export function isLocalSummarizerReady(): boolean {
 /** Get the model name for status display. */
 export function getLocalSummarizerModel(): string {
   return client.model;
+}
+
+/** Unload the summarizer model from VRAM (call before starting llama-server). */
+export async function unloadLocalSummarizer(): Promise<void> {
+  return client.unloadModel();
+}
+
+/** Reload the summarizer model into VRAM (call after llama-server stops). */
+export async function reloadLocalSummarizer(): Promise<void> {
+  return client.reloadModel();
 }
 
 /** Shutdown local Ollama process (call on server exit). */

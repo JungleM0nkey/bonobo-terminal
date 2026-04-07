@@ -2,6 +2,7 @@ import { registerTool } from "../services/toolExecutor.js";
 import { downloadManager } from "../services/downloadManager.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
 import { LIMITS } from "../config/limits.js";
+import { getProxyForUrl } from "../config/proxyConfig.js";
 
 registerTool("download_file", async (args, context) => {
   const url = String(args.url ?? "");
@@ -13,7 +14,8 @@ registerTool("download_file", async (args, context) => {
 
   // Pre-flight size check via HEAD request
   try {
-    const head = await fetch(url, { method: "HEAD", signal: AbortSignal.timeout(10_000) });
+    const dlProxy = getProxyForUrl(url, "web");
+    const head = await fetch(url, { method: "HEAD", signal: AbortSignal.timeout(10_000), ...(dlProxy ? { proxy: dlProxy } : {}) } as RequestInit);
     const contentLength = parseInt(head.headers.get("content-length") ?? "0", 10);
     if (contentLength > LIMITS.maxDownloadSizeBytes) {
       const sizeGb = (contentLength / 1024 / 1024 / 1024).toFixed(1);
