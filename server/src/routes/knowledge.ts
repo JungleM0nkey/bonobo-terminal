@@ -16,9 +16,9 @@ import {
   ALLOWED_NO_EXT,
   getExtension,
   type ChatMessage,
-} from "../services/knowledgeService.js";
-import { getEmbeddingStats } from "../services/embeddingService.js";
-import { memoryService } from "../services/memoryService.js";
+} from "../services/knowledge/knowledgeService.js";
+import { getEmbeddingStats } from "../services/knowledge/embeddingService.js";
+import { memoryService } from "../services/knowledge/memoryService.js";
 
 const log = createLogger("knowledge-routes");
 

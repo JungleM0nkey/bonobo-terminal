@@ -22,17 +22,24 @@ export function loadJson<T>(filePath: string, fallback: T): T {
   }
 }
 
+export interface SaveJsonOptions {
+  /** File permission mode (e.g. 0o600 for secrets). Omit for default. */
+  mode?: number;
+}
+
 /**
  * Atomically write data as JSON. Writes to a `.tmp` file first, then renames
  * to the target path to prevent partial-write corruption.
  * Creates parent directories if they don't exist.
  */
-export function saveJson<T>(filePath: string, data: T): void {
+export function saveJson<T>(filePath: string, data: T, options?: SaveJsonOptions): void {
   const dir = dirname(filePath);
   if (!existsSync(dir)) {
     mkdirSync(dir, { recursive: true });
   }
   const tmpPath = `${filePath}.tmp`;
-  writeFileSync(tmpPath, JSON.stringify(data, null, 2), "utf-8");
+  const writeOpts: { encoding: BufferEncoding; mode?: number } = { encoding: "utf-8" };
+  if (options?.mode !== undefined) writeOpts.mode = options.mode;
+  writeFileSync(tmpPath, JSON.stringify(data, null, 2), writeOpts);
   renameSync(tmpPath, filePath);
 }

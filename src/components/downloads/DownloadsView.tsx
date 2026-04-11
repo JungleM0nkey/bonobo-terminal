@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 
 import { Group, Loader, Modal, Text } from "@mantine/core";
 import { IconDownload } from "@tabler/icons-react";
 import { useDownloads } from "../../hooks/useDownloads";
-import { formatBytes } from "../../utils/formatters";
+import { formatBytes } from "@bonobo/ui";
 import { fetchDumpContent } from "../../services/downloadService";
 import { DownloadItemRow } from "./DownloadItem";
 import { AddDownloadModal } from "./AddDownloadModal";

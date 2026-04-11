@@ -1,5 +1,5 @@
-import { registerTool } from "../services/toolExecutor.js";
-import { runAsUser } from "../services/sandbox.js";
+import { registerTool } from "../services/tools/toolExecutor.js";
+import { runAsUser } from "../services/tools/sandbox.js";
 import { ptyManager } from "../services/ptyManager.js";
 import { sudoCache } from "../services/sudoCache.js";
 import { requestSudoPassword } from "../ws/approvalHandler.js";

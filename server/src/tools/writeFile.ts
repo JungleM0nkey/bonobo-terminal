@@ -1,4 +1,4 @@
-import { registerTool } from "../services/toolExecutor.js";
+import { registerTool } from "../services/tools/toolExecutor.js";
 import { resolve, dirname } from "path";
 import { mkdirSync } from "fs";
 import { getErrorMessage } from "../utils/errorMessage.js";

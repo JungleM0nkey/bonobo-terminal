@@ -9,21 +9,21 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { chatMessageSchema } from "../schemas/chatMessage.js";
 import { getLocalDistro } from "../services/distroDetector.js";
-import { collectAllMetrics, getVramUsage, getProcessMemory } from "../services/resourceCollector.js";
+import { collectAllMetrics, getVramUsage, getProcessMemory } from "../services/llama/resourceCollector.js";
 import {
   isEmbeddingAvailable,
   getEmbeddingStats,
-} from "../services/embeddingService.js";
-import { memoryService } from "../services/memoryService.js";
+} from "../services/knowledge/embeddingService.js";
+import { memoryService } from "../services/knowledge/memoryService.js";
 import { isSummarizerAvailable } from "../services/summarizerService.js";
-import { mcpClient } from "../services/mcpClient.js";
-import { llamaManager } from "../services/llamaManager.js";
+import { mcpClient } from "../services/mcp/mcpClient.js";
+import { llamaManager } from "../services/llama/llamaManager.js";
 import { findPreset, isNativeToolCalling } from "../config/modelPresets.js";
-import { computePromptBudget } from "../services/contextManager.js";
-import { getRegisteredToolNames } from "../services/toolExecutor.js";
+import { computePromptBudget } from "../services/chat/contextManager.js";
+import { getRegisteredToolNames } from "../services/tools/toolExecutor.js";
 import { getLastToolSelection } from "../services/sessionState.js";
-import { buildMemoryGraph } from "../services/memoryGraphService.js";
-import { TOOL_TRIGGERS } from "../services/toolRouter.js";
+import { buildMemoryGraph } from "../services/knowledge/memoryGraphService.js";
+import { TOOL_TRIGGERS } from "../services/tools/toolRouter.js";
 import {
   CORE_TOOL_DEFINITIONS,
   MEMORY_TOOLS,

@@ -1,5 +1,5 @@
-import { registerTool } from "../services/toolExecutor.js";
-import { sshManager } from "../services/sshManager.js";
+import { registerTool } from "../services/tools/toolExecutor.js";
+import { sshManager } from "../services/ssh/sshManager.js";
 import { validateRemotePath } from "./pathGuard.js";
 import { str } from "../utils/toolArgs.js";
 

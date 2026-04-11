@@ -14,7 +14,7 @@
  *   - Qwen3-8B already available on melmbox (existing summarizer)
  */
 
-import { selectToolsWithMeta } from "../services/toolRouter.js";
+import { selectToolsWithMeta } from "../services/tools/toolRouter.js";
 import { stripThinkingBlock } from "../utils/stripThinking.js";
 import { createLogger } from "../utils/logger.js";
 

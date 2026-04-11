@@ -1,4 +1,4 @@
-import { registerTool } from "../services/toolExecutor.js";
+import { registerTool } from "../services/tools/toolExecutor.js";
 import {
   CORE_TOOL_DEFINITIONS,
   CODE_SEARCH_TOOLS,
@@ -18,7 +18,7 @@ import {
   RUN_CODE_TOOLS,
   META_TOOLS,
 } from "../config/toolDefinitions.js";
-import { TOOL_TRIGGERS, DISCOVERABLE_TOOL_NAMES } from "../services/toolRouter.js";
+import { TOOL_TRIGGERS, DISCOVERABLE_TOOL_NAMES } from "../services/tools/toolRouter.js";
 import type { ToolDefinition } from "../types/index.js";
 
 interface ToolEntry {

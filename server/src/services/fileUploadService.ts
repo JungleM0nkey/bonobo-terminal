@@ -7,7 +7,7 @@
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { llamaManager } from "./llamaManager.js";
+import { llamaManager } from "./llama/llamaManager.js";
 import { findPreset } from "../config/modelPresets.js";
 
 // ---------------------------------------------------------------------------

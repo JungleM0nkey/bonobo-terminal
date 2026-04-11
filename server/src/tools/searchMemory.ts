@@ -1,5 +1,5 @@
-import { registerTool } from "../services/toolExecutor.js";
-import { memoryService } from "../services/memoryService.js";
+import { registerTool } from "../services/tools/toolExecutor.js";
+import { memoryService } from "../services/knowledge/memoryService.js";
 
 registerTool("search_memory", async (args, _context) => {
   const query = String(args.query ?? "");

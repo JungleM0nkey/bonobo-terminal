@@ -5,8 +5,7 @@ import { useSettingsStore } from "../stores/settingsStore.js";
 import { streamChat, streamChatWithFile } from "../services/chatService";
 import { storageService } from "../services/storageService";
 import type { ChatMessage, ContentPart } from "../types/chat";
-import { extractTextContent } from "../utils/content";
-import { fileToDataUrl } from "../utils/fileToDataUrl";
+import { extractTextContent, fileToDataUrl } from "@bonobo/ui";
 import { createStreamCallbacks } from "../utils/streamCallbacks";
 import type { StreamState } from "../utils/streamCallbacks";
 

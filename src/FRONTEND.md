@@ -106,7 +106,6 @@ src/
 │   │   ├── ToolCallCard.tsx              # Tool approval UI (approve/deny)
 │   │   ├── ToolCallGroup.tsx            # Grouped tool call display
 │   │   ├── ToolCallInline.tsx           # Inline tool call rendering
-│   │   ├── InlineCodeBlock.tsx           # Code block with copy/run
 │   │   ├── FileAttachmentChip.tsx       # File attachment preview chip
 │   │   ├── ErrorBlock.tsx               # Error display block
 │   │   ├── SourcesBlock.tsx             # Source reference display

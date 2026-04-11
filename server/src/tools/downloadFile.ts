@@ -1,4 +1,4 @@
-import { registerTool } from "../services/toolExecutor.js";
+import { registerTool } from "../services/tools/toolExecutor.js";
 import { downloadManager } from "../services/downloadManager.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
 import { LIMITS } from "../config/limits.js";

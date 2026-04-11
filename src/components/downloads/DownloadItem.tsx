@@ -4,7 +4,7 @@ import {
   IconCheck, IconAlertTriangle, IconClock, IconLoader2, IconCopy, IconBug,
 } from "@tabler/icons-react";
 import type { DownloadItem as DLItem } from "../../types/downloads";
-import { formatBytes, formatDate } from "../../utils/formatters";
+import { formatBytes, formatDate } from "@bonobo/ui";
 import classes from "./DownloadsView.module.css";
 
 interface Props {

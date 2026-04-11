@@ -1,4 +1,4 @@
-import { registerTool } from "../services/toolExecutor.js";
+import { registerTool } from "../services/tools/toolExecutor.js";
 import { resolve } from "path";
 import { getErrorMessage } from "../utils/errorMessage.js";
 import { validatePath } from "./pathGuard.js";

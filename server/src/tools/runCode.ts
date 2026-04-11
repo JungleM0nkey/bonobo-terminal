@@ -21,7 +21,7 @@ import {
   existsSync,
 } from "fs";
 import { join } from "path";
-import { registerTool } from "../services/toolExecutor.js";
+import { registerTool } from "../services/tools/toolExecutor.js";
 import {
   isSandboxAvailable,
   probeBwrap,
@@ -33,7 +33,7 @@ import {
   getExtension,
 } from "../config/sandboxPolicy.js";
 import type { Language } from "../config/sandboxPolicy.js";
-import { llamaManager } from "../services/llamaManager.js";
+import { llamaManager } from "../services/llama/llamaManager.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
 import { createLogger } from "../utils/logger.js";
 import { fireAndForget } from "../utils/fireAndForget.js";

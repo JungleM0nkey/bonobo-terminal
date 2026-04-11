@@ -1,5 +1,5 @@
-import { registerTool } from "../services/toolExecutor.js";
-import { searchToolResults } from "../services/toolResultStore.js";
+import { registerTool } from "../services/tools/toolExecutor.js";
+import { searchToolResults } from "../services/stores/toolResultStore.js";
 
 registerTool("search_tool_results", async (args, context) => {
   const query = String(args.query ?? "").trim();

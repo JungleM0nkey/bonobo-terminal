@@ -1,5 +1,5 @@
-import { registerTool } from "../services/toolExecutor.js";
-import { ikLlamaUpdater } from "../services/ikLlamaUpdater.js";
+import { registerTool } from "../services/tools/toolExecutor.js";
+import { ikLlamaUpdater } from "../services/llama/ikLlamaUpdater.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
 
 registerTool("check_llama_updates", async () => {

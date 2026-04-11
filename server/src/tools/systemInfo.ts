@@ -1,13 +1,12 @@
-import { registerTool } from "../services/toolExecutor.js";
+import { registerTool } from "../services/tools/toolExecutor.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
-import { collectLocal, runLocal } from "../services/resourceCollector.js";
-import type { HostMetrics } from "../services/resourceCollector.js";
+import { collectLocal, runLocal } from "../services/llama/resourceCollector.js";
+import type { HostMetrics } from "../services/llama/resourceCollector.js";
 import { NETWORK_HOSTS } from "../config/networkRegistry.js";
-import type { NetworkHost } from "../config/networkRegistry.js";
-import { llamaManager } from "../services/llamaManager.js";
+import { llamaManager } from "../services/llama/llamaManager.js";
 import { findPreset } from "../config/modelPresets.js";
-import { mcpClient } from "../services/mcpClient.js";
-import { sshManager } from "../services/sshManager.js";
+import { mcpClient } from "../services/mcp/mcpClient.js";
+import { probeHost, probeService } from "../utils/healthProbe.js";
 import { release } from "os";
 
 // ---------------------------------------------------------------------------
@@ -30,48 +29,6 @@ function setCache(scope: string, data: string): void {
 
 export function clearCache(): void {
   cache.clear();
-}
-
-// ---------------------------------------------------------------------------
-// Health probes
-// ---------------------------------------------------------------------------
-
-const PROBE_TIMEOUT_MS = 3000;
-
-async function probeHttp(hostname: string, port: number, path: string): Promise<boolean> {
-  try {
-    const url = `http://${hostname}:${port}${path}`;
-    const res = await fetch(url, { signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) });
-    // MCP StreamableHTTP may return 405 on GET — that still means reachable
-    return res.ok || res.status === 405;
-  } catch {
-    return false;
-  }
-}
-
-async function probeHost(host: NetworkHost): Promise<boolean> {
-  if (host.id === "local") return true;
-
-  // If we have services with health paths, probe the first one
-  const probeable = host.services.find((s) => s.healthPath);
-  if (probeable) {
-    return probeHttp(host.hostname, probeable.port, probeable.healthPath!);
-  }
-
-  // Fall back to SSH connection check
-  const conns = sshManager.listConnections();
-  return conns.some(
-    (c) => c.state === "connected" && (c.host === host.id || c.hostname === host.hostname),
-  );
-}
-
-async function probeService(
-  hostname: string,
-  port: number,
-  healthPath?: string,
-): Promise<boolean> {
-  if (!healthPath) return false;
-  return probeHttp(hostname, port, healthPath);
 }
 
 // ---------------------------------------------------------------------------

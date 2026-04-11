@@ -1,38 +1,8 @@
-import { registerTool } from "../services/toolExecutor.js";
+import { registerTool } from "../services/tools/toolExecutor.js";
 import { NETWORK_HOSTS } from "../config/networkRegistry.js";
-import type { NetworkHost, NetworkService } from "../config/networkRegistry.js";
-import { runLocal } from "../services/resourceCollector.js";
-import { sshManager } from "../services/sshManager.js";
-
-// ---------------------------------------------------------------------------
-// Health probes (lightweight, 3s timeout)
-// ---------------------------------------------------------------------------
-
-const PROBE_TIMEOUT_MS = 3000;
-
-async function probeHttp(hostname: string, port: number, path: string): Promise<boolean> {
-  try {
-    const res = await fetch(`http://${hostname}:${port}${path}`, {
-      signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
-    });
-    return res.ok || res.status === 405;
-  } catch {
-    return false;
-  }
-}
-
-async function probeHost(host: NetworkHost): Promise<boolean> {
-  if (host.id === "local") return true;
-  const probeable = host.services.find((s) => s.healthPath);
-  if (probeable) return probeHttp(host.hostname, probeable.port, probeable.healthPath!);
-  const conns = sshManager.listConnections();
-  return conns.some((c) => c.state === "connected" && (c.host === host.id || c.hostname === host.hostname));
-}
-
-async function probeService(hostname: string, svc: NetworkService): Promise<boolean> {
-  if (!svc.healthPath) return false;
-  return probeHttp(hostname, svc.port, svc.healthPath);
-}
+import type { NetworkHost } from "../config/networkRegistry.js";
+import { runLocal } from "../services/llama/resourceCollector.js";
+import { probeHost, probeService } from "../utils/healthProbe.js";
 
 // ---------------------------------------------------------------------------
 // Local network data collection
@@ -281,7 +251,7 @@ registerTool("generate_network_diagram", async (args) => {
       for (const svc of host.services) {
         if (svc.healthPath) {
           serviceProbePromises.push(
-            probeService(host.hostname, svc).then((up) => {
+            probeService(host.hostname, svc.port, svc.healthPath).then((up) => {
               serviceStatus.set(svc.name, up);
             }),
           );

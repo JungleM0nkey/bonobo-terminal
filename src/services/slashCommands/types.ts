@@ -4,19 +4,8 @@
 
 import type { WidgetData } from "../../types/chat";
 
-export interface SlashCommand {
-  name: string;
-  description: string;
-  usage: string;
-  /** Subcommands or argument options for autocomplete */
-  getOptions?: () => Promise<CommandOption[]>;
-}
-
-export interface CommandOption {
-  value: string;
-  label: string;
-  description?: string;
-}
+// SlashCommand and CommandOption are now in @bonobo/ui
+export type { SlashCommand, CommandOption } from "@bonobo/ui";
 
 export interface CommandResult {
   /** Message to show in the chat as a system notification */

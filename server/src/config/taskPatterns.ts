@@ -13,7 +13,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { SERVER_DATA_DIR } from "./paths.js";
 import { createLogger } from "../utils/logger.js";
-import { sshConfigParser } from "../services/sshConfigParser.js";
+import { sshConfigParser } from "../services/ssh/sshConfigParser.js";
 
 const log = createLogger("task-patterns");
 

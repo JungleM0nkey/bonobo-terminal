@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import { useConversationStore } from "../stores/conversationStore.js";
 import { useUIStore } from "../stores/uiStore.js";
+import { useSettingsStore } from "../stores/settingsStore.js";
 import { useDownloadStore } from "../stores/downloadStore.js";
 import { useChat } from "./useChat";
 import { parseSlashCommand, executeSlashCommand } from "../services/slashCommands";
@@ -49,8 +50,10 @@ export function useChatActions({
         await captureScreenshot(chatContentRef.current);
         setFlashKey((k) => k + 1);
         showToast("Screenshot saved and copied to clipboard");
-        // Auto-open screenshots tab so user sees the new capture
-        useUIStore.getState().setActiveRightTab("screenshots");
+        // Auto-open screenshots tab so user sees the new capture (skip if hidden)
+        if (useSettingsStore.getState().isTabVisible("screenshots")) {
+          useUIStore.getState().setActiveRightTab("screenshots");
+        }
       } catch (err) {
         // Clipboard may fail on Firefox after tab switch (user activation expired),
         // but the server-side save in captureScreenshot may have still worked.
@@ -90,7 +93,9 @@ export function useChatActions({
         });
 
         showToast(`Debug dump saved: ${result.filename}`);
-        useUIStore.getState().setActiveRightTab("downloads");
+        if (useSettingsStore.getState().isTabVisible("downloads")) {
+          useUIStore.getState().setActiveRightTab("downloads");
+        }
       } catch {
         showToast("Failed to export debug dump");
       }

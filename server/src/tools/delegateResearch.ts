@@ -7,8 +7,9 @@
  * unavailable — the main model then does its own search/scrape.
  */
 
-import { registerTool } from "../services/toolExecutor.js";
-import { researchAgent } from "../services/researchAgentService.js";
+import { registerTool } from "../services/tools/toolExecutor.js";
+import { researchAgent } from "../services/agents/researchAgentService.js";
+import { llamaManager } from "../services/llama/llamaManager.js";
 import { createLogger } from "../utils/logger.js";
 import { str, optStr } from "../utils/toolArgs.js";
 
@@ -34,6 +35,7 @@ registerTool("delegate_research", async (args, context) => {
     context.convId,
     context.onProgress,
     context.signal,
+    () => llamaManager.markChunkReceived(),
   );
 
   if (!result) {

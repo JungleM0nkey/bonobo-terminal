@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
-import { llamaManager } from "../services/llamaManager.js";
+import { llamaManager } from "../services/llama/llamaManager.js";
 import { getDevAuthToken } from "../services/auth.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
 import {
@@ -19,10 +19,10 @@ import {
   type OverridableFields,
 } from "../config/presetOverrides.js";
 import { findPreset, ALL_PRESETS } from "../config/modelPresets.js";
-import { runAutoTune, AutoTuneError } from "../services/autoTuneService.js";
-import { insertAutoTuneSession, getAutoTuneSessions } from "../services/autoTuneDb.js";
-import { getSpeedTests, getLatestSpeeds, deleteSpeedTest } from "../services/speedTestDb.js";
-import { executeSpeedTest, SpeedTestError } from "../services/speedTestService.js";
+import { runAutoTune, AutoTuneError } from "../services/llama/autoTuneService.js";
+import { insertAutoTuneSession, getAutoTuneSessions } from "../services/llama/autoTuneDb.js";
+import { getSpeedTests, getLatestSpeeds, deleteSpeedTest } from "../services/stores/speedTestDb.js";
+import { executeSpeedTest, SpeedTestError } from "../services/stores/speedTestService.js";
 
 const llamaRoutes = new Hono();
 

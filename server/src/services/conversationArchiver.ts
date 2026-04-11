@@ -1,4 +1,4 @@
-import { memoryService } from "./memoryService.js";
+import { memoryService } from "./knowledge/memoryService.js";
 import { getSessionState } from "./sessionState.js";
 import { summarizeText } from "./summarizerService.js";
 import { getErrorMessage } from "../utils/errorMessage.js";

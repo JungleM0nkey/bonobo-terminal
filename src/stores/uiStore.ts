@@ -50,6 +50,8 @@ export interface UIStore {
   llamaOnlineSeq: number;
   proxyChangedSeq: number;
   scrollToMessageIndex: number | null;
+  projectsUpdatedSeq: number;
+  scrollToBottomSeq: number;
 
   // Actions
   setPresetSynced: (synced: boolean) => void;
@@ -89,6 +91,8 @@ export interface UIStore {
   signalProxyChanged: () => void;
   scrollToMessage: (index: number) => void;
   clearScrollToMessage: () => void;
+  signalProjectsUpdated: () => void;
+  signalScrollToBottom: () => void;
   setCodeWordWrap: (enabled: boolean) => void;
   setTerminalTheme: (id: string) => void;
   setTerminalFontSize: (size: number) => void;
@@ -132,6 +136,8 @@ export const useUIStore = create<UIStore>()(
     llamaOnlineSeq: 0,
     proxyChangedSeq: 0,
     scrollToMessageIndex: null,
+    projectsUpdatedSeq: 0,
+    scrollToBottomSeq: 0,
 
     setPresetSynced: (synced) => set({ presetSynced: synced }),
     toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
@@ -193,5 +199,7 @@ export const useUIStore = create<UIStore>()(
     setTerminalTheme: (id) => set({ terminalTheme: id }),
     setTerminalFontSize: (size) => set({ terminalFontSize: Math.max(8, Math.min(24, size)) }),
     setSendToTerminal: (fn) => set({ sendToTerminal: fn }),
+    signalProjectsUpdated: () => set((s) => ({ projectsUpdatedSeq: s.projectsUpdatedSeq + 1 })),
+    signalScrollToBottom: () => set((s) => ({ scrollToBottomSeq: s.scrollToBottomSeq + 1 })),
   })
 );

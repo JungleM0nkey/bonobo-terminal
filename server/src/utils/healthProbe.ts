@@ -6,7 +6,7 @@
  */
 
 import type { NetworkHost } from "../config/networkRegistry.js";
-import { sshManager } from "../services/sshManager.js";
+import { sshManager } from "../services/ssh/sshManager.js";
 
 const DEFAULT_TIMEOUT_MS = 3000;
 

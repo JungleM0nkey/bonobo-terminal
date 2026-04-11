@@ -5,7 +5,7 @@
  * other static configuration (model presets, network registry, etc.).
  */
 
-import type { McpServerConfig } from "../services/mcpClient.js";
+import type { McpServerConfig } from "../services/mcp/mcpClient.js";
 import { MELMBOX_HOST, RAIDBOX_HOST } from "./networkRegistry.js";
 
 export const DEFAULT_MCP_SERVERS: McpServerConfig[] = [

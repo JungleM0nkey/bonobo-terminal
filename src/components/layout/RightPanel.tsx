@@ -1,16 +1,17 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Modal, Tabs, Loader, Text, ActionIcon, Tooltip, Group } from "@mantine/core";
-import { IconTerminal, IconTopologyStar3, IconSettings, IconDownload, IconCamera, IconRefresh, IconFileDownload, IconChartDots3, IconBrain, IconMap, IconTrash, IconGauge, IconDatabase, IconScreenShare, IconPlayerStop, IconUpload, IconX, IconShieldLock, IconShield } from "@tabler/icons-react";
+import { IconTerminal, IconTopologyStar3, IconSettings, IconDownload, IconCamera, IconRefresh, IconFileDownload, IconChartDots3, IconBrain, IconMap, IconTrash, IconGauge, IconDatabase, IconScreenShare, IconPlayerStop, IconUpload, IconX, IconShieldLock, IconShield, IconFolderCode, IconPlus } from "@tabler/icons-react";
 import { UpdatePanel } from "../settings/UpdatePanel";
 import type { ScreenshotsRefHandle } from "../screenshots/ScreenshotsView";
 import type { DownloadsRefHandle } from "../downloads/DownloadsView";
 import { useConversationStore } from "../../stores/conversationStore.js";
 import { useUIStore } from "../../stores/uiStore.js";
+import { useSettingsStore } from "../../stores/settingsStore.js";
 import { fetchJson } from "../../services/api";
 import type { DistroId } from "../terminal/distroIcons";
 import { startRecording, stopRecording } from "../../services/recordingService";
 import { useVpnGateway } from "../../hooks/useVpnGateway";
-import { DiagramPanelView } from "../diagram/DiagramPanelView";
+import { SvgPanZoomViewer } from "@bonobo/ui";
 import classes from "./RightPanel.module.css";
 
 const TerminalView = lazy(() =>
@@ -44,6 +45,9 @@ const BenchmarkView = lazy(() =>
 const KnowledgeBaseView = lazy(() =>
   import("../knowledge/KnowledgeView").then((m) => ({ default: m.KnowledgeView })),
 );
+const ProjectsView = lazy(() =>
+  import("../projects/ProjectsView").then((m) => ({ default: m.ProjectsView })),
+);
 
 export function RightPanel() {
   const activeConversationId = useConversationStore((s) => s.activeConversationId);
@@ -61,6 +65,8 @@ export function RightPanel() {
   const downloadsHandleRef = useRef<DownloadsRefHandle | null>(null);
   const [downloadCount, setDownloadCount] = useState(0);
   const kbUploadRef = useRef<(() => void) | null>(null);
+  const projectsCreateRef = useRef<(() => void) | null>(null);
+  const hiddenTabs = useSettingsStore((s) => s.hiddenTabs);
   const diagramPanelSvg = useUIStore((s) => s.diagramPanelSvg);
   const closeDiagramPanel = useUIStore((s) => s.closeDiagramPanel);
   const recording = useUIStore((s) => s.recording);
@@ -107,6 +113,13 @@ export function RightPanel() {
       })
       .catch(() => {});
   }, []);
+
+  // Fallback to terminal if the active tab gets hidden
+  useEffect(() => {
+    if (activeTab !== "terminal" && hiddenTabs.includes(activeTab)) {
+      setActiveRightTab("terminal");
+    }
+  }, [hiddenTabs, activeTab, setActiveRightTab]);
 
   // Auto-refresh screenshots when switching to that tab
   useEffect(() => {
@@ -156,21 +169,36 @@ export function RightPanel() {
             <span className={classes.activityDot} />
           )}
         </Tabs.Tab>
-        <Tabs.Tab value="knowledge" leftSection={<IconTopologyStar3 size={14} />} className={classes.tab}>
-          Graph
-        </Tabs.Tab>
-        <Tabs.Tab value="downloads" leftSection={<IconDownload size={14} />} className={classes.tab}>
-          Downloads
-        </Tabs.Tab>
-        <Tabs.Tab value="screenshots" leftSection={<IconCamera size={14} />} className={classes.tab}>
-          Screenshots
-        </Tabs.Tab>
-        <Tabs.Tab value="benchmarks" leftSection={<IconGauge size={14} />} className={classes.tab}>
-          Benchmarks
-        </Tabs.Tab>
-        <Tabs.Tab value="kb" leftSection={<IconDatabase size={14} />} className={classes.tab}>
-          KB
-        </Tabs.Tab>
+        {!hiddenTabs.includes("knowledge") && (
+          <Tabs.Tab value="knowledge" leftSection={<IconTopologyStar3 size={14} />} className={classes.tab}>
+            Graph
+          </Tabs.Tab>
+        )}
+        {!hiddenTabs.includes("downloads") && (
+          <Tabs.Tab value="downloads" leftSection={<IconDownload size={14} />} className={classes.tab}>
+            Downloads
+          </Tabs.Tab>
+        )}
+        {!hiddenTabs.includes("screenshots") && (
+          <Tabs.Tab value="screenshots" leftSection={<IconCamera size={14} />} className={classes.tab}>
+            Screenshots
+          </Tabs.Tab>
+        )}
+        {!hiddenTabs.includes("benchmarks") && (
+          <Tabs.Tab value="benchmarks" leftSection={<IconGauge size={14} />} className={classes.tab}>
+            Benchmarks
+          </Tabs.Tab>
+        )}
+        {!hiddenTabs.includes("kb") && (
+          <Tabs.Tab value="kb" leftSection={<IconDatabase size={14} />} className={classes.tab}>
+            KB
+          </Tabs.Tab>
+        )}
+        {!hiddenTabs.includes("projects") && (
+          <Tabs.Tab value="projects" leftSection={<IconFolderCode size={14} />} className={classes.tab}>
+            Projects
+          </Tabs.Tab>
+        )}
         {diagramPanelSvg && (
           <Tabs.Tab value="diagram" leftSection={<IconChartDots3 size={14} />} className={classes.tab}>
             Diagram
@@ -209,6 +237,13 @@ export function RightPanel() {
             <Tooltip label="Upload document">
               <ActionIcon variant="subtle" size="sm" color="teal" aria-label="Upload document" onClick={() => kbUploadRef.current?.()}>
                 <IconUpload size={15} stroke={1.5} />
+              </ActionIcon>
+            </Tooltip>
+          )}
+          {activeTab === "projects" && (
+            <Tooltip label="New project">
+              <ActionIcon variant="subtle" size="sm" color="cyan" aria-label="New project" onClick={() => projectsCreateRef.current?.()}>
+                <IconPlus size={15} stroke={1.5} />
               </ActionIcon>
             </Tooltip>
           )}
@@ -267,73 +302,91 @@ export function RightPanel() {
         )}
       </Tabs.Panel>
 
-      <Tabs.Panel value="knowledge">
-        <div className={classes.knowledgePanel}>
-          <Suspense fallback={loader}>
-            {knowledgeView === "map" ? (
-              <KnowledgeMapView legendOpen={legendOpen} />
-            ) : (
-              <MemoryGraphView />
-            )}
-          </Suspense>
-          <div className={`${classes.knowledgeToolbar} ${legendOpen ? classes.knowledgeToolbarExpanded : ""}`}>
-            <button
-              className={`${classes.knowledgeBtn} ${knowledgeView === "map" ? classes.knowledgeBtnActive : ""}`}
-              onClick={() => setKnowledgeView("map")}
-              title="Map"
-            >
-              <IconTopologyStar3 size={13} stroke={1.5} />
-              Map
-            </button>
-            <button
-              className={`${classes.knowledgeBtn} ${knowledgeView === "memory" ? classes.knowledgeBtnActive : ""} ${!activeConversationId ? classes.knowledgeBtnDisabled : ""}`}
-              onClick={() => activeConversationId && setKnowledgeView("memory")}
-              title={activeConversationId ? "Memory" : "Start a conversation first"}
-            >
-              <IconBrain size={13} stroke={1.5} />
-              Memory
-            </button>
-            {knowledgeView === "map" && (
+      {!hiddenTabs.includes("knowledge") && (
+        <Tabs.Panel value="knowledge">
+          <div className={classes.knowledgePanel}>
+            <Suspense fallback={loader}>
+              {knowledgeView === "map" ? (
+                <KnowledgeMapView legendOpen={legendOpen} />
+              ) : (
+                <MemoryGraphView />
+              )}
+            </Suspense>
+            <div className={`${classes.knowledgeToolbar} ${legendOpen ? classes.knowledgeToolbarExpanded : ""}`}>
               <button
-                className={`${classes.knowledgeBtn} ${legendOpen ? classes.knowledgeBtnActive : ""}`}
-                onClick={() => setLegendOpen((v) => !v)}
-                title={legendOpen ? "Hide legend" : "Show legend"}
+                className={`${classes.knowledgeBtn} ${knowledgeView === "map" ? classes.knowledgeBtnActive : ""}`}
+                onClick={() => setKnowledgeView("map")}
+                title="Map"
               >
-                <IconMap size={13} stroke={1.5} />
-                Legend
+                <IconTopologyStar3 size={13} stroke={1.5} />
+                Map
               </button>
-            )}
+              <button
+                className={`${classes.knowledgeBtn} ${knowledgeView === "memory" ? classes.knowledgeBtnActive : ""} ${!activeConversationId ? classes.knowledgeBtnDisabled : ""}`}
+                onClick={() => activeConversationId && setKnowledgeView("memory")}
+                title={activeConversationId ? "Memory" : "Start a conversation first"}
+              >
+                <IconBrain size={13} stroke={1.5} />
+                Memory
+              </button>
+              {knowledgeView === "map" && (
+                <button
+                  className={`${classes.knowledgeBtn} ${legendOpen ? classes.knowledgeBtnActive : ""}`}
+                  onClick={() => setLegendOpen((v) => !v)}
+                  title={legendOpen ? "Hide legend" : "Show legend"}
+                >
+                  <IconMap size={13} stroke={1.5} />
+                  Legend
+                </button>
+              )}
+            </div>
           </div>
-        </div>
-      </Tabs.Panel>
+        </Tabs.Panel>
+      )}
 
-      <Tabs.Panel value="downloads">
-        <Suspense fallback={loader}>
-          <DownloadsView addModalOpen={addDownloadOpen} onAddModalClose={() => setAddDownloadOpen(false)} onHandleRef={downloadsHandleRef} onCountChange={setDownloadCount} />
-        </Suspense>
-      </Tabs.Panel>
+      {!hiddenTabs.includes("downloads") && (
+        <Tabs.Panel value="downloads">
+          <Suspense fallback={loader}>
+            <DownloadsView addModalOpen={addDownloadOpen} onAddModalClose={() => setAddDownloadOpen(false)} onHandleRef={downloadsHandleRef} onCountChange={setDownloadCount} />
+          </Suspense>
+        </Tabs.Panel>
+      )}
 
-      <Tabs.Panel value="screenshots">
-        <Suspense fallback={loader}>
-          <ScreenshotsView onRefreshRef={screenshotsRefreshRef} onHandleRef={screenshotsHandleRef} onCountChange={setScreenshotCount} />
-        </Suspense>
-      </Tabs.Panel>
+      {!hiddenTabs.includes("screenshots") && (
+        <Tabs.Panel value="screenshots">
+          <Suspense fallback={loader}>
+            <ScreenshotsView onRefreshRef={screenshotsRefreshRef} onHandleRef={screenshotsHandleRef} onCountChange={setScreenshotCount} />
+          </Suspense>
+        </Tabs.Panel>
+      )}
 
-      <Tabs.Panel value="benchmarks">
-        <Suspense fallback={loader}>
-          <BenchmarkView />
-        </Suspense>
-      </Tabs.Panel>
+      {!hiddenTabs.includes("benchmarks") && (
+        <Tabs.Panel value="benchmarks">
+          <Suspense fallback={loader}>
+            <BenchmarkView />
+          </Suspense>
+        </Tabs.Panel>
+      )}
 
-      <Tabs.Panel value="kb">
-        <Suspense fallback={loader}>
-          <KnowledgeBaseView onUploadRef={kbUploadRef} />
-        </Suspense>
-      </Tabs.Panel>
+      {!hiddenTabs.includes("kb") && (
+        <Tabs.Panel value="kb">
+          <Suspense fallback={loader}>
+            <KnowledgeBaseView onUploadRef={kbUploadRef} />
+          </Suspense>
+        </Tabs.Panel>
+      )}
+
+      {!hiddenTabs.includes("projects") && (
+        <Tabs.Panel value="projects">
+          <Suspense fallback={loader}>
+            <ProjectsView onCreateRef={projectsCreateRef} />
+          </Suspense>
+        </Tabs.Panel>
+      )}
 
       {diagramPanelSvg && (
         <Tabs.Panel value="diagram">
-          <DiagramPanelView svg={diagramPanelSvg} />
+          <SvgPanZoomViewer svg={diagramPanelSvg} />
         </Tabs.Panel>
       )}
 

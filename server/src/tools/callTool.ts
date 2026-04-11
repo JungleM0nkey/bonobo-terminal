@@ -1,4 +1,4 @@
-import { registerTool, getRegisteredToolNames, executeTool } from "../services/toolExecutor.js";
+import { registerTool, getRegisteredToolNames, executeTool } from "../services/tools/toolExecutor.js";
 import type { ToolCall } from "../types/index.js";
 
 /** Simple Levenshtein distance for fuzzy matching. */

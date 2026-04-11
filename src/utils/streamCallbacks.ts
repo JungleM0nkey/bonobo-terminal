@@ -2,7 +2,7 @@ import type { InlineToolCall } from "../types/chat";
 import { useConversationStore } from "../stores/conversationStore.js";
 import { useUIStore } from "../stores/uiStore.js";
 import { storageService } from "../services/storageService";
-import { extractSources } from "../utils/sourceExtractor";
+import { extractSources } from "@bonobo/ui";
 import { apiFetch } from "../services/api";
 
 export interface StreamState {
@@ -80,6 +80,7 @@ export function createStreamCallbacks(opts: StreamCallbacksOptions) {
     onToolExecuting: (data: { tool_call_id: string; name: string; status?: string }) => {
       if (data.name === "exec_command" || data.name === "bash" || data.name === "run_command" || data.name === "execute_command") {
         const uiState = useUIStore.getState();
+        // Terminal is never hidden, so no visibility check needed
         if (uiState.activeRightTab !== "terminal") {
           uiState.setActiveRightTab("terminal");
         }
@@ -88,6 +89,21 @@ export function createStreamCallbacks(opts: StreamCallbacksOptions) {
       if (data.status) {
         useConversationStore.getState().updateToolCallProgress(conversationId, data.tool_call_id, data.status);
       }
+    },
+    onContentRollback: (chars: number) => {
+      // Roll back content that was streamed during a tool-call round.
+      // Models like GLM-5.1 leak write_file argument content into the
+      // content stream; the backend detects this when tool calls complete
+      // and tells us to trim it from the displayed message.
+      if (chars > 0 && state.accumulated.length >= chars) {
+        state.accumulated = state.accumulated.slice(0, -chars);
+      } else if (chars > 0) {
+        state.accumulated = "";
+      }
+      // Cancel pending timer and flush the trimmed content immediately
+      if (state.flushTimerId !== null) { clearTimeout(state.flushTimerId); state.flushTimerId = null; }
+      useConversationStore.getState().updateLastMessage(conversationId, state.accumulated);
+      state.contentDirty = false;
     },
     onToolCalls: (calls: Array<{ id: string; name: string; arguments: unknown }>) => {
       state.toolRound++;

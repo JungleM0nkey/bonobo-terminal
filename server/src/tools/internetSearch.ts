@@ -1,7 +1,7 @@
-import { registerTool } from "../services/toolExecutor.js";
-import { mcpClient } from "../services/mcpClient.js";
-import { searchService } from "../services/searchService.js";
-import { indexToolResult } from "../services/toolResultStore.js";
+import { registerTool } from "../services/tools/toolExecutor.js";
+import { mcpClient } from "../services/mcp/mcpClient.js";
+import { searchService } from "../services/knowledge/searchService.js";
+import { indexToolResult } from "../services/stores/toolResultStore.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
 import { extractMcpText } from "../utils/mcpHelpers.js";
 import { createLogger } from "../utils/logger.js";

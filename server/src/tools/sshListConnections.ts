@@ -1,5 +1,5 @@
-import { registerTool } from "../services/toolExecutor.js";
-import { sshManager } from "../services/sshManager.js";
+import { registerTool } from "../services/tools/toolExecutor.js";
+import { sshManager } from "../services/ssh/sshManager.js";
 
 registerTool("ssh_list_connections", async (_args, _context) => {
   const connections = sshManager.listConnections();

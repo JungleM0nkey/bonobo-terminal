@@ -19,43 +19,68 @@
   letter-spacing: 1.5px;
 }
 
-/* ── Scroll-to-bottom FAB ────────────────────────────── */
+/* ── Square scrollbar ───────────────────────────────── */
 
-.scrollToBottom {
+.scrollbar {
+  border-radius: 0 !important;
+  padding: 0 !important;
+  background: light-dark(var(--mantine-color-gray-2), var(--mantine-color-dark-8)) !important;
+  opacity: 1 !important;
+  transition: background 150ms ease !important;
+}
+
+.scrollbar:hover {
+  background: light-dark(var(--mantine-color-gray-3), var(--mantine-color-dark-7)) !important;
+}
+
+/* Leave room for the scroll-to-top/bottom buttons */
+.scrollbar[data-orientation="vertical"] {
+  top: 15px !important;
+  bottom: 15px !important;
+}
+
+.thumb {
+  border-radius: 0 !important;
+  /* Flush with scrollbar sides */
+  margin: 0 !important;
+  opacity: 1 !important;
+  /* Subtle but visible at rest, prominent on hover */
+  background: light-dark(var(--mantine-color-gray-5), var(--mantine-color-dark-4)) !important;
+  transition: background 150ms ease !important;
+}
+
+.scrollbar:hover .thumb {
+  background: light-dark(var(--mantine-color-gray-6), var(--mantine-color-dark-2)) !important;
+}
+
+/* ── Scrollbar navigation buttons ───────────────────── */
+
+.scrollBtn {
   position: absolute;
-  bottom: 16px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 5;
-
+  right: 0;
+  z-index: 6;
+  width: 14px;
+  height: 14px;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  border: 1px solid var(--mantine-color-default-border);
-  background: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6));
+  border: none;
+  padding: 0;
+  background: light-dark(var(--mantine-color-gray-2), var(--mantine-color-dark-8));
   color: var(--mantine-color-dimmed);
   cursor: pointer;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
-
   transition: color 80ms ease, background 80ms ease;
-  animation: scrollBtnIn 150ms ease-out;
 }
 
-.scrollToBottom:hover {
+.scrollBtn:hover {
   color: var(--mantine-color-text);
-  background: light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-5));
+  background: light-dark(var(--mantine-color-gray-3), var(--mantine-color-dark-7));
 }
 
-@keyframes scrollBtnIn {
-  from {
-    opacity: 0;
-    transform: translateX(-50%) translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(-50%) translateY(0);
-  }
+.scrollBtnTop {
+  top: 0;
+}
+
+.scrollBtnBottom {
+  bottom: 0;
 }

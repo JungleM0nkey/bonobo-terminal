@@ -11,9 +11,9 @@ import { mkdir, writeFile } from "fs/promises";
 import { resolve } from "path";
 import { getTelemetry, snapshotForExport } from "./telemetryCollector.js";
 import { getSessionState } from "./sessionState.js";
-import { llamaManager } from "./llamaManager.js";
+import { llamaManager } from "./llama/llamaManager.js";
 import { findPreset, isNativeToolCalling } from "../config/modelPresets.js";
-import { mcpClient } from "./mcpClient.js";
+import { mcpClient } from "./mcp/mcpClient.js";
 import { DUMPS_DIR } from "../config/paths.js";
 import { downloadManager } from "./downloadManager.js";
 import { createLogger } from "../utils/logger.js";
@@ -140,7 +140,7 @@ export async function createDebugDump(
       firstMessageAt,
       lastMessageAt,
     },
-    sessionState: session.serialize() || null,
+    sessionState: session.serialize() ?? null,
     requests,
     config: {
       presetId: preset?.id ?? config.activePresetId ?? "none",

@@ -4,8 +4,10 @@ import { ActionIcon, Tooltip } from "@mantine/core";
 import {
   IconBug,
   IconCamera,
+  IconChevronRight,
   IconDownload,
   IconFileText,
+  IconFolderPlus,
   IconPencil,
   IconPlus,
   IconTrash,
@@ -14,8 +16,9 @@ import {
 } from "@tabler/icons-react";
 import { useConversations } from "../../hooks/useConversations";
 import { useUIStore } from "../../stores/uiStore.js";
-import { ModalPortal } from "../shared/ModalPortal.js";
+import { ModalPortal } from "@bonobo/ui";
 import { exportAsJSON, exportAsMarkdown } from "../../services/exportService";
+import { AddToProjectMenu } from "./AddToProjectMenu";
 import type { Conversation } from "../../types/chat";
 import classes from "./ChatTabBar.module.css";
 
@@ -79,12 +82,15 @@ function ConversationTab({
   onDump?: (id: string) => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [projectMenuOpen, setProjectMenuOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [editValue, setEditValue] = useState("");
   const editInputRef = useRef<HTMLInputElement>(null);
   const tabRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const projectItemRef = useRef<HTMLButtonElement>(null);
   const [menuPos, setMenuPos] = useState({ top: 0, left: 0 });
+  const [projectMenuPos, setProjectMenuPos] = useState({ top: 0, left: 0 });
 
   // Calculate position when menu opens
   useEffect(() => {
@@ -93,9 +99,9 @@ function ConversationTab({
     setMenuPos({ top: rect.bottom, left: rect.left });
   }, [menuOpen]);
 
-  // Close on outside click
+  // Close on outside click — skip when project submenu is open (it owns its clicks)
   useEffect(() => {
-    if (!menuOpen) return;
+    if (!menuOpen || projectMenuOpen) return;
     const handleClickOutside = (e: MouseEvent) => {
       const target = e.target as Node;
       if (
@@ -107,17 +113,17 @@ function ConversationTab({
     };
     document.addEventListener("mousedown", handleClickOutside, true);
     return () => document.removeEventListener("mousedown", handleClickOutside, true);
-  }, [menuOpen]);
+  }, [menuOpen, projectMenuOpen]);
 
-  // Close on Escape
+  // Close on Escape — skip when project submenu is open (it owns Escape)
   useEffect(() => {
-    if (!menuOpen) return;
+    if (!menuOpen || projectMenuOpen) return;
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setMenuOpen(false);
     };
     document.addEventListener("keydown", handleKey);
     return () => document.removeEventListener("keydown", handleKey);
-  }, [menuOpen]);
+  }, [menuOpen, projectMenuOpen]);
 
   // Merge refs for the active tab
   const setTabRef = useCallback((el: HTMLButtonElement | null) => {
@@ -215,6 +221,24 @@ function ConversationTab({
             label="Export Markdown"
             onClick={() => { exportAsMarkdown(conv); setMenuOpen(false); }}
           />
+          <div className={classes.menuDivider} />
+          <button
+            ref={projectItemRef}
+            type="button"
+            className={classes.menuItem}
+            data-submenu
+            onClick={() => {
+              if (projectItemRef.current) {
+                const rect = projectItemRef.current.getBoundingClientRect();
+                setProjectMenuPos({ top: rect.top - 4, left: rect.right - 1 });
+              }
+              setProjectMenuOpen(true);
+            }}
+          >
+            <IconFolderPlus size={13} />
+            <span style={{ flex: 1 }}>Add to Project</span>
+            <IconChevronRight size={11} style={{ opacity: 0.4, marginLeft: 4 }} />
+          </button>
           <MenuAction
             icon={<IconPencil size={13} />}
             label="Rename"
@@ -229,6 +253,17 @@ function ConversationTab({
           />
         </div>,
         document.body,
+      )}
+
+      {projectMenuOpen && (
+        <AddToProjectMenu
+          conv={conv}
+          anchorPos={projectMenuPos}
+          onClose={() => {
+            setProjectMenuOpen(false);
+            setMenuOpen(false);
+          }}
+        />
       )}
     </div>
   );
@@ -251,8 +286,10 @@ export function ChatTabBar({
     clearAllConversations,
   } = useConversations();
   const streamingConversations = useUIStore((s) => s.streamingConversations);
+  const signalScrollToBottom = useUIStore((s) => s.signalScrollToBottom);
   const activeTabRef = useRef<HTMLButtonElement>(null);
   const [clearModalOpen, setClearModalOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
 
   // Scroll active tab into view when it changes
   useEffect(() => {
@@ -270,10 +307,23 @@ export function ChatTabBar({
   const handleClose = useCallback(
     (e: React.MouseEvent, id: string) => {
       e.stopPropagation();
-      deleteConversation(id);
+      setDeleteTarget(id);
     },
-    [deleteConversation],
+    [],
   );
+
+  const handleConfirmDelete = useCallback(() => {
+    if (!deleteTarget) return;
+    const remaining = conversations.filter((c) => c.id !== deleteTarget);
+    deleteConversation(deleteTarget);
+    setDeleteTarget(null);
+    // Switch to the left-most (first) remaining tab and scroll to bottom
+    if (remaining.length > 0) {
+      setActiveConversation(remaining[0].id);
+      // Let React render the new messages, then scroll
+      requestAnimationFrame(() => signalScrollToBottom());
+    }
+  }, [deleteTarget, conversations, deleteConversation, setActiveConversation, signalScrollToBottom]);
 
   return (
     <div className={classes.bar}>
@@ -287,7 +337,7 @@ export function ChatTabBar({
             activeTabRef={activeTabRef}
             onSelect={setActiveConversation}
             onClose={handleClose}
-            onDelete={deleteConversation}
+            onDelete={setDeleteTarget}
             onRename={renameConversation}
             onScreenshot={onScreenshot}
             onDump={onDump}
@@ -363,6 +413,42 @@ export function ChatTabBar({
                 }}
               >
                 Delete all
+              </button>
+            </div>
+          </div>
+      </ModalPortal>
+
+      <ModalPortal open={deleteTarget !== null} onClose={() => setDeleteTarget(null)}>
+          <div className={classes.modal}>
+            <div className={classes.modalHeader}>
+              <span className={classes.modalTitle}>Delete chat</span>
+              <button
+                type="button"
+                className={classes.modalClose}
+                onClick={() => setDeleteTarget(null)}
+              >
+                <IconX size={12} />
+              </button>
+            </div>
+            <div className={classes.modalBody}>
+              <div className={classes.modalWarning}>
+                Delete "{conversations.find((c) => c.id === deleteTarget)?.title || "Untitled"}"? This action cannot be undone.
+              </div>
+            </div>
+            <div className={classes.modalActions}>
+              <button
+                type="button"
+                className={classes.modalBtnCancel}
+                onClick={() => setDeleteTarget(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className={classes.modalBtnDanger}
+                onClick={handleConfirmDelete}
+              >
+                Delete
               </button>
             </div>
           </div>

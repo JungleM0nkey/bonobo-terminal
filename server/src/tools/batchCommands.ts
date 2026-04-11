@@ -1,7 +1,7 @@
-import { registerTool } from "../services/toolExecutor.js";
-import { runAsUser } from "../services/sandbox.js";
+import { registerTool } from "../services/tools/toolExecutor.js";
+import { runAsUser } from "../services/tools/sandbox.js";
 import { ptyManager } from "../services/ptyManager.js";
-import { truncateContent } from "../services/contextManager.js";
+import { truncateContent } from "../services/chat/contextManager.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
 import { DIM, CYAN, RED, RESET } from "../utils/ansi.js";
 

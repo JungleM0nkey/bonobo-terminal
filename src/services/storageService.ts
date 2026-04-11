@@ -1,7 +1,7 @@
 import Dexie, { type EntityTable } from "dexie";
 import { serializeContent, deserializeContent } from "../types/chat";
 import type { ChatMessage, InlineToolCall } from "../types/chat";
-import { extractSources } from "../utils/sourceExtractor";
+import { extractSources } from "@bonobo/ui";
 
 /** Truncate tool result strings before saving to IndexedDB.
  *  Full results are ephemeral — the LLM already consumed them.

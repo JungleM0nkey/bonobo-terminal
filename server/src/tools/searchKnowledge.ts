@@ -1,5 +1,5 @@
-import { registerTool } from "../services/toolExecutor.js";
-import { memoryService } from "../services/memoryService.js";
+import { registerTool } from "../services/tools/toolExecutor.js";
+import { memoryService } from "../services/knowledge/memoryService.js";
 import { str, num, optStr } from "../utils/toolArgs.js";
 
 registerTool("search_knowledge", async (args, _context) => {

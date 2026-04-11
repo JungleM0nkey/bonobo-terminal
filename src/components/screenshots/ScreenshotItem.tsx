@@ -1,7 +1,7 @@
 import { ActionIcon, Text, Tooltip } from "@mantine/core";
 import { IconCopy, IconTrash } from "@tabler/icons-react";
 import type { ScreenshotEntry } from "../../services/screenshotService";
-import { formatBytes, formatDate } from "../../utils/formatters";
+import { formatBytes, formatDate } from "@bonobo/ui";
 import classes from "./ScreenshotsView.module.css";
 
 interface Props {

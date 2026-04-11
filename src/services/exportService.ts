@@ -1,4 +1,4 @@
-import { extractTextContent } from "../utils/content";
+import { extractTextContent } from "@bonobo/ui";
 import type { Conversation } from "../types/chat";
 
 function downloadBlob(blob: Blob, filename: string) {

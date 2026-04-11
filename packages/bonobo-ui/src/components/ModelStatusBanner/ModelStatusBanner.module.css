@@ -1,0 +1,72 @@
+.modelBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 10px;
+  border-bottom: 1px solid color-mix(in srgb, var(--mantine-color-default-border) 40%, transparent);
+  background: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6));
+  transition: background 200ms ease;
+}
+
+.modelBannerFlash {
+  animation: bannerPulse 600ms ease;
+}
+
+@keyframes bannerPulse {
+  0%, 100% { background: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6)); }
+  30% { background: light-dark(var(--mantine-color-yellow-1), rgba(234, 179, 8, 0.12)); }
+}
+
+.modelBannerLabel {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+  transition: opacity 80ms ease;
+
+  &:hover {
+    opacity: 0.8;
+  }
+}
+
+.modelBannerChevron {
+  color: var(--mantine-color-dimmed);
+  transition: transform 120ms ease;
+
+  &[data-open] {
+    transform: rotate(180deg);
+  }
+}
+
+.modelBannerActions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.loadingDots {
+  display: inline-block;
+  width: 1.2em;
+  min-width: 1.2em;
+  height: 1em;
+  text-align: left;
+  vertical-align: baseline;
+  overflow: hidden;
+}
+
+.loadingDots::after {
+  content: '';
+  animation: dots 1.4s steps(4, end) infinite;
+}
+
+@keyframes dots {
+  0%   { content: ''; }
+  25%  { content: '.'; }
+  50%  { content: '..'; }
+  75%  { content: '...'; }
+  100% { content: ''; }
+}

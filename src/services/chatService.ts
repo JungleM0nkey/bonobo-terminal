@@ -21,6 +21,7 @@ interface SSECallbacks {
   onToolExecuting?: (data: { tool_call_id: string; name: string; status?: string }) => void;
   onUsage?: (usage: { prompt_tokens: number; completion_tokens: number; total_tokens: number }) => void;
   onFallback?: (data: { from: string; reason: string; retryAfter?: number | null }) => void;
+  onContentRollback?: (chars: number) => void;
   onRateLimit?: (data: { error: string; retryAfter?: number | null }) => void;
   onAuthError?: (data: { error: string; status: number }) => void;
   onDone: () => void;
@@ -116,6 +117,11 @@ async function readSSEStream(
               name: parsed.name,
               status: parsed.status,
             });
+            continue;
+          }
+
+          if (parsed.type === "content_rollback") {
+            callbacks.onContentRollback?.(parsed.chars);
             continue;
           }
 

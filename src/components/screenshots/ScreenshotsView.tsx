@@ -4,7 +4,7 @@ import { IconCamera, IconCopy, IconMinus, IconPlus, IconRestore, IconTrash } fro
 import { useScreenshots } from "../../hooks/useScreenshots";
 import type { ScreenshotEntry } from "../../services/screenshotService";
 import { fetchThumbBlobUrl } from "../../services/screenshotService";
-import { formatBytes } from "../../utils/formatters";
+import { formatBytes } from "@bonobo/ui";
 import { ScreenshotItemRow } from "./ScreenshotItem";
 import classes from "./ScreenshotsView.module.css";
 

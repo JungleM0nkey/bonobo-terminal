@@ -7,7 +7,7 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import { apiFetch } from "../../services/api";
-import { ModalPortal } from "../shared/ModalPortal.js";
+import { ModalPortal } from "@bonobo/ui";
 import classes from "./CliToolSettings.module.css";
 
 /* ── Types ────────────────────────────────────────────────────── */

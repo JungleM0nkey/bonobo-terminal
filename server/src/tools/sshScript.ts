@@ -1,5 +1,5 @@
-import { registerTool } from "../services/toolExecutor.js";
-import { sshManager } from "../services/sshManager.js";
+import { registerTool } from "../services/tools/toolExecutor.js";
+import { sshManager } from "../services/ssh/sshManager.js";
 import { ptyManager } from "../services/ptyManager.js";
 import { str, num, bool } from "../utils/toolArgs.js";
 import { DIM, CYAN, RED, RESET } from "../utils/ansi.js";

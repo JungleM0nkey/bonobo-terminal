@@ -9,11 +9,11 @@
  * take precedence.
  */
 
-import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { ALL_PRESETS, resolveApiKey } from "../config/modelPresets.js";
 import { SERVER_DATA_DIR } from "../config/paths.js";
 import { createLogger } from "../utils/logger.js";
+import { loadJson, saveJson } from "../utils/jsonFileStore.js";
 
 const log = createLogger("providers");
 
@@ -42,9 +42,7 @@ const KEYS_PATH = join(SERVER_DATA_DIR, "api-keys.json");
 /** Load saved API keys from disk and inject into process.env. */
 export function loadSavedApiKeys(): void {
   try {
-    if (!existsSync(KEYS_PATH)) return;
-    const raw = readFileSync(KEYS_PATH, "utf-8");
-    const saved = JSON.parse(raw) as Record<string, string>;
+    const saved = loadJson<Record<string, string>>(KEYS_PATH, {});
     for (const [envVar, key] of Object.entries(saved)) {
       // Only set if env var is unset or empty (non-empty .env values take precedence)
       if (!process.env[envVar]?.trim()) {
@@ -60,19 +58,9 @@ export function loadSavedApiKeys(): void {
 /** Persist an API key to disk. */
 export function saveApiKey(envVar: string, key: string): void {
   try {
-    if (!existsSync(SERVER_DATA_DIR)) {
-      mkdirSync(SERVER_DATA_DIR, { recursive: true });
-    }
-    let saved: Record<string, string> = {};
-    if (existsSync(KEYS_PATH)) {
-      try {
-        saved = JSON.parse(readFileSync(KEYS_PATH, "utf-8"));
-      } catch { /* start fresh */ }
-    }
+    const saved = loadJson<Record<string, string>>(KEYS_PATH, {});
     saved[envVar] = key;
-    const tmpPath = KEYS_PATH + ".tmp";
-    writeFileSync(tmpPath, JSON.stringify(saved, null, 2), "utf-8");
-    renameSync(tmpPath, KEYS_PATH);
+    saveJson(KEYS_PATH, saved, { mode: 0o600 });
   } catch (err) {
     log.warn(`Failed to save API key: ${err}`);
   }

@@ -9,8 +9,8 @@
 
 import { existsSync } from "fs";
 import { resolve } from "path";
-import { registerTool } from "../services/toolExecutor.js";
-import { visionAgent } from "../services/visionAgent.js";
+import { registerTool } from "../services/tools/toolExecutor.js";
+import { visionAgent } from "../services/agents/visionAgent.js";
 
 registerTool("analyze_image", async (args, context) => {
   const prompt = String(

@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { connect } from "node:net";
-import { sshManager } from "../services/sshManager.js";
-import { sshConfigParser } from "../services/sshConfigParser.js";
+import { sshManager } from "../services/ssh/sshManager.js";
+import { sshConfigParser } from "../services/ssh/sshConfigParser.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
 
 const sshRoutes = new Hono();

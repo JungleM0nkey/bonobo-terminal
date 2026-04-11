@@ -1,4 +1,4 @@
-import { registerTool } from "../services/toolExecutor.js";
+import { registerTool } from "../services/tools/toolExecutor.js";
 
 registerTool(
   "get_working_directory",

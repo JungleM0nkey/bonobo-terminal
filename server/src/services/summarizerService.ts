@@ -15,7 +15,7 @@ import { RemoteServiceClient } from "../utils/RemoteServiceClient.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
 import { createLogger } from "../utils/logger.js";
 import { stripThinkingBlock } from "../utils/stripThinking.js";
-import { LLM_BASE_URL } from "./llmService.js";
+import { LLM_BASE_URL } from "./llama/llmService.js";
 import { MELMBOX_HOST } from "../config/networkRegistry.js";
 import {
   summarizeLocal350M,
@@ -247,11 +247,11 @@ export async function summarizeLocal(
   maxTokens: number = 256,
 ): Promise<string | null> {
   // Lazy import to break circular dependency chain
-  const { llamaManager } = await import("./llamaManager.js");
+  const { llamaManager } = await import("./llama/llamaManager.js");
   if (llamaManager.status !== "running") return null;
 
   // Compaction flag is a standalone module -- no circular dependency concern
-  const { isCompactionMode } = await import("./compactionFlag.js");
+  const { isCompactionMode } = await import("./chat/compactionFlag.js");
   if (!isCompactionMode()) return null;
 
   try {

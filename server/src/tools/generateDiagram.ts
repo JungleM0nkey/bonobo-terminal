@@ -6,8 +6,8 @@
  * produce malformed diagrams; this tool routes to a stronger model.
  */
 
-import { registerTool } from "../services/toolExecutor.js";
-import { mermaidAgent } from "../services/mermaidAgentService.js";
+import { registerTool } from "../services/tools/toolExecutor.js";
+import { mermaidAgent } from "../services/agents/mermaidAgentService.js";
 import { createLogger } from "../utils/logger.js";
 import { str, optStr } from "../utils/toolArgs.js";
 

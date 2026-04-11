@@ -219,6 +219,11 @@
   animation: actionFlash 300ms ease-out;
 }
 
+/* Keep submenu-trigger highlighted while submenu is open */
+.menuItem[data-submenu] {
+  justify-content: flex-start;
+}
+
 .menuDivider {
   height: 1px;
   margin: 4px 8px;

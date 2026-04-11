@@ -1,6 +1,6 @@
-import { registerTool } from "../services/toolExecutor.js";
-import { sshManager, type SSHConnectionConfig, type SSHAuthMethod } from "../services/sshManager.js";
-import { sshConfigParser } from "../services/sshConfigParser.js";
+import { registerTool } from "../services/tools/toolExecutor.js";
+import { sshManager, type SSHConnectionConfig, type SSHAuthMethod } from "../services/ssh/sshManager.js";
+import { sshConfigParser } from "../services/ssh/sshConfigParser.js";
 import { str, num, bool } from "../utils/toolArgs.js";
 
 registerTool("ssh_connect", async (args, _context) => {

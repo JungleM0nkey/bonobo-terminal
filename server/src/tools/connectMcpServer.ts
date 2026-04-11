@@ -1,5 +1,5 @@
-import { registerTool } from "../services/toolExecutor.js";
-import { mcpClient, type McpServerConfig } from "../services/mcpClient.js";
+import { registerTool } from "../services/tools/toolExecutor.js";
+import { mcpClient, type McpServerConfig } from "../services/mcp/mcpClient.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
 import { createLogger } from "../utils/logger.js";
 import { str } from "../utils/toolArgs.js";

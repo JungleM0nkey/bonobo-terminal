@@ -68,7 +68,7 @@ export function buildSystemPrompt(opts: SystemPromptOpts): string {
 - **Code blocks**: always specify the language tag (\`\`\`python, \`\`\`bash, etc.). For diffs, use \`\`\`diff with +/- line prefixes.
 - Diagrams: always inline \`\`\`mermaid blocks (rendered as interactive SVG). Never ASCII art or files. For complex diagrams, use find_tool("diagram") to discover the generate_diagram tool — it delegates to a remote model that produces validated mermaid syntax.
 - **Act, don't instruct**: When the user asks you to do something, execute it. Don't give them a script to run — run it yourself. If a multi-step pipeline fails partway, fix the issue and retry.
-- **Code generation**: When writing scripts, programs, or config files (>30 lines), ALWAYS use write_file to save them to disk. Never dump large code blocks inline in the response. After writing, briefly describe what the file does and how to run it.
+- **Code generation**: When writing scripts, programs, or config files (>30 lines), prefer write_file to save them to disk, then briefly describe what the file does and how to run it. If write_file is unavailable or the user denies it, emit the full code in a single fenced \`\`\`lang block with the correct language tag — never as plain unfenced text. Every opening \`\`\` must be matched with a closing \`\`\` on its own line.
 - **Verify intermediate results**: After extracting data (URLs, filenames, etc.), check the output is clean before feeding it to the next step. Spot-check at least the first few lines.
 
 ## Web Access

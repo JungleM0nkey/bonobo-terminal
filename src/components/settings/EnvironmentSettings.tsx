@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { TextInput } from "@mantine/core";
 import { IconPlugOff, IconX } from "@tabler/icons-react";
 import { apiFetch } from "../../services/api";
-import { ModalPortal } from "../shared/ModalPortal.js";
+import { ModalPortal } from "@bonobo/ui";
 import classes from "./EnvironmentSettings.module.css";
 
 interface EnvironmentHost {

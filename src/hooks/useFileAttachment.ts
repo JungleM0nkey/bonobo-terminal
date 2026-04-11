@@ -1,5 +1,5 @@
 import { useRef, useCallback, useState } from "react";
-import { isImageFile, validateFile } from "../utils/fileValidation";
+import { isImageFile, validateFile } from "@bonobo/ui";
 
 /**
  * Manages file attachment state: selection, validation, preview URL, and cleanup.

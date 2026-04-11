@@ -5,8 +5,8 @@
  *
  * Saves to ~/Downloads/deviantart/ with original filenames.
  */
-import { registerTool } from "../services/toolExecutor.js";
-import { runAsUser } from "../services/sandbox.js";
+import { registerTool } from "../services/tools/toolExecutor.js";
+import { runAsUser } from "../services/tools/sandbox.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
 import { createLogger } from "../utils/logger.js";
 import { downloadManager } from "../services/downloadManager.js";

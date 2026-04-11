@@ -21,7 +21,7 @@ bun run dev:client
 cd server && bun test
 
 # Run a single test file
-cd server && bun test src/config/modelPresets.test.ts
+cd server && bun test src/__tests__/config/modelPresets.test.ts
 
 # Type check
 cd server && bun run typecheck        # backend
@@ -54,24 +54,44 @@ The frontend is a SPA that communicates with the backend via:
 
 Vite proxies `/api` and `/ws` to the backend in dev mode.
 
+### Test Directory (`server/src/__tests__/`)
+
+All backend tests live in `server/src/__tests__/`, mirroring the source tree layout. For example, `server/src/services/chat/chatOrchestrator.ts` is tested by `server/src/__tests__/services/chat/chatOrchestrator.test.ts`. Run individual tests with `cd server && bun test src/__tests__/<path>.test.ts`.
+
+### Services Directory (`server/src/services/`)
+
+Services are organized into domain-specific subdirectories:
+
+| Directory | Purpose | Key files |
+|-----------|---------|-----------|
+| `chat/` | Chat orchestration pipeline — streaming, context compression, round execution | `chatOrchestrator.ts`, `roundExecutor.ts`, `orchestrationPrep.ts`, `fallbackRouter.ts`, `streamInterceptor.ts`, `contextManager.ts`, `conversationCompactor.ts` |
+| `llama/` | Local LLM process management — spawn, monitor, crash recovery, updates, tuning | `llamaManager.ts`, `ikLlamaUpdater.ts`, `llmService.ts`, `autoTuneService.ts`, `portGuard.ts` |
+| `tools/` | Tool routing, execution, safety, CLI-as-Tool layer | `toolExecutor.ts`, `toolRouter.ts`, `commandRisk.ts`, `cliToolLayer.ts`, `sandbox.ts` |
+| `ssh/` | SSH subsystem — connections, SFTP, tunnels, host detection | `sshManager.ts`, `sshConfigParser.ts`, `sshTunnelManager.ts`, `sshTypes.ts` |
+| `mcp/` | MCP protocol — client, connection management, tool dispatch | `mcpClient.ts`, `mcpConnectionManager.ts`, `mcpToolAdapter.ts`, `mcpToolDispatch.ts` |
+| `knowledge/` | Knowledge & memory — RAG pipeline, embeddings, memory graph | `knowledgeService.ts`, `memoryService.ts`, `embeddingService.ts`, `memoryGraphService.ts`, `knowledgeIndex.ts` |
+| `agents/` | Sub-agent delegation — research, diagrams, vision | `researchAgentService.ts`, `mermaidAgentService.ts`, `visionAgent.ts`, `agentConfigService.ts` |
+| `stores/` | SQLite-backed data persistence | `sqliteStore.ts`, `toolResultStore.ts`, `projectStore.ts`, `benchmarkResultStore.ts`, `speedTestDb.ts` |
+| _(root)_ | Standalone services — auth, session, summarization, system prompt, PTY | `auth.ts`, `sessionState.ts`, `systemPrompt.ts`, `summarizerService.ts`, `localSummarizerService.ts`, `telemetryCollector.ts` |
+
 ### Request Flow (Chat)
 
 ```
-ChatInput → POST /api/chat → chat.ts → chatOrchestrator.ts
-  → orchestrationPrep.ts (assemble context via contextBuilders.ts)
+ChatInput → POST /api/chat → chat.ts → chat/chatOrchestrator.ts
+  → chat/orchestrationPrep.ts (assemble context via contextBuilders.ts)
   → systemPrompt.ts (build prompt, inject tools or use native API)
-  → toolRouter.ts (select tools by keyword matching + trigger carry-forward)
+  → tools/toolRouter.ts (select tools by keyword matching + trigger carry-forward)
   → taskPatterns.ts (inject step-by-step guides when triggers match)
   → queryExpander.ts (expand search queries via Granite 350M when web-research fires)
   → PER-ROUND LOOP (up to 10 rounds):
-    → toolResultAger.ts (Layer 1: compress stale tool results)
-    → conversationCompactor.ts (Layer 2: rolling summary if >60% soft budget)
-    → contextManager.ts (Layer 3: smart trim with embeddings, last resort)
-    → llmService.ts (HTTP to ik_llama.cpp or remote API)
-    → roundExecutor.ts → streamReader.ts (read SSE stream)
-    → streamInterceptor.ts + toolCallParser.ts (parse chunks, detect tool calls, strip orphan XML)
-    → toolExecutor.ts (dispatch tool, wait for approval if needed)
-    → roundExecutor.ts: duplicate call detection, scrape failure warning injection
+    → chat/toolResultAger.ts (Layer 1: compress stale tool results)
+    → chat/conversationCompactor.ts (Layer 2: rolling summary if >60% soft budget)
+    → chat/contextManager.ts (Layer 3: smart trim with embeddings, last resort)
+    → llama/llmService.ts (HTTP to ik_llama.cpp or remote API)
+    → chat/roundExecutor.ts → chat/streamReader.ts (read SSE stream)
+    → chat/streamInterceptor.ts + chat/toolCallParser.ts (parse chunks, detect tool calls, strip orphan XML)
+    → tools/toolExecutor.ts (dispatch tool, wait for approval if needed)
+    → chat/roundExecutor.ts: duplicate call detection, scrape failure warning injection
     → loop back with tool results appended
 ```
 
@@ -97,20 +117,20 @@ ChatInput → POST /api/chat → chat.ts → chatOrchestrator.ts
 
 ### LLM Integration
 
-The backend manages `ik_llama.cpp` (OpenAI-compatible local LLM server) via `llamaManager.ts`:
+The backend manages `ik_llama.cpp` (OpenAI-compatible local LLM server) via `llama/llamaManager.ts`:
 - **Single model mode**: spawns llama-server with a preset's CLI args
 - **Router mode** (`LLAMA_ROUTER_MODE=1`): hot-swap models via API without restart
 - **Remote presets** (Synthetic API): bypass llamaManager entirely, route to external API via `llmService.ts` with per-request `baseUrl`/`Authorization` override
 
-Model presets defined in `server/src/config/modelPresets.ts`. Local presets produce CLI args via `presetToArgs()`. Remote presets have `remote: true` with `baseUrl`, `apiKeyEnv`, `remoteModelId`.
+Model presets defined in `server/src/config/modelPresets.ts`. Local presets produce CLI args via `presetToArgs()`. Remote presets have `remote: true` with `baseUrl`, `apiKeyEnv`, `remoteModelId`. LLM HTTP client: `llama/llmService.ts`.
 
 **Process lifecycle:** On startup, `llamaManager.probe()` adopts any running llama-server (discovers PID via `lsof`, polls `/proc/<pid>` every 2s). On crash: auto-restart after 8s cooldown if uptime > 10s, max 3 crashes in 60s before giving up. Crash history (last 10) at `GET /api/llama/status`.
 
 ### Tool System
 
-Tools defined in `server/src/config/toolDefinitions.ts` (pure data), implemented in `server/src/tools/`. The tool router (`toolRouter.ts`) dynamically selects tools per request via regex keyword matching. Tool cap: 16 local, 24 remote. Meta-tools (`find_tool`, `call_tool`) are always-on — they let the model discover and invoke tools not in the initial `<tools>` block.
+Tools defined in `server/src/config/toolDefinitions.ts` (pure data), implemented in `server/src/tools/`. The tool router (`services/tools/toolRouter.ts`) dynamically selects tools per request via regex keyword matching. Tool cap: 16 local, 24 remote. Meta-tools (`find_tool`, `call_tool`) are always-on — they let the model discover and invoke tools not in the initial `<tools>` block.
 
-**Trigger carry-forward:** Follow-up messages inherit previous triggers via `SessionStateTracker.previousTriggers`. Decay after 3 turns (`MAX_TRIGGER_CARRY`).
+**Trigger carry-forward:** Follow-up messages inherit previous triggers via `SessionStateTracker.previousTriggers`. Decay after 3 turns (`MAX_TRIGGER_CARRY`). Tool execution: `services/tools/toolExecutor.ts`. Command risk assessment: `services/tools/commandRisk.ts`.
 
 Tool groups and keyword triggers:
 
@@ -128,7 +148,7 @@ Tool groups and keyword triggers:
 
 ### Discoverable Tools (via `find_tool` / `call_tool`)
 
-Tools not in the `<tools>` block — discovered on demand. Controlled by `DISCOVERABLE_TOOL_NAMES` in `toolRouter.ts`.
+Tools not in the `<tools>` block — discovered on demand. Controlled by `DISCOVERABLE_TOOL_NAMES` in `tools/toolRouter.ts`.
 
 | Tool | Category |
 |------|----------|
@@ -143,7 +163,7 @@ Tools not in the `<tools>` block — discovered on demand. Controlled by `DISCOV
 
 Two tool injection modes (`preset.nativeToolCalling`): **Native** (OpenAI tools API, grammar-constrained) or **XML** (system prompt `<tools>` block with `<tool_call>` format).
 
-Risk tiers (`commandRisk.ts`): `read` (auto-approved), `write`/`execute`/`destructive` (require user approval via WebSocket). Safe-command auto-approval applies to both `exec_command` and `ssh_run` — read-only commands (ls, cat, df, uptime, etc.) are auto-approved regardless of whether they run locally or over SSH.
+Risk tiers (`tools/commandRisk.ts`): `read` (auto-approved), `write`/`execute`/`destructive` (require user approval via WebSocket). Safe-command auto-approval applies to both `exec_command` and `ssh_run` — read-only commands (ls, cat, df, uptime, etc.) are auto-approved regardless of whether they run locally or over SSH.
 
 **Tool safety guardrails** (centralized in `config/limits.ts`):
 - `exec_command`: 5min timeout, sudo detection with password prompt (10min TTL cache)
@@ -161,21 +181,21 @@ Risk tiers (`commandRisk.ts`): `read` (auto-approved), `write`/`execute`/`destru
 
 When the active model lacks a capability, subtasks are delegated to secondary models via tool calls.
 
-**Vision (`analyze_image`):** Service in `server/src/services/visionAgent.ts`. Fallback: melmbox Ollama (`gemma3:4b`, 60s) → remote vision API (30s) → error. Conditionally injected when `!preset.vision` and image-related content detected.
+**Vision (`analyze_image`):** Service in `server/src/services/agents/visionAgent.ts`. Fallback: melmbox Ollama (`gemma3:4b`, 60s) → remote vision API (30s) → error. Conditionally injected when `!preset.vision` and image-related content detected.
 
-**Research (`delegate_research`):** Service in `server/src/services/researchAgentService.ts`. Multi-round autonomous loop (up to 6 rounds) with `internet_search` + `web_scrape`. Fallback: local Ollama (`qwen3:1.7b`) → melmbox (`qwen3:8b-q4_K_M`) → null (main model does its own search). Env vars: `RESEARCH_AGENT_MODEL`, `RESEARCH_AGENT_URL`, `RESEARCH_AGENT_MELMBOX_MODEL`, `RESEARCH_AGENT_MELMBOX_URL`.
+**Research (`delegate_research`):** Service in `server/src/services/agents/researchAgentService.ts`. Multi-round autonomous loop (up to 6 rounds) with `internet_search` + `web_scrape`. Fallback: local Ollama (`qwen3:1.7b`) → melmbox (`qwen3:8b-q4_K_M`) → null (main model does its own search). Env vars: `RESEARCH_AGENT_MODEL`, `RESEARCH_AGENT_URL`, `RESEARCH_AGENT_MELMBOX_MODEL`, `RESEARCH_AGENT_MELMBOX_URL`.
 
-**Diagrams (`generate_diagram`):** Service in `server/src/services/mermaidAgentService.ts`. Discoverable tool — delegates Mermaid diagram generation to a remote model (Synthetic API) that handles structured syntax reliably. Local models consistently produce malformed Mermaid. Fallback: Synthetic API (prefers coding model) → melmbox Ollama (`qwen3:8b-q4_K_M`) → null. Env vars: `MERMAID_AGENT_MELMBOX_URL`, `MERMAID_AGENT_MELMBOX_MODEL`.
+**Diagrams (`generate_diagram`):** Service in `server/src/services/agents/mermaidAgentService.ts`. Discoverable tool — delegates Mermaid diagram generation to a remote model (Synthetic API) that handles structured syntax reliably. Local models consistently produce malformed Mermaid. Fallback: Synthetic API (prefers coding model) → melmbox Ollama (`qwen3:8b-q4_K_M`) → null. Env vars: `MERMAID_AGENT_MELMBOX_URL`, `MERMAID_AGENT_MELMBOX_MODEL`.
 
 ### Context Management
 
 Three-layer progressive compression before every LLM round:
 
-1. **Tool Result Aging** (`toolResultAger.ts`): Compresses stale tool results via Granite 350M (~100ms), fallback to head/tail truncation.
-2. **Rolling Compaction** (`conversationCompactor.ts`): At 60% of `softContextBudget` (default: `contextSize / 2`), merges old turns into a rolling summary. Single `[Conversation summary` sentinel message.
-3. **Smart Trim** (`contextManager.ts`): Last-resort drop logic. Rarely needed with Layers 1+2.
+1. **Tool Result Aging** (`chat/toolResultAger.ts`): Compresses stale tool results via Granite 350M (~100ms), fallback to head/tail truncation.
+2. **Rolling Compaction** (`chat/conversationCompactor.ts`): At 60% of `softContextBudget` (default: `contextSize / 2`), merges old turns into a rolling summary. Single `[Conversation summary` sentinel message.
+3. **Smart Trim** (`chat/contextManager.ts`): Last-resort drop logic. Rarely needed with Layers 1+2.
 
-**Local Summarizer** (`localSummarizerService.ts`): Granite 4.0 350M via local Ollama (port 11434). <1GB RAM, CPU-only, ~100ms latency. Auto-started on server boot. Env: `LOCAL_SUMMARIZER_MODEL`, `LOCAL_OLLAMA_PORT`, `LOCAL_OLLAMA_URL`.
+**Local Summarizer** (`localSummarizerService.ts`, root level): Granite 4.0 350M via local Ollama (port 11434). <1GB RAM, CPU-only, ~100ms latency. Auto-started on server boot. Env: `LOCAL_SUMMARIZER_MODEL`, `LOCAL_OLLAMA_PORT`, `LOCAL_OLLAMA_URL`.
 
 ### Task Patterns & Query Expansion
 
@@ -263,7 +283,7 @@ Use at the **start of any codebase exploration**. Best for semantic queries, NOT
 - **Runtime**: Bun (not Node). Tests use `bun:test`. Imports use `.js` extension for ESM compatibility.
 - **Auth**: All API/WS requests require `Authorization: Bearer <token>`. Token is in `server/.auth-token`.
 - **No emojis** in LLM output — enforced in system prompt.
-- **SSE event types**: `tools`, `content`, `thinking`, `tool_calls`, `tool_result`, `tool_executing`, `usage`, `fallback`, `rate_limit`, `auth_error`, `error`, `[DONE]`.
+- **SSE event types**: `tools`, `content`, `content_rollback`, `thinking`, `tool_calls`, `tool_result`, `tool_executing`, `usage`, `fallback`, `rate_limit`, `auth_error`, `error`, `[DONE]`.
 
 ## Known Issues
 

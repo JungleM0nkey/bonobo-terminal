@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import { mcpClient, type McpServerConfig } from "../services/mcpClient.js";
+import { mcpClient, type McpServerConfig } from "../services/mcp/mcpClient.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
 
 const mcpRoutes = new Hono();

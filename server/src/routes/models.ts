@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { LLM_BASE_URL } from "../services/llmService.js";
+import { LLM_BASE_URL } from "../services/llama/llmService.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
 
 const modelRoutes = new Hono();

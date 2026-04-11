@@ -576,6 +576,73 @@ export function resolveApiKey(preset: ModelPreset): string | undefined {
   return process.env[preset.apiKeyEnv];
 }
 
+// ---------------------------------------------------------------------------
+// resolveEffectiveFlags — single source of truth for derived launch config.
+//
+// Both presetToArgs() and generateRouterPresetIni() need the same resolved
+// decisions about spec-decoding, mmproj, jinja template swaps, etc.
+// Centralising these prevents the two serialisers from diverging on edge cases.
+// ---------------------------------------------------------------------------
+
+interface ResolvedFlags {
+  /** Effective native tool calling after FORCE_XML_TOOLS override. */
+  effectiveNativeToolCalling: boolean;
+  /** Whether FORCE_XML_TOOLS is active for this (local, non-immune) preset. */
+  forceXmlActive: boolean;
+  /** Whether jinja should be swapped for the custom notool template file. */
+  useCustomTemplate: boolean;
+  /** Whether speculative decoding should be enabled. */
+  useSpecDecode: boolean;
+  /** Whether mmproj should be loaded (false when FORCE_XML_TOOLS skips it). */
+  useMmproj: boolean;
+}
+
+function resolveEffectiveFlags(preset: ModelPreset): ResolvedFlags {
+  const effectiveNativeToolCalling = isNativeToolCalling(preset);
+
+  // FORCE_XML_TOOLS applies to local presets that aren't immune via
+  // forceNativeToolCalling or useModelTemplate.
+  const forceXmlActive =
+    FORCE_XML_TOOLS && !preset.remote && !preset.forceNativeToolCalling && !preset.useModelTemplate;
+
+  // Jinja template swap: when FORCE_XML_TOOLS is active on a jinja preset,
+  // use a custom chat template that strips tool_call grammar triggers.
+  // The model's built-in template (--jinja) includes tool call handling that
+  // causes ik_llama.cpp to intercept <tool_call> tokens internally, preventing
+  // SSE output in multi-round tool sessions.
+  const useCustomTemplate = !!(preset.jinja && forceXmlActive);
+
+  // Skip spec decoding when:
+  // - Native tool calling is active (SIGABRT with --jinja + tools API)
+  // - --jinja + useModelTemplate (e.g. Foundation-Sec): ik_llama.cpp SIGABRT
+  //   when spec-decode buffers interact with jinja template engine
+  // - Vision model (mmproj) is loaded — spec-decode buffers + mmproj + large KV cache
+  //   can overflow 16 GB VRAM on Q8_0 + 65K context presets
+  // - FORCE_XML_TOOLS active on local presets — spec-decode + --chat-template-file
+  //   + --reasoning-format deepseek causes SIGABRT in ik_llama.cpp
+  const jinjaWithOwnTemplate = preset.jinja && preset.useModelTemplate;
+  const useSpecDecode = !!(
+    preset.specType &&
+    !effectiveNativeToolCalling &&
+    !preset.mmproj &&
+    !forceXmlActive &&
+    !jinjaWithOwnTemplate
+  );
+
+  // Skip mmproj when FORCE_XML_TOOLS is active — mmproj + Q8_0 + 32K context
+  // overflows 16GB VRAM (model 8GB + KV 0.6GB + mmproj 0.9GB + compute buffers).
+  // Vision is still available via the analyze_image subagent delegation.
+  const useMmproj = !!(preset.mmproj && !(FORCE_XML_TOOLS && !preset.remote));
+
+  return {
+    effectiveNativeToolCalling,
+    forceXmlActive,
+    useCustomTemplate,
+    useSpecDecode,
+    useMmproj,
+  };
+}
+
 /**
  * Convert a preset to llama-server CLI args, excluding the binary path,
  * the model path (`-m`), and the port (`--port`).
@@ -583,20 +650,14 @@ export function resolveApiKey(preset: ModelPreset): string | undefined {
  * The caller is responsible for prepending `-m <model>` and `--port <port>`.
  */
 export function presetToArgs(preset: ModelPreset): string[] {
+  const flags = resolveEffectiveFlags(preset);
   const args: string[] = [
     "-c", String(preset.contextSize),
   ];
   if (preset.flashAttention) args.push("-fa", "on");
-  // When FORCE_XML_TOOLS is active and the preset uses jinja, swap --jinja for a
-  // custom chat template that strips tool_call grammar triggers. The model's built-in
-  // template (--jinja) includes tool call handling that causes ik_llama.cpp to intercept
-  // <tool_call> tokens internally, preventing SSE output in multi-round tool sessions.
-  //
-  // EXCEPTION: forceNativeToolCalling presets (Llama arch) have their own template
-  // and are immune to FORCE_XML_TOOLS — they always get --jinja.
-  // Note: mmproj is separately skipped under FORCE_XML_TOOLS (see below),
-  // so the custom template is safe for vision presets in XML mode.
-  if (preset.jinja && FORCE_XML_TOOLS && !preset.remote && !preset.forceNativeToolCalling && !preset.useModelTemplate) {
+  // When FORCE_XML_TOOLS swaps jinja for a custom notool template, use
+  // --chat-template-file instead of --jinja. See resolveEffectiveFlags().
+  if (flags.useCustomTemplate) {
     const templatePath = new URL("../../data/qwen-notool-template.jinja", import.meta.url).pathname;
     args.push("--chat-template-file", templatePath);
   } else if (preset.jinja) {
@@ -607,18 +668,8 @@ export function presetToArgs(preset: ModelPreset): string[] {
   if (preset.cacheTypeK) args.push("--cache-type-k", preset.cacheTypeK);
   if (preset.cacheTypeV) args.push("--cache-type-v", preset.cacheTypeV);
   if (preset.parallelSlots != null) args.push("-np", String(preset.parallelSlots));
-  // Skip spec decoding when:
-  // - Native tool calling is active (SIGABRT with --jinja + tools API)
-  // - --jinja + useModelTemplate (e.g. Foundation-Sec): ik_llama.cpp SIGABRT
-  //   when spec-decode buffers interact with jinja template engine
-  // - Vision model (mmproj) is loaded — spec-decode buffers + mmproj + large KV cache
-  //   can overflow 16 GB VRAM on Q8_0 + 65K context presets
-  // - FORCE_XML_TOOLS active on local presets — spec-decode + --chat-template-file
-  //   + --reasoning-format deepseek causes SIGABRT in ik_llama.cpp
-  const forceXmlActive = FORCE_XML_TOOLS && !preset.remote && !preset.forceNativeToolCalling && !preset.useModelTemplate;
-  const jinjaWithOwnTemplate = preset.jinja && preset.useModelTemplate;
-  if (preset.specType && !isNativeToolCalling(preset) && !preset.mmproj && !forceXmlActive && !jinjaWithOwnTemplate) {
-    args.push("--spec-type", preset.specType);
+  if (flags.useSpecDecode) {
+    args.push("--spec-type", preset.specType!);
     if (preset.specNgramSizeN != null) args.push("--spec-ngram-size-n", String(preset.specNgramSizeN));
     if (preset.draftMin != null) args.push("--draft-min", String(preset.draftMin));
     if (preset.draftMax != null) args.push("--draft", String(preset.draftMax));
@@ -641,12 +692,8 @@ export function presetToArgs(preset: ModelPreset): string[] {
   // Critical for VRAM-constrained configs (e.g., Q8_0 + 65K context on 16GB GPU).
   if (preset.batchSize != null) args.push("-b", String(preset.batchSize));
   if (preset.ubatchSize != null) args.push("-ub", String(preset.ubatchSize));
-  // Vision: load multimodal projection model for image input.
-  // Skip mmproj when FORCE_XML_TOOLS is active — mmproj + Q8_0 + 32K context
-  // overflows 16GB VRAM (model 8GB + KV 0.6GB + mmproj 0.9GB + compute buffers).
-  // Vision is still available via the analyze_image subagent delegation.
-  if (preset.mmproj && !(FORCE_XML_TOOLS && !preset.remote)) {
-    args.push("--mmproj", preset.mmproj);
+  if (flags.useMmproj) {
+    args.push("--mmproj", preset.mmproj!);
   }
   // KNOWN BUG: CUDA fusion causes illegal memory access on Blackwell GPUs
   // (RTX 5060 Ti, 5070 Ti, 5090 — sm_120). Disable fusion for stability.
@@ -660,6 +707,9 @@ export function presetToArgs(preset: ModelPreset): string[] {
  *
  * Each ModelPreset becomes an INI section with [preset.id].
  * Shared flags go in [*]. The first preset marked as default is loaded on startup.
+ *
+ * Uses resolveEffectiveFlags() so spec-decode skip conditions, mmproj skip,
+ * and jinja template swaps stay in sync with presetToArgs().
  */
 export function generateRouterPresetIni(
   presets: ModelPreset[],
@@ -670,17 +720,20 @@ export function generateRouterPresetIni(
   // Find shared values across all presets to put in [*]
   // For simplicity, emit per-model sections with full config
   for (const preset of presets) {
+    const flags = resolveEffectiveFlags(preset);
     lines.push(`[${preset.id}]`);
     lines.push(`model = ${preset.modelPath}`);
     lines.push(`ctx-size = ${preset.contextSize}`);
     if (preset.flashAttention) lines.push("flash-attn = 1");
+    // Router mode doesn't support --chat-template-file, so when FORCE_XML_TOOLS
+    // would swap the template, we still emit jinja = 1 (router handles it differently).
     if (preset.jinja) lines.push("jinja = 1");
     if (preset.reasoningFormat) lines.push(`reasoning-format = ${preset.reasoningFormat}`);
     if (preset.noContextShift) lines.push("no-context-shift = 1");
     if (preset.cacheTypeK) lines.push(`cache-type-k = ${preset.cacheTypeK}`);
     if (preset.cacheTypeV) lines.push(`cache-type-v = ${preset.cacheTypeV}`);
     if (preset.parallelSlots != null) lines.push(`parallel = ${preset.parallelSlots}`);
-    if (preset.specType && !isNativeToolCalling(preset) && !preset.mmproj) {
+    if (flags.useSpecDecode) {
       lines.push(`spec-type = ${preset.specType}`);
       if (preset.specNgramSizeN != null) lines.push(`spec-ngram-size-n = ${preset.specNgramSizeN}`);
       if (preset.draftMin != null) lines.push(`draft-min = ${preset.draftMin}`);
@@ -698,7 +751,7 @@ export function generateRouterPresetIni(
     lines.push(`n-gpu-layers = ${preset.gpuLayers ?? 999}`);
     if (preset.batchSize != null) lines.push(`batch-size = ${preset.batchSize}`);
     if (preset.ubatchSize != null) lines.push(`ubatch-size = ${preset.ubatchSize}`);
-    if (preset.mmproj) lines.push(`mmproj = ${preset.mmproj}`);
+    if (flags.useMmproj) lines.push(`mmproj = ${preset.mmproj}`);
     if (preset.id === defaultId) lines.push("load-on-startup = 1");
     lines.push("");
   }

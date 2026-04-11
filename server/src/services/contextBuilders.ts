@@ -14,8 +14,8 @@
 
 import { getErrorMessage } from "../utils/errorMessage.js";
 import { createLogger } from "../utils/logger.js";
-import { detectSSHSessions, buildSSHContext } from "./sshDetector.js";
-import { memoryService } from "./memoryService.js";
+import { detectSSHSessions, buildSSHContext } from "./ssh/sshDetector.js";
+import { memoryService } from "./knowledge/memoryService.js";
 
 const log = createLogger("context-builders");
 
@@ -25,7 +25,7 @@ const log = createLogger("context-builders");
 
 /** Keywords that indicate the user is asking about SSH / remote hosts.
  *  Includes known host aliases so "audit melmbox" triggers SSH context. */
-import { getSshHostAliases } from "./toolRouter.js";
+import { getSshHostAliases } from "./tools/toolRouter.js";
 
 function buildSshContextPattern(): RegExp {
   const base = "\\b(ssh|remote|server|deploy|tunnel|scp|sftp)\\b";

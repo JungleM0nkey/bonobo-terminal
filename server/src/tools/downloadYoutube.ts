@@ -5,9 +5,9 @@
  * Local yt-dlp saves to ~/Downloads on this machine. MeTube downloads to melmbox
  * (remote server), so it's only used as a fallback when yt-dlp is not installed.
  */
-import { registerTool } from "../services/toolExecutor.js";
-import { mcpClient } from "../services/mcpClient.js";
-import { runAsUser } from "../services/sandbox.js";
+import { registerTool } from "../services/tools/toolExecutor.js";
+import { mcpClient } from "../services/mcp/mcpClient.js";
+import { runAsUser } from "../services/tools/sandbox.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
 import { extractMcpText } from "../utils/mcpHelpers.js";
 import { createLogger } from "../utils/logger.js";

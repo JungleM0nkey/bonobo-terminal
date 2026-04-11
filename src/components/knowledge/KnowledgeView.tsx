@@ -25,7 +25,7 @@ import {
   fetchKbStatus,
 } from "../../services/knowledgeService";
 import type { DocumentSummary, MemorySummary, KbStatus } from "../../services/knowledgeService";
-import { formatBytes, formatDateShort } from "../../utils/formatters";
+import { formatBytes, formatDateShort } from "@bonobo/ui";
 import { useUIStore } from "../../stores/uiStore.js";
 import { StreamingMarkdown } from "../chat/StreamingMarkdown";
 import classes from "./KnowledgeView.module.css";

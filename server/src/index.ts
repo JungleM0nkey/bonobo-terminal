@@ -24,8 +24,9 @@ import { knowledgeRoutes } from "./routes/knowledge.js";
 import { mediaRoutes } from "./routes/media.js";
 import { vpnGatewayRoutes } from "./routes/vpnGateway.js";
 import { agentRoutes } from "./routes/agents.js";
-import { llamaManager } from "./services/llamaManager.js";
-import { ikLlamaUpdater } from "./services/ikLlamaUpdater.js";
+import { projectRoutes } from "./routes/projects.js";
+import { llamaManager } from "./services/llama/llamaManager.js";
+import { ikLlamaUpdater } from "./services/llama/ikLlamaUpdater.js";
 import { downloadManager } from "./services/downloadManager.js";
 import {
   handleTerminalOpen,
@@ -45,19 +46,20 @@ import {
   extractBearerToken,
 } from "./services/auth.js";
 import { ptyManager } from "./services/ptyManager.js";
-import { sshManager } from "./services/sshManager.js";
-import { mcpClient } from "./services/mcpClient.js";
+import { sshManager } from "./services/ssh/sshManager.js";
+import { mcpClient } from "./services/mcp/mcpClient.js";
 import { DEFAULT_MCP_SERVERS } from "./config/mcpServers.js";
-import { init as initCliToolLayer } from "./services/cliToolLayer.js";
-import { closeToolResultStore } from "./services/toolResultStore.js";
-import { closeKnowledgeIndex } from "./services/knowledgeIndex.js";
-import { destroyResourceCollector } from "./services/resourceCollector.js";
+import { init as initCliToolLayer } from "./services/tools/cliToolLayer.js";
+import { closeToolResultStore } from "./services/stores/toolResultStore.js";
+import { closeKnowledgeIndex } from "./services/knowledge/knowledgeIndex.js";
+import { closeProjectDb } from "./services/stores/projectStore.js";
+import { destroyResourceCollector } from "./services/llama/resourceCollector.js";
 import { sudoCache } from "./services/sudoCache.js";
 import { repomapService } from "./services/repomapService.js";
 import { screenshotManager } from "./services/screenshotManager.js";
 import { ltxService } from "./services/ltxService.js";
 import { initLocalSummarizer, shutdownLocalSummarizer } from "./services/localSummarizerService.js";
-import { initSshHostTriggers } from "./services/toolRouter.js";
+import { initSshHostTriggers } from "./services/tools/toolRouter.js";
 
 const log = createLogger("server");
 
@@ -166,6 +168,7 @@ app.route("/api", knowledgeRoutes);
 app.route("/api", mediaRoutes);
 app.route("/api", vpnGatewayRoutes);
 app.route("/api", agentRoutes);
+app.route("/api", projectRoutes);
 
 // Serve frontend static files in production (Docker build copies dist → server/public)
 app.use("/*", serveStatic({ root: "./public" }));
@@ -188,6 +191,7 @@ function asApprovalWS(ws: ServerWebSocket<WSData>): ServerWebSocket<ApprovalWSDa
 
 const server = Bun.serve<WSData>({
   port,
+  idleTimeout: 255, // seconds; Bun default is 10s which kills SSE streams during slow LLM TTFT
   fetch(req, server) {
     const url = new URL(req.url);
 
@@ -271,7 +275,8 @@ const server = Bun.serve<WSData>({
   },
 });
 
-log.info(`Bonobo Terminal server running on :${server.port}`);
+const vitePort = process.env.VITE_PORT || 5173;
+console.log(`\n  → http://localhost:${vitePort}\n`);
 
 // ---------------------------------------------------------------------------
 // Graceful shutdown
@@ -300,6 +305,7 @@ async function shutdown() {
     downloadManager.destroy();
     closeToolResultStore();
     closeKnowledgeIndex();
+    closeProjectDb();
     destroyResourceCollector();
 
     // Singleton cache cleanup (hot-reload safe)

@@ -187,8 +187,20 @@ syntheticRoutes.post("/synthetic/usage", async (c) => {
   }>();
 
   const { provider, inputTokens, outputTokens, inputPerMillion, outputPerMillion } = body;
-  if (!provider || inputTokens == null || outputTokens == null) {
-    return c.json({ error: "Missing required fields" }, 400);
+  if (!provider || typeof provider !== "string") {
+    return c.json({ error: "provider is required" }, 400);
+  }
+  if (typeof inputTokens !== "number" || !isFinite(inputTokens) || inputTokens < 0) {
+    return c.json({ error: "inputTokens must be a non-negative number" }, 400);
+  }
+  if (typeof outputTokens !== "number" || !isFinite(outputTokens) || outputTokens < 0) {
+    return c.json({ error: "outputTokens must be a non-negative number" }, 400);
+  }
+  if (typeof inputPerMillion !== "number" || !isFinite(inputPerMillion) || inputPerMillion < 0) {
+    return c.json({ error: "inputPerMillion must be a non-negative number" }, 400);
+  }
+  if (typeof outputPerMillion !== "number" || !isFinite(outputPerMillion) || outputPerMillion < 0) {
+    return c.json({ error: "outputPerMillion must be a non-negative number" }, 400);
   }
 
   const updated = recordUsage(provider, inputTokens, outputTokens, inputPerMillion, outputPerMillion);

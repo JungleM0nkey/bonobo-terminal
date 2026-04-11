@@ -9,7 +9,7 @@ import {
   listBenchmarkResults,
   getBenchmarkResult,
   deleteBenchmarkResult,
-} from "../services/benchmarkResultStore.js";
+} from "../services/stores/benchmarkResultStore.js";
 import type { BenchmarkMode } from "../benchmarks/benchmarkTypes.js";
 
 const log = createLogger("benchmarks");
@@ -68,8 +68,8 @@ benchmarkRoutes.post("/benchmarks/run", async (c) => {
             signal: abortCtrl.signal,
             source: "api",
           },
-          (event) => {
-            stream.writeSSE({ data: JSON.stringify(event) });
+          async (event) => {
+            await stream.writeSSE({ data: JSON.stringify(event) });
           },
         );
       } catch (err) {

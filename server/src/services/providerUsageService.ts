@@ -6,9 +6,9 @@
  * this service so the route layer stays thin.
  */
 
-import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { SERVER_DATA_DIR } from "../config/paths.js";
+import { loadJson, saveJson } from "../utils/jsonFileStore.js";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -34,19 +34,11 @@ const USAGE_PATH = join(SERVER_DATA_DIR, "provider-usage.json");
 const DEFAULT_USAGE: ProviderUsage = { spent: 0, budget: 30, inputTokens: 0, outputTokens: 0 };
 
 function loadUsage(): Record<string, ProviderUsage> {
-  try {
-    if (existsSync(USAGE_PATH)) {
-      return JSON.parse(readFileSync(USAGE_PATH, "utf-8"));
-    }
-  } catch { /* start fresh */ }
-  return {};
+  return loadJson<Record<string, ProviderUsage>>(USAGE_PATH, {});
 }
 
 function saveUsage(data: Record<string, ProviderUsage>): void {
-  if (!existsSync(SERVER_DATA_DIR)) mkdirSync(SERVER_DATA_DIR, { recursive: true });
-  const tmpPath = USAGE_PATH + ".tmp";
-  writeFileSync(tmpPath, JSON.stringify(data, null, 2), "utf-8");
-  renameSync(tmpPath, USAGE_PATH);
+  saveJson(USAGE_PATH, data);
 }
 
 // ---------------------------------------------------------------------------

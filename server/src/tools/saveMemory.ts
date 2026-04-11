@@ -1,5 +1,5 @@
-import { registerTool } from "../services/toolExecutor.js";
-import { memoryService } from "../services/memoryService.js";
+import { registerTool } from "../services/tools/toolExecutor.js";
+import { memoryService } from "../services/knowledge/memoryService.js";
 import { getSessionState } from "../services/sessionState.js";
 import { createLogger } from "../utils/logger.js";
 import { str, optStr } from "../utils/toolArgs.js";

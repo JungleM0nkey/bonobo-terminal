@@ -1,4 +1,4 @@
-import { registerTool } from "../services/toolExecutor.js";
+import { registerTool } from "../services/tools/toolExecutor.js";
 import { browserService } from "../services/browserService.js";
 
 registerTool("browse_web", async (args, _context) => {

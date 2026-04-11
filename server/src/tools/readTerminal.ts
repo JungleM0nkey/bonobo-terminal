@@ -1,4 +1,4 @@
-import { registerTool } from "../services/toolExecutor.js";
+import { registerTool } from "../services/tools/toolExecutor.js";
 import { ptyManager } from "../services/ptyManager.js";
 import { LIMITS } from "../config/limits.js";
 

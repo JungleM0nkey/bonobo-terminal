@@ -1,6 +1,6 @@
 /* Types and helpers for ModelPanel */
 
-export { basename } from "../../utils/formatters";
+export { basename } from "@bonobo/ui";
 
 export type LlamaStatus = "stopped" | "starting" | "running" | "stopping" | "error";
 

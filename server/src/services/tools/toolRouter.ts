@@ -1,0 +1,235 @@
+import type { ToolDefinition } from "../../types/index.js";
+import { buildSshPattern } from "../ssh/sshTriggerBuilder.js";
+import { getMcpTools } from "../mcp/mcpToolAdapter.js";
+
+// Import tool definitions (pure data)
+import {
+  CORE_TOOL_DEFINITIONS,
+  CODE_SEARCH_TOOLS,
+  MEMORY_TOOLS,
+  WEB_TOOLS,
+  BROWSER_TOOLS,
+  SSH_TOOLS,
+  KNOWLEDGE_TOOLS,
+  MCP_TOOLS,
+  RUN_CODE_TOOLS,
+  META_TOOLS,
+  TOOL_RESULT_TOOLS,
+  RESEARCH_AGENT_TOOLS,
+} from "../../config/toolDefinitions.js";
+
+// Memory tools are always available (not gated behind keywords).
+// The system prompt instructs the model when to use them proactively.
+const ALWAYS_ON_TOOLS: ToolDefinition[] = [
+  ...CORE_TOOL_DEFINITIONS,
+  ...MEMORY_TOOLS.filter((t) => t.name === "save_memory" || t.name === "search_memory"),
+  ...RUN_CODE_TOOLS,
+  ...META_TOOLS,
+];
+
+/** Names of always-on tools — used by orchestrator to prune follow-up rounds safely. */
+export const ALWAYS_ON_TOOL_NAMES = new Set(ALWAYS_ON_TOOLS.map((t) => t.name));
+
+/** Tools available via find_tool/call_tool but NOT injected into <tools>.
+ *  Removing a name from this set instantly restores keyword routing (rollback). */
+export const DISCOVERABLE_TOOL_NAMES = new Set([
+  "generate_video",
+  "download_youtube",
+  "download_deviantart",
+  "download_file",
+  "get_system_info",
+  "check_llama_updates",
+  "generate_network_diagram",
+  "generate_diagram",
+]);
+
+export {
+  getRiskTier,
+  needsApproval,
+} from "./commandRisk.js";
+
+// Re-export extracted modules so existing imports from toolRouter.js keep working
+export { getSshHostAliases } from "../ssh/sshTriggerBuilder.js";
+import { initSshHostTriggers as _initSshHostTriggers } from "../ssh/sshTriggerBuilder.js";
+
+/**
+ * Initialize SSH host aliases, binding the TOOL_TRIGGERS array so callers
+ * don't need to pass it explicitly (preserves the original zero-arg API).
+ */
+export function initSshHostTriggers(): Promise<void> {
+  return _initSshHostTriggers(TOOL_TRIGGERS);
+}
+
+// ---------------------------------------------------------------------------
+// Keyword patterns for dynamic tool loading
+// ---------------------------------------------------------------------------
+
+export const TOOL_TRIGGERS: Array<{
+  label: string;
+  pattern: RegExp;
+  tools: ToolDefinition[];
+}> = [
+  // ── Specific-purpose tools first (higher priority under the 16-tool cap) ──
+  {
+    label: "ssh",
+    pattern: buildSshPattern(), // dynamically extended after initSshHostTriggers()
+    tools: SSH_TOOLS,
+  },
+  // ── Code search ──
+  {
+    label: "search",
+    pattern:
+      /\b(grep|rg|ripgrep)\b|search\s+(code|files?|for\s+\w)|find\s+(definition|function|class|import|usage|reference|symbol|method)|locate\s+\w+|\bcodebase\b|code\s*search|find.*(?:in|across)\s+(?:the\s+)?(?:code|files?|project|repo)/i,
+    tools: CODE_SEARCH_TOOLS,
+  },
+  // ── General web tools (lower priority — broad triggers consume cap slots) ──
+  {
+    label: "web",
+    pattern:
+      /https?:\/\/|\bbrowse\b|\bscrape\b|\bweb\b|search online|look up|\burl\b|website|\bpages?\b/i,
+    tools: WEB_TOOLS,
+  },
+  {
+    label: "research",
+    pattern:
+      /research|investigate|find out|learn about|look into|check online|what do we know about/i,
+    tools: [...WEB_TOOLS, ...RESEARCH_AGENT_TOOLS],
+  },
+  {
+    label: "internet-search",
+    pattern:
+      /search (?:the web|the internet|online for)|google|latest news|current price/i,
+    tools: WEB_TOOLS.filter((t) => t.name === "internet_search"),
+  },
+  {
+    label: "discover",
+    pattern:
+      /find.*tool|discover|what can you|is there a way|available tools|mcp/i,
+    tools: MCP_TOOLS,
+  },
+  {
+    label: "browser",
+    pattern:
+      /\bbrowse\b|click\b|fill.*form|interact.*page|\bbutton\b(?![\s-]*(?:up|down|shirt|collar))|submit\b|navigate.*page|agent.?browser/i,
+    tools: BROWSER_TOOLS,
+  },
+  {
+    label: "knowledge",
+    pattern:
+      /knowledge|document|uploaded|saved|knowledge base|check my files|my documents|what I uploaded|from the file|from my notes/i,
+    tools: KNOWLEDGE_TOOLS,
+  },
+  {
+    label: "tool-results",
+    pattern:
+      /previous.*result|earlier.*result|recall.*(?:result|output)|from before|what did.*(?:return|output|show)|past.*(?:result|output)/i,
+    tools: TOOL_RESULT_TOOLS,
+  },
+  {
+    label: "mcp",
+    pattern:
+      /\b(connect.*(?:mcp|server)|add.*(?:mcp|tool server)|install.*mcp|mcp.*(?:server|connect|add|setup)|new tools?|npx.*mcp)\b/i,
+    tools: MCP_TOOLS,
+  },
+];
+
+// ---------------------------------------------------------------------------
+// Public API
+// ---------------------------------------------------------------------------
+
+/** Metadata about tool selection (for telemetry). */
+export interface ToolSelectionMeta {
+  tools: ToolDefinition[];
+  triggersFired: string[];
+  mcpToolsCount: number;
+  toolCap: number;
+  /** Number of tools behind find_tool/call_tool discovery. */
+  discoverableCount: number;
+}
+
+/**
+ * Select relevant tools based on user message content.
+ * Dynamically loads additional tool groups based on keywords.
+ */
+export function selectTools(message: string): ToolDefinition[] {
+  return selectToolsWithMeta(message).tools;
+}
+
+/** Options for tool selection. */
+export interface SelectToolsOptions {
+  /** When true, meta-tools (find_tool/call_tool) are injected and the tool cap is raised. */
+  remote?: boolean;
+  /** Trigger labels from previous requests to carry forward for follow-up messages. */
+  previousTriggers?: string[];
+}
+
+/**
+ * Like `selectTools` but also returns metadata about which keyword
+ * triggers fired and how many MCP tools were injected.
+ *
+ * When `opts.remote` is true, meta-tools (find_tool + call_tool) are added
+ * so the model can still discover tools that keyword routing missed, and the
+ * tool cap is raised to 24 (remote models have large contexts).
+ */
+export function selectToolsWithMeta(message: string, opts?: SelectToolsOptions): ToolSelectionMeta {
+  const isRemote = opts?.remote ?? false;
+  const tools = [...ALWAYS_ON_TOOLS];
+  const addedNames = new Set(tools.map((t) => t.name));
+  const triggersFired: string[] = [];
+
+  for (const trigger of TOOL_TRIGGERS) {
+    if (trigger.pattern.test(message)) {
+      triggersFired.push(trigger.label);
+      for (const tool of trigger.tools) {
+        if (!addedNames.has(tool.name)) {
+          tools.push(tool);
+          addedNames.add(tool.name);
+        }
+      }
+    }
+  }
+
+  // Carry forward triggers from previous requests when the current message
+  // didn't match any triggers on its own (e.g. "dig more", "continue").
+  // This prevents follow-up messages from losing specialized tool access.
+  if (triggersFired.length === 0 && opts?.previousTriggers?.length) {
+    const carriedLabels = new Set(opts.previousTriggers);
+    for (const trigger of TOOL_TRIGGERS) {
+      if (carriedLabels.has(trigger.label)) {
+        triggersFired.push(trigger.label);
+        for (const tool of trigger.tools) {
+          if (!addedNames.has(tool.name)) {
+            tools.push(tool);
+            addedNames.add(tool.name);
+          }
+        }
+      }
+    }
+  }
+
+  // Inject dynamically discovered MCP tools
+  const mcpTools = getMcpTools(message);
+  for (const tool of mcpTools) {
+    if (!addedNames.has(tool.name)) {
+      tools.push(tool);
+      addedNames.add(tool.name);
+    }
+  }
+
+  // Filter out discoverable tools — reachable via find_tool/call_tool
+  const loadedTools = tools.filter(t => !DISCOVERABLE_TOOL_NAMES.has(t.name));
+
+  // Remote models have large contexts — raise cap to 24.
+  const MAX_TOOLS = isRemote ? 24 : 16;
+  if (loadedTools.length > MAX_TOOLS) {
+    loadedTools.length = MAX_TOOLS;
+  }
+
+  return {
+    tools: loadedTools,
+    triggersFired,
+    mcpToolsCount: mcpTools.length,
+    toolCap: MAX_TOOLS,
+    discoverableCount: DISCOVERABLE_TOOL_NAMES.size,
+  };
+}

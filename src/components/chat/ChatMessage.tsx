@@ -11,8 +11,7 @@ import { AuthErrorBlock } from "./AuthErrorBlock";
 import { McpServerPicker } from "./McpServerPicker";
 import type { ChatMessage as ChatMessageType, InlineToolCall } from "../../types/chat";
 import type { RiskTier } from "../../types/tools";
-import { extractTextContent } from "../../utils/content";
-import { groupToolCalls } from "../../utils/groupToolCalls";
+import { extractTextContent, groupToolCalls } from "@bonobo/ui";
 import { useSettingsStore } from "../../stores/settingsStore.js";
 import classes from "./ChatMessage.module.css";
 

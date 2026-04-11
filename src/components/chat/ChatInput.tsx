@@ -8,7 +8,7 @@ import { FileAttachmentChip } from "./FileAttachmentChip";
 import { ModelPicker } from "./ModelPicker";
 import { ModelStatusBanner } from "./ModelStatusBanner.js";
 import { isSlashCommand } from "../../services/slashCommands";
-import { isImageFile, getAcceptTypes } from "../../utils/fileValidation";
+import { isImageFile, getAcceptTypes } from "@bonobo/ui";
 import { exportMessageAsMarkdown } from "../../services/exportService";
 import { uploadDocument } from "../../services/knowledgeService";
 import { apiFetch } from "../../services/api";
@@ -16,7 +16,7 @@ import { useUIStore } from "../../stores/uiStore.js";
 import { useSettingsStore } from "../../stores/settingsStore.js";
 import { useShallow } from "zustand/react/shallow";
 import { useLlamaActions } from "../../hooks/useLlamaActions";
-import { useInputHistory } from "../../hooks/useInputHistory";
+import { useInputHistory } from "@bonobo/ui";
 import { useFileAttachment } from "../../hooks/useFileAttachment";
 import { formatQuotaRenewal } from "../settings/modelPanelTypes";
 import classes from "./ChatInput.module.css";
@@ -68,7 +68,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
     } = useFileAttachment();
 
     const { handleHistoryKey, resetHistory } = useInputHistory({
-      history, value, setValue, showSlashMenu,
+      history, value, setValue, disabled: showSlashMenu,
     });
 
     // Flash the banner when user tries to send with model not ready

@@ -1,7 +1,7 @@
-import { registerTool } from "../services/toolExecutor.js";
-import { mcpClient } from "../services/mcpClient.js";
+import { registerTool } from "../services/tools/toolExecutor.js";
+import { mcpClient } from "../services/mcp/mcpClient.js";
 import { extractCrawl4aiMarkdown } from "./crawl4aiUtils.js";
-import { filterByIntent } from "../services/toolResultStore.js";
+import { filterByIntent } from "../services/stores/toolResultStore.js";
 import { getSessionState } from "../services/sessionState.js";
 import { extractMcpText } from "../utils/mcpHelpers.js";
 
