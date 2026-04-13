@@ -285,11 +285,21 @@ Reusable React components live in **its own repo** at `http://192.168.20.2:3032/
 
 **Build (library side):** `cd ~/bonobo-ui && bun run build` (lib bundle) or `bun run build:federation` (federation remote → `dist/federation/`). Release: `bun version patch && git push --follow-tags` triggers `.gitea/workflows/release.yml` on the melmbox-pinned runner.
 
-**Known debt:**
-- CI publishes npm to Verdaccio but the Gitea release upload step currently errors on token scope; manual asset upload via `curl` until the `WORKFLOW_TOKEN` secret is regenerated with `write:repository` (a working PAT is stored in `server/.env` as `BONOBO_UI_GITEA_TOKEN`).
-- `gitea-runner-bonobo` on melmbox runs via `nohup` from `/var/lib/gitea-runner-bonobo`; won't survive a reboot. Declare it as a NixOS module on melmbox when the opportunity arises.
+**Infrastructure notes:**
+- `WORKFLOW_TOKEN` Gitea Actions secret was regenerated 2026-04-13 with `write:repository`; CI's `akkuman/gitea-release-action` should now upload federation assets automatically. `BONOBO_UI_GITEA_TOKEN` in `server/.env` is a fallback PAT for manual upload.
+- `gitea-runner-bonobo` on melmbox is a declarative NixOS module (`services.gitea-actions-runner.instances.bonobo`) since 2026-04-13. State at `/var/lib/gitea-runner/bonobo`. Survives reboot.
 
 **Host build target (`src/vite.config.ts`):** `build.target = "esnext"` is required — the Module Federation runtime uses top-level await, which the default `es2020` target rejects.
+
+**Live-source dev mode:** The host's `src/vite.config.ts` checks if `src/node_modules/@bonobo/ui` is a symlink. If yes, it aliases `@bonobo/ui` → `~/bonobo-ui/src/index.ts` and `@bonobo/ui/styles.css` → `~/bonobo-ui/src/theme/variables.css` so Vite imports source directly with full HMR (no rebuild loop, no federation involved). Activate:
+```bash
+ln -sfn ~/bonobo-ui ~/bonobo-terminal/src/node_modules/@bonobo/ui
+```
+Deactivate (restore published version):
+```bash
+rm ~/bonobo-terminal/src/node_modules/@bonobo/ui && bun install
+```
+The vite config refuses `vite build` while linked (loud error) so a stale symlink can't ship to production. **Do not use `bun link` directly** — it side-effect-installs duplicate Vite/etc. into `src/node_modules` and breaks the workspace. Plain `ln -sfn` is the only safe activation.
 
 ### External Services
 

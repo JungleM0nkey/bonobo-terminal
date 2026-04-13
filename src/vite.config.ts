@@ -1,8 +1,31 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { federation } from "@module-federation/vite";
+import { resolve } from "node:path";
+import { existsSync, lstatSync } from "node:fs";
 
-export default defineConfig({
+// Live-source mode: when ~/bonobo-terminal/src/node_modules/@bonobo/ui is a symlink
+// (set up via `ln -sfn ~/bonobo-ui src/node_modules/@bonobo/ui`), import directly
+// from src/index.ts so HMR works through the host's Vite. The published exports
+// point to dist/bonobo-ui.js, which is bundled — fine for production but kills HMR.
+const linkTarget = resolve(__dirname, "node_modules/@bonobo/ui");
+const isLinked = existsSync(linkTarget) && lstatSync(linkTarget).isSymbolicLink();
+const liveAlias: Record<string, string> = isLinked
+  ? {
+      "@bonobo/ui": resolve(linkTarget, "src/index.ts"),
+      "@bonobo/ui/styles.css": resolve(linkTarget, "src/theme/variables.css"),
+    }
+  : {};
+
+export default defineConfig(({ command }) => {
+  if (isLinked && command === "build") {
+    throw new Error(
+      "@bonobo/ui is symlinked (live-source dev mode). Refusing to `vite build` against unpublished code. " +
+        "Run `rm src/node_modules/@bonobo/ui && bun install` to restore the published version, then retry.",
+    );
+  }
+  if (isLinked) console.warn("[vite] @bonobo/ui live-source mode (symlinked → ~/bonobo-ui/src)");
+  return {
   plugins: [
     react(),
     federation({
@@ -17,6 +40,7 @@ export default defineConfig({
       },
     }),
   ],
+  resolve: { alias: liveAlias },
   publicDir: "public",
   server: {
     port: 5173,
@@ -33,7 +57,7 @@ export default defineConfig({
     target: "esnext",
     rollupOptions: {
       output: {
-        manualChunks(id) {
+        manualChunks(id: string) {
           if (id.includes("mermaid")) return "vendor-mermaid";
           if (id.includes("@mantine/core") || id.includes("@mantine/hooks")) return "vendor-mantine";
           if (id.includes("@xterm/xterm") || id.includes("@xterm/addon-fit") || id.includes("@xterm/addon-web-links")) return "vendor-xterm";
@@ -44,4 +68,5 @@ export default defineConfig({
       },
     },
   },
+  };
 });
