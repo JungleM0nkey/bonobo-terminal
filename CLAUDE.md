@@ -42,10 +42,11 @@ bun run build
 
 ## Architecture
 
-**Monorepo** with three Bun workspaces:
+**Monorepo** with two Bun workspaces:
 - `server/` — Backend (Bun + Hono + TypeScript). Entry: `server/src/index.ts`
 - `src/` — Frontend (React 19 + Mantine 8 + Vite 6). Entry: `src/main.tsx`
-- `packages/bonobo-ui/` — Component library (`@bonobo/ui`). Vite library mode, CSS Modules. **Migration target:** this is mirrored at `http://192.168.20.2:3032/m0nkey/bonobo-ui` (Gitea); the workspace here is kept during migration — see Component Library section.
+
+The `@bonobo/ui` component library lives in its own repo at `http://192.168.20.2:3032/m0nkey/bonobo-ui` (Gitea). The host resolves it from Verdaccio (`@bonobo/ui@^0.5.1`) for build-time imports, and from Gitea release assets via `/api/bonobo-ui/*` proxy for the runtime `/components` federation viewer. See Component Library section.
 
 The frontend is a SPA that communicates with the backend via:
 - **HTTP** `/api/*` — REST endpoints (Hono routes)
@@ -262,13 +263,13 @@ Key hooks: `useChat`, `useChatActions`, `useInputHistory`, `useFileAttachment`, 
 
 ### Component Library (`@bonobo/ui`)
 
-Reusable React components live in **its own repo** at `http://192.168.20.2:3032/m0nkey/bonobo-ui` (Gitea). Still workspace-linked at `packages/bonobo-ui/` in this monorepo during migration — see "Known debt" below.
+Reusable React components live in **its own repo** at `http://192.168.20.2:3032/m0nkey/bonobo-ui` (Gitea). No workspace mirror exists — the host installs from Verdaccio like any other npm package.
 
 **Two consumption paths:**
-- **Build-time (app UI):** npm install from Verdaccio (`@bonobo:registry=http://192.168.100.133:4873/`). 44 `import … from "@bonobo/ui"` sites in the frontend.
+- **Build-time (app UI):** npm install from Verdaccio (`@bonobo:registry=http://192.168.100.133:4873/`). Pinned to `@bonobo/ui@^0.5.1` in `src/package.json`. 44 `import … from "@bonobo/ui"` sites in the frontend.
 - **Runtime (`/components` viewer):** Module Federation bundle fetched from Gitea release assets through a backend proxy. See `docs/component-viewer.md`.
 
-**Peer deps:** React 18/19, Mantine 8, @tabler/icons-react 3. **Optional peers:** streamdown, mermaid, shiki, simple-icons.
+**Peer deps:** React 18/19, Mantine 8, @tabler/icons-react 3. **Optional peers:** streamdown, mermaid, shiki, @xyflow/react, @xterm/xterm, @xterm/addon-search, simple-icons.
 
 **What lives in the library:** Pure display components (callback props, no store access), utility functions (formatters, timing constants, model preset helpers), types shared between frontend and library consumers, standalone CSS Module styles.
 
@@ -286,7 +287,9 @@ Reusable React components live in **its own repo** at `http://192.168.20.2:3032/
 
 **Known debt:**
 - CI publishes npm to Verdaccio but the Gitea release upload step currently errors on token scope; manual asset upload via `curl` until the `WORKFLOW_TOKEN` secret is regenerated with `write:repository` (a working PAT is stored in `server/.env` as `BONOBO_UI_GITEA_TOKEN`).
-- Host frontend imports ~88 symbols from `@bonobo/ui` that were never committed to the library source (`Scrollbar`, `DirectoryPicker`, `PresetCard`, `PolyIcons`, `KMap*`, `Memory*`, timing constants, etc.). These worked only because a locally-built stale `packages/bonobo-ui/dist` accumulated exports over time. Removing the workspace reveals the breakage — Task 19 in `docs/superpowers/plans/2026-04-12-bonobo-ui-federation.md` is blocked on reconciling this.
+- `gitea-runner-bonobo` on melmbox runs via `nohup` from `/var/lib/gitea-runner-bonobo`; won't survive a reboot. Declare it as a NixOS module on melmbox when the opportunity arises.
+
+**Host build target (`src/vite.config.ts`):** `build.target = "esnext"` is required — the Module Federation runtime uses top-level await, which the default `es2020` target rejects.
 
 ### External Services
 

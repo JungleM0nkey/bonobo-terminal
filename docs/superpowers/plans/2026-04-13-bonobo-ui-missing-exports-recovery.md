@@ -1,8 +1,8 @@
 # @bonobo/ui missing-exports recovery
 
 **Date:** 2026-04-13
-**Status:** Design — awaiting user decision on approach
-**Blocks:** Task 19/20 of `2026-04-12-bonobo-ui-federation.md`
+**Status:** ✅ Completed 2026-04-13 — see "Resolution" section at the bottom
+**Unblocked:** Tasks 19/20 of `2026-04-12-bonobo-ui-federation.md` (both now complete too)
 **Context:** Finishing the `@bonobo/ui` federation migration surfaced a pre-existing state-rot problem. This doc captures what happened, where we left off, and the options for fixing it.
 
 ---
@@ -173,11 +173,48 @@ These came up during the federation session but are worth tracking here:
 | Path | Role |
 |---|---|
 | `~/bonobo-ui/` | Library standalone repo (`m0nkey/bonobo-ui` on Gitea) |
-| `~/bonobo-terminal/packages/bonobo-ui/` | Legacy workspace mirror — **temporarily retained** for type resolution until the 88-export issue is resolved |
+| ~~`~/bonobo-terminal/packages/bonobo-ui/`~~ | ✅ Removed 2026-04-13 in commit `dd515a4` — library now resolves from Verdaccio |
 | `~/bonobo-terminal/server/src/routes/bonoboUi.ts` | Proxy that fetches Gitea releases/assets |
 | `~/bonobo-terminal/server/.env` | `BONOBO_UI_GITEA_TOKEN` (+ base/org/repo) |
 | `~/bonobo-terminal/src/components/viewer/` | Federation viewer (resolver, loader, dropdown, page) |
 | `~/bonobo-terminal/docs/superpowers/specs/2026-04-12-bonobo-ui-federation-design.md` | Design spec for federation work |
-| `~/bonobo-terminal/docs/superpowers/plans/2026-04-12-bonobo-ui-federation.md` | Implementation plan for federation work (tasks 19/20 blocked) |
+| `~/bonobo-terminal/docs/superpowers/plans/2026-04-12-bonobo-ui-federation.md` | Implementation plan for federation work (tasks 19/20 completed 2026-04-13) |
 | `~/bonobo-terminal/docs/component-viewer.md` | User-facing viewer docs |
 | `~/bonobo-terminal/CLAUDE.md` | Component Library section updated to reflect the split |
+
+---
+
+## Resolution (2026-04-13)
+
+Chose **Option A** (recover everything in the library) after discovering that the 88 missing symbols still lived in the terminal repo's **working tree** — the host files had been converted to re-export shims in the WD but never committed. So `git show HEAD:<path>` returned the full implementations verbatim.
+
+### What was done
+
+1. **Library (`~/bonobo-ui/`), committed at `5d87eb8`, tagged `v0.5.1`:**
+   - 16 components restored from terminal HEAD (mechanical copy): `CrashHistoryPanel`, `PresetCard`, `ProviderGroup`, `ResourceBar`, `DirectoryPicker`, `DistroIcon`, `DistroWatermark`, `TerminalSearch`, `KMapDetailPanel`, `KMapLegend`, `MemoryDetailPanel`, `MemoryLegend`, `MemoryStatsOverlay`, `PolyIcons`, `DownloadItemRow`, `ScreenshotItemRow`.
+   - 5 authored fresh (never existed — introduced in federation session as imports only): `NavSidebar` + `NavSidebarGroup`, `PageHeader`, `SplitPaneShell`, `PanelTabs` (compound), `Scrollbar`. All thin Mantine wrappers, ~500 LOC.
+   - Types/utils/hooks copied in: `modelPreset`, `downloads`, `screenshots`, `resources`, `timing`, `terminalThemes`, `knowledgeMapData`, `memoryGraphData`, `useFileAttachment`.
+   - Added optional peer deps (`@xyflow/react`, `@xterm/xterm`, `@xterm/addon-search`, `simple-icons`) + matching vite externals.
+   - Renamed `formatFileSize` → `formatModelFileSize` in `types/modelPreset` to avoid collision with the existing utils export.
+   - `DirectoryPicker` now accepts an `onFetchDirectories` callback prop instead of importing the host's `projectApi`.
+
+2. **Library published:**
+   - npm tarball → Verdaccio as `@bonobo/ui@0.5.1`.
+   - Federation bundle (379 assets) → Gitea release tag `v0.5.1`, uploaded via `curl` with `BONOBO_UI_GITEA_TOKEN` (the `akkuman/gitea-release-action` in CI still errors on token scope).
+
+3. **Terminal repo:**
+   - Commit `4e5de97`: mirrored library into `packages/bonobo-ui/`, switched `src/package.json` to `workspace:*` (intermediate verification step).
+   - Commit `dd515a4`: removed `packages/bonobo-ui/` workspace entirely (-203 files, -21,480 LOC), switched `src/package.json` to `"@bonobo/ui": "^0.5.1"`, dropped `packages/bonobo-ui` from root `workspaces` + dev script, added `build.target = "esnext"` to `src/vite.config.ts` (federation runtime's top-level await was hitting the default `es2020` target).
+
+### Verification
+
+- Host `src/` typecheck: **0 errors** (was 104 + 91 TS2305).
+- Host `bun run build` succeeds (esnext target required for MF runtime).
+- Federation viewer `/components` serves v0.5.0 and v0.5.1 via runtime version switcher.
+- Gitea release `v0.5.1` holds 379 federation assets; proxy `/api/bonobo-ui/asset/v0.5.1/*` returns JS content with correct MIME.
+
+### Lessons
+
+- **Stale `dist/` built over time is undetectable via git**: gitignored `dist/` accumulated exports that never landed in committed source. Only showed up when a clean rebuild stripped them. Fix: never let consumers' typecheck depend on a stale local build — CI should catch the drift.
+- **"Never committed" ≠ "never existed"**: the 88 symbols existed in the terminal's working tree under `HEAD`, just not in the library's source. Git archaeology (`git log -S <sym>` and inspecting WD vs HEAD) found them before we had to re-author. Saved probably a full day's work.
+- **Workspace + Verdaccio resolution ordering**: bun resolved the Verdaccio-published version over the workspace until `src/package.json` declared `workspace:*` explicitly. Check `readlink node_modules/@bonobo/ui` before assuming.
