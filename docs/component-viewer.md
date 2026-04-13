@@ -122,10 +122,18 @@ node node_modules/.bun/typescript@5.9.3/node_modules/typescript/bin/tsc \
   --noEmit -p src/tsconfig.json
 ```
 
-Known infrastructure debt:
-- `.gitea/workflows/release.yml`'s `akkuman/gitea-release-action` step
-  fails on token scope — `WORKFLOW_TOKEN` needs `write:repository`.
-  `BONOBO_UI_GITEA_TOKEN` in `server/.env` is a working PAT used for
-  manual uploads.
-- `gitea-runner-bonobo` on melmbox runs via `nohup`; won't survive reboot.
-  Needs a NixOS module declaration.
+Infrastructure notes:
+- `.gitea/workflows/release.yml` uses `akkuman/gitea-release-action` with
+  `WORKFLOW_TOKEN`; the secret was regenerated 2026-04-13 with
+  `write:repository` scope, so CI should now upload federation assets
+  automatically. `BONOBO_UI_GITEA_TOKEN` in `server/.env` remains a
+  fallback PAT for manual uploads. Manual upload loop must cd into
+  `dist/federation/` explicitly and verify ~379 files before the
+  find-based loop — a silent cwd failure once uploaded 42k tabler-icons
+  SVGs to the release.
+- `gitea-runner-bonobo` on melmbox is a declarative NixOS module in
+  `/etc/nixos/configuration.nix` as `services.gitea-actions-runner.instances.bonobo`
+  (since 2026-04-13). State lives at `/var/lib/gitea-runner/bonobo` with
+  the existing id=2 registration preserved via an ExecStartPre override.
+  The legacy `/var/lib/gitea-runner-bonobo/` nohup state directory has
+  been removed.
