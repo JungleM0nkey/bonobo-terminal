@@ -61,15 +61,18 @@ bonoboUiRoutes.get("/bonobo-ui/releases/:tag", async (c) => {
   }
 });
 
-// GET /api/bonobo-ui/asset/:tag/:name — stream an asset through the server.
-//   The remote federation remoteEntry.js references its chunks by relative URL, so all chunks
-//   must be reachable under the same path prefix (/api/bonobo-ui/asset/:tag/) as remoteEntry.js.
-bonoboUiRoutes.get("/bonobo-ui/asset/:tag/:name", async (c) => {
+// GET /api/bonobo-ui/asset/:tag/* — stream an asset through the server.
+//   remoteEntry.js references chunks as `./assets/<chunk>.js`. We collapse any path segments
+//   to a bare filename because Gitea release assets are stored flat.
+bonoboUiRoutes.get("/bonobo-ui/asset/:tag/*", async (c) => {
   if (!GITEA_TOKEN) {
     return c.json({ error: "BONOBO_UI_GITEA_TOKEN not configured on server" }, 500);
   }
   const tag = c.req.param("tag");
-  const name = c.req.param("name");
+  // Extract everything after `/asset/:tag/`, then take the final path segment as the filename.
+  const fullPath = c.req.path.replace(/^\/api\/bonobo-ui\/asset\/[^/]+\//, "");
+  const name = fullPath.split("/").pop() ?? "";
+  if (!name) return c.json({ error: "asset name missing" }, 400);
   try {
     const url = `${GITEA_BASE}/${GITEA_ORG}/${GITEA_REPO}/releases/download/${tag}/${name}`;
     const res = await fetch(url, { headers: giteaHeaders(), redirect: "follow" });

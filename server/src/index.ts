@@ -140,6 +140,11 @@ app.use("/api/*", async (c, next) => {
   if (c.req.path === "/api/llama/config") {
     return next();
   }
+  // /api/bonobo-ui/asset/* is served to MF's runtime loader, which can't send Bearer tokens.
+  // The proxy uses a server-side Gitea token; the endpoint is effectively public on the LAN.
+  if (c.req.path.startsWith("/api/bonobo-ui/asset/")) {
+    return next();
+  }
   const authToken = extractBearerToken(c.req.header("Authorization"))
     ?? (c.req.path.startsWith("/api/media/") ? c.req.query("token") ?? null : null);
   if (!validateToken(authToken)) {
