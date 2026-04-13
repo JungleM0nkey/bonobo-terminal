@@ -10,12 +10,15 @@ import { existsSync, lstatSync } from "node:fs";
 // point to dist/bonobo-ui.js, which is bundled — fine for production but kills HMR.
 const linkTarget = resolve(__dirname, "node_modules/@bonobo/ui");
 const isLinked = existsSync(linkTarget) && lstatSync(linkTarget).isSymbolicLink();
-const liveAlias: Record<string, string> = isLinked
-  ? {
-      "@bonobo/ui": resolve(linkTarget, "src/index.ts"),
-      "@bonobo/ui/styles.css": resolve(linkTarget, "src/theme/variables.css"),
-    }
-  : {};
+// Order matters: the styles.css entry must come BEFORE the bare-package match
+// so the prefix shortcut doesn't rewrite "@bonobo/ui/styles.css" to
+// "<index.ts>/styles.css".
+const liveAlias = isLinked
+  ? [
+      { find: "@bonobo/ui/styles.css", replacement: resolve(linkTarget, "src/theme/variables.css") },
+      { find: /^@bonobo\/ui$/, replacement: resolve(linkTarget, "src/index.ts") },
+    ]
+  : [];
 
 export default defineConfig(({ command }) => {
   if (isLinked && command === "build") {
