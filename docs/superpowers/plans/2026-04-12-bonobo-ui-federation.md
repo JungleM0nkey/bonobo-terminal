@@ -60,7 +60,7 @@
 
 **Files:**
 - Create: `~/bonobo-ui/` (entire directory, populated from subtree split)
-- Create: Gitea repo `<org>/bonobo-ui`
+- Create: Gitea repo `m0nkey/bonobo-ui`
 
 - [ ] **Step 1: Extract package with history preserved**
 
@@ -79,7 +79,7 @@ Confirm ownership with the user first. Then call the Gitea create-repo endpoint 
 
 ```bash
 TOKEN=$(cat ~/.config/gitea-token)
-curl -X POST "http://gitea.lan/api/v1/user/repos" \
+curl -X POST "http://192.168.20.2:3032/api/v1/user/repos" \
   -H "Authorization: token $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"name":"bonobo-ui","description":"Bonobo UI React component library","default_branch":"main","private":false}'
@@ -91,7 +91,7 @@ If response shows `full_name: "<different-org>/bonobo-ui"`, update all URLs in l
 
 ```bash
 cd ~/bonobo-ui
-git remote add origin http://gitea.lan/<org>/bonobo-ui.git
+git remote add origin http://192.168.20.2:3032/m0nkey/bonobo-ui.git
 git push -u origin main
 ```
 
@@ -747,7 +747,7 @@ git push origin main --follow-tags
 
 - [ ] **Step 3: Watch CI**
 
-Open `http://gitea.lan/<org>/bonobo-ui/actions`. Wait for `release` workflow to complete. Expected: green check in ~60s.
+Open `http://192.168.20.2:3032/m0nkey/bonobo-ui/actions`. Wait for `release` workflow to complete. Expected: green check in ~60s.
 
 - [ ] **Step 4: Verify artifacts**
 
@@ -756,7 +756,7 @@ Open `http://gitea.lan/<org>/bonobo-ui/actions`. Wait for `release` workflow to 
 curl -sSfI http://192.168.100.133:4873/@bonobo/ui/-/ui-0.5.0.tgz
 
 # federation remote
-curl -s "http://gitea.lan/api/v1/repos/<org>/bonobo-ui/releases/tags/v0.5.0" \
+curl -s "http://192.168.20.2:3032/api/v1/repos/m0nkey/bonobo-ui/releases/tags/v0.5.0" \
   | jq '.assets[] | .name'
 ```
 
@@ -765,7 +765,7 @@ Expected: tarball returns `200 OK`; release assets include `remoteEntry.js` and 
 - [ ] **Step 5: Test fetch**
 
 ```bash
-REMOTE_URL=$(curl -s "http://gitea.lan/api/v1/repos/<org>/bonobo-ui/releases/tags/v0.5.0" \
+REMOTE_URL=$(curl -s "http://192.168.20.2:3032/api/v1/repos/m0nkey/bonobo-ui/releases/tags/v0.5.0" \
   | jq -r '.assets[] | select(.name == "remoteEntry.js") | .browser_download_url')
 curl -sSfI "$REMOTE_URL"
 ```
@@ -939,8 +939,8 @@ interface Config {
 }
 
 let config: Config = {
-  giteaBase: import.meta.env.VITE_GITEA_BASE ?? "http://gitea.lan",
-  org: import.meta.env.VITE_BONOBO_UI_ORG ?? "ilya",
+  giteaBase: import.meta.env.VITE_GITEA_BASE ?? "http://192.168.20.2:3032",
+  org: import.meta.env.VITE_BONOBO_UI_ORG ?? "m0nkey",
   repo: "bonobo-ui",
 };
 
@@ -1639,7 +1639,7 @@ Expected: clean.
 cd ~/bonobo-terminal
 git add package.json bun.lock
 git add -u packages
-git commit -m "refactor: remove packages/bonobo-ui workspace — package now lives at gitea.lan/<org>/bonobo-ui"
+git commit -m "refactor: remove packages/bonobo-ui workspace — package now lives at 192.168.20.2:3032/m0nkey/bonobo-ui"
 ```
 
 ---
@@ -1751,7 +1751,7 @@ git push
 
 The `/components` route in the terminal renders `@bonobo/ui` stories via
 Module Federation at runtime. Components are NOT imported from
-`node_modules` — they're fetched from `gitea.lan/<org>/bonobo-ui` release
+`node_modules` — they're fetched from `192.168.20.2:3032/m0nkey/bonobo-ui` release
 assets.
 
 ## Modes
@@ -1768,8 +1768,8 @@ The last non-local selection is persisted to `localStorage["bonobo-ui.viewer.ver
 
 | Variable | Purpose |
 |---|---|
-| `VITE_GITEA_BASE` | Gitea base URL (default `http://gitea.lan`) |
-| `VITE_BONOBO_UI_ORG` | Gitea org/user that owns the repo (default `ilya`) |
+| `VITE_GITEA_BASE` | Gitea base URL (default `http://192.168.20.2:3032`) |
+| `VITE_BONOBO_UI_ORG` | Gitea org/user that owns the repo (default `m0nkey`) |
 | `VITE_BONOBO_UI_LOCAL` | `1` → force local remote, disable dropdown |
 | `VITE_BONOBO_UI_LOCAL_URL` | Override the default `http://localhost:5000/remoteEntry.js` |
 
@@ -1808,12 +1808,12 @@ git commit -m "docs: component viewer modes and env vars"
 Find the `### Component Library (@bonobo/ui)` heading. Replace the "Location" sentence with:
 
 ```
-**Location**: Standalone repo at `gitea.lan/<org>/bonobo-ui` (no longer a workspace in this monorepo).
+**Location**: Standalone repo at `192.168.20.2:3032/m0nkey/bonobo-ui` (no longer a workspace in this monorepo).
 **Runtime**: Federation bundle loaded at runtime by `/components` viewer from Gitea release assets.
 **Build-time**: Normal Verdaccio install (`@bonobo:registry=http://192.168.100.133:4873/`).
 ```
 
-Also remove any sentence that mentions `packages/bonobo-ui/` — replace file paths with `gitea.lan/<org>/bonobo-ui` references.
+Also remove any sentence that mentions `packages/bonobo-ui/` — replace file paths with `192.168.20.2:3032/m0nkey/bonobo-ui` references.
 
 - [ ] **Step 2: Update memory file**
 
@@ -1834,7 +1834,7 @@ Memory file is outside the repo — save it directly with the memory system.
 ## Done when
 
 - [ ] `~/bonobo-ui/` exists, is a Gitea repo, has `v0.5.0` or higher tagged.
-- [ ] `http://gitea.lan/<org>/bonobo-ui/releases/latest` returns a release with `remoteEntry.js` asset.
+- [ ] `http://192.168.20.2:3032/m0nkey/bonobo-ui/releases/latest` returns a release with `remoteEntry.js` asset.
 - [ ] `http://192.168.100.133:4873/-/web/detail/@bonobo/ui` shows the latest version.
 - [ ] `packages/bonobo-ui/` is gone from `~/bonobo-terminal/`.
 - [ ] `/components` route loads against Gitea by default and has a working version dropdown.
