@@ -77,9 +77,14 @@ bonoboUiRoutes.get("/bonobo-ui/asset/:tag/*", async (c) => {
     const url = `${GITEA_BASE}/${GITEA_ORG}/${GITEA_REPO}/releases/download/${tag}/${name}`;
     const res = await fetch(url, { headers: giteaHeaders(), redirect: "follow" });
     if (!res.ok) return c.json({ error: `Gitea ${res.status}` }, res.status === 404 ? 404 : 502);
-    const contentType =
-      res.headers.get("content-type") ??
-      (name.endsWith(".js") ? "application/javascript" : "application/octet-stream");
+    // Force JS/CSS MIME based on extension — Gitea serves all release assets as text/plain,
+    // which breaks dynamic import() with X-Content-Type-Options: nosniff.
+    let contentType: string;
+    if (name.endsWith(".js")) contentType = "application/javascript; charset=utf-8";
+    else if (name.endsWith(".css")) contentType = "text/css; charset=utf-8";
+    else if (name.endsWith(".json")) contentType = "application/json; charset=utf-8";
+    else if (name.endsWith(".map")) contentType = "application/json; charset=utf-8";
+    else contentType = res.headers.get("content-type") ?? "application/octet-stream";
     return new Response(res.body, {
       status: 200,
       headers: {
