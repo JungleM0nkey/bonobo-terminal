@@ -62,21 +62,34 @@ bonoboUiRoutes.get("/bonobo-ui/releases/:tag", async (c) => {
 });
 
 // GET /api/bonobo-ui/asset/:tag/* — stream an asset through the server.
-//   remoteEntry.js references chunks as `./assets/<chunk>.js`. We collapse any path segments
-//   to a bare filename because Gitea release assets are stored flat.
+//   remoteEntry.js references chunks as `./assets/<chunk>.js`. Gitea release assets can't contain
+//   `/`, so releases are stored either as flat basenames (CI-uploaded, akkuman/gitea-release-action)
+//   or with `__` separating path segments (manual curl-uploaded loop). We try the `__` form first,
+//   then fall back to bare basename.
 bonoboUiRoutes.get("/bonobo-ui/asset/:tag/*", async (c) => {
   if (!GITEA_TOKEN) {
     return c.json({ error: "BONOBO_UI_GITEA_TOKEN not configured on server" }, 500);
   }
   const tag = c.req.param("tag");
-  // Extract everything after `/asset/:tag/`, then take the final path segment as the filename.
   const fullPath = c.req.path.replace(/^\/api\/bonobo-ui\/asset\/[^/]+\//, "");
-  const name = fullPath.split("/").pop() ?? "";
-  if (!name) return c.json({ error: "asset name missing" }, 400);
+  if (!fullPath) return c.json({ error: "asset name missing" }, 400);
+  const underscored = fullPath.replace(/\//g, "__");
+  const flat = fullPath.split("/").pop() ?? "";
+  const candidates = underscored === flat ? [flat] : [underscored, flat];
   try {
-    const url = `${GITEA_BASE}/${GITEA_ORG}/${GITEA_REPO}/releases/download/${tag}/${name}`;
-    const res = await fetch(url, { headers: giteaHeaders(), redirect: "follow" });
-    if (!res.ok) return c.json({ error: `Gitea ${res.status}` }, res.status === 404 ? 404 : 502);
+    let res: Response | null = null;
+    let name = "";
+    for (const candidate of candidates) {
+      const url = `${GITEA_BASE}/${GITEA_ORG}/${GITEA_REPO}/releases/download/${tag}/${candidate}`;
+      const attempt = await fetch(url, { headers: giteaHeaders(), redirect: "follow" });
+      if (attempt.ok) {
+        res = attempt;
+        name = candidate;
+        break;
+      }
+      attempt.body?.cancel();
+    }
+    if (!res) return c.json({ error: `Gitea 404 for ${candidates.join(" | ")}` }, 404);
     // Force JS/CSS MIME based on extension — Gitea serves all release assets as text/plain,
     // which breaks dynamic import() with X-Content-Type-Options: nosniff.
     let contentType: string;
