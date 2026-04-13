@@ -4,7 +4,7 @@ export type ResolveMode = "local" | "latest" | { tag: string };
 
 interface ResolveOpts {
   localOverride?: string;
-  fetchImpl?: typeof fetch;
+  fetchImpl?: (input: string, init?: RequestInit) => Promise<Response>;
 }
 
 interface ProxyRelease {
@@ -40,7 +40,7 @@ export interface ReleaseSummary {
 }
 
 export async function listReleases(
-  fetchImpl: typeof fetch = apiFetch,
+  fetchImpl: (input: string, init?: RequestInit) => Promise<Response> = apiFetch,
 ): Promise<ReleaseSummary[]> {
   const res = await fetchImpl("/api/bonobo-ui/releases");
   if (!res.ok) throw new Error(`terminal proxy returned ${res.status}`);
