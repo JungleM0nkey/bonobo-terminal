@@ -42,9 +42,10 @@ bun run build
 
 ## Architecture
 
-**Monorepo** with two Bun workspaces:
+**Monorepo** with three Bun workspaces:
 - `server/` — Backend (Bun + Hono + TypeScript). Entry: `server/src/index.ts`
 - `src/` — Frontend (React 19 + Mantine 8 + Vite 6). Entry: `src/main.tsx`
+- `packages/bonobo-ui/` — Component library (`@bonobo/ui`). Vite library mode, CSS Modules. **Migration target:** this is mirrored at `http://192.168.20.2:3032/m0nkey/bonobo-ui` (Gitea); the workspace here is kept during migration — see Component Library section.
 
 The frontend is a SPA that communicates with the backend via:
 - **HTTP** `/api/*` — REST endpoints (Hono routes)
@@ -57,6 +58,21 @@ Vite proxies `/api` and `/ws` to the backend in dev mode.
 ### Test Directory (`server/src/__tests__/`)
 
 All backend tests live in `server/src/__tests__/`, mirroring the source tree layout. For example, `server/src/services/chat/chatOrchestrator.ts` is tested by `server/src/__tests__/services/chat/chatOrchestrator.test.ts`. Run individual tests with `cd server && bun test src/__tests__/<path>.test.ts`.
+
+### Config Data (`server/data/`)
+
+Static configuration data lives in JSON files with formal JSON schemas. TypeScript loaders in `server/src/config/` read these files and export typed objects.
+
+| JSON file | Schema | TS loader | Description |
+|-----------|--------|-----------|-------------|
+| `model-presets.json` | `schemas/model-presets.schema.json` | `config/modelPresets.ts` | Model presets with `$base` inheritance + `${HOME}` interpolation |
+| `tool-definitions.json` | `schemas/tool-definitions.schema.json` | `config/toolDefs/index.ts` | All 44 tool definitions across 21 categories |
+| `network-hosts.json` | `schemas/network-hosts.schema.json` | `config/networkRegistry.ts` | Network hosts and services |
+| `limits.json` | `schemas/limits.schema.json` | `config/limits.ts` | Operational limits (env vars override at runtime) |
+| `language-map.json` | `schemas/language-map.schema.json` | `config/languageMap.ts` | File extension to language mapping |
+| `video-models.json` | `schemas/video-models.schema.json` | `config/videoModels.ts` | Video model definitions |
+| `task-patterns.json` | `schemas/task-patterns.schema.json` | `config/taskPatterns.ts` | Step-by-step guides injected by trigger |
+| `preset-overrides.json` | `schemas/preset-overrides.schema.json` | `config/presetOverrides.ts` | Runtime preset parameter overrides |
 
 ### Services Directory (`server/src/services/`)
 
@@ -73,6 +89,26 @@ Services are organized into domain-specific subdirectories:
 | `agents/` | Sub-agent delegation — research, diagrams, vision | `researchAgentService.ts`, `mermaidAgentService.ts`, `visionAgent.ts`, `agentConfigService.ts` |
 | `stores/` | SQLite-backed data persistence | `sqliteStore.ts`, `toolResultStore.ts`, `projectStore.ts`, `benchmarkResultStore.ts`, `speedTestDb.ts` |
 | _(root)_ | Standalone services — auth, session, summarization, system prompt, PTY | `auth.ts`, `sessionState.ts`, `systemPrompt.ts`, `summarizerService.ts`, `localSummarizerService.ts`, `telemetryCollector.ts` |
+
+### Tools Directory (`server/src/tools/`)
+
+Tool implementations are organized into domain-specific subdirectories. Each file calls `registerTool()` on import; the barrel `tools/index.ts` imports all of them.
+
+| Directory | Purpose | Files |
+|-----------|---------|-------|
+| `core/` | Shell execution, file I/O, sandboxed code | `execCommand`, `execScript`, `batchCommands`, `readTerminal`, `readFile`, `writeFile`, `getWorkingDirectory`, `runCode` |
+| `codeSearch/` | Code navigation and search | `searchCode`, `findFiles`, `searchCodeStructural`, `listSymbols` |
+| `web/` | Web scraping, crawling, browsing, search | `webScrape`, `webSearch`, `webCrawl`, `browseWeb`, `internetSearch`, `searchWebIndex`, `crawl4aiUtils` |
+| `memory/` | Recall and persistence | `saveMemory`, `searchMemory`, `searchKnowledge`, `searchToolResults` |
+| `download/` | Media downloads | `downloadFile`, `downloadYoutube`, `downloadDeviantart` |
+| `ssh/` | Remote operations | `sshConnect`, `sshRun`, `sshScript`, `sshReadFile`, `sshWriteFile`, `sshTunnel`, `sshListConnections`, `sshDisconnect` |
+| `system/` | System diagnostics and updates | `systemInfo`, `checkLlamaUpdates` |
+| `video/` | Video generation and ComfyUI workflows | `generateVideo`, `comfyuiWorkflow`, `comfyuiProgress`, `framepackWorkflow` |
+| `diagram/` | Diagram generation | `generateNetworkDiagram`, `generateDiagram` |
+| `mcp/` | MCP tool discovery and connection | `discoverTools`, `connectMcpServer` |
+| `meta/` | Meta-tools for dynamic discovery | `findTool`, `callTool` |
+| `agents/` | Sub-agent delegation | `analyzeImage`, `delegateResearch` |
+| _(root)_ | Shared utility + barrel | `pathGuard.ts`, `index.ts` |
 
 ### Request Flow (Chat)
 
@@ -122,13 +158,13 @@ The backend manages `ik_llama.cpp` (OpenAI-compatible local LLM server) via `lla
 - **Router mode** (`LLAMA_ROUTER_MODE=1`): hot-swap models via API without restart
 - **Remote presets** (Synthetic API): bypass llamaManager entirely, route to external API via `llmService.ts` with per-request `baseUrl`/`Authorization` override
 
-Model presets defined in `server/src/config/modelPresets.ts`. Local presets produce CLI args via `presetToArgs()`. Remote presets have `remote: true` with `baseUrl`, `apiKeyEnv`, `remoteModelId`. LLM HTTP client: `llama/llmService.ts`.
+Model preset data lives in `server/data/model-presets.json` (with `$base` inheritance for DRY definitions). The TS loader `server/src/config/modelPresets.ts` resolves inheritance, interpolates `${HOME}` env templates, and exports typed arrays + helpers (`findPreset`, `presetToArgs`, `isNativeToolCalling`). Local presets produce CLI args via `presetToArgs()`. Remote presets have `remote: true` with `baseUrl`, `apiKeyEnv`, `remoteModelId`. LLM HTTP client: `llama/llmService.ts`.
 
 **Process lifecycle:** On startup, `llamaManager.probe()` adopts any running llama-server (discovers PID via `lsof`, polls `/proc/<pid>` every 2s). On crash: auto-restart after 8s cooldown if uptime > 10s, max 3 crashes in 60s before giving up. Crash history (last 10) at `GET /api/llama/status`.
 
 ### Tool System
 
-Tools defined in `server/src/config/toolDefinitions.ts` (pure data), implemented in `server/src/tools/`. The tool router (`services/tools/toolRouter.ts`) dynamically selects tools per request via regex keyword matching. Tool cap: 16 local, 24 remote. Meta-tools (`find_tool`, `call_tool`) are always-on — they let the model discover and invoke tools not in the initial `<tools>` block.
+Tool definitions live in `server/data/tool-definitions.json` (21 category arrays), loaded by `server/src/config/toolDefs/index.ts`. Tool implementations are in `server/src/tools/` (organized into 12 domain subdirectories — see Tools Directory above). The tool router (`services/tools/toolRouter.ts`) dynamically selects tools per request via regex keyword matching. Tool cap: 16 local, 24 remote. Meta-tools (`find_tool`, `call_tool`) are always-on — they let the model discover and invoke tools not in the initial `<tools>` block.
 
 **Trigger carry-forward:** Follow-up messages inherit previous triggers via `SessionStateTracker.previousTriggers`. Decay after 3 turns (`MAX_TRIGGER_CARRY`). Tool execution: `services/tools/toolExecutor.ts`. Command risk assessment: `services/tools/commandRisk.ts`.
 
@@ -214,7 +250,7 @@ Step-by-step guides in `server/data/task-patterns.json`, injected by `taskPatter
 
 ### Frontend Key Components
 
-- **State:** Zustand store (`src/stores/appStore.ts`) + Dexie (IndexedDB) persistence
+- **State:** Zustand stores (`src/stores/`) + Dexie (IndexedDB) persistence
 - **Markdown:** Streamdown + Shiki highlighting in `StreamingMarkdown.tsx`, with MutationObserver enhancements (word wrap, collapse, run in terminal, diff highlighting, mermaid toolbar)
 - **Terminal:** xterm.js 5.5.0 with WebGL, search, ligatures, image rendering. Themes in `terminalThemes.ts`.
 - **3D Memory Graph:** `src/components/memory-graph/` — react-force-graph-3d + Three.js. API: `POST /api/system/memory-graph`
@@ -223,6 +259,34 @@ Step-by-step guides in `server/data/task-patterns.json`, injected by `taskPatter
 - **Inference Tuning:** Per-preset parameter overrides in `InferenceTuning.tsx`, persisted to `server/data/preset-overrides.json`
 
 Key hooks: `useChat`, `useChatActions`, `useInputHistory`, `useFileAttachment`, `useDragDrop`, `useVram`, `useMelmboxStatus`, `useLlamaActions`, `useTerminal`, `useConversations`, `useToolApproval`, `useDownloads`, `useLlamaStatus`, `usePresetSync`, `useScreenshots`
+
+### Component Library (`@bonobo/ui`)
+
+Reusable React components live in **its own repo** at `http://192.168.20.2:3032/m0nkey/bonobo-ui` (Gitea). Still workspace-linked at `packages/bonobo-ui/` in this monorepo during migration — see "Known debt" below.
+
+**Two consumption paths:**
+- **Build-time (app UI):** npm install from Verdaccio (`@bonobo:registry=http://192.168.100.133:4873/`). 44 `import … from "@bonobo/ui"` sites in the frontend.
+- **Runtime (`/components` viewer):** Module Federation bundle fetched from Gitea release assets through a backend proxy. See `docs/component-viewer.md`.
+
+**Peer deps:** React 18/19, Mantine 8, @tabler/icons-react 3. **Optional peers:** streamdown, mermaid, shiki, simple-icons.
+
+**What lives in the library:** Pure display components (callback props, no store access), utility functions (formatters, timing constants, model preset helpers), types shared between frontend and library consumers, standalone CSS Module styles.
+
+**What stays in the app:** Components with store dependencies, API-calling logic, business-logic-coupled features (ChatInput, StatusBar, Terminal, etc.).
+
+**App integration pattern:** App-side files are thin re-export wrappers (`export { Foo } from "@bonobo/ui"`), so consumers import from the same relative path with zero changes. Components needing app-specific wiring use a wrapper that injects API calls via callback props.
+
+**Runtime viewer wiring (see `server/src/routes/bonoboUi.ts` and `src/components/viewer/`):**
+- `GET /api/bonobo-ui/releases[/:tag]` — lists releases / resolves the asset URL for a tag (proxy hits Gitea with `BONOBO_UI_GITEA_TOKEN`).
+- `GET /api/bonobo-ui/asset/:tag/*` — streams the federation bundle (remoteEntry.js + chunks) with correct JS MIME; auth-exempt so MF's runtime loader can fetch.
+- Resolver/loader in `src/components/viewer/{remoteResolver,remoteLoader}.ts` calls `registerRemotes` + `loadRemote` from `@module-federation/runtime`.
+- Env: `VITE_BONOBO_UI_LOCAL=1` swaps to `http://localhost:5000/remoteEntry.js` for local iteration (`bun run dev:remote` in the library repo).
+
+**Build (library side):** `cd ~/bonobo-ui && bun run build` (lib bundle) or `bun run build:federation` (federation remote → `dist/federation/`). Release: `bun version patch && git push --follow-tags` triggers `.gitea/workflows/release.yml` on the melmbox-pinned runner.
+
+**Known debt:**
+- CI publishes npm to Verdaccio but the Gitea release upload step currently errors on token scope; manual asset upload via `curl` until the `WORKFLOW_TOKEN` secret is regenerated with `write:repository` (a working PAT is stored in `server/.env` as `BONOBO_UI_GITEA_TOKEN`).
+- Host frontend imports ~88 symbols from `@bonobo/ui` that were never committed to the library source (`Scrollbar`, `DirectoryPicker`, `PresetCard`, `PolyIcons`, `KMap*`, `Memory*`, timing constants, etc.). These worked only because a locally-built stale `packages/bonobo-ui/dist` accumulated exports over time. Removing the workspace reveals the breakage — Task 19 in `docs/superpowers/plans/2026-04-12-bonobo-ui-federation.md` is blocked on reconciling this.
 
 ### External Services
 
