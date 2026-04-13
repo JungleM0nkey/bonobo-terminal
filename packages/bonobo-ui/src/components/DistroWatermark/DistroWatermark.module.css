@@ -1,0 +1,19 @@
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.icon {
+  opacity: 0.06;
+  color: #c9d1d9;
+  transition: opacity 80ms ease;
+}
+
+.faded {
+  opacity: 0;
+}

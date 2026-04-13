@@ -49,3 +49,12 @@ export interface HostMetrics {
   network?: NetworkInfo;
   collectedAt: number;
 }
+
+export interface ResourceStats {
+  usedMB: number;
+  totalMB: number;
+  ramUsedMB: number | null;
+  ramTotalMB: number | null;
+  modelVramMB: number | null;
+  modelRamMB: number | null;
+}
