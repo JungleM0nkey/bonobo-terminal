@@ -1,0 +1,92 @@
+import { Hono } from "hono";
+import { getErrorMessage } from "../utils/errorMessage.js";
+
+const GITEA_BASE = process.env.BONOBO_UI_GITEA_BASE ?? "http://192.168.20.2:3032";
+const GITEA_ORG = process.env.BONOBO_UI_GITEA_ORG ?? "m0nkey";
+const GITEA_REPO = process.env.BONOBO_UI_GITEA_REPO ?? "bonobo-ui";
+const GITEA_TOKEN = process.env.BONOBO_UI_GITEA_TOKEN ?? "";
+
+const bonoboUiRoutes = new Hono();
+
+function giteaHeaders(extra: Record<string, string> = {}): HeadersInit {
+  const headers: Record<string, string> = { ...extra };
+  if (GITEA_TOKEN) headers["Authorization"] = `token ${GITEA_TOKEN}`;
+  return headers;
+}
+
+// GET /api/bonobo-ui/releases — list recent releases, shape { tag, publishedAt }[]
+bonoboUiRoutes.get("/bonobo-ui/releases", async (c) => {
+  if (!GITEA_TOKEN) {
+    return c.json({ error: "BONOBO_UI_GITEA_TOKEN not configured on server" }, 500);
+  }
+  try {
+    const url = `${GITEA_BASE}/api/v1/repos/${GITEA_ORG}/${GITEA_REPO}/releases?limit=20`;
+    const res = await fetch(url, { headers: giteaHeaders() });
+    if (!res.ok) return c.json({ error: `Gitea ${res.status}` }, 502);
+    const releases = (await res.json()) as Array<{ tag_name: string; published_at: string }>;
+    return c.json(
+      releases.map((r) => ({ tag: r.tag_name, publishedAt: r.published_at })),
+    );
+  } catch (err) {
+    return c.json({ error: getErrorMessage(err) }, 502);
+  }
+});
+
+// GET /api/bonobo-ui/releases/:tag — metadata for a specific tag (or "latest")
+//   returns { tag, assets: [{ name, size, url }] } where `url` is the terminal-side proxy URL.
+bonoboUiRoutes.get("/bonobo-ui/releases/:tag", async (c) => {
+  if (!GITEA_TOKEN) {
+    return c.json({ error: "BONOBO_UI_GITEA_TOKEN not configured on server" }, 500);
+  }
+  const tag = c.req.param("tag");
+  try {
+    const path = tag === "latest" ? "/releases/latest" : `/releases/tags/${tag}`;
+    const url = `${GITEA_BASE}/api/v1/repos/${GITEA_ORG}/${GITEA_REPO}${path}`;
+    const res = await fetch(url, { headers: giteaHeaders() });
+    if (!res.ok) return c.json({ error: `Gitea ${res.status}` }, res.status === 404 ? 404 : 502);
+    const release = (await res.json()) as {
+      tag_name: string;
+      assets: Array<{ name: string; size: number }>;
+    };
+    return c.json({
+      tag: release.tag_name,
+      assets: release.assets.map((a) => ({
+        name: a.name,
+        size: a.size,
+        url: `/api/bonobo-ui/asset/${release.tag_name}/${encodeURIComponent(a.name)}`,
+      })),
+    });
+  } catch (err) {
+    return c.json({ error: getErrorMessage(err) }, 502);
+  }
+});
+
+// GET /api/bonobo-ui/asset/:tag/:name — stream an asset through the server.
+//   The remote federation remoteEntry.js references its chunks by relative URL, so all chunks
+//   must be reachable under the same path prefix (/api/bonobo-ui/asset/:tag/) as remoteEntry.js.
+bonoboUiRoutes.get("/bonobo-ui/asset/:tag/:name", async (c) => {
+  if (!GITEA_TOKEN) {
+    return c.json({ error: "BONOBO_UI_GITEA_TOKEN not configured on server" }, 500);
+  }
+  const tag = c.req.param("tag");
+  const name = c.req.param("name");
+  try {
+    const url = `${GITEA_BASE}/${GITEA_ORG}/${GITEA_REPO}/releases/download/${tag}/${name}`;
+    const res = await fetch(url, { headers: giteaHeaders(), redirect: "follow" });
+    if (!res.ok) return c.json({ error: `Gitea ${res.status}` }, res.status === 404 ? 404 : 502);
+    const contentType =
+      res.headers.get("content-type") ??
+      (name.endsWith(".js") ? "application/javascript" : "application/octet-stream");
+    return new Response(res.body, {
+      status: 200,
+      headers: {
+        "content-type": contentType,
+        "cache-control": "public, max-age=3600",
+      },
+    });
+  } catch (err) {
+    return c.json({ error: getErrorMessage(err) }, 502);
+  }
+});
+
+export { bonoboUiRoutes };

@@ -25,6 +25,7 @@ import { mediaRoutes } from "./routes/media.js";
 import { vpnGatewayRoutes } from "./routes/vpnGateway.js";
 import { agentRoutes } from "./routes/agents.js";
 import { projectRoutes } from "./routes/projects.js";
+import { bonoboUiRoutes } from "./routes/bonoboUi.js";
 import { llamaManager } from "./services/llama/llamaManager.js";
 import { ikLlamaUpdater } from "./services/llama/ikLlamaUpdater.js";
 import { downloadManager } from "./services/downloadManager.js";
@@ -169,6 +170,7 @@ app.route("/api", mediaRoutes);
 app.route("/api", vpnGatewayRoutes);
 app.route("/api", agentRoutes);
 app.route("/api", projectRoutes);
+app.route("/api", bonoboUiRoutes);
 
 // Serve frontend static files in production (Docker build copies dist → server/public)
 app.use("/*", serveStatic({ root: "./public" }));
