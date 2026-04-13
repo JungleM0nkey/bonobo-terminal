@@ -4,6 +4,20 @@ The `/components` route renders `@bonobo/ui` stories via **Module Federation**
 at runtime. Components are fetched from `http://192.168.20.2:3032/m0nkey/bonobo-ui`
 release assets through a backend proxy — **not** imported from `node_modules`.
 
+## Build-time vs runtime
+
+`@bonobo/ui` is consumed two different ways. They don't share code paths.
+
+| Path | What | How |
+|---|---|---|
+| **Build-time** (app UI) | `import { Foo } from "@bonobo/ui"` in regular frontend files | Resolved from Verdaccio (`@bonobo:registry=http://192.168.100.133:4873/`), pinned in `src/package.json` as `"@bonobo/ui": "^0.5.1"`. Tree-shaken into the app bundle. |
+| **Runtime** (this viewer) | Federation bundle loaded on demand by `/components` | Fetched from Gitea release assets through the backend proxy; not bundled with the app. Version switcher in the viewer header lets you preview any released tag without redeploying the host. |
+
+**There is no workspace mirror** of the library in this repo. The library
+lives in its own repo at `~/bonobo-ui/`, is published to Verdaccio for
+build-time use, and its federation bundle is attached to the Gitea release
+for runtime viewer use.
+
 ## Modes
 
 | Mode | How to activate | Remote source |
@@ -62,16 +76,56 @@ caches the last successfully loaded manifest in localStorage
 Federation bundles are produced from `v0.5.0` onward. Selecting an earlier
 tag shows an error (no `remoteEntry.js` asset).
 
+**Current latest:** `v0.5.1` (published 2026-04-13) — this is the first release
+that contains the full 200+ export surface the host depends on. Earlier tags
+(v0.4.1, v0.5.0) only had 24 components in their tarballs and will trigger
+type errors if pinned as a build-time dep.
+
 ## Release a new version
 
 In `~/bonobo-ui/`:
 
 ```bash
+# 1. Bump, commit, tag
 npm version patch    # or minor/major
 git push --follow-tags
+
+# 2. The workflow runs the build; when the Gitea release-upload step
+#    fails on token scope, upload assets manually:
+cd dist/federation
+TOKEN=$(grep BONOBO_UI_GITEA_TOKEN ~/bonobo-terminal/server/.env | cut -d= -f2 | tr -d '"')
+REL=$(curl -s -H "Authorization: token $TOKEN" \
+  "http://192.168.20.2:3032/api/v1/repos/m0nkey/bonobo-ui/releases/tags/v<TAG>" \
+  | python3 -c "import json,sys; print(json.load(sys.stdin)['id'])")
+for f in $(find . -type f); do
+  name=$(echo "${f#./}" | sed 's|/|__|g')
+  curl -sS -o /dev/null -w "%{http_code}\n" \
+    -H "Authorization: token $TOKEN" -X POST \
+    "http://192.168.20.2:3032/api/v1/repos/m0nkey/bonobo-ui/releases/$REL/assets?name=$name" \
+    -F "attachment=@$f"
+done
 ```
 
-Tag push triggers `.gitea/workflows/release.yml` (melmbox-pinned runner).
-The npm tarball lands on Verdaccio and the federation bundle should attach
-as release assets. Known issue: the release-upload step currently fails on
-token scope — manual upload via `curl` until `WORKFLOW_TOKEN` is fixed.
+Known pitfall: if the shell's `cd` into `dist/federation` silently fails
+(e.g., stale cwd), `find . -type f` sweeps `node_modules/` and uploads
+tens of thousands of unrelated files. Verify you're inside
+`dist/federation/` (should have ~379 files) before running the upload
+loop, and delete + recreate the release if contamination occurs.
+
+After the federation assets are up, bump the host:
+
+```bash
+cd ~/bonobo-terminal
+# edit src/package.json: "@bonobo/ui": "^<new-version>"
+bun install
+node node_modules/.bun/typescript@5.9.3/node_modules/typescript/bin/tsc \
+  --noEmit -p src/tsconfig.json
+```
+
+Known infrastructure debt:
+- `.gitea/workflows/release.yml`'s `akkuman/gitea-release-action` step
+  fails on token scope — `WORKFLOW_TOKEN` needs `write:repository`.
+  `BONOBO_UI_GITEA_TOKEN` in `server/.env` is a working PAT used for
+  manual uploads.
+- `gitea-runner-bonobo` on melmbox runs via `nohup`; won't survive reboot.
+  Needs a NixOS module declaration.

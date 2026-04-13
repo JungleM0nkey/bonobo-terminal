@@ -6,6 +6,8 @@ The frontend is a React 19 single-page application that combines an AI chat inte
 
 **Tech Stack**: React 19, Mantine 8, Zustand 5, Dexie 4, xterm.js 5.5, React Flow 12, react-force-graph-3d, Vite 6, TypeScript 5.9
 
+**Component Library**: `@bonobo/ui` — React component library that lives in its own repo (`m0nkey/bonobo-ui` on Gitea) and is installed from Verdaccio (`@bonobo/ui@^0.5.1` in `src/package.json`). Many files below are thin re-export wrappers (marked with `[lib]`) that forward to `@bonobo/ui`. The runtime `/components` viewer fetches a federation bundle directly from Gitea release assets — see `docs/component-viewer.md`.
+
 ---
 
 ## Quick Start
@@ -24,6 +26,8 @@ The Vite dev server proxies `/api/*` and `/ws/*` to the backend at `localhost:30
 
 ## Directory Structure
 
+Files marked `[lib]` are re-export wrappers for `@bonobo/ui` components — they contain no local logic. Files marked `[lib+wrap]` wrap a library component with app-specific bindings (e.g., API injection).
+
 ```
 src/
 ├── main.tsx                              # Entry: React 19 + MantineProvider (dark)
@@ -32,9 +36,11 @@ src/
 │
 ├── types/
 │   ├── chat.ts                           # ChatMessage, Conversation, ContentPart
-│   ├── tools.ts                          # ToolCall, RiskTier, ToolResult
+│   ├── tools.ts                          # ToolCall, RiskTier, ToolResult [lib]
 │   ├── terminal.ts                       # TerminalSession
-│   ├── downloads.ts                      # Download types
+│   ├── downloads.ts                      # Download types [lib]
+│   ├── events.ts                         # Custom event types
+│   ├── api.ts                            # API response types
 │   ├── three.d.ts                        # Three.js ambient declarations
 │   └── react-force-graph-3d.d.ts         # Force graph type shim
 │
@@ -46,6 +52,9 @@ src/
 │   ├── downloadStore.ts                  # Downloads CRUD
 │   └── index.ts                          # Barrel re-export
 │
+├── config/
+│   └── timing.ts                         # UI timing constants [lib]
+│
 ├── services/
 │   ├── api.ts                            # Auth token + apiFetch + wsUrl
 │   ├── chatService.ts                    # SSE streaming (text + file upload)
@@ -53,9 +62,10 @@ src/
 │   ├── storageService.ts                 # Dexie IndexedDB persistence
 │   ├── exportService.ts                  # JSON/Markdown export
 │   ├── downloadService.ts               # Download manager API client
-│   ├── screenshotService.ts             # Screenshot API client
+│   ├── screenshotService.ts             # Screenshot API client (ScreenshotEntry → [lib])
 │   ├── benchmarkService.ts             # Streaming benchmark API client
 │   ├── knowledgeService.ts             # Knowledge base API client
+│   ├── projectApi.ts                    # Project + directory listing API client
 │   ├── recordingService.ts             # Session recording
 │   └── slashCommands.ts                # Slash command registry + handlers
 │
@@ -65,26 +75,21 @@ src/
 │   ├── useConversations.ts               # Conversation CRUD + IndexedDB
 │   ├── useToolApproval.ts                # Tool approval WebSocket
 │   ├── useTerminal.ts                    # xterm.js lifecycle + WS bridge
-│   ├── useInputHistory.ts               # Shell-style up/down cycling
-│   ├── useFileAttachment.ts             # File state, paste handler, validation
-│   ├── useDragDrop.ts                   # Generic drag-and-drop
-│   ├── useVram.ts                       # GPU VRAM polling
+│   ├── useFileAttachment.ts             # File state, paste handler, validation [lib]
+│   ├── useVram.ts                       # GPU VRAM polling (ResourceStats → [lib])
 │   ├── useMelmboxStatus.ts             # Remote service health polling
 │   ├── useLlamaActions.ts              # Shared start/stop/restart (deduped)
 │   ├── useLlamaStatus.ts              # Llama SSE status stream
 │   ├── usePresetSync.ts               # Preset selection sync
 │   ├── useDownloads.ts                # Download state management
-│   └── useScreenshots.ts             # Screenshot state management
+│   ├── useScreenshots.ts             # Screenshot state management
+│   ├── useModelPanelState.ts         # Model panel composite state
+│   ├── useProjects.ts                # Project CRUD operations
+│   └── useVpnGateway.ts             # VPN gateway status
 │
 ├── utils/
-│   ├── content.ts                        # Content part helpers
-│   ├── fileValidation.ts               # File type/size validation
-│   ├── fileToDataUrl.ts                # File → data URL conversion
-│   ├── formatters.ts                   # Number/size formatting
-│   ├── groupToolCalls.ts              # Group tool calls for rendering
 │   ├── streamCallbacks.ts            # SSE callback factory
-│   ├── toolGroups.ts                  # StatusBar tool categorization
-│   └── sourceExtractor.ts            # Extract source references from text
+│   └── toolGroups.ts                  # StatusBar tool categorization
 │
 ├── components/
 │   ├── layout/
@@ -98,46 +103,33 @@ src/
 │   │   ├── ChatInput.tsx                 # Textarea + file attach + model picker + send
 │   │   ├── ChatMessages.tsx              # Scrollable message list
 │   │   ├── ChatMessage.tsx               # Single message (text + images)
-│   │   ├── ChatSidebar.tsx               # Conversation list + search
 │   │   ├── ChatTabBar.tsx               # Tab bar for conversation management
 │   │   ├── ModelPicker.tsx              # Model preset picker (local/remote tabs)
-│   │   ├── StreamingMarkdown.tsx         # Streamdown markdown renderer
-│   │   ├── ThinkingBlock.tsx             # Collapsible thinking section
-│   │   ├── ToolCallCard.tsx              # Tool approval UI (approve/deny)
-│   │   ├── ToolCallGroup.tsx            # Grouped tool call display
-│   │   ├── ToolCallInline.tsx           # Inline tool call rendering
-│   │   ├── FileAttachmentChip.tsx       # File attachment preview chip
-│   │   ├── ErrorBlock.tsx               # Error display block
-│   │   ├── SourcesBlock.tsx             # Source reference display
-│   │   ├── SudoPrompt.tsx               # Password prompt for sudo commands
-│   │   ├── SlashCommandMenu.tsx         # Autocomplete for slash commands
-│   │   ├── McpServerPicker.tsx          # MCP server selection overlay
-│   │   ├── ResourcesOverlay.tsx         # Resource overlay panel
 │   │   ├── ChatErrorBoundary.tsx        # Error boundary for chat rendering
-│   │   ├── MessageSkeleton.tsx          # Loading skeleton for messages
-│   │   │
-│   │   ├── tool-results/                # Structured tool result renderers
-│   │   │   ├── ToolResultRenderer.tsx   # Dispatcher for result type
-│   │   │   ├── CommandResult.tsx        # exec_command output
-│   │   │   ├── FileContentResult.tsx    # read_file output
-│   │   │   ├── FileTreeResult.tsx       # Directory tree view
-│   │   │   ├── FileListResult.tsx       # find_files output
-│   │   │   ├── SymbolListResult.tsx     # list_symbols output
-│   │   │   ├── SearchResult.tsx         # search_code output
-│   │   │   ├── ToolListResult.tsx       # Tool discovery results
-│   │   │   ├── VideoResult.tsx          # Video generation result
-│   │   │   └── RawResult.tsx            # Fallback raw text display
-│   │   │
-│   │   └── shared/                      # Shared chat sub-components
-│   │       ├── CopyIconButton.tsx       # Reusable copy-to-clipboard button
-│   │       ├── PathChip.tsx             # File path display chip
-│   │       └── CollapsibleSection.tsx   # Reusable collapsible section
+│   │   ├── AddToProjectMenu.tsx         # Add message to project menu
+│   │   ├── StreamingMarkdown.tsx         # Streamdown markdown renderer [lib]
+│   │   ├── ChatSidebar.tsx               # Conversation list + search [lib]
+│   │   ├── ThinkingBlock.tsx             # Collapsible thinking section [lib]
+│   │   ├── ToolCallCard.tsx              # Tool approval UI (approve/deny) [lib]
+│   │   ├── ToolCallGroup.tsx            # Grouped tool call display [lib]
+│   │   ├── ToolCallInline.tsx           # Inline tool call rendering [lib]
+│   │   ├── FileAttachmentChip.tsx       # File attachment preview chip [lib]
+│   │   ├── ErrorBlock.tsx               # Error display block [lib]
+│   │   ├── AuthErrorBlock.tsx           # Auth error display [lib]
+│   │   ├── SourcesBlock.tsx             # Source reference display [lib]
+│   │   ├── SudoPrompt.tsx               # Password prompt for sudo commands [lib]
+│   │   ├── SlashCommandMenu.tsx         # Autocomplete for slash commands [lib]
+│   │   ├── McpServerPicker.tsx          # MCP server selection overlay [lib]
+│   │   ├── ResourcesOverlay.tsx         # Resource overlay panel [lib]
+│   │   ├── ModelStatusBanner.tsx        # Model status banner [lib]
+│   │   └── MessageSkeleton.tsx          # Loading skeleton for messages [lib]
 │   │
 │   ├── settings/
-│   │   ├── SettingsDrawer.tsx            # Tabbed settings drawer (Model, Toolbox, Infrastructure)
+│   │   ├── SettingsDrawer.tsx            # Tabbed settings drawer (Model, Toolbox, etc.)
 │   │   ├── ModelPanel.tsx               # Model preset cards, start/stop, speed test
-│   │   ├── PresetGrid.tsx              # Grid of model preset cards
+│   │   ├── modelPanelTypes.ts          # Model panel type re-exports [lib]
 │   │   ├── InferenceTuning.tsx         # Inference parameter overrides
+│   │   ├── GeneralSettingsTab.tsx      # General settings (theme, font, wrapping)
 │   │   ├── BuiltinToolsSection.tsx     # Keyword-triggered tool groups list
 │   │   ├── ExternalSourceSettings.tsx  # MCP servers + CLI tools unified list
 │   │   ├── ToolBudgetBar.tsx           # Loaded/cap tool count progress bar
@@ -148,49 +140,86 @@ src/
 │   │   ├── UpdatePanel.tsx             # ik_llama.cpp update management
 │   │   ├── EnvironmentSettings.tsx     # Environment configuration
 │   │   ├── InfrastructureSettings.tsx  # SSH + connections (collapsed default)
-│   │   ├── ThemeToggle.tsx              # Dark/light mode toggle
-│   │   ├── modelPanelTypes.ts          # Model panel type definitions
-│   │   └── shared.tsx                  # Shared settings sub-components
+│   │   ├── AgentsPanel.tsx             # Sub-agent model configuration
+│   │   ├── ApiKeysSection.tsx          # API key management
+│   │   ├── SpeedTestModal.tsx          # Speed test dialog
+│   │   ├── VideoModelSelector.tsx      # Video model selector
+│   │   ├── useUpdateState.ts           # Update state hook + types
+│   │   ├── update/                     # Update sub-components (5 files)
+│   │   ├── PresetCard.tsx              # Model preset card [lib]
+│   │   ├── PresetGrid.tsx              # Preset select dropdown [lib]
+│   │   ├── ProviderGroup.tsx           # Provider group with presets [lib]
+│   │   ├── ResourceBar.tsx             # VRAM/RAM resource bar [lib]
+│   │   └── CrashHistoryPanel.tsx       # Crash history display [lib]
 │   │
 │   ├── knowledge-map/
 │   │   ├── KnowledgeMapView.tsx          # React Flow canvas + controls
 │   │   ├── KMapNode.tsx                  # Custom node component
-│   │   ├── KMapDetailPanel.tsx          # Node detail panel on click
-│   │   ├── KMapLegend.tsx              # Map legend
 │   │   ├── knowledgeMapData.ts           # Graph builder + layout
-│   │   └── polyIcons.tsx               # Inline SVG poly icon components
+│   │   ├── KMapDetailPanel.tsx          # Node detail panel [lib]
+│   │   ├── KMapLegend.tsx              # Map legend [lib]
+│   │   └── polyIcons.tsx               # Poly icon components [lib]
 │   │
 │   ├── memory-graph/
 │   │   ├── MemoryGraphView.tsx           # 3D force-directed graph (Three.js)
-│   │   ├── MemoryLegend.tsx             # Collapsible legend (node shapes + link colors)
-│   │   ├── MemoryStatsOverlay.tsx       # Context budget + service status
-│   │   └── MemoryDetailPanel.tsx        # Node detail panel on click
+│   │   ├── memoryGraphData.ts           # Graph data types + utils [lib]
+│   │   ├── memoryGraphRenderers.ts      # Three.js node/link renderers
+│   │   ├── useMemoryGraphData.ts        # Data fetching hook
+│   │   ├── useNodeAnimation.ts          # Node animation hook
+│   │   ├── MemoryStatsOverlay.tsx       # Context budget + service status [lib]
+│   │   ├── MemoryLegend.tsx             # Collapsible legend [lib]
+│   │   └── MemoryDetailPanel.tsx        # Node detail panel [lib]
 │   │
 │   ├── knowledge/
 │   │   └── KnowledgeView.tsx            # RAG knowledge base management
 │   │
 │   ├── downloads/
 │   │   ├── DownloadsView.tsx             # Downloads tab with progress list
-│   │   ├── DownloadItem.tsx             # Single download with progress bar
+│   │   ├── DownloadItem.tsx             # Single download row [lib]
 │   │   └── AddDownloadModal.tsx         # Modal for adding new downloads
 │   │
 │   ├── screenshots/
-│   │   ├── ScreenshotsView.tsx           # Screenshot gallery grid
-│   │   └── ScreenshotItem.tsx           # Single screenshot with actions
+│   │   ├── ScreenshotsView.tsx           # Screenshot gallery list
+│   │   └── ScreenshotItem.tsx           # Single screenshot row [lib]
 │   │
-│   ├── diagram/
-│   │   └── DiagramPanelView.tsx          # Pan/zoom SVG diagram viewer
+│   ├── projects/
+│   │   ├── ProjectsView.tsx              # Project list + management
+│   │   ├── ProjectDetail.tsx             # Project detail view
+│   │   └── CreateProjectModal.tsx        # New project dialog (uses DirectoryPicker)
+│   │
+│   ├── terminal/
+│   │   ├── Terminal.tsx                  # xterm.js wrapper
+│   │   ├── terminalThemes.ts           # Terminal color themes [lib]
+│   │   ├── DistroWatermark.tsx          # Linux distro icon watermark [lib]
+│   │   ├── distroIcons.tsx              # Distro icon definitions [lib]
+│   │   └── TerminalSearch.tsx           # Terminal search overlay [lib]
+│   │
+│   ├── shared/
+│   │   └── DirectoryPicker.tsx          # Directory picker [lib+wrap] (injects fetchDirectories API)
 │   │
 │   ├── benchmarks/
 │   │   └── BenchmarkView.tsx             # Streaming performance benchmarks
 │   │
-│   ├── terminal/
-│   │   ├── Terminal.tsx                  # xterm.js wrapper
-│   │   ├── DistroWatermark.tsx          # Linux distro icon watermark
-│   │   └── distroIcons.tsx              # Distro icon definitions
-│   │
-│   └── ErrorBoundary.tsx                 # React error boundary
+│   └── diagram/ (removed — merged into SvgPanZoomViewer in @bonobo/ui)
 ```
+
+---
+
+## @bonobo/ui Component Library
+
+Many frontend components have been extracted into `@bonobo/ui`, which lives in its own repo (`m0nkey/bonobo-ui` on Gitea) and is installed from Verdaccio — there is **no workspace mirror** in this repo. The app uses two patterns to consume it:
+
+**Pure re-export** (`[lib]`): The app file contains only `export { Foo } from "@bonobo/ui"`. Used when the library component is fully self-contained and needs no app-specific wiring.
+
+**Wrapper** (`[lib+wrap]`): The app file wraps the library component with app-specific bindings — typically injecting API calls, store values, or callbacks. Example: `DirectoryPicker` wraps the library's `DirectoryPicker` with `onFetchDirectories={fetchDirectories}`.
+
+When adding new components, decide:
+- **Library** (`~/bonobo-ui/`): Pure display, callback props, no store access, reusable across projects. Add to library, bump version, publish to Verdaccio, then bump `src/package.json`.
+- **App** (`src/components/`): Business logic, store dependencies, API calls, app-specific behavior.
+
+See the library's published `index.d.ts` (`node_modules/@bonobo/ui/dist/index.d.ts`) or `~/bonobo-ui/src/index.ts` for the complete export list.
+
+**Build note:** `src/vite.config.ts` sets `build.target = "esnext"` because the Module Federation runtime emits top-level await, which the default `es2020` target rejects.
 
 ---
 
@@ -306,10 +335,15 @@ Client-side persistence via Dexie (IndexedDB) for conversations. Settings persis
 | `"tools"` | `{ names: string[] }` | `setActiveTools()` -> StatusBar badges |
 | `"thinking"` | `{ content: string }` | Accumulate -> `updateLastMessageThinking()` |
 | `"content"` | `{ content: string }` | Accumulate -> `updateLastMessage()` |
+| `"content_rollback"` | `{ count: number }` | Trim last N chars from accumulated content |
 | `"tool_calls"` | `{ calls: ToolCall[] }` | ToolCallGroup/ToolCallInline rendering |
 | `"tool_executing"` | `{ tool_call_id, name }` | Execution status indicator |
 | `"tool_result"` | `{ tool_call_id, result }` | Structured result renderers |
 | `"usage"` | `{ prompt_tokens, completion_tokens, ... }` | Token/speed stats |
+| `"fallback"` | `{ from, to, reason }` | Model fallback notification |
+| `"rate_limit"` | `{ message, retryAfter }` | Rate limit notification |
+| `"auth_error"` | `{ message }` | Auth error notification |
+| `"error"` | `{ message }` | General error notification |
 | `"[DONE]"` | -- | `setStreaming(false)` |
 
 ---
@@ -338,6 +372,7 @@ Client-side persistence via Dexie (IndexedDB) for conversations. Settings persis
 
 | Decision | Choice | Rationale |
 |----------|--------|-----------|
+| Component library | `@bonobo/ui` with re-export wrappers | Reuse across projects; app files are thin wrappers, zero consumer changes |
 | State in callbacks | `useAppStore.getState()` | Avoids stale closures in async streaming callbacks |
 | Conversations as Map | `Map<string, Conversation>` | O(1) lookup vs O(n) array scan |
 | Auth dual-storage | Zustand + localStorage | Zustand for UI reactivity, localStorage for non-React reads |
@@ -346,4 +381,5 @@ Client-side persistence via Dexie (IndexedDB) for conversations. Settings persis
 | SSE format | Structured `{ type, content }` | Backend sanitizes LLM output before forwarding |
 | Tool result rendering | Type-dispatched renderers | Each tool result type gets a specialized visual treatment |
 | Model picker | Custom overlay (not Popover) | Matches blocky terminal-like design aesthetic |
-| Settings layout | Tabbed drawer (Model, Toolbox, Infrastructure) | Organized by concern, replaces old accordion layout |
+| Settings layout | Tabbed drawer (Model, Toolbox, Infrastructure) | Organized by concern |
+| API injection pattern | Wrapper components with callback props | Library components stay pure; app wrappers inject API calls |
