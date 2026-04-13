@@ -2,7 +2,7 @@
   "name": "bonobo-terminal",
   "private": true,
   "scripts": {
-    "dev": "(cd server && bun run dev) & (cd packages/bonobo-ui && bun run dev) & (cd src && bun run dev) & wait",
+    "dev": "(cd server && bun run dev) & (cd src && bun run dev) & wait",
     "dev:hot": "bun run --filter server dev:watch & bun run --filter bonobo-terminal-client dev & wait",
     "dev:server": "bun run --filter server dev",
     "dev:client": "bun run --filter bonobo-terminal-client dev",
@@ -13,7 +13,7 @@
     "test:server": "cd server && bun test",
     "test:e2e": "npx playwright test"
   },
-  "workspaces": ["server", "src", "packages/bonobo-ui"],
+  "workspaces": ["server", "src"],
   "devDependencies": {
     "@playwright/test": "^1.58.2"
   },

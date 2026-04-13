@@ -1,1 +1,0 @@
-export { MessageSkeleton } from "./MessageSkeleton";
