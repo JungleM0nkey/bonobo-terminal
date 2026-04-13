@@ -1576,7 +1576,7 @@ If all four steps pass, proceed. If any fail, file issues and fix before moving 
 
 ## Phase 3 — Remove the workspace package
 
-### Task 19: Remove `packages/bonobo-ui` from monorepo
+### Task 19: Remove `packages/bonobo-ui` from monorepo ✅ Completed 2026-04-13 (commit `dd515a4`)
 
 **Files:**
 - Modify: `package.json` (root)
@@ -1644,7 +1644,7 @@ git commit -m "refactor: remove packages/bonobo-ui workspace — package now liv
 
 ---
 
-### Task 20: Final end-to-end regression
+### Task 20: Final end-to-end regression ✅ Typecheck + build verified 2026-04-13; full `bun run dev` / E2E run not performed yet
 
 - [ ] **Step 1: Full dev run**
 
