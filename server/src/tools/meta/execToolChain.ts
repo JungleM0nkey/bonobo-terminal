@@ -1,0 +1,36 @@
+import { registerTool } from "../../services/tools/toolExecutor.js";
+import { scanCode } from "../../services/tools/chainScanner.js";
+import { buildToolBindings, runChain } from "../../services/tools/chainExecutor.js";
+import { CHAIN_TIMEOUT_MS } from "../../config/limits.js";
+import { getErrorMessage } from "../../utils/errorMessage.js";
+
+registerTool("exec_tool_chain", async (args, context) => {
+  const code = typeof args.code === "string" ? args.code.trim() : "";
+  const description = typeof args.description === "string" ? args.description.trim() : "";
+
+  if (!code) return "Error: code is required and must not be empty.";
+  if (!description) return "Error: description is required.";
+
+  // Static safety scan before execution
+  const scan = scanCode(code);
+  if (!scan.safe) {
+    return (
+      `Error: Chain code contains banned patterns: ${scan.violations.join(", ")}. ` +
+      "Remove references to process, globalThis, fetch, Bun, require, dynamic import, " +
+      "__proto__, or constructor bracket access."
+    );
+  }
+
+  // Approval was already requested by executeTool() (risk tier: execute).
+  // Build bindings and run.
+  const bindings = buildToolBindings(
+    context.convId,
+    context.onProgress,
+  );
+
+  try {
+    return await runChain(code, bindings, CHAIN_TIMEOUT_MS);
+  } catch (err) {
+    return `Error: Chain execution failed: ${getErrorMessage(err)}`;
+  }
+});
