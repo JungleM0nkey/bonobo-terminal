@@ -165,7 +165,7 @@ Model preset data lives in `server/data/model-presets.json` (with `$base` inheri
 
 ### Tool System
 
-Tool definitions live in `server/data/tool-definitions.json` (21 category arrays), loaded by `server/src/config/toolDefs/index.ts`. Tool implementations are in `server/src/tools/` (organized into 12 domain subdirectories — see Tools Directory above). The tool router (`services/tools/toolRouter.ts`) dynamically selects tools per request via regex keyword matching. Tool cap: 16 local, 24 remote. Meta-tools (`find_tool`, `call_tool`) are always-on — they let the model discover and invoke tools not in the initial `<tools>` block.
+Tool definitions live in `server/data/tool-definitions.json` (21 category arrays), loaded by `server/src/config/toolDefs/index.ts`. Tool implementations are in `server/src/tools/` (organized into 12 domain subdirectories — see Tools Directory above). The tool router (`services/tools/toolRouter.ts`) dynamically selects tools per request via regex keyword matching. Tool cap: 16 local, 24 remote. Meta-tools (`find_tool`, `call_tool`, `exec_tool_chain`) are always-on — they let the model discover and invoke tools not in the initial `<tools>` block. `exec_tool_chain` lets the model write a JS async function body that chains multiple tool calls in one shot; all built-in and MCP tools are pre-injected as named async functions; the user approves the generated code once via WebSocket before execution (risk tier: `execute`).
 
 **Trigger carry-forward:** Follow-up messages inherit previous triggers via `SessionStateTracker.previousTriggers`. Decay after 3 turns (`MAX_TRIGGER_CARRY`). Tool execution: `services/tools/toolExecutor.ts`. Command risk assessment: `services/tools/commandRisk.ts`.
 
@@ -174,6 +174,7 @@ Tool groups and keyword triggers:
 | Group | Trigger keywords | Tools |
 |-------|-----------------|-------|
 | Core (always on) | — | `exec_command`, `exec_script`, `read_terminal`, `read_file`, `write_file`, `get_working_directory`, `web_scrape`, `query_url`, `batch_commands`, `save_memory`, `search_memory`, `run_code` |
+| Meta (always on) | — | `find_tool`, `call_tool`, `exec_tool_chain` |
 | Code search | find, grep, class, function, definition... | `search_code`, `find_files`, `search_code_structural`, `list_symbols` |
 | Web | URL, browse, scrape, research... | `web_crawl`, `internet_search`, `search_web_index`, `delegate_research` (research trigger only) |
 | Tool results | previous result, earlier result, recall output... | `search_tool_results` |
@@ -205,6 +206,7 @@ Risk tiers (`tools/commandRisk.ts`): `read` (auto-approved), `write`/`execute`/`
 **Tool safety guardrails** (centralized in `config/limits.ts`):
 - `exec_command`: 5min timeout, sudo detection with password prompt (10min TTL cache)
 - `exec_script`: 2min default / 10min max timeout, `set -euo pipefail` by default, no sudo — use for multi-step local operations with single approval
+- `exec_tool_chain`: 5min timeout (`CHAIN_TIMEOUT_MS` env var), runs model-generated JS in-process via AsyncFunction constructor; static banned-globals scan (`chainScanner.ts`) before execution; single upfront approval shows generated code to user
 - `batch_commands`: no sudo support — use `exec_command` instead
 - `download_file`: 2GB pre-flight size check (`MAX_DOWNLOAD_SIZE_BYTES` env var)
 - `download_youtube`: `--no-playlist` default; playlist URLs require explicit confirmation
