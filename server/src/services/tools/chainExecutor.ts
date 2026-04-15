@@ -18,7 +18,6 @@ export type ChainBindings = Record<string, (...args: unknown[]) => unknown> & {
  */
 export function buildToolBindings(
   convId: string,
-  _cwd: string,
   onProgress?: (msg: string) => void,
 ): ChainBindings {
   const bindings: ChainBindings = {} as ChainBindings;
@@ -93,17 +92,20 @@ export async function runChain(
   const AsyncFn = Object.getPrototypeOf(async function () {}).constructor as any;
   const fn = AsyncFn(...paramNames, code) as (...args: unknown[]) => Promise<unknown>;
 
-  const timeoutPromise = new Promise<never>((_, reject) =>
-    setTimeout(
+  let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timeoutHandle = setTimeout(
       () => reject(new Error(`exec_tool_chain timed out after ${timeoutMs}ms`)),
       timeoutMs,
-    )
-  );
+    );
+  });
 
   try {
     const result = await Promise.race([fn(...paramValues), timeoutPromise]);
+    clearTimeout(timeoutHandle);
     return result == null ? "" : String(result);
   } catch (err) {
+    clearTimeout(timeoutHandle);
     throw new Error(getErrorMessage(err));
   }
 }
