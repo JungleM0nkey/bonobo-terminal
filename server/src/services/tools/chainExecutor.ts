@@ -22,8 +22,10 @@ export function buildToolBindings(
 ): ChainBindings {
   const bindings: ChainBindings = {} as ChainBindings;
 
-  // Built-in tool proxies
+  // Built-in tool proxies (exclude exec_tool_chain itself — a chain cannot nest
+  // another chain with skipApproval:true, which would bypass the approval gate)
   for (const name of getRegisteredToolNames()) {
+    if (name === "exec_tool_chain") continue;
     bindings[name] = async (...args: unknown[]) => {
       const argObj = (args[0] as Record<string, unknown>) ?? {};
       onProgress?.(`Running ${name}…`);
@@ -47,8 +49,8 @@ export function buildToolBindings(
     };
   }
 
-  // Discovery helper — lists all available function names
-  const toolNames = [...getRegisteredToolNames()];
+  // Discovery helper — lists all available function names (exec_tool_chain excluded)
+  const toolNames = getRegisteredToolNames().filter(n => n !== "exec_tool_chain");
   const mcpNames = mcpClient.getCachedTools().map(
     t => "mcp_" + t.qualifiedName.replace(/\./g, "_")
   );

@@ -62,6 +62,9 @@ export const LIMITS = {
   // Completion
   maxCompletionTokens: defaults.maxCompletionTokens,
 
+  // exec_tool_chain
+  chainTimeoutMs: envNum("CHAIN_TIMEOUT_MS", defaults.chainTimeoutMs),
+
   // Context compaction (Layer 1: tool result aging)
   staleThresholdChars: envNum("STALE_THRESHOLD_CHARS", defaults.staleThresholdChars),
   truncateTargetChars: envNum("TRUNCATE_TARGET_CHARS", defaults.truncateTargetChars),
@@ -75,4 +78,4 @@ export const LIMITS = {
 
 /** Maximum wall-clock time for a single exec_tool_chain run.
  *  Override with CHAIN_TIMEOUT_MS env var. */
-export const CHAIN_TIMEOUT_MS = envNum("CHAIN_TIMEOUT_MS", 300_000);
+export const CHAIN_TIMEOUT_MS = LIMITS.chainTimeoutMs;

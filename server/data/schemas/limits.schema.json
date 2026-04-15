@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Limits",
+  "description": "Default operational limits and thresholds. Env vars override at runtime.",
+  "type": "object",
+  "properties": {
+    "$schema": { "type": "string" },
+    "maxDownloadSizeBytes": { "type": "integer", "minimum": 0, "description": "Max download size. Env: MAX_DOWNLOAD_SIZE_BYTES" },
+    "maxReadFileLines": { "type": "integer", "minimum": 1 },
+    "maxReadTerminalLines": { "type": "integer", "minimum": 1 },
+    "maxSearchResults": { "type": "integer", "minimum": 1 },
+    "maxFindResults": { "type": "integer", "minimum": 1 },
+    "sudoPasswordTtlMs": { "type": "integer", "minimum": 0 },
+    "localStallTimeoutMs": { "type": "integer", "minimum": 1000, "description": "Env: LOCAL_STALL_TIMEOUT_MS" },
+    "remoteStallTimeoutMs": { "type": "integer", "minimum": 1000, "description": "Env: REMOTE_STALL_TIMEOUT_MS" },
+    "localRoundTimeoutMs": { "type": "integer", "minimum": 1000, "description": "Env: LOCAL_ROUND_TIMEOUT_MS" },
+    "remoteRoundTimeoutMs": { "type": "integer", "minimum": 1000, "description": "Env: REMOTE_ROUND_TIMEOUT_MS" },
+    "maxToolResultChars": { "type": "integer", "minimum": 100 },
+    "maxDiscoveryResultChars": { "type": "integer", "minimum": 100 },
+    "wrapUpNudgeRound": { "type": "integer", "minimum": 1 },
+    "maxCompletionTokens": { "type": "integer", "minimum": 128 },
+    "staleThresholdChars": { "type": "integer", "minimum": 100, "description": "Env: STALE_THRESHOLD_CHARS" },
+    "truncateTargetChars": { "type": "integer", "minimum": 100, "description": "Env: TRUNCATE_TARGET_CHARS" },
+    "llmCompressTimeoutMs": { "type": "integer", "minimum": 50, "description": "Env: LLM_COMPRESS_TIMEOUT_MS" },
+    "compactionTriggerRatio": { "type": "number", "minimum": 0, "maximum": 1, "description": "Env: COMPACTION_TRIGGER_RATIO" },
+    "compactionTargetRatio": { "type": "number", "minimum": 0, "maximum": 1, "description": "Env: COMPACTION_TARGET_RATIO" },
+    "summaryMaxTokens": { "type": "integer", "minimum": 64, "description": "Env: SUMMARY_MAX_TOKENS" },
+    "chainTimeoutMs": { "type": "integer", "minimum": 1000, "description": "Max wall-clock time for exec_tool_chain. Env: CHAIN_TIMEOUT_MS" }
+  },
+  "required": [
+    "maxDownloadSizeBytes", "maxReadFileLines", "maxReadTerminalLines",
+    "maxSearchResults", "maxFindResults", "sudoPasswordTtlMs",
+    "localStallTimeoutMs", "remoteStallTimeoutMs", "localRoundTimeoutMs",
+    "remoteRoundTimeoutMs", "maxToolResultChars", "maxDiscoveryResultChars",
+    "wrapUpNudgeRound", "maxCompletionTokens", "staleThresholdChars",
+    "truncateTargetChars", "llmCompressTimeoutMs", "compactionTriggerRatio",
+    "compactionTargetRatio", "summaryMaxTokens", "chainTimeoutMs"
+  ],
+  "additionalProperties": false
+}
