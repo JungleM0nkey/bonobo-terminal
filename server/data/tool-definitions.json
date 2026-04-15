@@ -1,0 +1,695 @@
+{
+  "$schema": "./schemas/tool-definitions.schema.json",
+  "core": [
+    {
+      "name": "exec_command",
+      "description": "Execute a shell command.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "command": { "type": "string" },
+          "timeout_ms": { "type": "integer", "description": "Default: 30000" }
+        },
+        "required": ["command"]
+      },
+      "riskTier": "execute"
+    },
+    {
+      "name": "read_terminal",
+      "description": "Read terminal scrollback.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "lines": { "type": "integer", "description": "Default: 50, max: 500" }
+        }
+      },
+      "riskTier": "read"
+    },
+    {
+      "name": "read_file",
+      "description": "Read file contents.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": { "type": "string" },
+          "max_lines": { "type": "integer", "description": "Default: 200" }
+        },
+        "required": ["path"]
+      },
+      "riskTier": "read"
+    },
+    {
+      "name": "write_file",
+      "description": "Write content to a file.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": { "type": "string" },
+          "content": { "type": "string" }
+        },
+        "required": ["path", "content"]
+      },
+      "riskTier": "write"
+    },
+    {
+      "name": "get_working_directory",
+      "description": "Get current working directory.",
+      "parameters": { "type": "object", "properties": {} },
+      "riskTier": "read"
+    },
+    {
+      "name": "web_scrape",
+      "description": "Fetch a URL as Markdown. For large listings use exec_command with curl+grep.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "url": { "type": "string", "description": "Full URL (http/https)" }
+        },
+        "required": ["url"]
+      },
+      "riskTier": "read"
+    },
+    {
+      "name": "query_url",
+      "description": "Ask a question about the content of a specific URL. Returns an answer based on the page content. NOT for general web search -- use internet_search for that.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "url": { "type": "string", "description": "URL to query (required)" },
+          "question": { "type": "string" }
+        },
+        "required": ["url", "question"]
+      },
+      "riskTier": "read"
+    },
+    {
+      "name": "batch_commands",
+      "description": "Execute multiple independent shell commands in one call. Max 10. Note: sudo is not supported in batch mode -- use exec_command for commands requiring sudo.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "commands": { "type": "array", "items": { "type": "string" } },
+          "stop_on_error": { "type": "boolean", "description": "Default: false" }
+        },
+        "required": ["commands"]
+      },
+      "riskTier": "execute"
+    },
+    {
+      "name": "exec_script",
+      "description": "Execute a multi-line bash script locally in a single call. Use this instead of chaining multiple exec_command calls -- it requires only one approval for the entire script. By default, scripts run with `set -euo pipefail` (stop on first error). Set stop_on_error=false for audit-style scripts where some commands may fail. Do not use for interactive commands. No sudo support -- use exec_command for sudo.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "script": { "type": "string", "description": "Multi-line bash script to execute." },
+          "stop_on_error": {
+            "type": "boolean",
+            "description": "Prepend `set -euo pipefail` to stop on first error. Default: true. Set to false for audit scripts where failures are expected."
+          },
+          "timeout_ms": {
+            "type": "integer",
+            "description": "Execution timeout in milliseconds. Default: 120000 (2 min). Max: 600000 (10 min)."
+          }
+        },
+        "required": ["script"]
+      },
+      "riskTier": "execute"
+    }
+  ],
+  "memory": [
+    {
+      "name": "save_memory",
+      "description": "Store or update knowledge for future recall. Automatically replaces existing memories on the same topic.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "content": { "type": "string" },
+          "tags": { "type": "array", "items": { "type": "string" } },
+          "source": { "type": "string", "description": "e.g. user, file, command" }
+        },
+        "required": ["content"]
+      },
+      "riskTier": "read"
+    },
+    {
+      "name": "search_memory",
+      "description": "Search saved knowledge and past conversations.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": { "type": "string" },
+          "limit": { "type": "integer" }
+        },
+        "required": ["query"]
+      },
+      "riskTier": "read"
+    }
+  ],
+  "runCode": [
+    {
+      "name": "run_code",
+      "description": "Execute a script in a sandboxed environment. Supports python, bash, javascript, typescript. Inputs at /input/, outputs at /output/.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "code": { "type": "string", "description": "Script source code" },
+          "language": { "type": "string", "enum": ["python", "bash", "javascript", "typescript"] },
+          "inputs": { "type": "array", "items": { "type": "string" }, "description": "Host paths to mount read-only into /input/" },
+          "timeout_s": { "type": "integer", "description": "Wall-clock timeout. Default: 60, max: 300" },
+          "max_output": { "type": "integer", "description": "Max stdout chars. Default: 20000" }
+        },
+        "required": ["code", "language"]
+      },
+      "riskTier": "execute"
+    }
+  ],
+  "meta": [
+    {
+      "name": "find_tool",
+      "description": "Search available built-in tools by name or capability. Returns matching tool names, descriptions, and parameter schemas.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": { "type": "string", "description": "What you need to do (e.g. 'search code', 'SSH into server', 'generate video')" }
+        },
+        "required": ["query"]
+      },
+      "riskTier": "read"
+    },
+    {
+      "name": "call_tool",
+      "description": "Execute any registered tool by name. Use this to invoke tools found via find_tool, or any tool not in your current tool list. Pass the exact tool_name and args.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "tool_name": { "type": "string", "description": "Exact tool name from find_tool results (e.g. 'generate_video', 'search_code')" },
+          "args": { "type": "object", "description": "Tool arguments as a JSON object matching the parameter schema from find_tool" }
+        },
+        "required": ["tool_name", "args"]
+      },
+      "riskTier": "execute"
+    },
+    {
+      "name": "exec_tool_chain",
+      "description": "Write a JavaScript async function body that chains multiple tool calls in one shot. Use when a task requires 3+ sequential or parallel tool calls. All built-in and MCP tools are pre-injected as named async functions returning Promise<string>. Call listTools() inside your code to see available function names. Use return to provide the final result string.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "JavaScript async function body. Tools are injected as named async functions. Use return to provide the final result."
+          },
+          "description": {
+            "type": "string",
+            "description": "Brief description shown in the approval prompt, e.g. 'Reading 3 files then summarizing'."
+          }
+        },
+        "required": ["code", "description"]
+      },
+      "riskTier": "execute"
+    }
+  ],
+  "codeSearch": [
+    {
+      "name": "search_code",
+      "description": "Search file contents with ripgrep. Default mode: files.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "pattern": { "type": "string" },
+          "path": { "type": "string" },
+          "mode": { "type": "string", "enum": ["content", "files", "count"] },
+          "file_type": { "type": "string", "description": "e.g. ts, py" },
+          "case_insensitive": { "type": "boolean" },
+          "max_results": { "type": "integer" },
+          "glob": { "type": "string", "description": "e.g. '*.ts'" },
+          "word_match": { "type": "boolean" },
+          "fixed_string": { "type": "boolean" },
+          "multiline": { "type": "boolean" },
+          "context_lines": { "type": "integer" }
+        },
+        "required": ["pattern"]
+      },
+      "riskTier": "read"
+    },
+    {
+      "name": "find_files",
+      "description": "Find files by name or glob pattern.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "pattern": { "type": "string" },
+          "path": { "type": "string" },
+          "extension": { "type": "string" },
+          "max_results": { "type": "integer" },
+          "glob_mode": { "type": "boolean" },
+          "type": { "type": "string", "enum": ["file", "directory", "symlink"] },
+          "max_depth": { "type": "integer" }
+        },
+        "required": ["pattern"]
+      },
+      "riskTier": "read"
+    },
+    {
+      "name": "search_code_structural",
+      "description": "AST pattern search via ast-grep. $VAR=single node, $$$=multiple.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "pattern": { "type": "string" },
+          "language": { "type": "string", "description": "e.g. ts, py, go" },
+          "path": { "type": "string" },
+          "max_results": { "type": "integer" }
+        },
+        "required": ["pattern", "language"]
+      },
+      "riskTier": "read"
+    },
+    {
+      "name": "list_symbols",
+      "description": "List symbols (functions, classes, types) via ctags.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": { "type": "string" },
+          "kind": { "type": "string", "enum": ["function", "class", "method", "type", "variable", "all"] },
+          "language": { "type": "string" },
+          "max_results": { "type": "integer" }
+        },
+        "required": ["path"]
+      },
+      "riskTier": "read"
+    }
+  ],
+  "web": [
+    {
+      "name": "web_crawl",
+      "description": "Crawl a website by following links. Returns Markdown per page.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "url": { "type": "string" },
+          "max_depth": { "type": "integer", "description": "Default: 1" },
+          "max_pages": { "type": "integer", "description": "Default: 5" }
+        },
+        "required": ["url"]
+      },
+      "riskTier": "read"
+    },
+    {
+      "name": "internet_search",
+      "description": "Search the internet via SearXNG. Returns titles, URLs, snippets.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": { "type": "string" },
+          "pageno": { "type": "integer" },
+          "time_range": { "type": "string", "enum": ["day", "week", "month", "year"] },
+          "language": { "type": "string" }
+        },
+        "required": ["query"]
+      },
+      "riskTier": "read"
+    },
+    {
+      "name": "search_web_index",
+      "description": "Search previously scraped web content in local index.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": { "type": "string" },
+          "limit": { "type": "integer" }
+        },
+        "required": ["query"]
+      },
+      "riskTier": "read"
+    }
+  ],
+  "toolResults": [
+    {
+      "name": "search_tool_results",
+      "description": "Recall details from earlier tool results in this conversation without re-fetching.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": { "type": "string" }
+        },
+        "required": ["query"]
+      },
+      "riskTier": "read"
+    }
+  ],
+  "download": [
+    {
+      "name": "download_file",
+      "description": "Download a file to ~/Downloads. Always use this instead of wget/curl. Supports chunked resume.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "url": { "type": "string", "description": "Direct file URL (http/https)" },
+          "filename": { "type": "string", "description": "Override filename" }
+        },
+        "required": ["url"]
+      },
+      "riskTier": "execute"
+    }
+  ],
+  "deviantart": [
+    {
+      "name": "download_deviantart",
+      "description": "Download artwork from DeviantArt galleries, collections, favourites, or search results to ~/Downloads/deviantart. Supports full galleries, specific folders, favourites, tags, search queries, and single deviations. Always use this instead of exec_command with gallery-dl/wget/curl for DeviantArt URLs.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "DeviantArt URL — gallery (deviantart.com/USER/gallery/), folder (deviantart.com/USER/gallery/12345/NAME), favourites (deviantart.com/USER/favourites/), single art (deviantart.com/USER/art/TITLE-12345), search (deviantart.com/search?q=QUERY), tag (deviantart.com/tag/TAG), or user profile (deviantart.com/USER)"
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Max number of images to download. Default: 50. IMPORTANT: Always specify this parameter. If the user explicitly asks for all images, set a high number (e.g. 9999)."
+          }
+        },
+        "required": ["url"]
+      },
+      "riskTier": "execute"
+    }
+  ],
+  "youtube": [
+    {
+      "name": "download_youtube",
+      "description": "Download YouTube video or audio to ~/Downloads. Always use this for YouTube links instead of yt-dlp/exec_command. IMPORTANT: If the URL contains a playlist (has 'list=' or '/playlist?'), the tool will ask you to confirm before downloading. Ask the user whether they want just the single linked video or the full playlist, then set the playlist parameter accordingly.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "url": { "type": "string", "description": "YouTube URL (video or playlist)" },
+          "format": { "type": "string", "enum": ["video", "audio"], "description": "Default: video" },
+          "playlist": { "type": "boolean", "description": "Set to true to download the full playlist, false (default) for single video only" }
+        },
+        "required": ["url"]
+      },
+      "riskTier": "execute"
+    }
+  ],
+  "ssh": [
+    {
+      "name": "ssh_connect",
+      "description": "Connect to remote host via SSH.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "host": { "type": "string" },
+          "user": { "type": "string" },
+          "port": { "type": "integer" },
+          "password": { "type": "string" },
+          "key_path": { "type": "string" },
+          "use_agent": { "type": "boolean" }
+        },
+        "required": ["host"]
+      },
+      "riskTier": "execute"
+    },
+    {
+      "name": "ssh_run",
+      "description": "Run command on remote SSH host. Do not run interactive or long-running commands (tail -f, watch, top, etc.) -- they will timeout after 30s.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "connection_id": { "type": "string" },
+          "command": { "type": "string" },
+          "timeout_ms": { "type": "integer" }
+        },
+        "required": ["connection_id", "command"]
+      },
+      "riskTier": "execute"
+    },
+    {
+      "name": "ssh_script",
+      "description": "Execute a multi-line bash script on a remote SSH host in a single call. Use this instead of chaining multiple ssh_run calls -- it requires only one approval for the entire script. By default, scripts run with `set -euo pipefail` (stop on first error). Set stop_on_error=false for audit-style scripts where some commands may fail. Do not use for interactive commands.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "connection_id": { "type": "string", "description": "Active SSH connection UUID from ssh_connect." },
+          "script": { "type": "string", "description": "Multi-line bash script to execute on the remote host." },
+          "stop_on_error": {
+            "type": "boolean",
+            "description": "Prepend `set -euo pipefail` to stop on first error. Default: true. Set to false for audit scripts where failures are expected."
+          },
+          "timeout_ms": {
+            "type": "integer",
+            "description": "Execution timeout in milliseconds. Default: 120000 (2 min). Max: 600000 (10 min)."
+          }
+        },
+        "required": ["connection_id", "script"]
+      },
+      "riskTier": "execute"
+    },
+    {
+      "name": "ssh_read_file",
+      "description": "Read file on remote host.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "connection_id": { "type": "string" },
+          "remote_path": { "type": "string" }
+        },
+        "required": ["connection_id", "remote_path"]
+      },
+      "riskTier": "read"
+    },
+    {
+      "name": "ssh_write_file",
+      "description": "Write file on remote host.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "connection_id": { "type": "string" },
+          "remote_path": { "type": "string" },
+          "content": { "type": "string" }
+        },
+        "required": ["connection_id", "remote_path", "content"]
+      },
+      "riskTier": "write"
+    },
+    {
+      "name": "ssh_tunnel",
+      "description": "Create SSH port-forwarding tunnel.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "connection_id": { "type": "string" },
+          "local_port": { "type": "integer" },
+          "remote_host": { "type": "string", "description": "Target host on the remote side to forward to. Defaults to localhost on the remote side if omitted." },
+          "remote_port": { "type": "integer" }
+        },
+        "required": ["connection_id", "local_port", "remote_port"]
+      },
+      "riskTier": "execute"
+    },
+    {
+      "name": "ssh_list_connections",
+      "description": "List active SSH connections.",
+      "parameters": { "type": "object", "properties": {} },
+      "riskTier": "read"
+    },
+    {
+      "name": "ssh_disconnect",
+      "description": "Close SSH connection and its tunnels.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "connection_id": { "type": "string" }
+        },
+        "required": ["connection_id"]
+      },
+      "riskTier": "write"
+    }
+  ],
+  "systemInfo": [
+    {
+      "name": "get_system_info",
+      "description": "Get hardware, network, services, or OS details for local machine and known hosts.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "scope": { "type": "string", "enum": ["all", "hardware", "network", "services", "os"] }
+        }
+      },
+      "riskTier": "read"
+    }
+  ],
+  "llamaUpdate": [
+    {
+      "name": "check_llama_updates",
+      "description": "Check if a newer ik_llama.cpp binary is available.",
+      "parameters": { "type": "object", "properties": {} },
+      "riskTier": "read"
+    }
+  ],
+  "browser": [
+    {
+      "name": "browse_web",
+      "description": "Interactive browser. 'open URL' then 'snapshot' for element refs (@e1), then 'click @e1'/'fill @e2 text'.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "commands": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": ["commands"]
+      },
+      "riskTier": "execute"
+    }
+  ],
+  "video": [
+    {
+      "name": "generate_video",
+      "description": "Generate video from a local image. Takes 2-15 min depending on model (LTX-2.3 fast, FramePack high quality). Download URL images first.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "image_path": { "type": "string", "description": "Absolute path to image (png/jpg/webp). Use \"attached\" when the user attached an image to their message." },
+          "prompt": { "type": "string", "description": "Desired motion/action" },
+          "resolution": {
+            "type": "string",
+            "enum": ["sd", "sd-portrait", "hd", "hd-portrait", "fullhd", "square"],
+            "description": "Default: hd (960x544)"
+          },
+          "duration": { "type": "string", "enum": ["short", "medium", "long"], "description": "3s/5s/8s, default: medium" },
+          "seed": { "type": "integer" }
+        },
+        "required": ["image_path", "prompt"]
+      },
+      "riskTier": "execute"
+    }
+  ],
+  "diagram": [
+    {
+      "name": "generate_network_diagram",
+      "description": "Generate a mermaid network diagram of known hosts, services, and local interfaces. Returns valid mermaid markup ready to render.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "include_docker": {
+            "type": "boolean",
+            "description": "Include Docker bridge networks. Default: true"
+          },
+          "include_services": {
+            "type": "boolean",
+            "description": "Include per-host service details. Default: true"
+          }
+        }
+      },
+      "riskTier": "read"
+    }
+  ],
+  "mcp": [
+    {
+      "name": "discover_tools",
+      "description": "List available tools from connected MCP servers.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": { "type": "string", "description": "Filter by name/description" }
+        }
+      },
+      "riskTier": "read"
+    },
+    {
+      "name": "connect_mcp_server",
+      "description": "Connect to an MCP server to add new tools. Supports stdio (npx/docker/python), streamable-http, and sse transports.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "description": "Unique name for this server (e.g., 'cloudflare', 'github')" },
+          "transport": { "type": "string", "enum": ["stdio", "streamable-http", "sse"], "description": "Default: stdio" },
+          "command": { "type": "string", "description": "For stdio: executable (e.g., 'npx', 'docker', 'python')" },
+          "args": { "type": "array", "items": { "type": "string" }, "description": "For stdio: command arguments" },
+          "env": { "type": "object", "description": "For stdio: extra env vars (e.g., API keys)" },
+          "url": { "type": "string", "description": "For streamable-http/sse: server URL" }
+        },
+        "required": ["name"]
+      },
+      "riskTier": "execute"
+    }
+  ],
+  "knowledge": [
+    {
+      "name": "search_knowledge",
+      "description": "Search uploaded documents, chat exports, and extracted memories.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": { "type": "string" },
+          "limit": { "type": "integer" },
+          "source": { "type": "string", "enum": ["document", "chat-export", "auto-extract", "conversation", "user-request"] }
+        },
+        "required": ["query"]
+      },
+      "riskTier": "read"
+    }
+  ],
+  "subAgent": [
+    {
+      "name": "analyze_image",
+      "description": "Analyze an image using a vision-capable AI model. Use this when the user uploads or references an image and you need to understand its contents. A separate vision model processes the image and returns a text description. Use the uploaded image (no image_path needed) unless analyzing a specific file on disk.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "description": "What to analyze about the image. Be specific: 'read the text in this screenshot', 'describe the UI layout', 'identify the error message', 'what objects are visible'. Default: general description."
+          },
+          "image_path": {
+            "type": "string",
+            "description": "Absolute path to an image file on disk. Omit to use the image the user uploaded in this message."
+          }
+        }
+      },
+      "riskTier": "read"
+    }
+  ],
+  "mermaidAgent": [
+    {
+      "name": "generate_diagram",
+      "description": "Generate a valid Mermaid diagram from a natural language description. Delegates to a remote model that specialises in structured diagram syntax. Use this instead of writing mermaid code inline — it produces validated, correctly formatted diagrams every time. Returns the diagram wrapped in a mermaid code fence ready to render.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string",
+            "description": "Natural language description of what the diagram should show. Be specific about nodes, relationships, and structure. Example: 'A flowchart showing the CI/CD pipeline: commit triggers build, build triggers tests, tests trigger deploy to staging, staging triggers approval gate, approval triggers production deploy.'"
+          },
+          "diagram_type": {
+            "type": "string",
+            "enum": ["flowchart", "sequenceDiagram", "classDiagram", "stateDiagram", "erDiagram", "gantt", "pie", "mindmap", "timeline"],
+            "description": "Optional diagram type hint. If omitted, the agent picks the best type automatically."
+          }
+        },
+        "required": ["description"]
+      },
+      "riskTier": "read"
+    }
+  ],
+  "researchAgent": [
+    {
+      "name": "delegate_research",
+      "description": "Delegate web research to a specialised research agent. The agent autonomously searches the internet, scrapes multiple pages, and returns verified findings with source citations. Use this for research tasks that require reading multiple web pages — the agent scrapes each page and only reports facts it actually read. Much more reliable than doing search + scrape yourself when you need to cover many sources. Returns prose findings with inline [Source: URL] citations.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "The research question. Be specific about what you want to find. Good: 'Popular GitHub repos from March 2026 for local LLM inference optimization'. Bad: 'LLMs'."
+          },
+          "depth": {
+            "type": "string",
+            "enum": ["quick", "standard", "deep"],
+            "description": "Research depth. quick: 2 pages, standard: 5 pages (default), deep: 8+ pages."
+          }
+        },
+        "required": ["query"]
+      },
+      "riskTier": "read"
+    }
+  ]
+}

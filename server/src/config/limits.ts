@@ -1,3 +1,26 @@
+/**
+ * Operational limits — loaded from server/data/limits.json with env var overlays.
+ *
+ * JSON file provides defaults. Env vars (where documented in the schema)
+ * override at runtime via envNum/envFloat helpers.
+ */
+
+import { readFileSync } from "fs";
+import { join, dirname } from "path";
+import { fileURLToPath } from "url";
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const DATA_PATH = join(__dirname, "../../data/limits.json");
+
+let defaults: Record<string, number>;
+try {
+  const raw = JSON.parse(readFileSync(DATA_PATH, "utf-8"));
+  delete raw.$schema;
+  defaults = raw;
+} catch (err) {
+  throw new Error(`Failed to load limits from ${DATA_PATH}: ${err}`);
+}
+
 function envNum(key: string, fallback: number): number {
   const v = process.env[key];
   if (v === undefined) return fallback;
@@ -14,38 +37,42 @@ function envFloat(key: string, fallback: number): number {
 
 export const LIMITS = {
   // Download limits
-  maxDownloadSizeBytes: envNum("MAX_DOWNLOAD_SIZE_BYTES", 2 * 1024 * 1024 * 1024),
+  maxDownloadSizeBytes: envNum("MAX_DOWNLOAD_SIZE_BYTES", defaults.maxDownloadSizeBytes),
 
   // Read operation bounds
-  maxReadFileLines: 2000,
-  maxReadTerminalLines: 500,
-  maxSearchResults: 200,
-  maxFindResults: 500,
+  maxReadFileLines: defaults.maxReadFileLines,
+  maxReadTerminalLines: defaults.maxReadTerminalLines,
+  maxSearchResults: defaults.maxSearchResults,
+  maxFindResults: defaults.maxFindResults,
 
   // Sudo
-  sudoPasswordTtlMs: 10 * 60 * 1000,
+  sudoPasswordTtlMs: defaults.sudoPasswordTtlMs,
 
   // Stall/round timeouts
-  localStallTimeoutMs: envNum("LOCAL_STALL_TIMEOUT_MS", 60_000),
-  remoteStallTimeoutMs: envNum("REMOTE_STALL_TIMEOUT_MS", 180_000),
-  localRoundTimeoutMs: envNum("LOCAL_ROUND_TIMEOUT_MS", 120_000),
-  remoteRoundTimeoutMs: envNum("REMOTE_ROUND_TIMEOUT_MS", 300_000),
+  localStallTimeoutMs: envNum("LOCAL_STALL_TIMEOUT_MS", defaults.localStallTimeoutMs),
+  remoteStallTimeoutMs: envNum("REMOTE_STALL_TIMEOUT_MS", defaults.remoteStallTimeoutMs),
+  localRoundTimeoutMs: envNum("LOCAL_ROUND_TIMEOUT_MS", defaults.localRoundTimeoutMs),
+  remoteRoundTimeoutMs: envNum("REMOTE_ROUND_TIMEOUT_MS", defaults.remoteRoundTimeoutMs),
 
   // Tool result limits
-  maxToolResultChars: 6000,
-  maxDiscoveryResultChars: 16000,
-  wrapUpNudgeRound: 6,
+  maxToolResultChars: defaults.maxToolResultChars,
+  maxDiscoveryResultChars: defaults.maxDiscoveryResultChars,
+  wrapUpNudgeRound: defaults.wrapUpNudgeRound,
 
   // Completion
-  maxCompletionTokens: 2048,
+  maxCompletionTokens: defaults.maxCompletionTokens,
 
   // Context compaction (Layer 1: tool result aging)
-  staleThresholdChars: envNum("STALE_THRESHOLD_CHARS", 1750),
-  truncateTargetChars: envNum("TRUNCATE_TARGET_CHARS", 1750),
-  llmCompressTimeoutMs: envNum("LLM_COMPRESS_TIMEOUT_MS", 300),
+  staleThresholdChars: envNum("STALE_THRESHOLD_CHARS", defaults.staleThresholdChars),
+  truncateTargetChars: envNum("TRUNCATE_TARGET_CHARS", defaults.truncateTargetChars),
+  llmCompressTimeoutMs: envNum("LLM_COMPRESS_TIMEOUT_MS", defaults.llmCompressTimeoutMs),
 
   // Context compaction (Layer 2: conversation compactor)
-  compactionTriggerRatio: envFloat("COMPACTION_TRIGGER_RATIO", 0.6),
-  compactionTargetRatio: envFloat("COMPACTION_TARGET_RATIO", 0.5),
-  summaryMaxTokens: envNum("SUMMARY_MAX_TOKENS", 512),
+  compactionTriggerRatio: envFloat("COMPACTION_TRIGGER_RATIO", defaults.compactionTriggerRatio),
+  compactionTargetRatio: envFloat("COMPACTION_TARGET_RATIO", defaults.compactionTargetRatio),
+  summaryMaxTokens: envNum("SUMMARY_MAX_TOKENS", defaults.summaryMaxTokens),
 } as const;
+
+/** Maximum wall-clock time for a single exec_tool_chain run.
+ *  Override with CHAIN_TIMEOUT_MS env var. */
+export const CHAIN_TIMEOUT_MS = envNum("CHAIN_TIMEOUT_MS", 300_000);

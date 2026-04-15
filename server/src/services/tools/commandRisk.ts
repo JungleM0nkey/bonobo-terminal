@@ -46,6 +46,7 @@ export const RISK_TIERS: Record<string, RiskTier> = {
   run_code: "execute",
   find_tool: "read",
   call_tool: "execute",
+  exec_tool_chain: "execute",
   analyze_image: "read",
 };
 
