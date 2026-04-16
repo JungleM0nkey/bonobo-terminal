@@ -1,0 +1,166 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Model Presets",
+  "description": "Model preset definitions with base inheritance for llama-server configurations",
+  "type": "object",
+  "properties": {
+    "$schema": { "type": "string" },
+    "bases": {
+      "type": "object",
+      "description": "Reusable base preset fragments merged via $base references",
+      "additionalProperties": {
+        "$ref": "#/$defs/partialPreset"
+      }
+    },
+    "local": {
+      "type": "array",
+      "description": "Local llama-server presets",
+      "items": { "$ref": "#/$defs/presetEntry" }
+    },
+    "synthetic": {
+      "type": "array",
+      "description": "Synthetic API remote presets",
+      "items": { "$ref": "#/$defs/presetEntry" }
+    },
+    "deepinfra": {
+      "type": "array",
+      "description": "DeepInfra API remote presets",
+      "items": { "$ref": "#/$defs/presetEntry" }
+    },
+    "minimax": {
+      "type": "array",
+      "description": "MiniMax API remote presets",
+      "items": { "$ref": "#/$defs/presetEntry" }
+    },
+    "defaultPresetId": {
+      "type": "string",
+      "description": "ID of the default preset"
+    }
+  },
+  "required": ["bases", "local", "defaultPresetId"],
+  "additionalProperties": false,
+  "$defs": {
+    "presetEntry": {
+      "type": "object",
+      "properties": {
+        "$base": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Base fragment names to merge (left-to-right)"
+        },
+        "id": { "type": "string" },
+        "label": { "type": "string" },
+        "description": { "type": "string" },
+        "briefDescription": { "type": "string" },
+        "modelPath": { "type": "string" },
+        "contextSize": { "type": "integer", "minimum": 512 },
+        "flashAttention": { "type": "boolean" },
+        "jinja": { "type": "boolean" },
+        "reasoningFormat": { "type": ["string", "null"] },
+        "noContextShift": { "type": "boolean" },
+        "cacheTypeK": { "type": ["string", "null"] },
+        "cacheTypeV": { "type": ["string", "null"] },
+        "parallelSlots": { "type": "integer" },
+        "specType": { "type": ["string", "null"] },
+        "specNgramSizeN": { "type": ["integer", "null"] },
+        "draftMax": { "type": ["integer", "null"] },
+        "draftMin": { "type": ["integer", "null"] },
+        "threads": { "type": "integer" },
+        "thinkingBudget": { "type": ["integer", "null"] },
+        "cacheRam": { "type": "integer" },
+        "cpuMoe": { "type": "boolean" },
+        "autoFit": { "type": "boolean" },
+        "fitMargin": { "type": "integer" },
+        "gpuLayers": { "type": "integer" },
+        "batchSize": { "type": "integer" },
+        "ubatchSize": { "type": "integer" },
+        "nativeToolCalling": { "type": "boolean" },
+        "forceNativeToolCalling": { "type": "boolean" },
+        "maxTokens": { "type": "integer" },
+        "softContextBudget": { "type": "integer" },
+        "thinkInTemplate": { "type": "boolean" },
+        "useModelTemplate": { "type": "boolean" },
+        "systemPromptExtra": { "type": "string" },
+        "temperature": { "type": "number" },
+        "topK": { "type": "integer" },
+        "topP": { "type": "number" },
+        "minP": { "type": "number" },
+        "presencePenalty": { "type": "number" },
+        "repeatPenalty": { "type": "number" },
+        "vision": { "type": "boolean" },
+        "mmproj": { "type": "string" },
+        "remote": { "type": "boolean" },
+        "baseUrl": { "type": "string" },
+        "apiKeyEnv": { "type": "string" },
+        "remoteModelId": { "type": "string" },
+        "provider": { "type": "string" },
+        "pricing": {
+          "type": "object",
+          "properties": {
+            "inputPerMillion": { "type": "number" },
+            "outputPerMillion": { "type": "number" }
+          },
+          "required": ["inputPerMillion", "outputPerMillion"]
+        }
+      },
+      "required": ["id", "label", "description"]
+    },
+    "partialPreset": {
+      "type": "object",
+      "description": "Partial preset fragment used as a base. All fields are optional.",
+      "properties": {
+        "modelPath": { "type": "string" },
+        "contextSize": { "type": "integer", "minimum": 512 },
+        "flashAttention": { "type": "boolean" },
+        "jinja": { "type": "boolean" },
+        "reasoningFormat": { "type": ["string", "null"] },
+        "noContextShift": { "type": "boolean" },
+        "cacheTypeK": { "type": ["string", "null"] },
+        "cacheTypeV": { "type": ["string", "null"] },
+        "parallelSlots": { "type": "integer" },
+        "specType": { "type": ["string", "null"] },
+        "specNgramSizeN": { "type": ["integer", "null"] },
+        "draftMax": { "type": ["integer", "null"] },
+        "draftMin": { "type": ["integer", "null"] },
+        "threads": { "type": "integer" },
+        "thinkingBudget": { "type": ["integer", "null"] },
+        "cacheRam": { "type": "integer" },
+        "cpuMoe": { "type": "boolean" },
+        "autoFit": { "type": "boolean" },
+        "fitMargin": { "type": "integer" },
+        "gpuLayers": { "type": "integer" },
+        "batchSize": { "type": "integer" },
+        "ubatchSize": { "type": "integer" },
+        "nativeToolCalling": { "type": "boolean" },
+        "forceNativeToolCalling": { "type": "boolean" },
+        "maxTokens": { "type": "integer" },
+        "softContextBudget": { "type": "integer" },
+        "thinkInTemplate": { "type": "boolean" },
+        "useModelTemplate": { "type": "boolean" },
+        "systemPromptExtra": { "type": "string" },
+        "temperature": { "type": "number" },
+        "topK": { "type": "integer" },
+        "topP": { "type": "number" },
+        "minP": { "type": "number" },
+        "presencePenalty": { "type": "number" },
+        "repeatPenalty": { "type": "number" },
+        "vision": { "type": "boolean" },
+        "mmproj": { "type": "string" },
+        "remote": { "type": "boolean" },
+        "baseUrl": { "type": "string" },
+        "apiKeyEnv": { "type": "string" },
+        "remoteModelId": { "type": "string" },
+        "provider": { "type": "string" },
+        "pricing": {
+          "type": "object",
+          "properties": {
+            "inputPerMillion": { "type": "number" },
+            "outputPerMillion": { "type": "number" }
+          },
+          "required": ["inputPerMillion", "outputPerMillion"]
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

@@ -196,12 +196,31 @@
   gap: 8px;
 }
 
+.detailCwdRow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.cwdActions {
+  display: flex;
+  gap: 2px;
+  flex-shrink: 0;
+  opacity: 0.4;
+  transition: opacity 40ms ease;
+}
+
+.detailCwdRow:hover .cwdActions {
+  opacity: 1;
+}
+
 .detailCwd {
   font-family: var(--font-mono);
   font-size: 10px;
   color: var(--mantine-color-dimmed);
-  margin-top: 4px;
   word-break: break-all;
+  min-width: 0;
 }
 
 .detailTags {

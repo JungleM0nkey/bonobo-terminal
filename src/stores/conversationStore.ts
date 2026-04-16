@@ -10,6 +10,10 @@ export interface ConversationStore {
   removeConversation: (id: string) => void;
   renameConversation: (id: string, title: string) => void;
   clearAllConversations: () => void;
+  /** Reorder conversations by writing new sortOrder values. */
+  reorderConversations: (orderedIds: string[]) => void;
+  /** Set the project association for a conversation (use "none" for explicit skip). */
+  setConversationProject: (id: string, projectId: string) => void;
   addMessage: (conversationId: string, message: ChatMessage) => void;
   updateLastMessage: (conversationId: string, content: string) => void;
   updateLastMessageThinking: (conversationId: string, thinking: string) => void;
@@ -89,6 +93,23 @@ export const useConversationStore = create<ConversationStore>()(
       }),
     clearAllConversations: () =>
       set({ conversations: new Map(), activeConversationId: null }),
+    reorderConversations: (orderedIds) =>
+      set((state) => {
+        const next = new Map(state.conversations);
+        for (let i = 0; i < orderedIds.length; i++) {
+          const conv = next.get(orderedIds[i]);
+          if (conv) next.set(orderedIds[i], { ...conv, sortOrder: i + 1 });
+        }
+        return { conversations: next };
+      }),
+    setConversationProject: (id, projectId) =>
+      set((state) => {
+        const conv = state.conversations.get(id);
+        if (!conv) return state;
+        const next = new Map(state.conversations);
+        next.set(id, { ...conv, projectId });
+        return { conversations: next };
+      }),
     addMessage: (conversationId, message) =>
       set((s) => updateConv(s, conversationId, (conv) => ({ messages: [...conv.messages, message] }))),
     updateLastMessage: (conversationId, content) =>

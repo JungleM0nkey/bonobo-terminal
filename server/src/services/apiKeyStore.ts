@@ -31,6 +31,10 @@ export const PROVIDERS: Record<string, { apiKeyEnv: string; healthUrl: (baseUrl:
     apiKeyEnv: "DEEPINFRA_API_KEY",
     healthUrl: (base) => `${base}/models`,
   },
+  MiniMax: {
+    apiKeyEnv: "MINIMAX_API_KEY",
+    healthUrl: (base) => `${base}/models`,
+  },
 };
 
 // ---------------------------------------------------------------------------

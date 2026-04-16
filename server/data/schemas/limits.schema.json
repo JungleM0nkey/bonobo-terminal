@@ -25,7 +25,8 @@
     "compactionTriggerRatio": { "type": "number", "minimum": 0, "maximum": 1, "description": "Env: COMPACTION_TRIGGER_RATIO" },
     "compactionTargetRatio": { "type": "number", "minimum": 0, "maximum": 1, "description": "Env: COMPACTION_TARGET_RATIO" },
     "summaryMaxTokens": { "type": "integer", "minimum": 64, "description": "Env: SUMMARY_MAX_TOKENS" },
-    "chainTimeoutMs": { "type": "integer", "minimum": 1000, "description": "Max wall-clock time for exec_tool_chain. Env: CHAIN_TIMEOUT_MS" }
+    "chainTimeoutMs": { "type": "integer", "minimum": 1000, "description": "Max wall-clock time for exec_tool_chain. Env: CHAIN_TIMEOUT_MS" },
+    "maxChainCodeBytes": { "type": "integer", "minimum": 1024, "description": "Max chain code size in bytes. Env: MAX_CHAIN_CODE_BYTES" }
   },
   "required": [
     "maxDownloadSizeBytes", "maxReadFileLines", "maxReadTerminalLines",
@@ -34,7 +35,8 @@
     "remoteRoundTimeoutMs", "maxToolResultChars", "maxDiscoveryResultChars",
     "wrapUpNudgeRound", "maxCompletionTokens", "staleThresholdChars",
     "truncateTargetChars", "llmCompressTimeoutMs", "compactionTriggerRatio",
-    "compactionTargetRatio", "summaryMaxTokens", "chainTimeoutMs"
+    "compactionTargetRatio", "summaryMaxTokens", "chainTimeoutMs",
+    "maxChainCodeBytes"
   ],
   "additionalProperties": false
 }

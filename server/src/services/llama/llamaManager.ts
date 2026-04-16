@@ -436,6 +436,22 @@ class LlamaManagerImpl extends EventEmitter {
   // ---------------------------------------------------------------------------
 
   private async _startInner(): Promise<void> {
+    // Remote preset guard: skip local spawn entirely.
+    // swap() already short-circuits for remote presets, but start/restart/updater/
+    // buildManager/boot-auto-start all reach _startInner directly. Without this guard
+    // they would spawn llama-server with a garbage local config (empty modelPath).
+    const activeId = this.config.activePresetId;
+    const activePreset = activeId
+      ? (resolvePreset(activeId) ?? findPreset(activeId))
+      : null;
+    if (activePreset?.remote) {
+      log.info(`active preset "${activeId}" is remote — skipping local llama-server spawn`);
+      this._error = null;
+      this.setStatus("stopped");
+      this.emit("status", { status: "stopped", preset: activeId, remote: true });
+      return;
+    }
+
     if (this.proc && this._status !== "stopped" && this._status !== "error") {
       throw new Error(`Cannot start: currently ${this._status}`);
     }

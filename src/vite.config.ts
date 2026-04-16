@@ -2,7 +2,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { federation } from "@module-federation/vite";
 import { resolve } from "node:path";
-import { existsSync, lstatSync } from "node:fs";
+import { existsSync, lstatSync, realpathSync } from "node:fs";
 
 // Live-source mode: when ~/bonobo-terminal/src/node_modules/@bonobo/ui is a symlink
 // (set up via `ln -sfn ~/bonobo-ui src/node_modules/@bonobo/ui`), import directly
@@ -10,13 +10,21 @@ import { existsSync, lstatSync } from "node:fs";
 // point to dist/bonobo-ui.js, which is bundled — fine for production but kills HMR.
 const linkTarget = resolve(__dirname, "node_modules/@bonobo/ui");
 const isLinked = existsSync(linkTarget) && lstatSync(linkTarget).isSymbolicLink();
+// Resolve to the real path (e.g. ~/bonobo-ui) so Vite's file watcher sees the
+// alias targets as *outside* node_modules. Without this, Vite's default
+// node_modules exclusion prevents it from detecting new .stories.tsx files, so
+// manifest.dynamic.ts glob never updates without a full server restart.
+const realLinkTarget = isLinked ? realpathSync(linkTarget) : linkTarget;
 // Order matters: the styles.css entry must come BEFORE the bare-package match
 // so the prefix shortcut doesn't rewrite "@bonobo/ui/styles.css" to
 // "<index.ts>/styles.css".
 const liveAlias = isLinked
   ? [
-      { find: "@bonobo/ui/styles.css", replacement: resolve(linkTarget, "src/theme/variables.css") },
-      { find: /^@bonobo\/ui$/, replacement: resolve(linkTarget, "src/index.ts") },
+      { find: "@bonobo/ui/styles.css", replacement: resolve(realLinkTarget, "src/theme/variables.css") },
+      // Live manifest for the /components viewer — bypasses module federation
+      // and the separate :5000 dev server when bonobo-ui is symlinked.
+      { find: "@bonobo/ui/federation-manifest", replacement: resolve(realLinkTarget, "src/federation/manifest.dynamic.ts") },
+      { find: /^@bonobo\/ui$/, replacement: resolve(realLinkTarget, "src/index.ts") },
     ]
   : [];
 
@@ -29,6 +37,11 @@ export default defineConfig(({ command }) => {
   }
   if (isLinked) console.warn("[vite] @bonobo/ui live-source mode (symlinked → ~/bonobo-ui/src)");
   return {
+  // When symlinked, force the /components viewer into local mode so it reads
+  // the live dynamic manifest instead of fetching a published release tag.
+  define: {
+    "import.meta.env.VITE_BONOBO_UI_LOCAL": JSON.stringify(isLinked ? "1" : ""),
+  },
   plugins: [
     react(),
     federation({

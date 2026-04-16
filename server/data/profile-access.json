@@ -1,7 +1,7 @@
 {
-  "gitea-rw": "read-write",
   "a": "read-only",
   "b": "read-write",
   "test": "read-write",
+  "gitea-rw": "read-write",
   "gitea-ro": "read-only"
 }

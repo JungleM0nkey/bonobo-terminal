@@ -1,0 +1,166 @@
+- generic [active] [ref=e1]:
+  - generic [ref=e3]:
+    - main [ref=e4]:
+      - generic [ref=e5]:
+        - generic [ref=e7]:
+          - generic [ref=e8]:
+            - generic [ref=e9]:
+              - button "New Chat" [ref=e11] [cursor=pointer]:
+                - generic [ref=e12]: New Chat
+                - button [ref=e13]:
+                  - img [ref=e14]
+              - button "generate a video from the test image at /mnt/fast/" [ref=e18] [cursor=pointer]:
+                - generic [ref=e19]: generate a video from the test image at /mnt/fast/
+                - button [ref=e20]:
+                  - img [ref=e21]
+            - button "Delete all chats" [ref=e24] [cursor=pointer]:
+              - img [ref=e26]
+            - button "New chat" [ref=e30] [cursor=pointer]:
+              - img [ref=e32]
+          - generic [ref=e33]:
+            - generic:
+              - generic:
+                - generic: bonobo
+                - generic: terminal
+            - generic [ref=e35]:
+              - generic [ref=e39]:
+                - generic [ref=e41]:
+                  - generic [ref=e42]:
+                    - img [ref=e44]
+                    - paragraph [ref=e47]: ishevchenko
+                    - paragraph [ref=e48]: 8:43 PM
+                  - paragraph [ref=e52]: generate a video from the image at /home/ishevchenko/Downloads/test_input.png with prompt "a gentle breeze makes the colorful scene come alive" using sd resolution and short duration
+                - generic [ref=e54]:
+                  - generic [ref=e55]:
+                    - img [ref=e57]
+                    - paragraph [ref=e62]: Assistant
+                    - paragraph [ref=e63]: 8:43 PM
+                  - button "generate_video(image_path=\"/home/ishevchenko/Downloads/test_input.png\", prompt=\"a gentle breeze makes the colorful scene come alive\", resolution=\"sd\", duration=\"short\") </parameter" [ref=e67] [cursor=pointer]:
+                    - generic [ref=e68]:
+                      - img [ref=e69]
+                      - img [ref=e72]
+                      - generic [ref=e74]: generate_video(image_path="/home/ishevchenko/Downloads/test_input.png", prompt="a gentle breeze makes the colorful scene come alive", resolution="sd", duration="short") </parameter
+                      - img [ref=e75]
+                - generic [ref=e78]:
+                  - generic [ref=e79]:
+                    - img [ref=e81]
+                    - paragraph [ref=e86]: Assistant
+                    - paragraph [ref=e87]: 12:15 PM
+                  - generic [ref=e88]:
+                    - generic [ref=e90]:
+                      - button "server/ neon-visualizer.html" [ref=e92] [cursor=pointer]:
+                        - generic [ref=e93]
+                      - button "Open HTML in viewer" [ref=e108] [cursor=pointer]:
+                        - img [ref=e109]
+                    - paragraph [ref=e114]: Writing the HTML file.
+                - generic [ref=e116]:
+                  - generic [ref=e117]:
+                    - img [ref=e119]
+                    - paragraph [ref=e124]: Assistant
+                    - paragraph [ref=e125]: 12:15 PM
+                  - generic [ref=e126]:
+                    - button "tmp/ notes.txt" [ref=e129] [cursor=pointer]:
+                      - generic [ref=e130]:
+                        - img [ref=e131]
+                        - img [ref=e133]
+                        - generic [ref=e137]
+                        - img [ref=e143]
+                    - paragraph [ref=e147]: And a log file.
+              - button "Scroll to top" [ref=e148] [cursor=pointer]:
+                - img [ref=e149]
+              - button "Scroll to bottom" [ref=e152] [cursor=pointer]:
+                - img [ref=e153]
+            - generic [ref=e159]:
+              - generic [ref=e160]:
+                - button "GLM-5.1 754B MoE" [ref=e161] [cursor=pointer]:
+                  - generic [ref=e162]: GLM-5.1 754B MoE
+                  - img [ref=e163]
+                - button [ref=e166] [cursor=pointer]:
+                  - img [ref=e168]
+              - generic [ref=e171]:
+                - button "Attach file" [ref=e172] [cursor=pointer]:
+                  - img [ref=e174]
+                - generic [ref=e176]: ">_"
+                - textbox "Type a message... (/ for commands)" [ref=e179]
+                - button "Send message" [disabled] [ref=e180]:
+                  - img [ref=e182]
+              - generic [ref=e185]:
+                - button "Regenerate response" [ref=e186] [cursor=pointer]:
+                  - img [ref=e188]
+                - button "Copy message" [ref=e191] [cursor=pointer]:
+                  - img [ref=e193]
+                - button "Save as Markdown" [ref=e196] [cursor=pointer]:
+                  - img [ref=e198]
+        - separator [ref=e201]
+        - generic [ref=e203]:
+          - tablist [ref=e204]:
+            - generic [ref=e205]:
+              - tab "Terminal" [selected] [ref=e206] [cursor=pointer]:
+                - img [ref=e208]
+                - generic [ref=e210]: Terminal
+              - tab "Graph" [ref=e211] [cursor=pointer]:
+                - img [ref=e213]
+                - generic [ref=e225]: Graph
+              - tab "Downloads" [ref=e226] [cursor=pointer]:
+                - img [ref=e228]
+                - generic [ref=e231]: Downloads
+              - tab "Screenshots" [ref=e232] [cursor=pointer]:
+                - img [ref=e234]
+                - generic [ref=e237]: Screenshots
+              - tab "Benchmarks" [ref=e238] [cursor=pointer]:
+                - img [ref=e240]
+                - generic [ref=e245]: Benchmarks
+              - tab "KB" [ref=e246] [cursor=pointer]:
+                - img [ref=e248]
+                - generic [ref=e252]: KB
+              - tab "Projects" [ref=e253] [cursor=pointer]:
+                - img [ref=e255]
+                - generic [ref=e259]: Projects
+            - generic [ref=e261]:
+              - button "Record screen" [ref=e262] [cursor=pointer]:
+                - img [ref=e264]
+              - button "VPN proxy settings" [ref=e268] [cursor=pointer]:
+                - img [ref=e270]
+              - button "Updates" [ref=e272] [cursor=pointer]:
+                - img [ref=e274]
+              - button "Settings" [ref=e277] [cursor=pointer]:
+                - img [ref=e279]
+          - tabpanel "Terminal" [ref=e282]:
+            - generic [ref=e283]:
+              - generic:
+                - img
+              - generic [ref=e287]:
+                - generic:
+                  - textbox "Terminal input"
+    - contentinfo [ref=e299]:
+      - generic [ref=e300]:
+        - generic [ref=e301]: "remote: Synthetic"
+        - generic [ref=e303]: smart-ctx
+        - generic [ref=e305]: 0 tok
+        - generic [ref=e306]: 0/202,752 ctx
+        - generic [ref=e307]: 7.0/16G
+        - link "Open component library" [ref=e310] [cursor=pointer]:
+          - /url: /components
+          - img [ref=e312]
+  - generic [ref=e315]:
+    - generic [ref=e316]:
+      - img [ref=e317]
+      - generic [ref=e320]: HTML preview
+      - generic [ref=e321]:
+        - button "Minimize" [ref=e322] [cursor=pointer]:
+          - img [ref=e323]
+        - button "Maximize" [ref=e324] [cursor=pointer]:
+          - img [ref=e325]
+        - button "Close (Esc)" [ref=e330] [cursor=pointer]:
+          - img [ref=e331]
+    - generic [ref=e334]:
+      - button "Preview" [ref=e335] [cursor=pointer]:
+        - img [ref=e336]
+        - text: Preview
+      - button "Code" [ref=e339] [cursor=pointer]:
+        - img [ref=e340]
+        - text: Code
+    - iframe [ref=e345]:
+      - generic [active] [ref=f3e1]:
+        - heading "Neon visualizer" [level=1] [ref=f3e2]
+        - paragraph [ref=f3e3]: From write_file tool call

@@ -154,7 +154,7 @@ export async function executeTool(
     session.recordAction(toolCall.name, safeArgs, output);
 
     // Auto-detect projects from artifact-generating tools
-    onToolExecuted({ toolName: toolCall.name, args: toolCall.arguments, result: output, convId, cwd: context.cwd, timestamp: Date.now() }).catch(() => {});
+    onToolExecuted({ toolName: toolCall.name, args: toolCall.arguments, result: output, convId, cwd: context.cwd, timestamp: Date.now(), projectId: session.getProjectId() }).catch(() => {});
 
     sendToolResult(convId, result);
     return result;

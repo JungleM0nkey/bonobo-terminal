@@ -405,7 +405,7 @@ describe("vision / mmproj", () => {
   });
 
   it("text-only remote presets do not have vision set", () => {
-    const textOnly = ["synthetic-deepseek-v3.2", "synthetic-glm-4.7-flash", "synthetic-nemotron-3-super"];
+    const textOnly = ["synthetic-deepseek-v3.2", "synthetic-glm-5.1", "synthetic-nemotron-3-super"];
     for (const id of textOnly) {
       const p = findPreset(id)!;
       expect(p.vision).toBeUndefined();

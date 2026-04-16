@@ -2,14 +2,8 @@ import { useEffect, useState } from "react";
 import { fetchJson } from "../services/api";
 import { VRAM_POLL_MS } from "../config/timing";
 
-export interface ResourceStats {
-  usedMB: number;
-  totalMB: number;
-  ramUsedMB: number | null;
-  ramTotalMB: number | null;
-  modelVramMB: number | null;
-  modelRamMB: number | null;
-}
+export type { ResourceStats } from "@bonobo/ui";
+import type { ResourceStats } from "@bonobo/ui";
 
 // --- Singleton poller ---
 // All mounted useVram() instances share one setInterval.

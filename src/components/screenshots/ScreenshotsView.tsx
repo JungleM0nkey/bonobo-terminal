@@ -4,7 +4,7 @@ import { IconCamera, IconCopy, IconMinus, IconPlus, IconRestore, IconTrash } fro
 import { useScreenshots } from "../../hooks/useScreenshots";
 import type { ScreenshotEntry } from "../../services/screenshotService";
 import { fetchThumbBlobUrl } from "../../services/screenshotService";
-import { formatBytes } from "@bonobo/ui";
+import { formatBytes, Scrollbar } from "@bonobo/ui";
 import { ScreenshotItemRow } from "./ScreenshotItem";
 import classes from "./ScreenshotsView.module.css";
 
@@ -141,7 +141,7 @@ export function ScreenshotsView({ onRefreshRef, onHandleRef, onCountChange }: Pr
           </Group>
         </div>
       )}
-      <div className={classes.list}>
+      <Scrollbar className={classes.list}>
         {screenshots.length === 0 ? (
           <div className={classes.empty}>
             <IconCamera size={32} color="var(--mantine-color-dimmed)" />
@@ -162,7 +162,7 @@ export function ScreenshotsView({ onRefreshRef, onHandleRef, onCountChange }: Pr
             />
           ))
         )}
-      </div>
+      </Scrollbar>
 
       <Modal
         opened={viewerOpen}
@@ -207,7 +207,7 @@ export function ScreenshotsView({ onRefreshRef, onHandleRef, onCountChange }: Pr
       >
         {viewerUrl && (
           <div
-            className={classes.viewerContainer}
+            className={`${classes.viewerContainer} bonobo-scrollbar bonobo-scrollbar-thin`}
             data-dragging={dragState.current ? "" : undefined}
             onWheel={(e) => {
               e.stopPropagation();

@@ -14,6 +14,7 @@ export function useConversations() {
   const removeConversation = useConversationStore((s) => s.removeConversation);
   const renameConv = useConversationStore((s) => s.renameConversation);
   const clearAll = useConversationStore((s) => s.clearAllConversations);
+  const reorderConvs = useConversationStore((s) => s.reorderConversations);
 
   // Load conversations from IndexedDB on mount
   useEffect(() => {
@@ -40,6 +41,8 @@ export function useConversations() {
             messages,
             createdAt: conv.createdAt,
             updatedAt: conv.updatedAt,
+            sortOrder: conv.sortOrder ?? 0,
+            projectId: conv.projectId,
           });
         } catch (err) {
           console.warn(`Failed to load messages for conversation ${conv.id}:`, err);
@@ -75,6 +78,7 @@ export function useConversations() {
         messages: [],
         createdAt: Date.now(),
         updatedAt: Date.now(),
+        sortOrder: Date.now(),
       };
       addConversation(conv);
       await storageService.saveConversation({
@@ -84,6 +88,7 @@ export function useConversations() {
         cwd: conv.cwd,
         createdAt: conv.createdAt,
         updatedAt: conv.updatedAt,
+        sortOrder: conv.sortOrder,
       });
       // Register with backend so server-side session state is initialized
       apiFetch("/api/conversations", {
@@ -121,6 +126,7 @@ export function useConversations() {
           cwd: conv.cwd,
           createdAt: conv.createdAt,
           updatedAt: conv.updatedAt,
+          sortOrder: conv.sortOrder,
         });
       }
     },
@@ -138,8 +144,36 @@ export function useConversations() {
     await storageService.clearAllConversations();
   }, [conversations, clearAll]);
 
-  const sortedConversations = Array.from(conversations.values()).sort(
-    (a, b) => b.updatedAt - a.updatedAt
+  const sortedConversations = Array.from(conversations.values()).sort((a, b) => {
+    // If both have explicit sortOrder > 0, sort by that (ascending)
+    if (a.sortOrder > 0 && b.sortOrder > 0) return a.sortOrder - b.sortOrder;
+    // If one has sortOrder and the other doesn't, explicit order wins
+    if (a.sortOrder > 0) return -1;
+    if (b.sortOrder > 0) return 1;
+    // Fall back to updatedAt descending for un-migrated conversations
+    return b.updatedAt - a.updatedAt;
+  });
+
+  const reorderConversations = useCallback(
+    (orderedIds: string[]) => {
+      reorderConvs(orderedIds);
+      // Persist new sort orders to IndexedDB
+      for (let i = 0; i < orderedIds.length; i++) {
+        const conv = useConversationStore.getState().conversations.get(orderedIds[i]);
+        if (conv) {
+          storageService.saveConversation({
+            id: conv.id,
+            title: conv.title,
+            model: conv.model,
+            cwd: conv.cwd,
+            createdAt: conv.createdAt,
+            updatedAt: conv.updatedAt,
+            sortOrder: i + 1,
+          });
+        }
+      }
+    },
+    [reorderConvs],
   );
 
   return {
@@ -150,5 +184,6 @@ export function useConversations() {
     deleteConversation,
     renameConversation,
     clearAllConversations,
+    reorderConversations,
   };
 }

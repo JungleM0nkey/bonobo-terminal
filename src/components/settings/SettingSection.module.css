@@ -1,0 +1,191 @@
+/* Shared settings-tab primitive — mirrors the .presetList rhythm from ModelPanel
+   so Toolbox/General visually match Local/Remote/Agents. */
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  background: var(--mantine-color-default-border);
+  border: var(--border-default);
+}
+
+.section + .section {
+  margin-top: 10px;
+}
+
+/* ── Header ──────────────────────────────────────────────── */
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 10px;
+  border: none;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--mantine-color-dimmed);
+  background: light-dark(
+    var(--mantine-color-gray-0),
+    var(--mantine-color-dark-8)
+  );
+  text-align: left;
+}
+
+.header[data-collapsible] {
+  cursor: pointer;
+  transition: color 40ms ease;
+}
+
+.header[data-collapsible]:hover {
+  color: var(--mantine-color-text);
+}
+
+.headerIcon {
+  display: flex;
+  align-items: center;
+  opacity: 0.7;
+  flex-shrink: 0;
+}
+
+.headerTitle {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.headerChevron {
+  transition: transform 80ms ease;
+  flex-shrink: 0;
+  opacity: 0.6;
+}
+
+.headerChevron[data-open] {
+  transform: rotate(90deg);
+}
+
+.headerAction {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+/* Icon add/more action button lives in header — 18px square, brutalist */
+.headerAddBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: 0;
+  background: transparent;
+  color: var(--mantine-color-dimmed);
+  cursor: pointer;
+  transition: background 40ms ease, color 40ms ease, border-color 40ms ease;
+}
+
+.headerAddBtn:hover {
+  background: light-dark(
+    var(--mantine-color-gray-2),
+    rgba(255, 255, 255, 0.08)
+  );
+  color: var(--mantine-color-text);
+  border-color: var(--mantine-color-text);
+}
+
+/* ── Row (label + control on the right) ──────────────────── */
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px;
+  min-height: 32px;
+  background: light-dark(
+    var(--mantine-color-white),
+    var(--mantine-color-dark-7)
+  );
+  transition: background 120ms ease;
+}
+
+.row[data-clickable] {
+  cursor: pointer;
+  width: 100%;
+  border: none;
+  text-align: left;
+}
+
+.row[data-clickable]:hover {
+  background: light-dark(
+    var(--mantine-color-gray-1),
+    var(--mantine-color-dark-6)
+  );
+}
+
+.row[data-active] {
+  background: light-dark(
+    var(--mantine-color-gray-1),
+    var(--mantine-color-dark-6)
+  );
+  border-left: 2px solid var(--mantine-primary-color-filled);
+  padding-left: 8px;
+}
+
+.row[data-disabled] {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.rowLabelCol {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.rowLabel {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--mantine-color-text);
+  line-height: 1.3;
+}
+
+.rowDesc {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--mantine-color-dimmed);
+  line-height: 1.3;
+}
+
+.rowControl {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+/* ── Block row (free content, no label/control split) ────── */
+
+.block {
+  padding: 8px 10px;
+  background: light-dark(
+    var(--mantine-color-white),
+    var(--mantine-color-dark-7)
+  );
+}
+
+/* ── Reduced motion ──────────────────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  .headerChevron,
+  .row { transition: none; }
+}

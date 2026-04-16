@@ -9,6 +9,7 @@ import { Modal, Button, Loader, Text, ActionIcon, Tooltip } from "@mantine/core"
 import { IconGauge, IconTrash, IconChevronRight, IconWand, IconRefresh } from "@tabler/icons-react";
 import { apiFetch } from "../../services/api";
 import { useUIStore } from "../../stores/uiStore.js";
+import { Scrollbar } from "@bonobo/ui";
 import { InferenceTuning } from "./InferenceTuning";
 import classes from "./SpeedTestModal.module.css";
 
@@ -289,7 +290,7 @@ export function SpeedTestModal({ opened, onClose, presetId, presetLabel, isRunni
         {/* ── Two-column body ── */}
         <div className={classes.columns}>
           {/* Left: History */}
-          <div className={classes.leftCol}>
+          <Scrollbar className={classes.leftCol} style={{ height: "auto" }}>
             <div className={classes.historySection}>
               <div className={classes.historyHeader}>
                 <span className={classes.historyLabel}>History</span>
@@ -381,7 +382,7 @@ export function SpeedTestModal({ opened, onClose, presetId, presetLabel, isRunni
                 </table>
               )}
             </div>
-          </div>
+          </Scrollbar>
 
           {/* Right: Tuning parameters */}
           <div className={classes.rightCol}>
@@ -431,7 +432,7 @@ export function SpeedTestModal({ opened, onClose, presetId, presetLabel, isRunni
                 {errorMsg}
               </Text>
             )}
-            <div className={classes.rightColScroll}>
+            <Scrollbar className={classes.rightColScroll} style={{ height: "auto" }}>
               <InferenceTuning
                 presetId={presetId}
                 isRemote={false}
@@ -442,7 +443,7 @@ export function SpeedTestModal({ opened, onClose, presetId, presetLabel, isRunni
                 suggestedFromConfig={tuneResult?.currentConfig}
                 onRefreshRef={tuningRefreshRef}
               />
-            </div>
+            </Scrollbar>
           </div>
         </div>
       </div>

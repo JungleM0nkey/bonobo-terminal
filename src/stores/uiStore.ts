@@ -34,6 +34,12 @@ export interface UIStore {
   presetSynced: boolean;
   /** SVG string for the diagram currently open in the right panel. */
   diagramPanelSvg: string | null;
+  /** Content currently open in the floating code/preview window (null = closed). */
+  htmlPreviewContent: { content: string; language: string; sourceId?: string } | null;
+  /** Floating chat windows keyed by conversation ID. Value = initial position. */
+  floatingChatWindows: Map<string, { left: number; top: number }>;
+  /** Ghost tab shown in the tab bar while a floating window is being dragged over it. */
+  dockGhost: { convId: string; insertIndex: number } | null;
   /** Global word-wrap preference for code blocks (per-block override via toolbar). */
   codeWordWrap: boolean;
   /** Terminal theme ID. */
@@ -83,6 +89,11 @@ export interface UIStore {
   clearToast: () => void;
   openDiagramPanel: (svg: string) => void;
   closeDiagramPanel: () => void;
+  openHtmlPreview: (content: string, language?: string, sourceId?: string) => void;
+  closeHtmlPreview: () => void;
+  openFloatingChat: (convId: string, pos: { left: number; top: number }) => void;
+  closeFloatingChat: (convId: string) => void;
+  setDockGhost: (ghost: { convId: string; insertIndex: number } | null) => void;
   signalMemorySaved: () => void;
   signalMessageComplete: () => void;
   signalPresetChanged: () => void;
@@ -125,6 +136,9 @@ export const useUIStore = create<UIStore>()(
     syntheticQuota: null,
     presetSynced: false,
     diagramPanelSvg: null,
+    htmlPreviewContent: null,
+    floatingChatWindows: new Map(),
+    dockGhost: null,
     codeWordWrap: false,
     terminalTheme: "default",
     terminalFontSize: 14,
@@ -187,6 +201,22 @@ export const useUIStore = create<UIStore>()(
       diagramPanelSvg: null,
       activeRightTab: s.activeRightTab === "diagram" ? "terminal" : s.activeRightTab,
     })),
+    openHtmlPreview: (content, language = "html", sourceId) => set({ htmlPreviewContent: { content, language, sourceId } }),
+    closeHtmlPreview: () => set({ htmlPreviewContent: null }),
+    openFloatingChat: (convId, pos) =>
+      set((s) => {
+        const next = new Map(s.floatingChatWindows);
+        next.set(convId, pos);
+        return { floatingChatWindows: next };
+      }),
+    closeFloatingChat: (convId) =>
+      set((s) => {
+        if (!s.floatingChatWindows.has(convId)) return s;
+        const next = new Map(s.floatingChatWindows);
+        next.delete(convId);
+        return { floatingChatWindows: next };
+      }),
+    setDockGhost: (ghost) => set({ dockGhost: ghost }),
     signalMemorySaved: () => set((s) => ({ memorySavedSeq: s.memorySavedSeq + 1 })),
     signalMessageComplete: () => set((s) => ({ messageCompleteSeq: s.messageCompleteSeq + 1 })),
     signalPresetChanged: () => set((s) => ({ presetChangedSeq: s.presetChangedSeq + 1 })),

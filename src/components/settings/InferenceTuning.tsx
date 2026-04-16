@@ -3,7 +3,8 @@
  * for llama-server tuning parameters. Auto-saves on change.
  */
 import { useState, useEffect, useCallback, type MutableRefObject } from "react";
-import { NumberInput, Select, Switch, Tooltip, Button } from "@mantine/core";
+import { NumberInput, Select, Tooltip, Button } from "@mantine/core";
+import { SquareToggle } from "@bonobo/ui";
 import { useDebouncedValue } from "@mantine/hooks";
 import { IconChevronRight, IconRefresh, IconAlertTriangle } from "@tabler/icons-react";
 import { apiFetch } from "../../services/api";
@@ -305,7 +306,7 @@ export function InferenceTuning({ presetId, isRemote, isRunning, onRestartNeeded
 
             <div className={classes.tuningRow} data-changed={ch("autoFit")} data-suggested={sg("autoFit")}>
               <Label name="Auto-fit VRAM" desc="Probe free GPU memory and place tensors optimally. Overrides GPU layers." changed={ch("autoFit")} hint={diff("autoFit")} />
-              <Switch
+              <SquareToggle
                 size="xs"
                 checked={effectiveAutoFit}
                 onChange={(e) => update("autoFit", e.currentTarget.checked || undefined)}
@@ -334,7 +335,7 @@ export function InferenceTuning({ presetId, isRemote, isRunning, onRestartNeeded
             {!effectiveAutoFit && (
               <div className={classes.tuningRow} data-changed={ch("cpuMoe")} data-suggested={sg("cpuMoe")}>
                 <Label name="CPU MoE experts" desc="Keep MoE expert FFN in CPU, attention on GPU. Faster for MoE models." changed={ch("cpuMoe")} />
-                <Switch size="xs" checked={effectiveCpuMoe}
+                <SquareToggle size="xs" checked={effectiveCpuMoe}
                   onChange={(e) => update("cpuMoe", e.currentTarget.checked || undefined)} />
               </div>
             )}

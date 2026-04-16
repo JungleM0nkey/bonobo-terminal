@@ -172,6 +172,7 @@ export function ChatPanel() {
               model={activeConversation?.model}
               pendingApprovals={inlineApprovals}
               contentRef={chatContentRef}
+              conversationId={activeConversationId ?? undefined}
             />
           </ChatErrorBoundary>
         </div>

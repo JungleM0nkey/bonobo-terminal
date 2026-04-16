@@ -1,6 +1,6 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { Modal, Tabs, Loader, Text, ActionIcon, Tooltip, Group } from "@mantine/core";
-import { IconTerminal, IconTopologyStar3, IconSettings, IconDownload, IconCamera, IconRefresh, IconFileDownload, IconChartDots3, IconBrain, IconMap, IconTrash, IconGauge, IconDatabase, IconScreenShare, IconPlayerStop, IconUpload, IconX, IconShieldLock, IconShield, IconFolderCode, IconPlus } from "@tabler/icons-react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Modal, Loader, Text, ActionIcon, Tooltip } from "@mantine/core";
+import { IconTerminal, IconTopologyStar3, IconDownload, IconCamera, IconRefresh, IconFileDownload, IconChartDots3, IconBrain, IconMap, IconTrash, IconGauge, IconDatabase, IconUpload, IconX, IconFolderCode, IconPlus } from "@tabler/icons-react";
 import { UpdatePanel } from "../settings/UpdatePanel";
 import type { ScreenshotsRefHandle } from "../screenshots/ScreenshotsView";
 import type { DownloadsRefHandle } from "../downloads/DownloadsView";
@@ -9,9 +9,7 @@ import { useUIStore } from "../../stores/uiStore.js";
 import { useSettingsStore } from "../../stores/settingsStore.js";
 import { fetchJson } from "../../services/api";
 import type { DistroId } from "../terminal/distroIcons";
-import { startRecording, stopRecording } from "../../services/recordingService";
-import { useVpnGateway } from "../../hooks/useVpnGateway";
-import { SvgPanZoomViewer } from "@bonobo/ui";
+import { PanelTabs, SvgPanZoomViewer } from "@bonobo/ui";
 import classes from "./RightPanel.module.css";
 
 const TerminalView = lazy(() =>
@@ -51,7 +49,6 @@ const ProjectsView = lazy(() =>
 
 export function RightPanel() {
   const activeConversationId = useConversationStore((s) => s.activeConversationId);
-  const toggleSettings = useUIStore((s) => s.toggleSettings);
   const [localDistro, setLocalDistro] = useState<DistroId>("unknown");
   const activeTab = useUIStore((s) => s.activeRightTab);
   const setActiveRightTab = useUIStore((s) => s.setActiveRightTab);
@@ -69,8 +66,6 @@ export function RightPanel() {
   const hiddenTabs = useSettingsStore((s) => s.hiddenTabs);
   const diagramPanelSvg = useUIStore((s) => s.diagramPanelSvg);
   const closeDiagramPanel = useUIStore((s) => s.closeDiagramPanel);
-  const recording = useUIStore((s) => s.recording);
-  const { proxyActive } = useVpnGateway();
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
   const toggleUpdateModal = useCallback(() => setUpdateModalOpen((v) => !v), []);
 
@@ -128,26 +123,6 @@ export function RightPanel() {
     }
   }, [activeTab]);
 
-  const handleToggleRecording = async () => {
-    if (recording) {
-      try {
-        await stopRecording();
-        useUIStore.getState().setRecording(false);
-      } catch {
-        useUIStore.getState().setRecording(false);
-      }
-    } else {
-      try {
-        await startRecording(() => {
-          useUIStore.getState().setRecording(false);
-        });
-        useUIStore.getState().setRecording(true);
-      } catch {
-        // User cancelled the permission prompt or error
-      }
-    }
-  };
-
   const placeholder = (msg: string) => (
     <div className={classes.placeholder}>
       <Text c="dimmed" size="sm">{msg}</Text>
@@ -160,135 +135,137 @@ export function RightPanel() {
     </div>
   );
 
+  // Collapse tab labels to icons when they overflow the available width,
+  // instead of letting the tab scroller overflow horizontally. Hysteresis via
+  // a recorded "full width" prevents oscillation between compact/labeled modes.
+  const tabsRootRef = useRef<HTMLDivElement | null>(null);
+  const compactState = useRef<{ compact: boolean; fullWidth: number }>({ compact: false, fullWidth: 0 });
+
+  useLayoutEffect(() => {
+    const root = tabsRootRef.current;
+    if (!root) return;
+
+    const measure = () => {
+      const scroller = root.querySelector<HTMLElement>('[class*="_tabs_"]');
+      if (!scroller) return;
+      const clientW = scroller.clientWidth;
+      const scrollW = scroller.scrollWidth;
+      const st = compactState.current;
+      if (!st.compact) {
+        if (scrollW > clientW) {
+          st.fullWidth = scrollW;
+          st.compact = true;
+          root.setAttribute("data-compact", "true");
+        }
+      } else if (clientW >= st.fullWidth) {
+        st.compact = false;
+        root.setAttribute("data-compact", "false");
+      }
+    };
+
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(root);
+
+    // Re-measure when the tab set changes (e.g. Diagram tab toggles on/off).
+    // Scope the mutation observer to the tab scroller so we don't react to
+    // tab-panel content changes.
+    const scroller = root.querySelector<HTMLElement>('[class*="_tabs_"]');
+    let mo: MutationObserver | undefined;
+    if (scroller) {
+      mo = new MutationObserver(() => {
+        compactState.current.compact = false;
+        root.setAttribute("data-compact", "false");
+        requestAnimationFrame(measure);
+      });
+      mo.observe(scroller, { childList: true });
+    }
+
+    return () => { ro.disconnect(); mo?.disconnect(); };
+  }, []);
+
   return (
-    <Tabs value={activeTab} onChange={(v) => { if (v) { setActiveRightTab(v); if (v !== "diagram") closeDiagramPanel(); } }} classNames={{ root: classes.root, panel: classes.tabPanel }}>
-      <Tabs.List className={classes.tabList}>
-        <Tabs.Tab value="terminal" leftSection={<IconTerminal size={14} />} className={classes.tab}>
+    <div ref={tabsRootRef} className={classes.tabsWrapper}>
+    <PanelTabs value={activeTab} onChange={(v) => { if (v) { setActiveRightTab(v); if (v !== "diagram") closeDiagramPanel(); } }}>
+      <PanelTabs.List
+        actions={
+          <>
+            {activeTab === "screenshots" && (
+              <PanelTabs.Actions>
+                <Tooltip label="Delete all screenshots">
+                  <ActionIcon variant="subtle" size="sm" color="orange" aria-label="Delete all screenshots" disabled={screenshotCount === 0} onClick={() => screenshotsHandleRef.current?.removeAll()}>
+                    <IconTrash size={15} stroke={1.5} />
+                  </ActionIcon>
+                </Tooltip>
+                <Tooltip label="Refresh screenshots">
+                  <ActionIcon variant="subtle" size="sm" color="teal" aria-label="Refresh screenshots" onClick={() => screenshotsRefreshRef.current?.()}>
+                    <IconRefresh size={15} stroke={1.5} />
+                  </ActionIcon>
+                </Tooltip>
+              </PanelTabs.Actions>
+            )}
+            {activeTab === "downloads" && (
+              <PanelTabs.Actions>
+                <Tooltip label="Clear all downloads">
+                  <ActionIcon variant="subtle" size="sm" color="orange" aria-label="Clear all downloads" disabled={downloadCount === 0} onClick={() => downloadsHandleRef.current?.cancelAll()}>
+                    <IconTrash size={15} stroke={1.5} />
+                  </ActionIcon>
+                </Tooltip>
+                <Tooltip label="Add download">
+                  <ActionIcon variant="subtle" size="sm" color="cyan" aria-label="Add download" onClick={() => setAddDownloadOpen(true)}>
+                    <IconFileDownload size={15} stroke={1.5} />
+                  </ActionIcon>
+                </Tooltip>
+              </PanelTabs.Actions>
+            )}
+            {activeTab === "kb" && (
+              <PanelTabs.Actions>
+                <Tooltip label="Upload document">
+                  <ActionIcon variant="subtle" size="sm" color="teal" aria-label="Upload document" onClick={() => kbUploadRef.current?.()}>
+                    <IconUpload size={15} stroke={1.5} />
+                  </ActionIcon>
+                </Tooltip>
+              </PanelTabs.Actions>
+            )}
+            {activeTab === "projects" && (
+              <PanelTabs.Actions>
+                <Tooltip label="New project">
+                  <ActionIcon variant="subtle" size="sm" color="cyan" aria-label="New project" onClick={() => projectsCreateRef.current?.()}>
+                    <IconPlus size={15} stroke={1.5} />
+                  </ActionIcon>
+                </Tooltip>
+              </PanelTabs.Actions>
+            )}
+          </>
+        }
+      >
+        <PanelTabs.Tab value="terminal" icon={<IconTerminal size={14} />} indicator={terminalHasNewOutput && activeTab !== "terminal"}>
           Terminal
-          {terminalHasNewOutput && activeTab !== "terminal" && (
-            <span className={classes.activityDot} />
-          )}
-        </Tabs.Tab>
+        </PanelTabs.Tab>
         {!hiddenTabs.includes("knowledge") && (
-          <Tabs.Tab value="knowledge" leftSection={<IconTopologyStar3 size={14} />} className={classes.tab}>
-            Graph
-          </Tabs.Tab>
+          <PanelTabs.Tab value="knowledge" icon={<IconTopologyStar3 size={14} />}>Graph</PanelTabs.Tab>
         )}
         {!hiddenTabs.includes("downloads") && (
-          <Tabs.Tab value="downloads" leftSection={<IconDownload size={14} />} className={classes.tab}>
-            Downloads
-          </Tabs.Tab>
+          <PanelTabs.Tab value="downloads" icon={<IconDownload size={14} />}>Downloads</PanelTabs.Tab>
         )}
         {!hiddenTabs.includes("screenshots") && (
-          <Tabs.Tab value="screenshots" leftSection={<IconCamera size={14} />} className={classes.tab}>
-            Screenshots
-          </Tabs.Tab>
+          <PanelTabs.Tab value="screenshots" icon={<IconCamera size={14} />}>Screenshots</PanelTabs.Tab>
         )}
         {!hiddenTabs.includes("benchmarks") && (
-          <Tabs.Tab value="benchmarks" leftSection={<IconGauge size={14} />} className={classes.tab}>
-            Benchmarks
-          </Tabs.Tab>
+          <PanelTabs.Tab value="benchmarks" icon={<IconGauge size={14} />}>Benchmarks</PanelTabs.Tab>
         )}
         {!hiddenTabs.includes("kb") && (
-          <Tabs.Tab value="kb" leftSection={<IconDatabase size={14} />} className={classes.tab}>
-            KB
-          </Tabs.Tab>
+          <PanelTabs.Tab value="kb" icon={<IconDatabase size={14} />}>KB</PanelTabs.Tab>
         )}
         {!hiddenTabs.includes("projects") && (
-          <Tabs.Tab value="projects" leftSection={<IconFolderCode size={14} />} className={classes.tab}>
-            Projects
-          </Tabs.Tab>
+          <PanelTabs.Tab value="projects" icon={<IconFolderCode size={14} />}>Projects</PanelTabs.Tab>
         )}
         {diagramPanelSvg && (
-          <Tabs.Tab value="diagram" leftSection={<IconChartDots3 size={14} />} className={classes.tab}>
-            Diagram
-          </Tabs.Tab>
+          <PanelTabs.Tab value="diagram" icon={<IconChartDots3 size={14} />}>Diagram</PanelTabs.Tab>
         )}
-        <Group gap={4} ml="auto" className={classes.actions}>
-          {activeTab === "screenshots" && (
-            <>
-              <Tooltip label="Delete all screenshots">
-                <ActionIcon variant="subtle" size="sm" color="orange" aria-label="Delete all screenshots" disabled={screenshotCount === 0} onClick={() => screenshotsHandleRef.current?.removeAll()}>
-                  <IconTrash size={15} stroke={1.5} />
-                </ActionIcon>
-              </Tooltip>
-              <Tooltip label="Refresh screenshots">
-                <ActionIcon variant="subtle" size="sm" color="teal" aria-label="Refresh screenshots" onClick={() => screenshotsRefreshRef.current?.()}>
-                  <IconRefresh size={15} stroke={1.5} />
-                </ActionIcon>
-              </Tooltip>
-            </>
-          )}
-          {activeTab === "downloads" && (
-            <>
-              <Tooltip label="Clear all downloads">
-                <ActionIcon variant="subtle" size="sm" color="orange" aria-label="Clear all downloads" disabled={downloadCount === 0} onClick={() => downloadsHandleRef.current?.cancelAll()}>
-                  <IconTrash size={15} stroke={1.5} />
-                </ActionIcon>
-              </Tooltip>
-              <Tooltip label="Add download">
-                <ActionIcon variant="subtle" size="sm" color="cyan" aria-label="Add download" onClick={() => setAddDownloadOpen(true)}>
-                  <IconFileDownload size={15} stroke={1.5} />
-                </ActionIcon>
-              </Tooltip>
-            </>
-          )}
-          {activeTab === "kb" && (
-            <Tooltip label="Upload document">
-              <ActionIcon variant="subtle" size="sm" color="teal" aria-label="Upload document" onClick={() => kbUploadRef.current?.()}>
-                <IconUpload size={15} stroke={1.5} />
-              </ActionIcon>
-            </Tooltip>
-          )}
-          {activeTab === "projects" && (
-            <Tooltip label="New project">
-              <ActionIcon variant="subtle" size="sm" color="cyan" aria-label="New project" onClick={() => projectsCreateRef.current?.()}>
-                <IconPlus size={15} stroke={1.5} />
-              </ActionIcon>
-            </Tooltip>
-          )}
-          <div className={classes.actionsDivider} />
-          <Tooltip label={recording ? "Stop recording" : "Record screen"}>
-            <ActionIcon
-              variant="subtle"
-              size="sm"
-              color={recording ? "red" : undefined}
-              aria-label={recording ? "Stop recording" : "Record screen"}
-              onClick={handleToggleRecording}
-              className={recording ? classes.recordingBtn : undefined}
-            >
-              {recording ? <IconPlayerStop size={15} stroke={1.5} /> : <IconScreenShare size={15} stroke={1.5} />}
-            </ActionIcon>
-          </Tooltip>
-          <Tooltip label={proxyActive ? "VPN proxy: ON" : "VPN proxy: OFF"}>
-            <ActionIcon
-              variant="subtle"
-              size="sm"
-              color={proxyActive ? "green" : undefined}
-              aria-label="VPN proxy settings"
-              onClick={() => {
-                useUIStore.setState({ settingsRequestedTab: "general" });
-                if (!useUIStore.getState().settingsOpen) toggleSettings();
-              }}
-              className={proxyActive ? classes.vpnActiveBtn : undefined}
-            >
-              {proxyActive ? <IconShieldLock size={15} stroke={1.5} /> : <IconShield size={15} stroke={1.5} />}
-            </ActionIcon>
-          </Tooltip>
-          <Tooltip label="ik_llama.cpp Updates">
-            <ActionIcon variant="subtle" size="sm" aria-label="Updates" onClick={toggleUpdateModal}>
-              <IconDownload size={15} stroke={1.5} />
-            </ActionIcon>
-          </Tooltip>
-          <Tooltip label="Settings">
-            <ActionIcon variant="subtle" size="sm" aria-label="Settings" onClick={toggleSettings}>
-              <IconSettings size={15} stroke={1.5} />
-            </ActionIcon>
-          </Tooltip>
-        </Group>
-      </Tabs.List>
+      </PanelTabs.List>
 
-      <Tabs.Panel value="terminal">
+      <PanelTabs.Panel value="terminal">
         {activeConversationId ? (
           <Suspense fallback={loader}>
             <TerminalView
@@ -300,10 +277,10 @@ export function RightPanel() {
         ) : (
           placeholder("Terminal will appear here once a conversation starts.")
         )}
-      </Tabs.Panel>
+      </PanelTabs.Panel>
 
       {!hiddenTabs.includes("knowledge") && (
-        <Tabs.Panel value="knowledge">
+        <PanelTabs.Panel value="knowledge">
           <div className={classes.knowledgePanel}>
             <Suspense fallback={loader}>
               {knowledgeView === "map" ? (
@@ -341,53 +318,53 @@ export function RightPanel() {
               )}
             </div>
           </div>
-        </Tabs.Panel>
+        </PanelTabs.Panel>
       )}
 
       {!hiddenTabs.includes("downloads") && (
-        <Tabs.Panel value="downloads">
+        <PanelTabs.Panel value="downloads">
           <Suspense fallback={loader}>
             <DownloadsView addModalOpen={addDownloadOpen} onAddModalClose={() => setAddDownloadOpen(false)} onHandleRef={downloadsHandleRef} onCountChange={setDownloadCount} />
           </Suspense>
-        </Tabs.Panel>
+        </PanelTabs.Panel>
       )}
 
       {!hiddenTabs.includes("screenshots") && (
-        <Tabs.Panel value="screenshots">
+        <PanelTabs.Panel value="screenshots">
           <Suspense fallback={loader}>
             <ScreenshotsView onRefreshRef={screenshotsRefreshRef} onHandleRef={screenshotsHandleRef} onCountChange={setScreenshotCount} />
           </Suspense>
-        </Tabs.Panel>
+        </PanelTabs.Panel>
       )}
 
       {!hiddenTabs.includes("benchmarks") && (
-        <Tabs.Panel value="benchmarks">
+        <PanelTabs.Panel value="benchmarks">
           <Suspense fallback={loader}>
             <BenchmarkView />
           </Suspense>
-        </Tabs.Panel>
+        </PanelTabs.Panel>
       )}
 
       {!hiddenTabs.includes("kb") && (
-        <Tabs.Panel value="kb">
+        <PanelTabs.Panel value="kb">
           <Suspense fallback={loader}>
             <KnowledgeBaseView onUploadRef={kbUploadRef} />
           </Suspense>
-        </Tabs.Panel>
+        </PanelTabs.Panel>
       )}
 
       {!hiddenTabs.includes("projects") && (
-        <Tabs.Panel value="projects">
+        <PanelTabs.Panel value="projects">
           <Suspense fallback={loader}>
             <ProjectsView onCreateRef={projectsCreateRef} />
           </Suspense>
-        </Tabs.Panel>
+        </PanelTabs.Panel>
       )}
 
       {diagramPanelSvg && (
-        <Tabs.Panel value="diagram">
+        <PanelTabs.Panel value="diagram">
           <SvgPanZoomViewer svg={diagramPanelSvg} />
-        </Tabs.Panel>
+        </PanelTabs.Panel>
       )}
 
       {/* ── Update toast (bottom-right) ── */}
@@ -416,6 +393,7 @@ export function RightPanel() {
       >
         <UpdatePanel />
       </Modal>
-    </Tabs>
+    </PanelTabs>
+    </div>
   );
 }

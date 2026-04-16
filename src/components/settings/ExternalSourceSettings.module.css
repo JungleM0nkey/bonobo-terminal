@@ -1,11 +1,11 @@
 /* ── Source list ──────────────────────────────────────────── */
 
+/* No outer border — parent SettingSection provides the box. */
 .sourceList {
   display: flex;
   flex-direction: column;
   gap: 1px;
   background: var(--mantine-color-default-border);
-  border: var(--border-default);
 }
 
 .sourceCard {

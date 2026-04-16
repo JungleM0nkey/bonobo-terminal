@@ -13,7 +13,6 @@ import {
   IconNote,
   IconChecklist,
   IconBell,
-  IconChevronDown,
 } from "@tabler/icons-react";
 import {
   fetchDocuments,
@@ -22,10 +21,9 @@ import {
   deleteDocument,
   deleteMemory,
   uploadDocument,
-  fetchKbStatus,
 } from "../../services/knowledgeService";
-import type { DocumentSummary, MemorySummary, KbStatus } from "../../services/knowledgeService";
-import { formatBytes, formatDateShort } from "@bonobo/ui";
+import type { DocumentSummary, MemorySummary } from "../../services/knowledgeService";
+import { formatBytes, formatDateShort, Scrollbar } from "@bonobo/ui";
 import { useUIStore } from "../../stores/uiStore.js";
 import { StreamingMarkdown } from "../chat/StreamingMarkdown";
 import classes from "./KnowledgeView.module.css";
@@ -178,11 +176,8 @@ interface Props {
 export function KnowledgeView({ onUploadRef }: Props = {}) {
   const [documents, setDocuments] = useState<DocumentSummary[]>([]);
   const [memories, setMemories] = useState<MemorySummary[]>([]);
-  const [uploading, setUploading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
-  const [kbStatus, setKbStatus] = useState<KbStatus | null>(null);
-  const [statsOpen, setStatsOpen] = useState(false);
   const [deleting, setDeleting] = useState<Set<string>>(new Set());
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -208,9 +203,7 @@ export function KnowledgeView({ onUploadRef }: Props = {}) {
     Promise.all([
       fetchDocuments().catch(() => null as DocumentSummary[] | null),
       fetchMemories().catch(() => null as MemorySummary[] | null),
-      fetchKbStatus().catch(() => ({ qdrant: false, embedding: { online: false, model: "" } })),
-    ]).then(([docs, mems, status]) => {
-      setKbStatus(status);
+    ]).then(([docs, mems]) => {
       const docsFailed = docs === null;
       const memsFailed = mems === null;
       if (docsFailed && memsFailed) {
@@ -252,7 +245,6 @@ export function KnowledgeView({ onUploadRef }: Props = {}) {
       const file = e.target.files?.[0];
       if (!file) return;
       e.target.value = "";
-      setUploading(true);
       try {
         await uploadDocument(file);
         const updated = await fetchDocuments();
@@ -260,8 +252,6 @@ export function KnowledgeView({ onUploadRef }: Props = {}) {
       } catch (err) {
         const msg = err instanceof Error ? err.message : "Upload failed";
         notifications.show({ title: "Upload failed", message: msg, color: "red" });
-      } finally {
-        setUploading(false);
       }
     },
     [],
@@ -354,73 +344,8 @@ export function KnowledgeView({ onUploadRef }: Props = {}) {
         onChange={handleFileChange}
       />
 
-      {/* ── Stats bar ── */}
-      <div className={classes.controlsBar}>
-        <span className={classes.statsText}>
-          {items.length} item{items.length !== 1 ? "s" : ""}
-          {uploading && " \u00b7 uploading..."}
-        </span>
-        {kbStatus && (
-          <button
-            className={classes.serviceToggle}
-            onClick={() => setStatsOpen((o) => !o)}
-            title={statsOpen ? "Hide details" : "Show details"}
-          >
-            <span className={classes.serviceDot} data-online={kbStatus.qdrant || undefined} />
-            <span className={classes.serviceDot} data-online={kbStatus.embedding.online || undefined} />
-            <span className={classes.serviceToggleLabel}>Service Details</span>
-            <IconChevronDown size={10} className={classes.serviceToggleChevron} data-open={statsOpen || undefined} />
-          </button>
-        )}
-      </div>
-
-      {/* ── Expandable service details ── */}
-      {statsOpen && kbStatus && (
-        <div className={classes.statsPanel}>
-          <div className={classes.statsGrid}>
-            {kbStatus.qdrantStats && (
-              <div className={classes.statsSection}>
-                <div className={classes.statsSectionHeader}>
-                  <span className={classes.statsSectionDot} data-online={kbStatus.qdrant || undefined} />
-                  Qdrant
-                </div>
-                <div className={classes.statsSectionBody}>
-                  <div className={classes.statsRow}><span className={classes.statsKey}>Collection</span><span className={classes.statsVal}>{kbStatus.qdrantStats.collectionName}</span></div>
-                  <div className={classes.statsRow}><span className={classes.statsKey}>Host</span><span className={classes.statsVal}>{kbStatus.qdrantStats.host.replace(/^https?:\/\//, "")}</span></div>
-                  <div className={classes.statsRow}><span className={classes.statsKey}>Points</span><span className={classes.statsVal}>{kbStatus.qdrantStats.pointCount.toLocaleString()}</span></div>
-                  <div className={classes.statsRow}><span className={classes.statsKey}>Segments</span><span className={classes.statsVal}>{kbStatus.qdrantStats.segmentCount}</span></div>
-                  <div className={classes.statsRow}><span className={classes.statsKey}>Vectors</span><span className={classes.statsVal}>{kbStatus.qdrantStats.vectorSize}-dim {kbStatus.qdrantStats.distance}</span></div>
-                  <div className={classes.statsRow}><span className={classes.statsKey}>Disk</span><span className={classes.statsVal}>{(kbStatus.qdrantStats.diskUsageBytes / (1024 * 1024)).toFixed(2)} MB</span></div>
-                </div>
-              </div>
-            )}
-            {kbStatus.embeddingStats && (
-              <div className={classes.statsSection}>
-                <div className={classes.statsSectionHeader}>
-                  <span className={classes.statsSectionDot} data-online={kbStatus.embedding.online || undefined} />
-                  Embeddings
-                </div>
-                <div className={classes.statsSectionBody}>
-                  <div className={classes.statsRow}><span className={classes.statsKey}>Model</span><span className={classes.statsVal}>{kbStatus.embeddingStats.model}</span></div>
-                  {kbStatus.embeddingStats.family && <div className={classes.statsRow}><span className={classes.statsKey}>Family</span><span className={classes.statsVal}>{kbStatus.embeddingStats.family}</span></div>}
-                  {kbStatus.embeddingStats.quantization && <div className={classes.statsRow}><span className={classes.statsKey}>Quantization</span><span className={classes.statsVal}>{kbStatus.embeddingStats.quantization}</span></div>}
-                  {kbStatus.embeddingStats.parameterSize && <div className={classes.statsRow}><span className={classes.statsKey}>Parameters</span><span className={classes.statsVal}>{kbStatus.embeddingStats.parameterSize}</span></div>}
-                  <div className={classes.statsRow}><span className={classes.statsKey}>Dimensions</span><span className={classes.statsVal}>{kbStatus.embeddingStats.dimensions}</span></div>
-                  <div className={classes.statsRow}><span className={classes.statsKey}>Host</span><span className={classes.statsVal}>{kbStatus.embeddingStats.host.replace(/^https?:\/\//, "")}</span></div>
-                  <div className={classes.statsRow}><span className={classes.statsKey}>Cache</span><span className={classes.statsVal}>{kbStatus.embeddingStats.cache.size}/{kbStatus.embeddingStats.cache.maxSize} entries</span></div>
-                  <div className={classes.statsRow}><span className={classes.statsKey}>Hit rate</span><span className={classes.statsVal}>{(kbStatus.embeddingStats.cache.hitRate * 100).toFixed(1)}% ({kbStatus.embeddingStats.cache.hits}h / {kbStatus.embeddingStats.cache.misses}m)</span></div>
-                </div>
-              </div>
-            )}
-          </div>
-          {!kbStatus.qdrantStats && !kbStatus.embeddingStats && (
-            <Text size="xs" c="dimmed" style={{ padding: "8px 0" }}>Service stats unavailable</Text>
-          )}
-        </div>
-      )}
-
       {/* ── Unified list ── */}
-      <div className={classes.list}>
+      <Scrollbar className={classes.list}>
         {loading ? (
           <div className={classes.empty}>
             <span className={classes.emptySpinner} />
@@ -460,7 +385,7 @@ export function KnowledgeView({ onUploadRef }: Props = {}) {
             ),
           )
         )}
-      </div>
+      </Scrollbar>
 
       {/* ── Document / Memory viewer modal ── */}
       <Modal
@@ -477,7 +402,7 @@ export function KnowledgeView({ onUploadRef }: Props = {}) {
         padding="md"
         classNames={{ body: classes.viewerBody }}
       >
-        <div className={classes.viewerContainer}>
+        <Scrollbar className={classes.viewerContainer} style={{ maxHeight: "75vh", height: "auto" }}>
           {viewerLoading ? (
             <div className={classes.viewerLoading}>
               <Loader size="sm" />
@@ -485,7 +410,7 @@ export function KnowledgeView({ onUploadRef }: Props = {}) {
           ) : viewerContent ? (
             <StreamingMarkdown content={viewerContent} isStreaming={false} />
           ) : null}
-        </div>
+        </Scrollbar>
       </Modal>
     </div>
   );

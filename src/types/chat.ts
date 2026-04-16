@@ -43,7 +43,13 @@ export interface McpPickerWidget {
   servers: McpServerCardData[];
 }
 
-export type WidgetData = McpPickerWidget;
+export interface ProjectPickerWidget {
+  type: "project-picker";
+  /** The user's original message — sent to the LLM after project selection. */
+  pendingMessage: string;
+}
+
+export type WidgetData = McpPickerWidget | ProjectPickerWidget;
 
 
 /** Serialize content for storage — ContentPart[] becomes JSON string */
@@ -83,6 +89,11 @@ export interface Conversation {
   messages: ChatMessage[];
   createdAt: number;
   updatedAt: number;
+  /** Explicit tab-bar sort order (lower = more left). 0 = unset (fallback to updatedAt). */
+  sortOrder: number;
+  /** Project this conversation is associated with.
+   *  undefined = not yet prompted. "none" = user skipped. Otherwise a project UUID. */
+  projectId?: string;
 }
 
 export interface ConversationMeta {

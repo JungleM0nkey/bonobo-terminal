@@ -1,10 +1,21 @@
-import { useEffect, useMemo } from "react";
-import { Group, Tooltip } from "@mantine/core";
+import { useCallback, useEffect, useMemo } from "react";
+import { ActionIcon, Group, Tooltip } from "@mantine/core";
+import {
+  IconBook2,
+  IconDownload,
+  IconPlayerStop,
+  IconScreenShare,
+  IconSettings,
+  IconShield,
+  IconShieldLock,
+} from "@tabler/icons-react";
 import { useUIStore } from "../../stores/uiStore.js";
 import { useSettingsStore } from "../../stores/settingsStore.js";
 import { fetchJson } from "../../services/api.js";
 import { useVram } from "../../hooks/useVram";
 import { useMelmboxStatus } from "../../hooks/useMelmboxStatus";
+import { useVpnGateway } from "../../hooks/useVpnGateway";
+import { startRecording, stopRecording } from "../../services/recordingService";
 import { getActiveGroups } from "../../utils/toolGroups";
 import classes from "./StatusBar.module.css";
 
@@ -62,6 +73,36 @@ export function StatusBar() {
   const toolGroups = useMemo(() => getActiveGroups(activeTools), [activeTools]);
 
   const presetProvider = useUIStore((s) => s.presetProvider);
+
+  const recording = useUIStore((s) => s.recording);
+  const toggleSettings = useUIStore((s) => s.toggleSettings);
+  const { proxyActive } = useVpnGateway();
+
+  const handleToggleRecording = useCallback(async () => {
+    if (recording) {
+      try {
+        await stopRecording();
+      } finally {
+        useUIStore.getState().setRecording(false);
+      }
+      return;
+    }
+    try {
+      await startRecording(() => useUIStore.getState().setRecording(false));
+      useUIStore.getState().setRecording(true);
+    } catch {
+      // User cancelled the permission prompt or error
+    }
+  }, [recording]);
+
+  const openVpnSettings = useCallback(() => {
+    useUIStore.setState({ settingsRequestedTab: "general" });
+    if (!useUIStore.getState().settingsOpen) toggleSettings();
+  }, [toggleSettings]);
+
+  const openUpdater = useCallback(() => {
+    window.dispatchEvent(new CustomEvent("ta:open-updater"));
+  }, []);
 
   const statusColor = presetIsRemote ? "cyan" : (LLAMA_STATUS_COLOR[llamaStatus] ?? "gray");
   const statusLabel = presetIsRemote ? "remote" : (LLAMA_STATUS_LABEL[llamaStatus] ?? llamaStatus);
@@ -139,6 +180,56 @@ export function StatusBar() {
           </span>
         </Tooltip>
       )}
+      <Group gap={2} wrap="nowrap" className={classes.actionGroup}>
+        <Tooltip label={recording ? "Stop recording" : "Record screen"} withArrow>
+          <ActionIcon
+            variant="subtle"
+            size="sm"
+            color={recording ? "red" : "gray"}
+            aria-label={recording ? "Stop recording" : "Record screen"}
+            onClick={handleToggleRecording}
+            className={recording ? classes.recordingBtn : undefined}
+          >
+            {recording ? <IconPlayerStop size={14} stroke={1.5} /> : <IconScreenShare size={14} stroke={1.5} />}
+          </ActionIcon>
+        </Tooltip>
+        <Tooltip label={proxyActive ? "VPN proxy: ON" : "VPN proxy: OFF"} withArrow>
+          <ActionIcon
+            variant="subtle"
+            size="sm"
+            color={proxyActive ? "green" : "gray"}
+            aria-label="VPN proxy settings"
+            onClick={openVpnSettings}
+            className={proxyActive ? classes.vpnActiveBtn : undefined}
+          >
+            {proxyActive ? <IconShieldLock size={14} stroke={1.5} /> : <IconShield size={14} stroke={1.5} />}
+          </ActionIcon>
+        </Tooltip>
+        <Tooltip label="ik_llama.cpp Updates" withArrow>
+          <ActionIcon variant="subtle" size="sm" color="gray" aria-label="Updates" onClick={openUpdater}>
+            <IconDownload size={14} stroke={1.5} />
+          </ActionIcon>
+        </Tooltip>
+        <Tooltip label="Settings" withArrow>
+          <ActionIcon variant="subtle" size="sm" color="gray" aria-label="Settings" onClick={toggleSettings}>
+            <IconSettings size={14} stroke={1.5} />
+          </ActionIcon>
+        </Tooltip>
+        <Tooltip label="Component library" withArrow>
+          <ActionIcon
+            component="a"
+            href="/components"
+            target="_blank"
+            rel="noopener noreferrer"
+            variant="subtle"
+            size="sm"
+            color="gray"
+            aria-label="Open component library"
+          >
+            <IconBook2 size={14} />
+          </ActionIcon>
+        </Tooltip>
+      </Group>
     </Group>
   );
 }

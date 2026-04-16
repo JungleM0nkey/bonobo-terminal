@@ -55,7 +55,6 @@
 /* Left: history table */
 .leftCol {
   flex: 1;
-  overflow-y: auto;
   overflow-x: hidden;
   border-right: 1px solid var(--mantine-color-default-border);
 }
@@ -94,7 +93,6 @@
 
 .rightColScroll {
   flex: 1;
-  overflow-y: auto;
 }
 
 /* ── Compact tuning overrides inside modal ──

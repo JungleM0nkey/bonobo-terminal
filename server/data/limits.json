@@ -20,5 +20,6 @@
   "compactionTriggerRatio": 0.6,
   "compactionTargetRatio": 0.5,
   "summaryMaxTokens": 512,
-  "chainTimeoutMs": 300000
+  "chainTimeoutMs": 300000,
+  "maxChainCodeBytes": 16384
 }

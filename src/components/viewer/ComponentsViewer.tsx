@@ -6,8 +6,8 @@ import { ViewerSidebar } from "./ViewerSidebar";
 import { ComponentPage } from "./ComponentPage";
 import { VersionDropdown } from "./VersionDropdown";
 import { findComponent } from "./manifest";
-import { resolveRemoteUrl, type ResolveMode } from "./remoteResolver";
-import { loadManifest, type ManifestModule } from "./remoteLoader";
+import type { ResolveMode } from "./remoteResolver";
+import { loadManifestByMode, type ManifestModule } from "./remoteLoader";
 import styles from "./viewer.module.css";
 
 const LOCAL_MODE = import.meta.env.VITE_BONOBO_UI_LOCAL === "1";
@@ -58,8 +58,7 @@ export function ComponentsViewer() {
     setManifest(null);
     (async () => {
       try {
-        const url = await resolveRemoteUrl(mode);
-        const m = await loadManifest(url, { fallbackToCache: true });
+        const m = await loadManifestByMode(mode, { fallbackToCache: true });
         if (loadToken.current === token) setManifest(m);
       } catch (e) {
         if (loadToken.current === token) setError(String((e as Error).message ?? e));

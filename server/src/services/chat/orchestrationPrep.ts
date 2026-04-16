@@ -416,6 +416,9 @@ export interface PreOrchestrationParams {
   samplingParams?: SamplingParams;
   /** Path to user-uploaded image (for system prompt context). */
   uploadedImagePath?: string;
+  /** Explicit project ID selected by the user in the chat UI.
+   *  When set, artifact-producing tools link files/scripts to this project. */
+  projectId?: string;
 }
 
 export interface PreOrchestrationResult {
@@ -450,7 +453,7 @@ export async function prepareOrchestration(
   | { ok: true; result: PreOrchestrationResult }
   | { ok: false; error: string }
 > {
-  const { message, conversationId, model, history } = params;
+  const { message, conversationId, model, history, projectId } = params;
 
   // --- Session setup ---
   const conv = getConversation(conversationId);
@@ -458,6 +461,10 @@ export async function prepareOrchestration(
   session.setQuery(message);
   if (!session.hasTask()) {
     session.setTask(message.slice(0, 100));
+  }
+  // Bind the user-selected project so artifact tools route files there
+  if (projectId) {
+    session.setProjectId(projectId);
   }
 
   // --- Resolve model preset and provider config ---

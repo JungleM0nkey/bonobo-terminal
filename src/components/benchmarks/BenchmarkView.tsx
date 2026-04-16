@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Text } from "@mantine/core";
 import { IconGauge, IconPlayerPlay, IconPlayerStop, IconX } from "@tabler/icons-react";
+import { Scrollbar } from "@bonobo/ui";
 import type {
   BenchmarkMode,
   BenchmarkEvent,
@@ -177,7 +178,7 @@ export function BenchmarkView() {
       ))}
 
       {/* ── Results ── */}
-      <div className={classes.resultsList}>
+      <Scrollbar className={classes.resultsList}>
         {noResults ? (
           <div className={classes.empty}>
             <IconGauge size={28} color="var(--mantine-color-gray-6)" />
@@ -261,11 +262,11 @@ export function BenchmarkView() {
             </div>
           ))
         )}
-      </div>
+      </Scrollbar>
 
       {/* ── History ── */}
       {history.length > 0 && (
-        <div className={classes.historySection}>
+        <Scrollbar className={classes.historySection}>
           <div className={classes.historyHeader}>Previous Runs</div>
           {history.map((h) => {
             // Extract short model name from full path (e.g. "/home/.../Qwen3.5-9B-Q8_0.gguf" -> "Qwen3.5-9B-Q8_0")
@@ -292,7 +293,7 @@ export function BenchmarkView() {
               </div>
             );
           })}
-        </div>
+        </Scrollbar>
       )}
     </div>
   );

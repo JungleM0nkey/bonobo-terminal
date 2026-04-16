@@ -20,6 +20,7 @@ import {
   getProjectScript,
   addProjectScript,
   updateScriptRun,
+  updateScriptContent,
   removeProjectScript,
   listProjectConversations,
   linkConversation,
@@ -191,6 +192,27 @@ projectRoutes.get("/projects/:id/files/:fileId/content", async (c) => {
   return c.json({ content, language: file.language, path: file.path, relativePath: file.relativePath });
 });
 
+// PUT /api/projects/:id/files/:fileId/content  (save file)
+projectRoutes.put("/projects/:id/files/:fileId/content", async (c) => {
+  const files = listProjectFiles(c.req.param("id"));
+  const file = files.find((f) => f.id === c.req.param("fileId"));
+  if (!file) return c.json({ error: "File not found" }, 404);
+  if (!file.exists) return c.json({ error: "File does not exist on disk" }, 404);
+
+  let body: unknown;
+  try { body = await c.req.json(); } catch { return c.json({ error: "Invalid JSON" }, 400); }
+
+  const { content } = body as { content?: string };
+  if (typeof content !== "string") return c.json({ error: "content (string) is required" }, 400);
+
+  try {
+    await Bun.write(file.path, content);
+    return c.json({ ok: true });
+  } catch (err) {
+    return c.json({ error: `Write failed: ${err}` }, 500);
+  }
+});
+
 // ---------------------------------------------------------------------------
 // Project scripts
 // ---------------------------------------------------------------------------
@@ -221,6 +243,27 @@ projectRoutes.post("/projects/:id/scripts", async (c) => {
 
   const script = addProjectScript(project.id, parsed.data);
   return c.json(script, 201);
+});
+
+// PATCH /api/projects/:id/scripts/:scriptId  (update script content)
+const patchScriptSchema = z.object({
+  content: z.string().optional(),
+  name: z.string().optional(),
+});
+
+projectRoutes.patch("/projects/:id/scripts/:scriptId", async (c) => {
+  const script = getProjectScript(c.req.param("scriptId"));
+  if (!script || script.projectId !== c.req.param("id")) return c.json({ error: "Not found" }, 404);
+
+  let body: unknown;
+  try { body = await c.req.json(); } catch { return c.json({ error: "Invalid JSON" }, 400); }
+
+  const parsed = patchScriptSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: "Invalid request", details: parsed.error.flatten() }, 400);
+
+  const updated = updateScriptContent(script.id, parsed.data);
+  if (!updated) return c.json({ error: "Update failed" }, 500);
+  return c.json(updated);
 });
 
 // POST /api/projects/:id/scripts/:scriptId/run

@@ -105,6 +105,7 @@ async function tryYtdlpFallback(
 export async function tryMcpTool(
   convId: string,
   toolCall: ToolCall,
+  options?: { skipApproval?: boolean },
 ): Promise<ToolResult | null> {
   const cached = mcpClient.getCachedTools();
 
@@ -114,8 +115,8 @@ export async function tryMcpTool(
   );
   if (!mcpTool) return null;
 
-  // MCP tools default to read -- check approval if the risk tier says otherwise
-  if (needsApproval(toolCall.name, toolCall.arguments)) {
+  // MCP tools default to read -- check approval unless skipApproval is set
+  if (!options?.skipApproval && needsApproval(toolCall.name, toolCall.arguments)) {
     const riskTier = getRiskTier(toolCall.name, toolCall.arguments);
     const approved = await requestApproval(convId, toolCall, riskTier);
 

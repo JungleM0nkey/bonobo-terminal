@@ -1,0 +1,259 @@
+- generic [ref=e3]:
+  - complementary [ref=e4]:
+    - generic [ref=e6]:
+      - generic [ref=e7]: "@bonobo/ui"
+      - link "Back" [ref=e8] [cursor=pointer]:
+        - /url: /
+    - textbox "Filter components..." [ref=e12]
+    - generic [ref=e13]:
+      - generic [ref=e14]: Inputs
+      - link "CopyIconButton" [ref=e15] [cursor=pointer]:
+        - /url: /components/copy-icon-button
+        - generic [ref=e16]: CopyIconButton
+      - link "DirectoryPicker" [ref=e17] [cursor=pointer]:
+        - /url: /components/directory-picker
+        - generic [ref=e18]: DirectoryPicker
+      - link "FileAttachmentChip" [ref=e19] [cursor=pointer]:
+        - /url: /components/file-attachment-chip
+        - generic [ref=e20]: FileAttachmentChip
+      - link "McpServerPicker" [ref=e21] [cursor=pointer]:
+        - /url: /components/mcp-server-picker
+        - generic [ref=e22]: McpServerPicker
+      - link "PathChip" [ref=e23] [cursor=pointer]:
+        - /url: /components/path-chip
+        - generic [ref=e24]: PathChip
+      - link "SlashCommandMenu" [ref=e25] [cursor=pointer]:
+        - /url: /components/slash-command-menu
+        - generic [ref=e26]: SlashCommandMenu
+      - link "TerminalSearch" [ref=e27] [cursor=pointer]:
+        - /url: /components/terminal-search
+        - generic [ref=e28]: TerminalSearch
+    - generic [ref=e29]:
+      - generic [ref=e30]: Display
+      - link "AuthErrorBlock" [ref=e31] [cursor=pointer]:
+        - /url: /components/auth-error-block
+        - generic [ref=e32]: AuthErrorBlock
+      - link "ErrorBlock" [ref=e33] [cursor=pointer]:
+        - /url: /components/error-block
+        - generic [ref=e34]: ErrorBlock
+      - link "MessageSkeleton" [ref=e35] [cursor=pointer]:
+        - /url: /components/message-skeleton
+        - generic [ref=e36]: MessageSkeleton
+      - link "SourcesBlock" [ref=e37] [cursor=pointer]:
+        - /url: /components/sources-block
+        - generic [ref=e38]: SourcesBlock
+      - link "StreamingMarkdown" [ref=e39] [cursor=pointer]:
+        - /url: /components/streaming-markdown
+        - generic [ref=e40]: StreamingMarkdown
+      - link "ThinkingBlock" [ref=e41] [cursor=pointer]:
+        - /url: /components/thinking-block
+        - generic [ref=e42]: ThinkingBlock
+      - link "ToolCallCard" [ref=e43] [cursor=pointer]:
+        - /url: /components/tool-call-card
+        - generic [ref=e44]: ToolCallCard
+      - link "ToolCallGroup" [ref=e45] [cursor=pointer]:
+        - /url: /components/tool-call-group
+        - generic [ref=e46]: ToolCallGroup
+      - link "ToolCallInline" [ref=e47] [cursor=pointer]:
+        - /url: /components/tool-call-inline
+        - generic [ref=e48]: ToolCallInline
+    - generic [ref=e49]:
+      - generic [ref=e50]: Layout
+      - link "ChatSidebar" [ref=e51] [cursor=pointer]:
+        - /url: /components/chat-sidebar
+        - generic [ref=e52]: ChatSidebar
+      - link "CollapsibleSection" [ref=e53] [cursor=pointer]:
+        - /url: /components/collapsible-section
+        - generic [ref=e54]: CollapsibleSection
+      - link "ErrorBoundary" [ref=e55] [cursor=pointer]:
+        - /url: /components/error-boundary
+        - generic [ref=e56]: ErrorBoundary
+      - link "ModalPortal" [ref=e57] [cursor=pointer]:
+        - /url: /components/modal-portal
+        - generic [ref=e58]: ModalPortal
+      - link "NavSidebar" [ref=e59] [cursor=pointer]:
+        - /url: /components/nav-sidebar
+        - generic [ref=e60]: NavSidebar
+      - link "PageHeader" [ref=e61] [cursor=pointer]:
+        - /url: /components/page-header
+        - generic [ref=e62]: PageHeader
+      - link "SplitPaneShell" [ref=e63] [cursor=pointer]:
+        - /url: /components/split-pane-shell
+        - generic [ref=e64]: SplitPaneShell
+    - generic [ref=e65]:
+      - generic [ref=e66]: Status
+      - link "CrashHistoryPanel" [ref=e67] [cursor=pointer]:
+        - /url: /components/crash-history-panel
+        - generic [ref=e68]: CrashHistoryPanel
+      - link "ModelStatusBanner" [ref=e69] [cursor=pointer]:
+        - /url: /components/model-status-banner
+        - generic [ref=e70]: ModelStatusBanner
+      - link "ResourceBar" [ref=e71] [cursor=pointer]:
+        - /url: /components/resource-bar
+        - generic [ref=e72]: ResourceBar
+      - link "SudoPrompt" [ref=e73] [cursor=pointer]:
+        - /url: /components/sudo-prompt
+        - generic [ref=e74]: SudoPrompt
+      - link "ThemeToggle" [ref=e75] [cursor=pointer]:
+        - /url: /components/theme-toggle
+        - generic [ref=e76]: ThemeToggle
+    - generic [ref=e77]:
+      - generic [ref=e78]: Specialized
+      - link "DistroWatermark" [ref=e79] [cursor=pointer]:
+        - /url: /components/distro-watermark
+        - generic [ref=e80]: DistroWatermark
+      - link "DownloadItemRow" [ref=e81] [cursor=pointer]:
+        - /url: /components/download-item-row
+        - generic [ref=e82]: DownloadItemRow
+      - link "KnowledgeMap" [ref=e83] [cursor=pointer]:
+        - /url: /components/knowledge-map
+        - generic [ref=e84]: KnowledgeMap
+      - link "MemoryGraph" [ref=e85] [cursor=pointer]:
+        - /url: /components/memory-graph
+        - generic [ref=e86]: MemoryGraph
+      - link "PolyIcons" [ref=e87] [cursor=pointer]:
+        - /url: /components/poly-icons
+        - generic [ref=e88]: PolyIcons
+      - link "PresetCard" [ref=e89] [cursor=pointer]:
+        - /url: /components/preset-card
+        - generic [ref=e90]: PresetCard
+      - link "PresetGrid" [ref=e91] [cursor=pointer]:
+        - /url: /components/preset-grid
+        - generic [ref=e92]: PresetGrid
+      - link "ProviderGroup" [ref=e93] [cursor=pointer]:
+        - /url: /components/provider-group
+        - generic [ref=e94]: ProviderGroup
+      - link "ResourcesOverlay" [ref=e95] [cursor=pointer]:
+        - /url: /components/resources-overlay
+        - generic [ref=e96]: ResourcesOverlay
+      - link "ScreenshotItemRow" [ref=e97] [cursor=pointer]:
+        - /url: /components/screenshot-item-row
+        - generic [ref=e98]: ScreenshotItemRow
+      - link "SvgPanZoomViewer" [ref=e99] [cursor=pointer]:
+        - /url: /components/svg-pan-zoom-viewer
+        - generic [ref=e100]: SvgPanZoomViewer
+      - link "TerminalThemes" [ref=e101] [cursor=pointer]:
+        - /url: /components/terminal-themes
+        - generic [ref=e102]: TerminalThemes
+      - link "ToolResults" [ref=e103] [cursor=pointer]:
+        - /url: /components/tool-results
+        - generic [ref=e104]: ToolResults
+  - main [ref=e105]:
+    - generic [ref=e106]:
+      - generic [ref=e107]:
+        - generic [ref=e108]: Display
+        - heading "ToolCallCard" [level=1] [ref=e110]
+        - paragraph [ref=e111]: Full-width card summarizing a tool invocation.
+      - generic [ref=e112]:
+        - generic [ref=e114]: AllTiers
+        - generic [ref=e116]:
+          - generic [ref=e118]:
+            - generic [ref=e120]:
+              - paragraph [ref=e121]: read_file
+              - generic [ref=e122]:
+                - img [ref=e124]
+                - generic [ref=e127]: read
+            - generic [ref=e128]: "{ \"path\": \"/etc/hostname\" }"
+            - generic [ref=e129]:
+              - button "Approve" [ref=e130] [cursor=pointer]:
+                - generic [ref=e132]: Approve
+              - button "Deny" [ref=e133] [cursor=pointer]:
+                - generic [ref=e135]: Deny
+          - generic [ref=e137]:
+            - generic [ref=e139]:
+              - paragraph [ref=e140]: write_file
+              - generic [ref=e141]:
+                - img [ref=e143]
+                - generic [ref=e145]: write
+            - generic [ref=e146]: "{ \"path\": \"/tmp/test.txt\", \"content\": \"hello\" }"
+            - generic [ref=e147]:
+              - button "Approve" [ref=e148] [cursor=pointer]:
+                - generic [ref=e150]: Approve
+              - button "Deny" [ref=e151] [cursor=pointer]:
+                - generic [ref=e153]: Deny
+          - generic [ref=e155]:
+            - generic [ref=e157]:
+              - paragraph [ref=e158]: exec_command
+              - generic [ref=e159]:
+                - img [ref=e161]
+                - generic [ref=e163]: execute
+            - generic [ref=e164]: "{ \"command\": \"ls -la /home\" }"
+            - generic [ref=e165]:
+              - button "Approve" [ref=e166] [cursor=pointer]:
+                - generic [ref=e168]: Approve
+              - button "Deny" [ref=e169] [cursor=pointer]:
+                - generic [ref=e171]: Deny
+          - generic [ref=e173]:
+            - generic [ref=e175]:
+              - paragraph [ref=e176]: exec_command
+              - generic [ref=e177]:
+                - img [ref=e179]
+                - generic [ref=e181]: destructive
+            - generic [ref=e182]: "{ \"command\": \"rm -rf /tmp/old-builds\" }"
+            - generic [ref=e183]:
+              - button "Approve" [ref=e184] [cursor=pointer]:
+                - generic [ref=e186]: Approve
+              - button "Deny" [ref=e187] [cursor=pointer]:
+                - generic [ref=e189]: Deny
+        - button "Show code" [ref=e191] [cursor=pointer]:
+          - generic [ref=e192]:
+            - img [ref=e193]
+            - generic [ref=e197]: Show code
+            - img [ref=e198]
+      - generic [ref=e200]:
+        - generic [ref=e202]: DestructiveTier
+        - generic [ref=e205]:
+          - generic [ref=e207]:
+            - paragraph [ref=e208]: exec_command
+            - generic [ref=e209]:
+              - img [ref=e211]
+              - generic [ref=e213]: destructive
+          - generic [ref=e214]: "{ \"command\": \"rm -rf /tmp/old-builds\" }"
+          - generic [ref=e215]:
+            - button "Approve" [ref=e216] [cursor=pointer]:
+              - generic [ref=e218]: Approve
+            - button "Deny" [ref=e219] [cursor=pointer]:
+              - generic [ref=e221]: Deny
+        - button "Show code" [ref=e223] [cursor=pointer]:
+          - generic [ref=e224]:
+            - img [ref=e225]
+            - generic [ref=e229]: Show code
+            - img [ref=e230]
+      - generic [ref=e232]:
+        - generic [ref=e234]: ExecuteTier
+        - generic [ref=e237]:
+          - generic [ref=e239]:
+            - paragraph [ref=e240]: exec_command
+            - generic [ref=e241]:
+              - img [ref=e243]
+              - generic [ref=e245]: execute
+          - generic [ref=e246]: "{ \"command\": \"ls -la /home\" }"
+          - generic [ref=e247]:
+            - button "Approve" [ref=e248] [cursor=pointer]:
+              - generic [ref=e250]: Approve
+            - button "Deny" [ref=e251] [cursor=pointer]:
+              - generic [ref=e253]: Deny
+        - button "Show code" [ref=e255] [cursor=pointer]:
+          - generic [ref=e256]:
+            - img [ref=e257]
+            - generic [ref=e261]: Show code
+            - img [ref=e262]
+      - generic [ref=e264]:
+        - generic [ref=e266]: ReadTier
+        - generic [ref=e269]:
+          - generic [ref=e271]:
+            - paragraph [ref=e272]: read_file
+            - generic [ref=e273]:
+              - img [ref=e275]
+              - generic [ref=e278]: read
+          - generic [ref=e279]: "{ \"path\": \"/etc/hostname\" }"
+          - generic [ref=e280]:
+            - button "Approve" [ref=e281] [cursor=pointer]:
+              - generic [ref=e283]: Approve
+            - button "Deny" [ref=e284] [cursor=pointer]:
+              - generic [ref=e286]: Deny
+        - button "Show code" [ref=e288] [cursor=pointer]:
+          - generic [ref=e289]:
+            - img [ref=e290]
+            - generic [ref=e294]: Show code
+            - img [ref=e295]

@@ -1,6 +1,7 @@
 import { useRef, useEffect, useCallback, type Ref } from "react";
-import { Stack, ScrollArea } from "@mantine/core";
+import { Stack } from "@mantine/core";
 import { IconChevronsDown, IconChevronsUp } from "@tabler/icons-react";
+import { Scrollbar } from "@bonobo/ui";
 import { ChatMessage } from "./ChatMessage";
 import type { ChatMessage as ChatMessageType, InlineToolCall } from "../../types/chat";
 import type { RiskTier } from "../../types/tools";
@@ -20,9 +21,11 @@ interface ChatMessagesProps {
   pendingApprovals?: PendingApprovalEntry[];
   /** Ref to the inner content container (for screenshot capture) */
   contentRef?: Ref<HTMLDivElement>;
+  /** Passed to widgets inside messages that need to reference the conversation. */
+  conversationId?: string;
 }
 
-export function ChatMessages({ messages, streamingMessageId, model, pendingApprovals, contentRef }: ChatMessagesProps) {
+export function ChatMessages({ messages, streamingMessageId, model, pendingApprovals, contentRef, conversationId }: ChatMessagesProps) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const userScrolledUp = useRef(false);
   const lastScrollTime = useRef(0);
@@ -171,16 +174,10 @@ export function ChatMessages({ messages, streamingMessageId, model, pendingAppro
 
   return (
     <div style={{ position: "relative", height: "100%" }}>
-      <ScrollArea
-        h="100%"
+      <Scrollbar
         viewportRef={viewportRef}
-        type="auto"
-        onScrollPositionChange={handleScroll}
-        scrollbarSize="14px"
-        classNames={{
-          scrollbar: classes.scrollbar,
-          thumb: classes.thumb,
-        }}
+        onScroll={handleScroll}
+        className={classes.chatScroll}
       >
         <Stack gap={0} ref={contentRef}>
           {messages.map((msg, idx) => (
@@ -190,11 +187,12 @@ export function ChatMessages({ messages, streamingMessageId, model, pendingAppro
                 isStreaming={msg.id === streamingMessageId}
                 model={model}
                 pendingApprovals={msg.id === lastAssistantId ? pendingApprovals : undefined}
+                conversationId={conversationId}
               />
             </div>
           ))}
         </Stack>
-      </ScrollArea>
+      </Scrollbar>
       <button
         type="button"
         className={`${classes.scrollBtn} ${classes.scrollBtnTop}`}

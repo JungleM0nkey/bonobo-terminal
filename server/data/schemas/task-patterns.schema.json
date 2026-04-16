@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Task Patterns",
+  "description": "Step-by-step guides injected into the system prompt when trigger keywords match the user message.",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "required": ["id", "name", "triggers", "prompt"],
+    "additionalProperties": false,
+    "properties": {
+      "id": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]*$",
+        "description": "Unique identifier for the task pattern (kebab-case)."
+      },
+      "name": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Human-readable name shown in diagnostics and UI."
+      },
+      "triggers": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": "Trigger words matched against the user message to activate this pattern. An empty array means the pattern is keyword-only."
+      },
+      "keywords": {
+        "type": "string",
+        "description": "Optional regex pattern for secondary keyword matching when triggers alone are not sufficient."
+      },
+      "prompt": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Markdown guide injected into the system prompt when the pattern activates. Subject to the 600-token cap."
+      },
+      "enabled": {
+        "type": "boolean",
+        "default": true,
+        "description": "Whether the pattern is active. Defaults to true when omitted."
+      }
+    }
+  }
+}

@@ -72,4 +72,25 @@
   background: var(--mantine-color-red-5);
 }
 
+.actionGroup {
+  margin-left: 4px;
+}
+
+.recordingBtn {
+  animation: recordPulse 1.5s ease-in-out infinite;
+}
+
+@keyframes recordPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+.vpnActiveBtn {
+  animation: vpnGlow 2s ease-in-out infinite;
+}
+
+@keyframes vpnGlow {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.6; }
+}
 

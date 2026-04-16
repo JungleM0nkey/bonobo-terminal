@@ -102,7 +102,7 @@ export function ModelPicker({ onSelect }: ModelPickerProps) {
         </button>
       </div>
 
-      <div className={classes.pickerList}>
+      <div className={`${classes.pickerList} bonobo-scrollbar-thin`}>
         {tab === "local" ? (
           localPresets.length === 0 ? (
             <div className={classes.pickerEmpty}>No local models configured</div>

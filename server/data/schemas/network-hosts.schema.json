@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "network-hosts.schema.json",
+  "title": "Network Hosts",
+  "description": "Registry of network hosts and their services used by bonobo-terminal.",
+  "type": "object",
+  "required": ["hosts"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Path to this JSON Schema file."
+    },
+    "hosts": {
+      "type": "array",
+      "description": "List of network hosts.",
+      "items": { "$ref": "#/$defs/NetworkHost" }
+    }
+  },
+  "$defs": {
+    "NetworkHost": {
+      "type": "object",
+      "required": ["id", "label", "hostname", "role", "services"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the host."
+        },
+        "label": {
+          "type": "string",
+          "description": "Human-readable display name."
+        },
+        "hostname": {
+          "type": "string",
+          "description": "Hostname or IP address."
+        },
+        "role": {
+          "type": "string",
+          "description": "Role of the host (e.g. workstation, inference-server, network-appliance)."
+        },
+        "os": {
+          "type": "string",
+          "description": "Operating system name and version."
+        },
+        "hardware": {
+          "type": "string",
+          "description": "Hardware summary (CPU, RAM, GPU)."
+        },
+        "services": {
+          "type": "array",
+          "description": "Services running on this host.",
+          "items": { "$ref": "#/$defs/NetworkService" }
+        }
+      }
+    },
+    "NetworkService": {
+      "type": "object",
+      "required": ["name", "port"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Service display name."
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535,
+          "description": "TCP port number."
+        },
+        "protocol": {
+          "type": "string",
+          "description": "Protocol identifier (defaults to \"http\").",
+          "examples": ["http", "mcp-streamable-http"]
+        },
+        "healthPath": {
+          "type": "string",
+          "description": "HTTP path for health checks (e.g. \"/health\")."
+        },
+        "apiSpecPath": {
+          "type": "string",
+          "description": "Path to OpenAPI/Swagger spec (enables ocli profile suggestions)."
+        },
+        "apiLabel": {
+          "type": "string",
+          "description": "Human-readable API type label (e.g. \"Gitea REST API\")."
+        }
+      }
+    }
+  }
+}

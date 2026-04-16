@@ -6,11 +6,11 @@ import {
   IconSettings,
   IconPlus,
   IconChevronDown,
-  IconChevronRight,
   IconCloud,
   IconTools,
   IconVideo,
   IconBrain,
+  IconDatabase,
 } from "@tabler/icons-react";
 import { ModelPanel } from "./ModelPanel";
 import { ExternalSourceSettings } from "./ExternalSourceSettings";
@@ -20,11 +20,13 @@ import { ToolBudgetBar } from "./ToolBudgetBar";
 import { VideoModelSelector } from "./VideoModelSelector";
 import { AgentsPanel } from "./AgentsPanel";
 import { GeneralSettingsTab } from "./GeneralSettingsTab";
+import { KbPanel } from "./KbPanel";
+import { SettingSection, SettingSectionAddBtn } from "./SettingSection";
 import { useUIStore } from "../../stores/uiStore.js";
 import { onAuthRequired } from "../../utils/events.js";
 import classes from "./SettingsDrawer.module.css";
 
-type SettingsTab = "local" | "remote" | "toolbox" | "agents" | "general";
+type SettingsTab = "local" | "remote" | "toolbox" | "agents" | "kb" | "general";
 
 type TabDef = { id: SettingsTab; label: string; icon: React.ReactNode };
 
@@ -36,6 +38,7 @@ const INFERENCE_TABS: TabDef[] = [
 const OTHER_TABS: TabDef[] = [
   { id: "toolbox", label: "Toolbox", icon: <IconTools size={14} /> },
   { id: "agents", label: "Agents", icon: <IconBrain size={14} /> },
+  { id: "kb", label: "KB", icon: <IconDatabase size={14} /> },
   { id: "general", label: "General", icon: <IconSettings size={14} /> },
 ];
 
@@ -48,7 +51,7 @@ export function SettingsDrawer() {
   // Apply requested tab when settings opens with a specific tab target
   useEffect(() => {
     if (settingsOpen && settingsRequestedTab) {
-      const valid: SettingsTab[] = ["local", "remote", "toolbox", "agents", "general"];
+      const valid: SettingsTab[] = ["local", "remote", "toolbox", "agents", "kb", "general"];
       if (valid.includes(settingsRequestedTab as SettingsTab)) {
         setActiveTab(settingsRequestedTab as SettingsTab);
       }
@@ -60,7 +63,6 @@ export function SettingsDrawer() {
   const inferenceRef = useRef<HTMLDivElement>(null);
   const [sourceModalOpen, setSourceModalOpen] = useState(false);
   const [infraModalOpen, setInfraModalOpen] = useState(false);
-  const [infraCollapsed, setInfraCollapsed] = useState(true);
   const [activeTriggers, setActiveTriggers] = useState<string[]>([]);
 
   const isInferenceTab = activeTab === "local" || activeTab === "remote";
@@ -171,101 +173,59 @@ export function SettingsDrawer() {
       </div>
 
       {/* ── Tab content ──────────────────────────────────── */}
-      <div className={classes.content}>
+      <div className={`${classes.content} bonobo-scrollbar-thin`}>
         {activeTab === "local" && <ModelPanel mode="local" />}
         {activeTab === "remote" && <ModelPanel mode="remote" />}
 
         {activeTab === "toolbox" && (
           <>
-            {/* Tool Budget Bar */}
             <ToolBudgetBar onTriggersLoaded={handleTriggersLoaded} />
 
-            <div className={classes.sectionDivider} />
+            <SettingSection icon={<IconVideo size={12} />} title="Video Model">
+              <VideoModelSelector />
+            </SettingSection>
 
-            {/* Video Model */}
-            <div className={classes.sectionRow}>
-              <div className={classes.sectionLabel}>
-                <span className={classes.sectionLabelIcon}><IconVideo size={13} /></span>
-                Video Model
-              </div>
-            </div>
-            <VideoModelSelector />
+            <SettingSection icon={<IconTools size={12} />} title="Built-in Tools">
+              <BuiltinToolsSection activeTriggers={activeTriggers} />
+            </SettingSection>
 
-            <div className={classes.sectionDivider} />
-
-            {/* Built-in Tools */}
-            <div className={classes.sectionRow}>
-              <div className={classes.sectionLabel}>
-                <span className={classes.sectionLabelIcon}><IconTools size={13} /></span>
-                Built-in Tools
-              </div>
-            </div>
-            <BuiltinToolsSection activeTriggers={activeTriggers} />
-
-            <div className={classes.sectionDivider} />
-
-            {/* External Sources (merged MCP + CLI) */}
-            <div className={classes.sectionRow}>
-              <div className={classes.sectionLabel}>
-                <span className={classes.sectionLabelIcon}><IconCloud size={13} /></span>
-                External Sources
-              </div>
-              <button
-                type="button"
-                className={classes.addIconBtn}
-                onClick={() => setSourceModalOpen(true)}
-                title="Add tool source"
-              >
-                <IconPlus size={12} />
-              </button>
-            </div>
-            <ExternalSourceSettings
-              addModalOpen={sourceModalOpen}
-              onCloseAddModal={() => setSourceModalOpen(false)}
-            />
-
-            <div className={classes.sectionDivider} />
-
-            {/* Infrastructure (SSH) — collapsed by default */}
-            <div className={classes.sectionRow}>
-              <div
-                className={classes.sectionLabel}
-                style={{ cursor: "pointer" }}
-                onClick={() => setInfraCollapsed((c) => !c)}
-              >
-                <span className={classes.sectionLabelIcon}>
-                  <IconChevronRight
-                    size={10}
-                    style={{
-                      transition: "transform 80ms ease",
-                      transform: infraCollapsed ? "none" : "rotate(90deg)",
-                    }}
-                  />
-                </span>
-                <span className={classes.sectionLabelIcon}><IconServer size={13} /></span>
-                Infrastructure
-              </div>
-              {!infraCollapsed && (
-                <button
-                  type="button"
-                  className={classes.addIconBtn}
-                  onClick={() => setInfraModalOpen(true)}
-                  title="Add server"
-                >
+            <SettingSection
+              icon={<IconCloud size={12} />}
+              title="External Sources"
+              action={
+                <SettingSectionAddBtn onClick={() => setSourceModalOpen(true)} title="Add tool source">
                   <IconPlus size={12} />
-                </button>
-              )}
-            </div>
-            {!infraCollapsed && (
+                </SettingSectionAddBtn>
+              }
+            >
+              <ExternalSourceSettings
+                addModalOpen={sourceModalOpen}
+                onCloseAddModal={() => setSourceModalOpen(false)}
+              />
+            </SettingSection>
+
+            <SettingSection
+              icon={<IconServer size={12} />}
+              title="Infrastructure"
+              collapsible
+              defaultOpen={false}
+              action={
+                <SettingSectionAddBtn onClick={() => setInfraModalOpen(true)} title="Add server">
+                  <IconPlus size={12} />
+                </SettingSectionAddBtn>
+              }
+            >
               <InfrastructureSettings
                 addModalOpen={infraModalOpen}
                 onCloseAddModal={() => setInfraModalOpen(false)}
               />
-            )}
+            </SettingSection>
           </>
         )}
 
         {activeTab === "agents" && <AgentsPanel />}
+
+        {activeTab === "kb" && <KbPanel />}
 
         {activeTab === "general" && <GeneralSettingsTab />}
       </div>

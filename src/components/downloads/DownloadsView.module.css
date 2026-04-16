@@ -19,7 +19,6 @@
 
 .list {
   flex: 1;
-  overflow-y: auto;
 }
 
 /* ── Row animations ─────────────────────────────────────────── */
@@ -241,8 +240,6 @@
 }
 
 .viewerContainer {
-  max-height: 75vh;
-  overflow-y: auto;
   padding: 16px 20px;
   font-size: 13px;
 }

@@ -1,60 +1,3 @@
-.root {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  overflow: hidden;
-}
-
-.tabList {
-  flex-shrink: 0;
-  min-height: 35px;
-  border-bottom: 1px solid var(--mantine-color-default-border);
-}
-
-.tab {
-  font-size: var(--mantine-font-size-xs);
-  padding: 7px 12px;
-  color: light-dark(
-    var(--mantine-color-gray-5),
-    var(--mantine-color-dark-3)
-  );
-  background: light-dark(
-    rgba(0, 0, 0, 0.03),
-    rgba(255, 255, 255, 0.02)
-  );
-  transition: color 40ms ease, background 40ms ease;
-
-  &:hover {
-    color: var(--mantine-color-text);
-    background: light-dark(
-      var(--mantine-color-gray-1),
-      rgba(255, 255, 255, 0.04)
-    );
-  }
-
-  &[data-active] {
-    color: var(--mantine-color-text);
-    background: none;
-  }
-}
-
-.actions {
-  padding-right: 8px;
-}
-
-.actionsDivider {
-  width: 1px;
-  height: 14px;
-  background: var(--mantine-color-default-border);
-  margin: 0 2px;
-}
-
-.tabPanel {
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-}
-
 .placeholder {
   display: flex;
   align-items: center;
@@ -62,21 +5,30 @@
   height: 100%;
 }
 
-/* ── Terminal activity dot ──────────────────────────────────── */
+/* ── Right-panel tab overflow handling ──────────────────────
+   The @bonobo/ui PanelTabs header sets the tab scroller to
+   `overflow-x: auto`. We suppress the scrollbar and, when the
+   JS-driven compact mode is active (see RightPanel.tsx), hide
+   the tab labels so only icons show. */
 
-.activityDot {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--mantine-color-cyan-5);
-  margin-left: 6px;
-  animation: dotPulse 1.5s ease-in-out infinite;
+.tabsWrapper {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
 }
 
-@keyframes dotPulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.4; transform: scale(0.8); }
+.tabsWrapper [class*="_tabs_"] {
+  overflow-x: hidden !important;
+}
+
+.tabsWrapper[data-compact="true"] :global(.mantine-Tabs-tabLabel) {
+  display: none;
+}
+
+.tabsWrapper[data-compact="true"] :global(.mantine-Tabs-tabSection[data-position="left"]) {
+  margin-right: 0;
 }
 
 /* ── Knowledge + Memory combined panel ──────────────────────── */

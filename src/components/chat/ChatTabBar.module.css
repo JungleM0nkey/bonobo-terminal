@@ -12,18 +12,25 @@
   flex: 1;
   min-width: 0;
   overflow-x: auto;
-  scrollbar-width: none;
-
-  &::-webkit-scrollbar {
-    display: none;
-  }
 }
 
-/* ── Tab wrapper (positions context menu) ──────────────────── */
+/* ── Tab wrapper (positions context menu + drop indicator) ── */
 
 .tabWrapper {
   position: relative;
   flex-shrink: 0;
+}
+
+/* Hairline separator between adjacent tabs (only when not showing drop indicator) */
+.tabWrapper + .tabWrapper:not([data-drop-left]):not([data-drop-right])::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 100%;
+  background: var(--mantine-color-default-border);
+  z-index: 1;
 }
 
 /* ── Individual tab ──────────────────────────────────────────── */
@@ -70,6 +77,94 @@
   &[data-active] .tabClose {
     opacity: 1;
   }
+}
+
+/* ── Drag-reorder visual feedback ─────────────────────────── */
+
+/* Tab being dragged: reduce opacity */
+.tab[data-dragging] {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+/* Drop indicator: 2px colored bar on the side of the target tab */
+.tabWrapper[data-drop-left]::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: 0;
+  width: 2px;
+  height: 100%;
+  background: var(--mantine-primary-color-filled);
+  z-index: 2;
+  border-radius: 0;
+}
+
+.tabWrapper[data-drop-right]::after {
+  content: "";
+  position: absolute;
+  right: -1px;
+  top: 0;
+  width: 2px;
+  height: 100%;
+  background: var(--mantine-primary-color-filled);
+  z-index: 2;
+  border-radius: 0;
+}
+
+/* ── Dock-back ghost tab (floating window dragged over tab bar) ─── */
+
+.ghostTab {
+  display: flex;
+  align-items: center;
+  padding: 7px 10px;
+  border: 1px dashed var(--mantine-primary-color-filled);
+  border-bottom: 2px solid var(--mantine-primary-color-filled);
+  margin-bottom: -1px;
+  background: light-dark(
+    color-mix(in srgb, var(--mantine-color-blue-5) 10%, transparent),
+    color-mix(in srgb, var(--mantine-color-blue-5) 14%, transparent)
+  );
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--mantine-primary-color-filled);
+  white-space: nowrap;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  flex-shrink: 0;
+  animation: ghostPulse 700ms ease-in-out infinite alternate;
+}
+
+@keyframes ghostPulse {
+  from { opacity: 0.55; }
+  to   { opacity: 1; }
+}
+
+/* Tab bar glow when a floating window is hovering over it */
+.tabs[data-dock-over] {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mantine-primary-color-filled) 50%, transparent);
+}
+
+/* Ghost tab that follows the pointer during tear-off */
+.tabDragGhost {
+  position: fixed;
+  z-index: 500;
+  padding: 5px 12px;
+  background: light-dark(
+    var(--mantine-color-gray-1),
+    var(--mantine-color-dark-6)
+  );
+  border: 1px solid var(--mantine-primary-color-filled);
+  border-radius: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--mantine-color-text);
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  pointer-events: none;
+  opacity: 0.9;
 }
 
 /* When context menu is open, keep tab visually highlighted */
@@ -190,6 +285,7 @@
   font-family: var(--font-mono);
   font-size: 11px;
   color: inherit;
+  text-align: left;
   transition: background 40ms ease;
   position: relative;
   overflow: hidden;
@@ -327,9 +423,6 @@
   border: var(--border-default);
   background: var(--mantine-color-default-border);
   max-height: 200px;
-  overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.1) transparent;
 }
 
 .modalListRow {

@@ -17,6 +17,9 @@ export async function resolveRemoteUrl(
   opts: ResolveOpts = {},
 ): Promise<string> {
   if (mode === "local") {
+    // Fallback path — callers should normally route `local` through the direct
+    // import in remoteLoader.ts. This URL only matters if bonobo-ui is NOT
+    // symlinked and the user has explicitly started `bun run dev:remote`.
     return (
       opts.localOverride ??
       (import.meta.env.VITE_BONOBO_UI_LOCAL_URL as string | undefined) ??

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { AppShell } from "@mantine/core";
 import { PanelGroup, Panel, PanelResizeHandle } from "react-resizable-panels";
 import { ChatPanel } from "./ChatPanel";
@@ -9,10 +9,21 @@ import { useLlamaStatus } from "../../hooks/useLlamaStatus";
 import { usePresetSync } from "../../hooks/usePresetSync";
 import { apiFetch } from "../../services/api";
 import { useSettingsStore } from "../../stores/settingsStore.js";
+import { useUIStore } from "../../stores/uiStore.js";
 import classes from "./AppLayout.module.css";
+
+const HtmlPreviewWindow = lazy(() =>
+  import("../chat/HtmlPreviewWindow").then((m) => ({ default: m.HtmlPreviewWindow })),
+);
+
+const FloatingChatWindow = lazy(() =>
+  import("../chat/FloatingChatWindow").then((m) => ({ default: m.FloatingChatWindow })),
+);
 
 export function AppLayout() {
   const authToken = useSettingsStore((s) => s.authToken);
+  const htmlPreviewOpen = useUIStore((s) => s.htmlPreviewContent !== null);
+  const floatingChats = useUIStore((s) => s.floatingChatWindows);
   useLlamaStatus(authToken);
   usePresetSync(authToken);
 
@@ -27,6 +38,18 @@ export function AppLayout() {
   return (
     <AppShell footer={{ height: 32 }} padding={0}>
       <SettingsDrawer />
+      {htmlPreviewOpen && (
+        <Suspense fallback={null}>
+          <HtmlPreviewWindow />
+        </Suspense>
+      )}
+      {floatingChats.size > 0 && (
+        <Suspense fallback={null}>
+          {Array.from(floatingChats.entries()).map(([convId, pos]) => (
+            <FloatingChatWindow key={convId} convId={convId} initialPos={pos} />
+          ))}
+        </Suspense>
+      )}
 
       <AppShell.Main className={classes.main}>
         <PanelGroup direction="horizontal" autoSaveId="main-layout">

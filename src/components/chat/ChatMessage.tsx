@@ -9,6 +9,7 @@ import { SourcesBlock } from "./SourcesBlock";
 import { ErrorBlock } from "./ErrorBlock";
 import { AuthErrorBlock } from "./AuthErrorBlock";
 import { McpServerPicker } from "./McpServerPicker";
+import { ProjectPickerCard } from "./ProjectPickerCard";
 import type { ChatMessage as ChatMessageType, InlineToolCall } from "../../types/chat";
 import type { RiskTier } from "../../types/tools";
 import { extractTextContent, groupToolCalls } from "@bonobo/ui";
@@ -38,6 +39,8 @@ interface ChatMessageProps {
   isStreaming?: boolean;
   model?: string;
   pendingApprovals?: PendingApprovalInfo[];
+  /** Passed to widgets that need to reference the owning conversation. */
+  conversationId?: string;
 }
 
 function formatTime(timestamp: number): string {
@@ -85,7 +88,7 @@ function extractContent(content: ChatMessageType["content"]) {
   return { text: text || null, images };
 }
 
-export const ChatMessage = memo(function ChatMessage({ message, isStreaming = false, model, pendingApprovals }: ChatMessageProps) {
+export const ChatMessage = memo(function ChatMessage({ message, isStreaming = false, model, pendingApprovals, conversationId }: ChatMessageProps) {
   const isUser = message.role === "user";
   const username = useSettingsStore((s) => s.username);
   const isSystem = message.role === "system";
@@ -113,37 +116,41 @@ export const ChatMessage = memo(function ChatMessage({ message, isStreaming = fa
           {message.widget?.type === "mcp-picker" && (
             <McpServerPicker servers={message.widget.servers} />
           )}
+          {message.widget?.type === "project-picker" && conversationId && (
+            <ProjectPickerCard
+              pendingMessage={message.widget.pendingMessage}
+              conversationId={conversationId}
+            />
+          )}
         </Box>
       </Paper>
     );
   }
 
   return (
-    <Paper className={classes.root} data-role={message.role} radius={0} p="md" pos="relative">
-      <Group align="flex-start" gap="xs" wrap="nowrap">
+    <Paper className={classes.root} data-role={message.role} radius={0} p={0} pos="relative">
+      <Group gap={6} className={classes.header}>
         <ThemeIcon
-          size="md"
+          size={20}
           radius="xl"
           variant={isUser ? "filled" : "light"}
           color={isUser ? "blue" : "teal"}
-          mt={1}
         >
-          {isUser ? <IconUser size={16} /> : <ModelIcon size={16} />}
+          {isUser ? <IconUser size={12} /> : <ModelIcon size={12} />}
         </ThemeIcon>
-        <Box className={classes.content} maw="100%">
-          <Group gap="xs" mb={4}>
-            <Text size="xs" fw={600}>
-              {isUser ? (username || "You") : (model || "Assistant")}
-            </Text>
-            <Text size="xs" c="dimmed">
-              {formatTime(message.timestamp)}
-            </Text>
-            {!isUser && message.tokenStats && (
-              <Text size="xs" c="dimmed">
-                {message.tokenStats.totalTokens} tok · {message.tokenStats.tokensPerSecond} t/s
-              </Text>
-            )}
-          </Group>
+        <Text size="xs" fw={600}>
+          {isUser ? (username || "You") : (model || "Assistant")}
+        </Text>
+        <Text size="xs" c="dimmed">
+          {formatTime(message.timestamp)}
+        </Text>
+        {!isUser && message.tokenStats && (
+          <Text size="xs" c="dimmed">
+            {message.tokenStats.totalTokens} tok · {message.tokenStats.tokensPerSecond} t/s
+          </Text>
+        )}
+      </Group>
+      <Box className={classes.content}>
           {message.thinking && (
             <ThinkingBlock
               content={message.thinking}
@@ -223,8 +230,7 @@ export const ChatMessage = memo(function ChatMessage({ message, isStreaming = fa
           {!isUser && message.sources && message.sources.length > 0 && (
             <SourcesBlock sources={message.sources} />
           )}
-        </Box>
-      </Group>
+      </Box>
       {isStreaming && !isUser && <div className={classes.streamingBar} />}
     </Paper>
   );

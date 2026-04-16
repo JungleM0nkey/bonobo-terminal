@@ -52,6 +52,13 @@ export function ProjectsView({ onCreateRef }: Props) {
     return () => { if (onCreateRef) onCreateRef.current = null; };
   }, [onCreateRef, handleCreateClick]);
 
+  // Auto-select first project when list loads and nothing is selected.
+  useEffect(() => {
+    if (!loading && !selectedProjectId && projects.length > 0) {
+      setSelectedProject(projects[0].id);
+    }
+  }, [loading, selectedProjectId, projects, setSelectedProject]);
+
   const handleConfirmDelete = useCallback(async () => {
     if (!deleteTarget) return;
     const id = deleteTarget;
@@ -108,7 +115,7 @@ export function ProjectsView({ onCreateRef }: Props) {
       {/* Split layout */}
       <div className={classes.splitLayout}>
         {/* Left: project list */}
-        <div className={classes.listColumn}>
+        <div className={`${classes.listColumn} bonobo-scrollbar-thin`}>
           {loading ? (
             <div className={classes.empty}>
               <span className={classes.emptySpinner} />
@@ -193,7 +200,7 @@ export function ProjectsView({ onCreateRef }: Props) {
         </div>
 
         {/* Right: detail */}
-        <div className={classes.detailColumn}>
+        <div className={`${classes.detailColumn} bonobo-scrollbar-thin`}>
           {selectedProject ? (
             <ProjectDetail project={selectedProject} onRefresh={refresh} />
           ) : (

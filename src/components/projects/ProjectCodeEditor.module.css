@@ -1,0 +1,175 @@
+/* ── ProjectCodeEditor — body-specific styles ─────────────────── */
+/* Window chrome comes from @bonobo/ui FloatingWindow.
+   Only editor/output-specific styles remain. */
+
+/* Header action buttons (save, revert, run, delete, output toggle) */
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.dirtyDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--mantine-color-orange-5);
+  flex-shrink: 0;
+}
+
+/* ── Body: horizontal split (editor | output) ────────────── */
+
+.body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: row;
+  overflow: hidden;
+}
+
+/* ── Editor area ─────────────────────────────────────────── */
+
+.editorWrap {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* ── Divider between editor and output (resize handle) ───── */
+
+.outputDivider {
+  flex: 0 0 4px;
+  cursor: ew-resize;
+  background: var(--mantine-color-default-border);
+  position: relative;
+  transition: background 80ms ease;
+}
+
+.outputDivider:hover,
+.outputDivider:active {
+  background: var(--mantine-primary-color-filled);
+}
+
+/* Widen the hit target without visually changing the line */
+.outputDivider::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -3px;
+  right: -3px;
+}
+
+/* ── Output side pane ────────────────────────────────────── */
+
+.outputPane {
+  flex: 0 0 40%;
+  min-width: 200px;
+  max-width: 70%;
+  display: flex;
+  flex-direction: column;
+  background: light-dark(
+    var(--mantine-color-gray-0),
+    var(--mantine-color-dark-8)
+  );
+  animation: outputSlideIn 140ms ease-out;
+}
+
+@keyframes outputSlideIn {
+  from { opacity: 0; transform: translateX(8px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+.outputFooter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px 5px 8px;
+  border-top: 1px solid var(--mantine-color-default-border);
+  background: light-dark(
+    var(--mantine-color-gray-1),
+    var(--mantine-color-dark-8)
+  );
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--mantine-color-dimmed);
+  flex-shrink: 0;
+}
+
+.outputTitle {
+  flex: 1;
+}
+
+.outputExit {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--mantine-color-teal-5);
+  padding: 1px 5px;
+  background: color-mix(in srgb, var(--mantine-color-teal-9) 15%, transparent);
+}
+
+.outputExit[data-nonzero] {
+  color: var(--mantine-color-red-5);
+  background: color-mix(in srgb, var(--mantine-color-red-9) 15%, transparent);
+}
+
+/* Monochrome close button — bordered so it stays visible against the footer. */
+.outputClose {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid var(--mantine-color-default-border);
+  background: light-dark(
+    var(--mantine-color-gray-2),
+    rgba(255, 255, 255, 0.08)
+  );
+  color: var(--mantine-color-text);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 80ms ease, border-color 80ms ease, transform 80ms ease;
+}
+
+.outputClose:hover {
+  background: light-dark(
+    var(--mantine-color-gray-3),
+    rgba(255, 255, 255, 0.16)
+  );
+  border-color: var(--mantine-color-text);
+}
+
+.outputClose:active {
+  transform: scale(0.9);
+}
+
+.outputBody {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 8px 10px;
+  overflow: auto;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.45;
+  color: var(--mantine-color-text);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+/* react-codemirror inserts a .cm-theme wrapper between .editorWrap and
+   .cm-editor. Without a height constraint on .cm-theme, .cm-editor's
+   height:100% resolves against an unbounded parent and the editor expands
+   to content size — so nothing ever scrolls. */
+.editorWrap :global(.cm-theme),
+.editorWrap :global(.cm-editor) {
+  height: 100%;
+}

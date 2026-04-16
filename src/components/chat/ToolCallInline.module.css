@@ -1,0 +1,27 @@
+.root {
+  position: relative;
+}
+
+.previewBtn {
+  position: absolute;
+  top: 6px;
+  right: 32px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--mantine-color-dimmed);
+  cursor: pointer;
+  transition: color 60ms ease, background 60ms ease;
+}
+
+.previewBtn:hover {
+  color: var(--mantine-color-text);
+  background: light-dark(rgba(0, 0, 0, 0.04), rgba(255, 255, 255, 0.06));
+}

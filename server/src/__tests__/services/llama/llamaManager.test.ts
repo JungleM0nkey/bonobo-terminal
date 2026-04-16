@@ -501,6 +501,53 @@ describe("llamaManager", () => {
     });
   });
 
+  describeReal("start (remote preset guard)", () => {
+    it("does not spawn llama-server when active preset is remote", async () => {
+      // Arrange: swap to a remote preset so activePresetId is "test-remote"
+      mockResolvePreset.mockImplementation((id: string) => {
+        if (id === "test-remote") {
+          return { id: "test-remote", remote: true, baseUrl: "https://api.example.com" };
+        }
+        return undefined;
+      });
+      await llamaManager.swap("test-remote");
+      mockEnsurePortFree.mockReset();
+      mockEnsurePortFree.mockImplementation(() => Promise.resolve());
+
+      // Act
+      await llamaManager.start();
+
+      // Assert: port guard was never invoked (which would precede a spawn)
+      expect(mockEnsurePortFree).not.toHaveBeenCalled();
+      expect(llamaManager.status).toBe("stopped");
+      expect(llamaManager.error).toBeNull();
+    });
+
+    it("emits status event with remote:true for remote presets", async () => {
+      mockResolvePreset.mockImplementation((id: string) => {
+        if (id === "test-remote") {
+          return { id: "test-remote", remote: true, baseUrl: "https://api.example.com" };
+        }
+        return undefined;
+      });
+      await llamaManager.swap("test-remote");
+
+      let captured: any = null;
+      const onStatus = (payload: any) => { captured = payload; };
+      llamaManager.on("status", onStatus);
+      try {
+        await llamaManager.start();
+      } finally {
+        llamaManager.off("status", onStatus);
+      }
+
+      expect(captured).not.toBeNull();
+      expect(captured.remote).toBe(true);
+      expect(captured.preset).toBe("test-remote");
+      expect(captured.status).toBe("stopped");
+    });
+  });
+
   describeReal("crashHistory", () => {
     it("returns crash records as an array", () => {
       const history = llamaManager.crashHistory;

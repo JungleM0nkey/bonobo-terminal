@@ -4,14 +4,9 @@
  */
 import { toBlob } from "html-to-image";
 import { apiFetch, fetchJson } from "./api";
+import type { ScreenshotEntry } from "@bonobo/ui";
 
-export interface ScreenshotEntry {
-  id: string;
-  filename: string;
-  path: string;
-  size: number;
-  createdAt: number;
-}
+export type { ScreenshotEntry } from "@bonobo/ui";
 
 function getScreenshotOptions() {
   const computedStyle = getComputedStyle(document.documentElement);

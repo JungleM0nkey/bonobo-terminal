@@ -22,7 +22,7 @@ raidbox (192.168.20.2) -- SearXNG internet search (MCP)
 **Backend:** Bun + Hono + TypeScript
 **Frontend:** React 19 + Mantine 8 + Vite 6 + Zustand + Dexie + xterm.js + React Flow + react-force-graph-3d
 **LLM:** ik_llama.cpp with Qwen3.5 (local, OpenAI-compatible, native tool calling)
-**Remote LLMs:** Synthetic API (Qwen3.5-397B MoE, Qwen3-Coder 480B, DeepSeek-V3.2, Kimi-K2.5, GLM-4.7 Flash)
+**Remote LLMs:** Synthetic API (Qwen3.5-397B MoE, Qwen3-Coder 480B, DeepSeek-V3.2, Kimi-K2.5, GLM-5.1)
 
 ## Prerequisites
 
@@ -206,7 +206,7 @@ All local presets use: 131K context, flash attention, deepseek reasoning format,
 | `synthetic-qwen3-coder-480b` | Qwen3-Coder 480B | 256K |
 | `synthetic-deepseek-v3.2` | DeepSeek-V3.2 | 159K |
 | `synthetic-kimi-k2.5` | Kimi-K2.5 | 256K |
-| `synthetic-glm-4.7-flash` | GLM-4.7 Flash | 196K |
+| `synthetic-glm-5.1` | GLM-5.1 754B MoE | 200K |
 
 Remote presets bypass llamaManager entirely; requests go direct to the Synthetic API. Requires `SYNTHETIC_API_KEY` env var.
 

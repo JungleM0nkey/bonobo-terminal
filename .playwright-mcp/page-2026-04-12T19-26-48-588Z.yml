@@ -1,0 +1,76 @@
+- generic [ref=e3]:
+  - main [ref=e4]:
+    - generic [ref=e5]:
+      - generic [ref=e7]:
+        - generic [ref=e8]:
+          - button "Delete all chats" [disabled] [ref=e10]:
+            - img [ref=e12]
+          - button "New chat" [ref=e16] [cursor=pointer]:
+            - img [ref=e18]
+        - generic [ref=e19]:
+          - generic:
+            - generic:
+              - generic: bonobo
+              - generic: terminal
+          - generic [ref=e25]:
+            - generic [ref=e26]:
+              - button "Qwen3.5-9B Q8_0" [ref=e27] [cursor=pointer]:
+                - generic [ref=e28]: Qwen3.5-9B Q8_0
+                - img [ref=e29]
+              - generic [ref=e31]:
+                - button [ref=e32] [cursor=pointer]:
+                  - img [ref=e34]
+                - button [ref=e37] [cursor=pointer]:
+                  - img [ref=e39]
+                - button [ref=e42] [cursor=pointer]:
+                  - img [ref=e44]
+            - generic [ref=e46]:
+              - button "Attach file" [ref=e47] [cursor=pointer]:
+                - img [ref=e49]
+              - generic [ref=e51]: ">_"
+              - textbox "Type a message... (/ for commands)" [ref=e54]
+              - button "Send message" [disabled] [ref=e55]:
+                - img [ref=e57]
+      - separator [ref=e60]
+      - generic [ref=e62]:
+        - tablist [ref=e63]:
+          - tab "Terminal" [selected] [ref=e64] [cursor=pointer]:
+            - img [ref=e66]
+            - generic [ref=e68]: Terminal
+          - tab "Graph" [ref=e69] [cursor=pointer]:
+            - img [ref=e71]
+            - generic [ref=e83]: Graph
+          - tab "Downloads" [ref=e84] [cursor=pointer]:
+            - img [ref=e86]
+            - generic [ref=e89]: Downloads
+          - tab "Screenshots" [ref=e90] [cursor=pointer]:
+            - img [ref=e92]
+            - generic [ref=e95]: Screenshots
+          - tab "Benchmarks" [ref=e96] [cursor=pointer]:
+            - img [ref=e98]
+            - generic [ref=e103]: Benchmarks
+          - tab "KB" [ref=e104] [cursor=pointer]:
+            - img [ref=e106]
+            - generic [ref=e110]: KB
+          - tab "Projects" [ref=e111] [cursor=pointer]:
+            - img [ref=e113]
+            - generic [ref=e117]: Projects
+          - generic [ref=e118]:
+            - button "Record screen" [ref=e120] [cursor=pointer]:
+              - img [ref=e122]
+            - button "VPN proxy settings" [ref=e126] [cursor=pointer]:
+              - img [ref=e128]
+            - button "Updates" [ref=e130] [cursor=pointer]:
+              - img [ref=e132]
+            - button "Settings" [ref=e135] [cursor=pointer]:
+              - img [ref=e137]
+        - tabpanel "Terminal" [ref=e140]:
+          - paragraph [ref=e142]: Terminal will appear here once a conversation starts.
+  - contentinfo [ref=e143]:
+    - generic [ref=e144]:
+      - generic [ref=e145]: "local: ik_llama.cpp"
+      - generic [ref=e147]: smart-ctx
+      - generic [ref=e149]: 0 tok
+      - link "Open component library" [ref=e150] [cursor=pointer]:
+        - /url: /components
+        - img [ref=e152]

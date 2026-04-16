@@ -1,0 +1,43 @@
+/* Force word-wrap on markup-language code blocks (HTML/XML/SVG/XHTML).
+   These languages frequently arrive as a single very long line; horizontal
+   scrolling is unreadable. We override @bonobo/ui's per-block toggle and
+   hide the toggle button so the UI matches the locked behavior. */
+
+[data-streamdown="code-block"][data-language="html"] [data-streamdown="code-block-body"],
+[data-streamdown="code-block"][data-language="xml"] [data-streamdown="code-block-body"],
+[data-streamdown="code-block"][data-language="svg"] [data-streamdown="code-block-body"],
+[data-streamdown="code-block"][data-language="xhtml"] [data-streamdown="code-block-body"] {
+  overflow-x: visible !important;
+}
+
+[data-streamdown="code-block"][data-language="html"] [data-streamdown="code-block-body"] pre code > span,
+[data-streamdown="code-block"][data-language="xml"] [data-streamdown="code-block-body"] pre code > span,
+[data-streamdown="code-block"][data-language="svg"] [data-streamdown="code-block-body"] pre code > span,
+[data-streamdown="code-block"][data-language="xhtml"] [data-streamdown="code-block-body"] pre code > span {
+  white-space: pre-wrap !important;
+  word-break: break-word !important;
+}
+
+[data-streamdown="code-block"][data-language="html"] [data-streamdown="code-block-header"] button[title="Toggle word wrap"],
+[data-streamdown="code-block"][data-language="xml"] [data-streamdown="code-block-header"] button[title="Toggle word wrap"],
+[data-streamdown="code-block"][data-language="svg"] [data-streamdown="code-block-header"] button[title="Toggle word wrap"],
+[data-streamdown="code-block"][data-language="xhtml"] [data-streamdown="code-block-header"] button[title="Toggle word wrap"] {
+  display: none;
+}
+
+/* Host-injected "Open in viewer" button — small icon button in the toolbar. */
+button[data-html-preview-btn] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  color: var(--mantine-color-dimmed);
+  transition: color 60ms ease;
+}
+
+button[data-html-preview-btn]:hover {
+  color: var(--mantine-color-text);
+}

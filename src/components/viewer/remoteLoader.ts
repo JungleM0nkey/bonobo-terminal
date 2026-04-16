@@ -1,4 +1,5 @@
 import { init, registerRemotes, loadRemote } from "@module-federation/runtime";
+import { resolveRemoteUrl, type ResolveMode } from "./remoteResolver";
 
 export type Category = "Inputs" | "Display" | "Layout" | "Status" | "Specialized";
 
@@ -24,6 +25,7 @@ export interface ManifestModule {
 interface Backend {
   register: (entry: string) => void;
   load: () => Promise<ManifestModule>;
+  loadLocal: () => Promise<ManifestModule>;
 }
 
 let backend: Backend = {
@@ -33,6 +35,15 @@ let backend: Backend = {
   async load() {
     const mod = await loadRemote<ManifestModule>("bonobo_ui/manifest");
     if (!mod) throw new Error("loadRemote returned null");
+    return mod;
+  },
+  async loadLocal() {
+    // Aliased to `~/bonobo-ui/src/federation/manifest.dynamic.ts` by the host
+    // Vite when `@bonobo/ui` is symlinked. Runs the viewer through a single
+    // dev server with HMR and no codegen step.
+    const mod = (await import(
+      /* @vite-ignore */ "@bonobo/ui/federation-manifest"
+    )) as ManifestModule;
     return mod;
   },
 };
@@ -101,19 +112,25 @@ function readCache(key: string): ManifestModule | null {
   }
 }
 
-export async function loadManifest(
-  remoteUrl: string,
+export async function loadManifestByMode(
+  mode: ResolveMode,
   opts: { fallbackToCache?: boolean } = {},
 ): Promise<ManifestModule> {
+  if (mode === "local") {
+    // No network round-trip, no cache needed — the module is part of the host bundle via alias.
+    return backend.loadLocal();
+  }
+
   ensureInit();
+  const url = await resolveRemoteUrl(mode);
   try {
-    backend.register(remoteUrl);
+    backend.register(url);
     const manifest = await backend.load();
-    writeCache(remoteUrl, manifest);
+    writeCache(url, manifest);
     return manifest;
   } catch (err) {
     if (opts.fallbackToCache) {
-      const cached = readCache(remoteUrl);
+      const cached = readCache(url);
       if (cached) return cached;
     }
     throw err;

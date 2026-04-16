@@ -1,0 +1,213 @@
+.card {
+  margin-top: 4px;
+  border: 1px solid light-dark(
+    var(--mantine-color-gray-3),
+    var(--mantine-color-dark-4)
+  );
+  border-radius: 4px;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  background: light-dark(
+    var(--mantine-color-gray-0),
+    var(--mantine-color-dark-7)
+  );
+}
+
+/* ── Header ──────────────────────────────────────────── */
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  background: light-dark(
+    var(--mantine-color-gray-1),
+    var(--mantine-color-dark-6)
+  );
+  border-bottom: 1px solid light-dark(
+    var(--mantine-color-gray-3),
+    var(--mantine-color-dark-4)
+  );
+}
+
+.headerIcon {
+  color: var(--mantine-color-teal-5);
+  flex-shrink: 0;
+}
+
+.headerText {
+  flex: 1;
+  color: light-dark(var(--mantine-color-gray-8), var(--mantine-color-gray-3));
+  font-weight: 500;
+}
+
+.dismissBtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--mantine-color-dimmed);
+  border-radius: 2px;
+
+  &:hover:not(:disabled) {
+    color: light-dark(var(--mantine-color-gray-8), var(--mantine-color-gray-2));
+    background: light-dark(
+      var(--mantine-color-gray-2),
+      var(--mantine-color-dark-5)
+    );
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+}
+
+/* ── Body (project list) ─────────────────────────────── */
+
+.body {
+  padding: 4px 0;
+}
+
+.hint {
+  padding: 6px 10px;
+  color: var(--mantine-color-dimmed);
+  font-size: 11px;
+}
+
+.projectList {
+  display: flex;
+  flex-direction: column;
+}
+
+.projectRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 5px 10px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+  color: light-dark(var(--mantine-color-gray-8), var(--mantine-color-gray-3));
+  transition: background 80ms;
+
+  &:hover:not(:disabled) {
+    background: light-dark(
+      var(--mantine-color-gray-1),
+      var(--mantine-color-dark-5)
+    );
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+.rowIcon {
+  color: var(--mantine-color-teal-6);
+  flex-shrink: 0;
+}
+
+.rowName {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowCwd {
+  font-size: 10px;
+  color: var(--mantine-color-dimmed);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 140px;
+}
+
+.rowArrow {
+  color: var(--mantine-color-dimmed);
+  flex-shrink: 0;
+  opacity: 0;
+  transition: opacity 80ms;
+
+  .projectRow:hover & {
+    opacity: 1;
+  }
+}
+
+/* ── Footer (actions) ────────────────────────────────── */
+
+.footer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border-top: 1px solid light-dark(
+    var(--mantine-color-gray-2),
+    var(--mantine-color-dark-5)
+  );
+}
+
+.newBtn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  background: none;
+  border: 1px solid light-dark(
+    var(--mantine-color-gray-4),
+    var(--mantine-color-dark-3)
+  );
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: 11px;
+  font-family: var(--font-mono);
+  color: light-dark(var(--mantine-color-gray-7), var(--mantine-color-gray-4));
+  transition: border-color 80ms, background 80ms;
+
+  &:hover:not(:disabled) {
+    border-color: var(--mantine-color-teal-5);
+    color: var(--mantine-color-teal-5);
+    background: light-dark(
+      color-mix(in srgb, var(--mantine-color-teal-1) 50%, transparent),
+      color-mix(in srgb, var(--mantine-color-teal-9) 30%, transparent)
+    );
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+}
+
+.skipBtn {
+  margin-left: auto;
+  padding: 4px 8px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 11px;
+  font-family: var(--font-mono);
+  color: var(--mantine-color-dimmed);
+  border-radius: 3px;
+
+  &:hover:not(:disabled) {
+    color: light-dark(var(--mantine-color-gray-8), var(--mantine-color-gray-3));
+    background: light-dark(
+      var(--mantine-color-gray-1),
+      var(--mantine-color-dark-5)
+    );
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+}

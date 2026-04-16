@@ -191,7 +191,7 @@
     },
     {
       "name": "exec_tool_chain",
-      "description": "Write a JavaScript async function body that chains multiple tool calls in one shot. Use when a task requires 3+ sequential or parallel tool calls. All built-in and MCP tools are pre-injected as named async functions returning Promise<string>. Call listTools() inside your code to see available function names. Use return to provide the final result string.",
+      "description": "Write a JavaScript async function body that chains multiple tool calls in one shot. Use when a task requires 3+ sequential or parallel tool calls. All built-in and MCP tools are pre-injected as named async functions returning Promise<string>. Call listTools() inside your code to see available function names. Use return to provide the final result string. Note: destructive-tier operations (file deletion with rm -rf, git force-push, disk formatting, etc.) are not available inside chains — they are blocked for safety.",
       "parameters": {
         "type": "object",
         "properties": {

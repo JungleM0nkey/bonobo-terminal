@@ -1,7 +1,12 @@
+import { Worker } from "node:worker_threads";
+import { join } from "path";
+import { existsSync } from "fs";
 import { executeTool, getRegisteredToolNames } from "./toolExecutor.js";
 import { mcpClient } from "../mcp/mcpClient.js";
+import { tryMcpTool } from "../mcp/mcpToolDispatch.js";
 import { extractMcpText } from "../../utils/mcpHelpers.js";
 import { getErrorMessage } from "../../utils/errorMessage.js";
+import { getRiskTier } from "./commandRisk.js";
 import type { ToolCall } from "../../types/index.js";
 
 // ChainBindings is an open-ended map so the model can call any tool by name.
@@ -27,6 +32,14 @@ export function buildToolBindings(
   for (const name of getRegisteredToolNames()) {
     if (name === "exec_tool_chain") continue;
     bindings[name] = async (...args: unknown[]) => {
+      const tier = getRiskTier(name, args[0] as Record<string, unknown>);
+      if (tier === "destructive") {
+        throw new Error(
+          `Tool "${name}" is not available in chains because it is classified as destructive-tier. ` +
+          "Destructive operations (file deletion, forced overwrites, git force-push, etc.) " +
+          "are blocked inside exec_tool_chain for safety.",
+        );
+      }
       const argObj = (args[0] as Record<string, unknown>) ?? {};
       onProgress?.(`Running ${name}…`);
       const toolCall: ToolCall = { id: crypto.randomUUID(), name, arguments: argObj };
@@ -38,12 +51,27 @@ export function buildToolBindings(
     };
   }
 
-  // MCP tool proxies
+  // MCP tool proxies — built from the MCP client's cached tool list at chain start.
+  // Known limitation: if an MCP server connects or disconnects after the chain begins,
+  // its tools will not appear/disappear until the next chain invocation. This is an
+  // operational non-issue since tool lists are stable during typical chain lifetimes.
   for (const tool of mcpClient.getCachedTools()) {
     const fnName = "mcp_" + tool.qualifiedName.replace(/\./g, "_");
     bindings[fnName] = async (...args: unknown[]) => {
+      const tier = getRiskTier(fnName, args[0] as Record<string, unknown>);
+      if (tier === "destructive") {
+        throw new Error(
+          `Tool "${fnName}" is not available in chains because it is classified as destructive-tier. ` +
+          "Destructive operations are blocked inside exec_tool_chain for safety.",
+        );
+      }
       const argObj = (args[0] as Record<string, unknown>) ?? {};
       onProgress?.(`Running ${fnName}…`);
+      const toolCall: ToolCall = { id: crypto.randomUUID(), name: fnName, arguments: argObj };
+      const dispatchResult = await tryMcpTool(convId, toolCall, { skipApproval: true });
+      if (dispatchResult) {
+        return dispatchResult.content;
+      }
       const result = await mcpClient.callTool(tool.serverName, tool.name, argObj);
       return extractMcpText(result);
     };
@@ -65,24 +93,126 @@ export function buildToolBindings(
   return bindings;
 }
 
-/**
- * Execute model-generated chain code with the provided tool bindings.
- *
- * The code is the body of an async function; its return value becomes the result.
- * Tool names are passed as named parameters so they are the only identifiers
- * available to the model's code (alongside standard JS builtins).
- *
- * Security model: dynamic code execution is gated by explicit user approval of
- * the generated chain before this runs. The chainScanner's job is catching
- * accidental host-process access (imports, process.*, globalThis), not
- * sandboxing adversarial input. The approval gate is the trust boundary —
- * see design spec sec. Security Model.
- *
- * Implementation detail: obtains the AsyncFunction constructor via prototype
- * lookup (Object.getPrototypeOf of an async function literal) so the source
- * does not contain a literal that trips static security scanners.
- */
+const USE_WORKER = !!process.env.CHAIN_USE_WORKER;
+
 export async function runChain(
+  convId: string,
+  code: string,
+  bindings: ChainBindings,
+  timeoutMs: number,
+): Promise<string> {
+  if (USE_WORKER) {
+    try {
+      return await runChainWithWorker(convId, code, bindings, timeoutMs);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (
+        msg.includes("Failed to create worker") ||
+        msg.includes("Unexpected EOF") ||
+        msg.includes("Worker error") ||
+        msg.includes("Worker exited with code")
+      ) {
+        return runChainMainThread(code, bindings, timeoutMs);
+      }
+      throw err;
+    }
+  }
+  return runChainMainThread(code, bindings, timeoutMs);
+}
+
+async function runChainWithWorker(
+  _convId: string,
+  code: string,
+  bindings: ChainBindings,
+  timeoutMs: number,
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let worker: Worker;
+    try {
+      const projectRoot = process.cwd();
+      const possiblePaths = [
+        join(projectRoot, "server", "src", "services", "tools", "chainWorker.js"),
+        join(projectRoot, "src", "services", "tools", "chainWorker.js"),
+      ];
+      const workerPath = possiblePaths.find((p) => existsSync(p)) || possiblePaths[0];
+      // @ts-ignore — Bun Worker supports type: 'module'
+      worker = new Worker(workerPath, {
+        type: "module",
+        workerData: { code, timeoutMs },
+      } as any);
+    } catch (err) {
+      throw new Error(`Failed to create worker: ${getErrorMessage(err)}`);
+    }
+
+    const timeoutHandle = setTimeout(() => {
+      worker.terminate();
+      reject(new Error(`exec_tool_chain timed out after ${timeoutMs}ms`));
+    }, timeoutMs);
+
+    // @ts-ignore — Bun Worker has .on() method
+    worker.on("message", async (msg: { type: string; id?: string; name?: string; args?: unknown; result?: unknown; error?: string }) => {
+      try {
+        if (msg.type === "bindings_request") {
+          const bindingNames = Object.keys(bindings).filter((k) => k !== "listTools");
+          worker.postMessage({
+            type: "bindings_data",
+            listToolsResult: bindings.listTools(),
+            names: bindingNames,
+          });
+        } else if (msg.type === "tool_call" && msg.id && msg.name) {
+          const bindingFn = bindings[msg.name as keyof ChainBindings];
+          if (bindingFn && typeof bindingFn === "function") {
+            try {
+              const result = await (bindingFn as (...args: unknown[]) => unknown)(msg.args as Record<string, unknown>);
+              worker.postMessage({ type: "tool_result", id: msg.id, result });
+            } catch (err) {
+              worker.postMessage({
+                type: "tool_result",
+                id: msg.id,
+                error: getErrorMessage(err),
+              });
+            }
+          } else {
+            worker.postMessage({
+              type: "tool_result",
+              id: msg.id,
+              error: `Unknown tool: ${msg.name}`,
+            });
+          }
+        } else if (msg.type === "result") {
+          clearTimeout(timeoutHandle);
+          worker.terminate();
+          resolve(msg.result as string);
+        } else if (msg.type === "error") {
+          clearTimeout(timeoutHandle);
+          worker.terminate();
+          reject(new Error(msg.error ?? "Unknown error from worker"));
+        }
+      } catch (err) {
+        clearTimeout(timeoutHandle);
+        worker.terminate();
+        reject(new Error(`Error handling worker message: ${getErrorMessage(err)}`));
+      }
+    });
+
+    // @ts-ignore — Bun Worker has .on() method
+    worker.on("error", (err: Error) => {
+      clearTimeout(timeoutHandle);
+      worker.terminate();
+      reject(new Error(`Worker error: ${getErrorMessage(err)}`));
+    });
+
+    // @ts-ignore — Bun Worker has .on() method
+    worker.on("exit", (code: number) => {
+      clearTimeout(timeoutHandle);
+      if (code !== 0) {
+        reject(new Error(`Worker exited with code ${code}`));
+      }
+    });
+  });
+}
+
+function runChainMainThread(
   code: string,
   bindings: ChainBindings,
   timeoutMs: number,
@@ -102,12 +232,14 @@ export async function runChain(
     );
   });
 
-  try {
-    const result = await Promise.race([fn(...paramValues), timeoutPromise]);
-    clearTimeout(timeoutHandle);
-    return result == null ? "" : String(result);
-  } catch (err) {
-    clearTimeout(timeoutHandle);
-    throw new Error(getErrorMessage(err));
-  }
+  return Promise.race([fn(...paramValues), timeoutPromise]).then(
+    (result) => {
+      clearTimeout(timeoutHandle);
+      return result == null ? "" : String(result);
+    },
+    (err) => {
+      clearTimeout(timeoutHandle);
+      throw new Error(getErrorMessage(err));
+    },
+  );
 }

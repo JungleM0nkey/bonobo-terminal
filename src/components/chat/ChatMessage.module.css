@@ -24,9 +24,23 @@
   }
 }
 
+.header {
+  flex-wrap: nowrap;
+  align-items: center;
+  padding: 6px var(--mantine-spacing-md);
+  background: light-dark(
+    rgba(0, 0, 0, 0.025),
+    rgba(0, 0, 0, 0.18)
+  );
+  border-bottom: 1px solid light-dark(
+    var(--mantine-color-gray-2),
+    var(--mantine-color-dark-5)
+  );
+}
+
 .content {
-  flex: 1;
   min-width: 0;
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md) var(--mantine-spacing-md);
 }
 
 /* ── Indeterminate streaming bar (assistant responding) ── */
@@ -59,7 +73,6 @@
   font-family: var(--font-mono);
   font-size: 12px;
   color: var(--mantine-color-dimmed);
-  padding-left: 28px;
 }
 
 /* ── Typing indicator (waiting for first token) ── */

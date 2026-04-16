@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Video Models",
+  "description": "Video model definitions for the video generation service.",
+  "type": "object",
+  "required": ["models"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "models": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "label", "description", "speed", "vram", "maxDuration", "fps"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Unique model identifier."
+          },
+          "label": {
+            "type": "string",
+            "description": "Human-readable model name."
+          },
+          "description": {
+            "type": "string",
+            "description": "Short description of the model characteristics."
+          },
+          "speed": {
+            "type": "string",
+            "description": "Expected generation time range."
+          },
+          "vram": {
+            "type": "string",
+            "description": "VRAM usage estimate."
+          },
+          "maxDuration": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Maximum video duration in seconds."
+          },
+          "fps": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Output frames per second."
+          }
+        }
+      }
+    }
+  }
+}

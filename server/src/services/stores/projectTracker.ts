@@ -11,6 +11,7 @@ import { basename, extname, relative, resolve, isAbsolute } from "path";
 import { extToLanguage } from "../../config/languageMap.js";
 import {
   findOrCreateAutoProject,
+  getProject,
   addFileToProject,
   addProjectScript,
   linkConversation,
@@ -26,6 +27,9 @@ export interface ProjectToolEvent {
   convId: string;
   cwd: string;
   timestamp: number;
+  /** Explicit project ID from session state (user chose a project via the picker).
+   *  When set, artifacts are linked to this project instead of auto-creating one by cwd. */
+  projectId?: string;
 }
 
 /**
@@ -50,6 +54,16 @@ export async function onToolExecuted(event: ProjectToolEvent): Promise<void> {
   }
 }
 
+/** Resolve project to use — explicit pick takes priority over auto-detect by cwd. */
+function resolveProject(event: ProjectToolEvent) {
+  if (event.projectId) {
+    const explicit = getProject(event.projectId);
+    if (explicit) return explicit;
+  }
+  const projectName = basename(event.cwd) || "project";
+  return findOrCreateAutoProject(event.cwd, projectName);
+}
+
 function handleWriteFile(event: ProjectToolEvent): void {
   const filePath = String(event.args.path ?? "");
   if (!filePath) return;
@@ -57,10 +71,9 @@ function handleWriteFile(event: ProjectToolEvent): void {
   const absPath = isAbsolute(filePath) ? filePath : resolve(event.cwd, filePath);
   const ext = extname(absPath);
   const language = extToLanguage(ext) ?? undefined;
-  const projectName = basename(event.cwd) || "project";
   const relPath = relative(event.cwd, absPath);
 
-  const project = findOrCreateAutoProject(event.cwd, projectName);
+  const project = resolveProject(event);
 
   addFileToProject(project.id, {
     path: absPath,
@@ -76,8 +89,7 @@ function handleExecScript(event: ProjectToolEvent): void {
   const script = String(event.args.script ?? "");
   if (!script || script.length < 10) return; // skip trivial one-liners
 
-  const projectName = basename(event.cwd) || "project";
-  const project = findOrCreateAutoProject(event.cwd, projectName);
+  const project = resolveProject(event);
 
   // Derive a name from the first meaningful line of the script
   const firstLine = script.split("\n").find((l) => l.trim() && !l.startsWith("#!"));
@@ -100,8 +112,7 @@ function handleRunCode(event: ProjectToolEvent): void {
   const language = String(event.args.language ?? "python");
   if (!code || code.length < 10) return;
 
-  const projectName = basename(event.cwd) || "project";
-  const project = findOrCreateAutoProject(event.cwd, projectName);
+  const project = resolveProject(event);
 
   // Track the code as a script
   const firstLine = code.split("\n").find((l) => l.trim() && !l.startsWith("#"));

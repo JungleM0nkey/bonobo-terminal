@@ -1,7 +1,7 @@
 import { registerTool } from "../../services/tools/toolExecutor.js";
 import { scanCode } from "../../services/tools/chainScanner.js";
 import { buildToolBindings, runChain } from "../../services/tools/chainExecutor.js";
-import { CHAIN_TIMEOUT_MS } from "../../config/limits.js";
+import { CHAIN_TIMEOUT_MS, MAX_CHAIN_CODE_BYTES } from "../../config/limits.js";
 import { getErrorMessage } from "../../utils/errorMessage.js";
 
 registerTool("exec_tool_chain", async (args, context) => {
@@ -11,25 +11,28 @@ registerTool("exec_tool_chain", async (args, context) => {
   if (!code) return "Error: code is required and must not be empty.";
   if (!description) return "Error: description is required.";
 
-  // Static safety scan before execution
+  const codeBytes = new TextEncoder().encode(code).length;
+  if (codeBytes > MAX_CHAIN_CODE_BYTES) {
+    return `Error: Chain code exceeds ${MAX_CHAIN_CODE_BYTES} byte limit (${codeBytes} bytes).`;
+  }
+
   const scan = scanCode(code);
   if (!scan.safe) {
     return (
       `Error: Chain code contains banned patterns: ${scan.violations.join(", ")}. ` +
-      "Remove references to process, globalThis, fetch, Bun, require, dynamic import, " +
-      "__proto__, or constructor bracket access."
+      "Remove references to: process, globalThis, fetch, Bun, require, dynamic import, " +
+      "__proto__, constructor, Function, eval, WebSocket, EventSource, XMLHttpRequest, " +
+      "Generator, AsyncGenerator, or Unicode-escaped identifiers."
     );
   }
 
-  // Approval was already requested by executeTool() (risk tier: execute).
-  // Build bindings and run.
   const bindings = buildToolBindings(
     context.convId,
     context.onProgress,
   );
 
   try {
-    return await runChain(code, bindings, CHAIN_TIMEOUT_MS);
+    return await runChain(context.convId, code, bindings, CHAIN_TIMEOUT_MS);
   } catch (err) {
     return `Error: Chain execution failed: ${getErrorMessage(err)}`;
   }

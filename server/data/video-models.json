@@ -1,0 +1,23 @@
+{
+  "$schema": "./schemas/video-models.schema.json",
+  "models": [
+    {
+      "id": "ltx",
+      "label": "LTX-2.3",
+      "description": "Fast generation, 8-step distilled, GGUF Q4_K_M",
+      "speed": "2-5 min",
+      "vram": "~15 GB",
+      "maxDuration": 10,
+      "fps": 24
+    },
+    {
+      "id": "framepack",
+      "label": "FramePack",
+      "description": "High quality motion, HunyuanVideo-based, FP8",
+      "speed": "5-15 min",
+      "vram": "~6 GB",
+      "maxDuration": 60,
+      "fps": 30
+    }
+  ]
+}

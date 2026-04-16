@@ -64,6 +64,7 @@ export const LIMITS = {
 
   // exec_tool_chain
   chainTimeoutMs: envNum("CHAIN_TIMEOUT_MS", defaults.chainTimeoutMs),
+  maxChainCodeBytes: envNum("MAX_CHAIN_CODE_BYTES", defaults.maxChainCodeBytes),
 
   // Context compaction (Layer 1: tool result aging)
   staleThresholdChars: envNum("STALE_THRESHOLD_CHARS", defaults.staleThresholdChars),
@@ -79,3 +80,7 @@ export const LIMITS = {
 /** Maximum wall-clock time for a single exec_tool_chain run.
  *  Override with CHAIN_TIMEOUT_MS env var. */
 export const CHAIN_TIMEOUT_MS = LIMITS.chainTimeoutMs;
+
+/** Maximum code size in bytes for exec_tool_chain input.
+ *  Override with MAX_CHAIN_CODE_BYTES env var. */
+export const MAX_CHAIN_CODE_BYTES = LIMITS.maxChainCodeBytes;

@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { IconCheck, IconPlus, IconX } from "@tabler/icons-react";
-import { ModalPortal } from "@bonobo/ui";
+import { ModalPortal, Scrollbar } from "@bonobo/ui";
 import { useProjectStore } from "../../stores/projectStore";
 import { useUIStore } from "../../stores/uiStore";
 import {
@@ -56,6 +56,24 @@ function extractArtifacts(conv: Conversation): { files: FileArtifact[]; scripts:
       if ((tc.name === "write_file" || tc.name === "read_file") && typeof args.path === "string" && args.path) {
         if (!fileMap.has(args.path)) {
           fileMap.set(args.path, { path: args.path, sourceTool: tc.name, checked: true });
+        }
+        // Also extract write_file content as a script artifact (preserves content even if disk file changes)
+        if (tc.name === "write_file" && typeof args.content === "string" && args.content.length >= 10) {
+          const key = `wf:${args.path}`;
+          if (!seenScripts.has(key)) {
+            seenScripts.add(key);
+            const ext = args.path.split(".").pop()?.toLowerCase() ?? "";
+            const langMap: Record<string, string> = { py: "python", js: "javascript", ts: "typescript", sh: "bash", rb: "ruby", go: "go", rs: "rust", java: "java", cpp: "cpp", c: "c" };
+            const language = langMap[ext] ?? ext;
+            const name = args.path.split("/").pop() ?? args.path;
+            scripts.push({
+              name,
+              content: args.content,
+              language,
+              sourceTool: tc.name,
+              checked: true,
+            });
+          }
         }
       }
 
@@ -332,7 +350,7 @@ function ArtifactReviewModal({
           </button>
         </div>
 
-        <div className={classes.modalBody}>
+        <Scrollbar className={classes.modalBody} style={{ height: "auto" }}>
           {!hasArtifacts && (
             <div className={classes.emptyNote}>
               No files or scripts found in this conversation. The conversation will be linked to the project.
@@ -380,7 +398,7 @@ function ArtifactReviewModal({
               </div>
             </>
           )}
-        </div>
+        </Scrollbar>
 
         <div className={classes.modalActions}>
           <button type="button" className={classes.modalBtnCancel} onClick={onClose}>

@@ -1,16 +1,18 @@
 /**
  * videoModels.ts — Video model definitions and active model selection.
  *
- * Supports LTX-2.3 (fast, GGUF) and FramePack (high quality, FP8).
- * The active model is persisted to disk and exposed via API.
+ * Model definitions are loaded from `server/data/video-models.json`.
+ * The active model is persisted to `server/video-model.json`.
  */
 
 import { readFileSync, writeFileSync, renameSync, existsSync } from "fs";
-import { resolve, dirname } from "path";
+import { resolve, join, dirname } from "path";
 import { fileURLToPath } from "url";
 import { createLogger } from "../utils/logger.js";
 
 const log = createLogger("video-models");
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
 
 // ---------------------------------------------------------------------------
 // Types
@@ -31,35 +33,22 @@ export interface VideoModelDef {
 }
 
 // ---------------------------------------------------------------------------
-// Model definitions
+// Model definitions (loaded from JSON)
 // ---------------------------------------------------------------------------
 
-export const VIDEO_MODELS: VideoModelDef[] = [
-  {
-    id: "ltx",
-    label: "LTX-2.3",
-    description: "Fast generation, 8-step distilled, GGUF Q4_K_M",
-    speed: "2-5 min",
-    vram: "~15 GB",
-    maxDuration: 10,
-    fps: 24,
-  },
-  {
-    id: "framepack",
-    label: "FramePack",
-    description: "High quality motion, HunyuanVideo-based, FP8",
-    speed: "5-15 min",
-    vram: "~6 GB",
-    maxDuration: 60,
-    fps: 30,
-  },
-];
+const MODELS_DATA_PATH = join(__dirname, "../../data/video-models.json");
+let modelsData: { models: VideoModelDef[] };
+try {
+  modelsData = JSON.parse(readFileSync(MODELS_DATA_PATH, "utf-8"));
+} catch (err) {
+  throw new Error(`Failed to load video models from ${MODELS_DATA_PATH}: ${err}`);
+}
+export const VIDEO_MODELS: VideoModelDef[] = modelsData.models;
 
 // ---------------------------------------------------------------------------
 // Active model state (persisted to disk)
 // ---------------------------------------------------------------------------
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
 const STATE_PATH = resolve(__dirname, "../../video-model.json");
 
 let _activeModelId = "ltx";

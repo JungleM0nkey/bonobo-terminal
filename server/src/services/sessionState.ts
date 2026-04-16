@@ -14,6 +14,10 @@ interface SessionState {
   triggerStaleness: number;
   /** Whether web scraping is currently degraded (3+ consecutive failures). */
   scrapingDegraded: boolean;
+  /** Explicit project ID selected by the user for this conversation.
+   *  When set, artifact-producing tools route files/scripts to this project
+   *  instead of auto-creating a new one keyed by cwd. */
+  projectId?: string;
 }
 
 /**
@@ -97,6 +101,16 @@ export class SessionStateTracker {
   /** Whether scraping is currently degraded. */
   isScrapingDegraded(): boolean {
     return this.state.scrapingDegraded;
+  }
+
+  /** Set the explicit project ID for this conversation session. */
+  setProjectId(projectId: string): void {
+    this.state.projectId = projectId;
+  }
+
+  /** Get the explicit project ID, if set. */
+  getProjectId(): string | undefined {
+    return this.state.projectId;
   }
 
   /**

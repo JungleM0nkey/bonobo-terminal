@@ -191,7 +191,8 @@ export async function streamChat(
   history: ChatMessage[],
   model: string,
   callbacks: SSECallbacks,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  projectId?: string
 ): Promise<void> {
   const token = getAuthToken();
   const response = await fetch("/api/chat", {
@@ -205,6 +206,7 @@ export async function streamChat(
       conversationId,
       model: model || undefined,
       history: serializeHistory(history),
+      ...(projectId ? { projectId } : {}),
     }),
     signal,
   });

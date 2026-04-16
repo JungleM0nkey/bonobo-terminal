@@ -21,6 +21,10 @@ interface StoredConversation {
   cwd: string;
   createdAt: number;
   updatedAt: number;
+  /** Explicit tab-bar sort order (lower = more left). 0 = unset. */
+  sortOrder: number;
+  /** Project association — undefined = not asked, "none" = skipped, UUID = linked. */
+  projectId?: string;
 }
 
 interface StoredMessage {
@@ -44,6 +48,16 @@ class BonoboTerminalDB extends Dexie {
     this.version(1).stores({
       conversations: "id, updatedAt",
       messages: "id, conversationId, timestamp",
+    });
+
+    // v2: add sortOrder for custom tab-bar ordering. Existing rows default to 0,
+    // which makes the sort fall back to updatedAt (preserving old behavior).
+    this.version(2).stores({
+      conversations: "id, updatedAt, sortOrder",
+    }).upgrade((tx) => {
+      return tx.table("conversations").toCollection().modify((conv: Record<string, unknown>) => {
+        if (conv.sortOrder === undefined) conv.sortOrder = 0;
+      });
     });
   }
 }

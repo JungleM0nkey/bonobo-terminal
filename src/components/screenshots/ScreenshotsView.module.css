@@ -19,7 +19,6 @@
 
 .list {
   flex: 1;
-  overflow-y: auto;
 }
 
 /* ── Fade-in animation for new items ───────────────────────── */

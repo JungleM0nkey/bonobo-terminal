@@ -1,61 +1,24 @@
-/**
- * File extension → language mapping for project file classification.
- */
+import { readFileSync } from "fs";
+import { join, dirname } from "path";
+import { fileURLToPath } from "url";
 
-const EXT_MAP: Record<string, string> = {
-  ".py": "python",
-  ".ts": "typescript",
-  ".tsx": "typescript",
-  ".js": "javascript",
-  ".jsx": "javascript",
-  ".mjs": "javascript",
-  ".cjs": "javascript",
-  ".go": "go",
-  ".rs": "rust",
-  ".sh": "bash",
-  ".bash": "bash",
-  ".zsh": "bash",
-  ".rb": "ruby",
-  ".java": "java",
-  ".kt": "kotlin",
-  ".c": "c",
-  ".h": "c",
-  ".cpp": "cpp",
-  ".cc": "cpp",
-  ".hpp": "cpp",
-  ".cs": "csharp",
-  ".swift": "swift",
-  ".php": "php",
-  ".lua": "lua",
-  ".r": "r",
-  ".sql": "sql",
-  ".html": "html",
-  ".htm": "html",
-  ".css": "css",
-  ".scss": "css",
-  ".less": "css",
-  ".json": "json",
-  ".yaml": "yaml",
-  ".yml": "yaml",
-  ".toml": "toml",
-  ".xml": "xml",
-  ".md": "markdown",
-  ".proto": "protobuf",
-  ".graphql": "graphql",
-  ".gql": "graphql",
-  ".vue": "vue",
-  ".svelte": "svelte",
-  ".dockerfile": "docker",
-  ".zig": "zig",
-  ".nim": "nim",
-  ".ex": "elixir",
-  ".exs": "elixir",
-  ".erl": "erlang",
-  ".hs": "haskell",
-  ".ml": "ocaml",
-  ".tf": "terraform",
-  ".nix": "nix",
-};
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const DATA_PATH = join(__dirname, "../../data/language-map.json");
+
+let parsed: Record<string, unknown>;
+try {
+  parsed = JSON.parse(readFileSync(DATA_PATH, "utf-8"));
+} catch (err) {
+  throw new Error(`Failed to load language map from ${DATA_PATH}: ${err}`);
+}
+
+// Only accept dot-prefixed keys with string values (filter out $schema, __proto__, etc.)
+const EXT_MAP: Record<string, string> = {};
+for (const [key, value] of Object.entries(parsed)) {
+  if (key.startsWith(".") && typeof value === "string") {
+    EXT_MAP[key] = value;
+  }
+}
 
 /**
  * Map a file extension (including the dot) to a language identifier.

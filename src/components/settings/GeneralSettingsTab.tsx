@@ -1,19 +1,21 @@
 import { useEffect, useState, useCallback } from "react";
-import { Loader, PasswordInput, Select, Switch, useMantineColorScheme, useComputedColorScheme } from "@mantine/core";
+import { Loader, PasswordInput, Select, useMantineColorScheme, useComputedColorScheme } from "@mantine/core";
+import { SquareToggle } from "@bonobo/ui";
 import {
   IconKey,
   IconSun,
   IconMoon,
-  IconCode,
   IconShield,
   IconApi,
-  IconTerminal2,
   IconLayoutSidebar,
 } from "@tabler/icons-react";
 import { TERMINAL_THEMES } from "../terminal/terminalThemes";
 import { ApiKeysSection } from "./ApiKeysSection";
 import { useUIStore } from "../../stores/uiStore.js";
 import { useSettingsStore } from "../../stores/settingsStore.js";
+import { SettingSection, SettingRow, SettingBlock } from "./SettingSection";
+import { apiFetch, fetchJson } from "../../services/api.js";
+import classes from "./SettingsDrawer.module.css";
 
 /** Right-panel tabs that can be toggled. Terminal is always visible. */
 const PANEL_TABS = [
@@ -25,8 +27,6 @@ const PANEL_TABS = [
   { key: "kb", label: "Knowledge Base" },
   { key: "projects", label: "Projects" },
 ] as const;
-import { apiFetch, fetchJson } from "../../services/api.js";
-import classes from "./SettingsDrawer.module.css";
 
 interface ProxyRegion { id: string; label: string; url: string }
 
@@ -48,7 +48,6 @@ export function GeneralSettingsTab() {
   const [proxyTestResult, setProxyTestResult] = useState<{ ok: boolean; ip?: string; latencyMs?: number; error?: string } | null>(null);
   const [proxyTesting, setProxyTesting] = useState(false);
 
-  // Fetch proxy config on mount
   useEffect(() => {
     fetchJson<{ proxyUrl: string | null; regions: ProxyRegion[] }>("/api/vpn-gateway/proxy").then((data) => {
       if (data?.proxyUrl) setProxyUrl(data.proxyUrl);
@@ -56,7 +55,6 @@ export function GeneralSettingsTab() {
     }).catch(() => {});
   }, []);
 
-  // Save proxy config and optionally auto-test
   const saveProxy = useCallback((url: string) => {
     const trimmed = url.trim();
     apiFetch("/api/vpn-gateway/proxy", {
@@ -68,7 +66,6 @@ export function GeneralSettingsTab() {
         return;
       }
       useUIStore.getState().signalProxyChanged();
-      // Auto-test when selecting a region (not when turning off)
       if (trimmed) {
         setProxyTesting(true);
         setProxyTestResult(null);
@@ -93,172 +90,138 @@ export function GeneralSettingsTab() {
 
   return (
     <>
-      <div className={classes.sectionLabel}>
-        <span className={classes.sectionLabelIcon}>
-          {isDark ? <IconMoon size={13} /> : <IconSun size={13} />}
-        </span>
-        Appearance
-      </div>
-      <div className={classes.settingRow}>
-        <span className={classes.settingLabel}>Dark mode</span>
-        <Switch
-          checked={isDark}
-          onChange={() => setColorScheme(isDark ? "light" : "dark")}
-          size="sm"
-        />
-      </div>
+      <SettingSection
+        icon={isDark ? <IconMoon size={12} /> : <IconSun size={12} />}
+        title="Appearance"
+      >
+        <SettingRow label="Dark mode">
+          <SquareToggle
+            checked={isDark}
+            onChange={() => setColorScheme(isDark ? "light" : "dark")}
+            size="sm"
+          />
+        </SettingRow>
+        <SettingRow label="Code word wrap">
+          <SquareToggle
+            checked={codeWordWrap}
+            onChange={(e) => useUIStore.getState().setCodeWordWrap(e.currentTarget.checked)}
+            size="sm"
+          />
+        </SettingRow>
+        <SettingRow label="Terminal theme">
+          <Select
+            size="xs"
+            w={140}
+            radius={0}
+            data={TERMINAL_THEMES.map((t) => ({ value: t.id, label: t.label }))}
+            value={terminalTheme}
+            onChange={(v) => v && useUIStore.getState().setTerminalTheme(v)}
+            allowDeselect={false}
+            styles={{ input: { fontFamily: "var(--font-mono)", fontSize: 11 } }}
+          />
+        </SettingRow>
+        <SettingRow label="Terminal font size">
+          <Select
+            size="xs"
+            w={80}
+            radius={0}
+            data={["10", "11", "12", "13", "14", "15", "16", "18", "20"]}
+            value={String(terminalFontSize)}
+            onChange={(v) => v && useUIStore.getState().setTerminalFontSize(Number(v))}
+            allowDeselect={false}
+            styles={{ input: { fontFamily: "var(--font-mono)", fontSize: 11 } }}
+          />
+        </SettingRow>
+      </SettingSection>
 
-      <div className={classes.sectionDivider} />
+      <SettingSection icon={<IconLayoutSidebar size={12} />} title="Panel Tabs">
+        {PANEL_TABS.map((tab) => {
+          const isTerminal = tab.key === "terminal";
+          const visible = isTerminal || !hiddenTabs.includes(tab.key);
+          return (
+            <SettingRow key={tab.key} label={tab.label} disabled={isTerminal}>
+              <SquareToggle
+                checked={visible}
+                onChange={(e) => setTabHidden(tab.key, !e.currentTarget.checked)}
+                size="sm"
+                disabled={isTerminal}
+              />
+            </SettingRow>
+          );
+        })}
+      </SettingSection>
 
-      <div className={classes.sectionLabel}>
-        <span className={classes.sectionLabelIcon}><IconCode size={13} /></span>
-        Code Blocks
-      </div>
-      <div className={classes.settingRow}>
-        <span className={classes.settingLabel}>Word wrap</span>
-        <Switch
-          checked={codeWordWrap}
-          onChange={(e) => useUIStore.getState().setCodeWordWrap(e.currentTarget.checked)}
-          size="sm"
-        />
-      </div>
+      <SettingSection icon={<IconKey size={12} />} title="Authentication">
+        <SettingBlock>
+          <PasswordInput
+            value={authToken}
+            onChange={(e) => setAuthToken(e.currentTarget.value)}
+            placeholder="Bearer token"
+            description="From server console or .auth-token file"
+            size="xs"
+            styles={{
+              input: {
+                fontFamily: "var(--font-mono)",
+                fontSize: "10px",
+                borderRadius: 0,
+              },
+            }}
+          />
+        </SettingBlock>
+      </SettingSection>
 
-      <div className={classes.sectionDivider} />
+      <SettingSection icon={<IconApi size={12} />} title="API Keys">
+        <SettingBlock>
+          <ApiKeysSection />
+        </SettingBlock>
+      </SettingSection>
 
-      <div className={classes.sectionLabel}>
-        <span className={classes.sectionLabelIcon}><IconLayoutSidebar size={13} /></span>
-        Panel Tabs
-      </div>
-      {PANEL_TABS.map((tab) => {
-        const isTerminal = tab.key === "terminal";
-        const visible = isTerminal || !hiddenTabs.includes(tab.key);
-        return (
-          <div className={classes.settingRow} key={tab.key}>
-            <span className={classes.settingLabel} style={isTerminal ? { opacity: 0.4 } : undefined}>{tab.label}</span>
-            <Switch
-              checked={visible}
-              onChange={(e) => setTabHidden(tab.key, !e.currentTarget.checked)}
-              size="sm"
-              disabled={isTerminal}
-            />
+      <SettingSection icon={<IconShield size={12} />} title="VPN Proxy">
+        <SettingBlock>
+          {proxyRegions.length > 0 && (
+            <div className={classes.proxyRegionRow}>
+              {proxyRegions.map((r) => (
+                <button
+                  key={r.id}
+                  type="button"
+                  className={classes.proxyRegionBtn}
+                  data-active={proxyUrl === r.url || undefined}
+                  onClick={() => { setProxyUrl(r.url); saveProxy(r.url); }}
+                >
+                  {r.label}
+                </button>
+              ))}
+              <button
+                type="button"
+                className={classes.proxyRegionBtn}
+                data-active={!proxyUrl || undefined}
+                onClick={() => { setProxyUrl(""); saveProxy(""); }}
+              >
+                Off
+              </button>
+            </div>
+          )}
+
+          {proxyTesting && (
+            <div className={classes.proxyTestResult}>
+              <Loader size={8} color="teal" style={{ display: "inline-block", marginRight: 6 }} />
+              Testing connection...
+            </div>
+          )}
+          {!proxyTesting && proxyTestResult && (
+            <div className={classes.proxyTestResult} data-ok={proxyTestResult.ok || undefined}>
+              {proxyTestResult.ok
+                ? `Exit IP: ${proxyTestResult.ip} (${proxyTestResult.latencyMs}ms)`
+                : `Failed: ${proxyTestResult.error}`
+              }
+            </div>
+          )}
+
+          <div className={classes.proxyInfoNote}>
+            Local network and SSH traffic is always direct.
           </div>
-        );
-      })}
-
-      <div className={classes.sectionDivider} />
-
-      <div className={classes.sectionLabel}>
-        <span className={classes.sectionLabelIcon}><IconTerminal2 size={13} /></span>
-        Terminal
-      </div>
-      <div className={classes.settingRow}>
-        <span className={classes.settingLabel}>Theme</span>
-        <Select
-          size="xs"
-          w={140}
-          radius={0}
-          data={TERMINAL_THEMES.map((t) => ({ value: t.id, label: t.label }))}
-          value={terminalTheme}
-          onChange={(v) => v && useUIStore.getState().setTerminalTheme(v)}
-          allowDeselect={false}
-          styles={{ input: { fontFamily: "var(--font-mono)", fontSize: 11 } }}
-        />
-      </div>
-      <div className={classes.settingRow}>
-        <span className={classes.settingLabel}>Font size</span>
-        <Select
-          size="xs"
-          w={80}
-          radius={0}
-          data={["10", "11", "12", "13", "14", "15", "16", "18", "20"]}
-          value={String(terminalFontSize)}
-          onChange={(v) => v && useUIStore.getState().setTerminalFontSize(Number(v))}
-          allowDeselect={false}
-          styles={{ input: { fontFamily: "var(--font-mono)", fontSize: 11 } }}
-        />
-      </div>
-
-      <div className={classes.sectionDivider} />
-
-      <div className={classes.sectionLabel}>
-        <span className={classes.sectionLabelIcon}><IconKey size={13} /></span>
-        Authentication
-      </div>
-      <PasswordInput
-        value={authToken}
-        onChange={(e) => setAuthToken(e.currentTarget.value)}
-        placeholder="Bearer token"
-        description="From server console or .auth-token file"
-        size="xs"
-        styles={{
-          input: {
-            fontFamily: "var(--font-mono)",
-            fontSize: "10px",
-            borderRadius: 0,
-          },
-        }}
-      />
-
-      <div className={classes.sectionDivider} />
-
-      <div className={classes.sectionLabel}>
-        <span className={classes.sectionLabelIcon}><IconApi size={13} /></span>
-        API Keys
-      </div>
-      <ApiKeysSection />
-
-      <div className={classes.sectionDivider} />
-
-      <div className={classes.sectionLabel}>
-        <span className={classes.sectionLabelIcon}><IconShield size={13} /></span>
-        VPN Proxy
-      </div>
-
-      {/* Region buttons */}
-      {proxyRegions.length > 0 && (
-        <div className={classes.proxyRegionRow}>
-          {proxyRegions.map((r) => (
-            <button
-              key={r.id}
-              type="button"
-              className={classes.proxyRegionBtn}
-              data-active={proxyUrl === r.url || undefined}
-              onClick={() => { setProxyUrl(r.url); saveProxy(r.url); }}
-            >
-              {r.label}
-            </button>
-          ))}
-          <button
-            type="button"
-            className={classes.proxyRegionBtn}
-            data-active={!proxyUrl || undefined}
-            onClick={() => { setProxyUrl(""); saveProxy(""); }}
-          >
-            Off
-          </button>
-        </div>
-      )}
-
-      {/* Test result / loading */}
-      {proxyTesting && (
-        <div className={classes.proxyTestResult}>
-          <Loader size={8} color="teal" style={{ display: "inline-block", marginRight: 6 }} />
-          Testing connection...
-        </div>
-      )}
-      {!proxyTesting && proxyTestResult && (
-        <div className={classes.proxyTestResult} data-ok={proxyTestResult.ok || undefined}>
-          {proxyTestResult.ok
-            ? `Exit IP: ${proxyTestResult.ip} (${proxyTestResult.latencyMs}ms)`
-            : `Failed: ${proxyTestResult.error}`
-          }
-        </div>
-      )}
-
-      {/* LAN bypass info */}
-      <div className={classes.proxyInfoNote}>
-        Local network and SSH traffic is always direct.
-      </div>
+        </SettingBlock>
+      </SettingSection>
     </>
   );
 }

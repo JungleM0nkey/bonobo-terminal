@@ -1,3 +1,10 @@
+import { readFileSync } from "fs";
+import { join, dirname } from "path";
+import { fileURLToPath } from "url";
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const DATA_PATH = join(__dirname, "../../data/network-hosts.json");
+
 export interface NetworkService {
   name: string;
   port: number;
@@ -21,45 +28,13 @@ export interface NetworkHost {
   services: NetworkService[];
 }
 
-export const NETWORK_HOSTS: NetworkHost[] = [
-  {
-    id: "local",
-    label: "Local Workstation",
-    hostname: "localhost",
-    role: "workstation",
-    os: "Ubuntu 25.10",
-    hardware: "16 threads, 92GB RAM, RTX 5070 Ti 16GB",
-    services: [
-      { name: "Ollama (local)", port: 11434, healthPath: "/api/tags" },
-    ],
-  },
-  {
-    id: "melmbox",
-    label: "Melmbox",
-    hostname: "192.168.30.50",
-    role: "inference-server",
-    os: "NixOS 25.05",
-    hardware: "AMD Ryzen 7 5700X, 32GB RAM, RTX 4070 Ti SUPER 16GB",
-    services: [
-      { name: "Ollama", port: 11434, healthPath: "/api/tags" },
-      { name: "Qdrant", port: 6333, healthPath: "/healthz", apiSpecPath: "/openapi.json", apiLabel: "Qdrant Vector DB API" },
-      { name: "Meilisearch", port: 7700, healthPath: "/health", apiSpecPath: "/openapi.json", apiLabel: "Meilisearch Search API" },
-      { name: "Crawl4AI", port: 11235, healthPath: "/health" },
-      { name: "ComfyUI (LTX-Video)", port: 8188, healthPath: "/system_stats" },
-      { name: "MeTube", port: 8081 },
-    ],
-  },
-  {
-    id: "raidbox",
-    label: "Raidbox",
-    hostname: "192.168.20.2",
-    role: "network-appliance",
-    services: [
-      { name: "Gitea", port: 3032, healthPath: "/api/v1/version", apiSpecPath: "/swagger.v1.json", apiLabel: "Gitea REST API" },
-      { name: "SearXNG MCP", port: 3000, protocol: "mcp-streamable-http", healthPath: "/mcp" },
-    ],
-  },
-];
+let data: { hosts: NetworkHost[] };
+try {
+  data = JSON.parse(readFileSync(DATA_PATH, "utf-8"));
+} catch (err) {
+  throw new Error(`Failed to load network hosts from ${DATA_PATH}: ${err}`);
+}
+export const NETWORK_HOSTS: NetworkHost[] = data.hosts;
 
 // ---------------------------------------------------------------------------
 // Convenience host constants — single source of truth for fallback IPs

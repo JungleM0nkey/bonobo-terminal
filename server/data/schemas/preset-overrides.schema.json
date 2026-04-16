@@ -1,0 +1,138 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Preset Overrides",
+  "description": "Per-preset inference parameter overrides. Keys are preset IDs, with special keys '_activePreset' (string) and '_rollback:*' (override objects).",
+  "type": "object",
+  "properties": {
+    "_activePreset": {
+      "type": "string",
+      "description": "The currently selected preset ID."
+    }
+  },
+  "patternProperties": {
+    "^_rollback:.+$": {
+      "$ref": "#/$defs/overrideObject"
+    },
+    "^(?!_)[a-zA-Z0-9].*$": {
+      "$ref": "#/$defs/overrideObject"
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "overrideObject": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Partial override of a model preset's inference parameters.",
+      "properties": {
+        "gpuLayers": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 999,
+          "description": "Number of layers to offload to GPU."
+        },
+        "autoFit": {
+          "type": "boolean",
+          "description": "Automatically fit layers to available VRAM."
+        },
+        "fitMargin": {
+          "type": "integer",
+          "description": "VRAM margin in MB when autoFit is enabled."
+        },
+        "cpuMoe": {
+          "type": "boolean",
+          "description": "Offload mixture-of-experts layers to CPU."
+        },
+        "contextSize": {
+          "type": "integer",
+          "minimum": 512,
+          "description": "Context window size in tokens."
+        },
+        "batchSize": {
+          "type": "integer",
+          "description": "Prompt processing batch size."
+        },
+        "ubatchSize": {
+          "type": "integer",
+          "description": "Micro-batch size for prompt processing."
+        },
+        "cacheTypeK": {
+          "type": "string",
+          "description": "KV cache quantization type for keys (e.g. f16, q8_0, q4_0)."
+        },
+        "cacheTypeV": {
+          "type": "string",
+          "description": "KV cache quantization type for values (e.g. f16, q8_0, q4_0)."
+        },
+        "cacheRam": {
+          "type": "integer",
+          "minimum": -1,
+          "description": "RAM budget for KV cache in MB. -1 for unlimited."
+        },
+        "threads": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128,
+          "description": "Number of CPU threads for inference."
+        },
+        "parallelSlots": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32,
+          "description": "Number of parallel inference slots."
+        },
+        "flashAttention": {
+          "type": "boolean",
+          "description": "Enable flash attention."
+        },
+        "specType": {
+          "type": ["string", "null"],
+          "description": "Speculative decoding type (e.g. ngram-mod) or null to disable."
+        },
+        "specNgramSizeN": {
+          "type": ["integer", "null"],
+          "description": "N-gram size for speculative decoding or null."
+        },
+        "draftMin": {
+          "type": ["integer", "null"],
+          "description": "Minimum draft tokens for speculative decoding or null."
+        },
+        "draftMax": {
+          "type": ["integer", "null"],
+          "description": "Maximum draft tokens for speculative decoding or null."
+        },
+        "nativeToolCalling": {
+          "type": "boolean",
+          "description": "Use native OpenAI-style tool calling API instead of XML tool injection."
+        },
+        "thinkingBudget": {
+          "type": ["integer", "null"],
+          "description": "Token budget for model thinking/reasoning or null for unlimited."
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2,
+          "description": "Sampling temperature."
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Top-p (nucleus) sampling threshold."
+        },
+        "minP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Minimum probability threshold for sampling."
+        },
+        "repeatPenalty": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 3,
+          "description": "Repetition penalty factor."
+        }
+      }
+    }
+  }
+}

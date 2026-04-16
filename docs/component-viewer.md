@@ -20,25 +20,50 @@ for runtime viewer use.
 
 ## Modes
 
-| Mode | How to activate | Remote source |
+| Mode | How to activate | Source |
 |---|---|---|
-| `latest` (default) | no env vars | Gitea `/releases/latest` via `/api/bonobo-ui` proxy |
+| `latest` (default, published mode) | no symlink, no env vars | Gitea `/releases/latest` via `/api/bonobo-ui` proxy |
 | pinned tag | version dropdown in the viewer header | Gitea `/releases/tags/<tag>` via proxy |
-| local dev | `VITE_BONOBO_UI_LOCAL=1 bun run dev` (host) + `bun run dev:remote` in `~/bonobo-ui/` | `http://localhost:5000/remoteEntry.js` (direct) |
+| `local` (dev mode) | `@bonobo/ui` symlinked into `src/node_modules/` — auto-detected | Direct import of `~/bonobo-ui/src/federation/manifest.dynamic.ts` through the Vite alias. No second dev server. |
+
+`local` mode is activated automatically by `vite.config.ts` when the
+`@bonobo/ui` symlink is present (it sets `import.meta.env.VITE_BONOBO_UI_LOCAL=1`
+at define time). The version dropdown is disabled in local mode.
 
 The last non-local selection is persisted to
 `localStorage["bonobo-ui.viewer.version"]`.
 
 ## Architecture
 
+Two paths, selected by `mode` in `loadManifestByMode(mode, opts)` —
+`src/components/viewer/remoteLoader.ts`:
+
+**Local (dev, symlinked):**
+
 ```
 /components (React)
-  → resolveRemoteUrl(mode)     — src/components/viewer/remoteResolver.ts
-  → fetch /api/bonobo-ui/...   — backend proxy with server-side Gitea PAT
-  → loadManifest(url)          — src/components/viewer/remoteLoader.ts
-  → @module-federation/runtime registerRemotes + loadRemote
-  → dynamic import("bonobo_ui/manifest")
+  → loadManifestByMode("local")
+  → dynamic import("@bonobo/ui/federation-manifest")
+    → Vite alias → ~/bonobo-ui/src/federation/manifest.dynamic.ts
+    → import.meta.glob("../components/*/*.stories.tsx", { eager: true })
+    → COMPONENT_META × discovered stories
   → ComponentBundle[] { slug, name, category, description, examples[] }
+```
+
+The dynamic manifest module runs inside the host Vite, so new stories and
+edits propagate through HMR. No codegen (`manifest.generated.ts`), no
+second dev server, no manifest cache needed.
+
+**Released (`latest` / pinned tag):**
+
+```
+/components (React)
+  → loadManifestByMode("latest" | { tag })
+  → resolveRemoteUrl()         — src/components/viewer/remoteResolver.ts
+  → fetch /api/bonobo-ui/...   — backend proxy with server-side Gitea PAT
+  → @module-federation/runtime registerRemotes + loadRemote
+  → dynamic import("bonobo_ui/manifest")          — codegen'd at release build time
+  → ComponentBundle[]
 ```
 
 The backend proxy (`server/src/routes/bonoboUi.ts`) exists because the Gitea
@@ -61,8 +86,8 @@ auth-exempts `/api/bonobo-ui/asset/*` so MF's runtime loader can fetch chunks.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `VITE_BONOBO_UI_LOCAL` | _(unset)_ | `1` → force local dev remote, disable version dropdown |
-| `VITE_BONOBO_UI_LOCAL_URL` | `http://localhost:5000/remoteEntry.js` | Override local remote URL |
+| `VITE_BONOBO_UI_LOCAL` | auto-set to `"1"` when `@bonobo/ui` is symlinked; otherwise unset | Forces viewer into `local` mode and disables the version dropdown. Normally you don't set this yourself. |
+| `VITE_BONOBO_UI_LOCAL_URL` | `http://localhost:5000/remoteEntry.js` | Legacy federation fallback. Only relevant if you're running `bun run dev:remote` in `~/bonobo-ui/` without a symlink. |
 
 ## Error recovery
 

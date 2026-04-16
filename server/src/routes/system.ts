@@ -244,6 +244,43 @@ systemRoutes.get("/system/video-model", (c) => {
   });
 });
 
+/** Open a directory in the OS file manager (xdg-open). */
+systemRoutes.post("/system/open-folder", async (c) => {
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "Invalid JSON body" }, 400);
+  }
+  const { path: dirPath } = body as { path?: string };
+  if (!dirPath || typeof dirPath !== "string") {
+    return c.json({ error: "path is required" }, 400);
+  }
+
+  // Resolve symlinks and validate directory exists
+  const { realpath, stat } = await import("node:fs/promises");
+  const resolved = await realpath(dirPath).catch(() => null);
+  if (!resolved) return c.json({ error: "Path does not exist" }, 400);
+
+  const s = await stat(resolved).catch(() => null);
+  if (!s?.isDirectory()) return c.json({ error: "Path is not a directory" }, 400);
+
+  try {
+    const proc = Bun.spawn(["xdg-open", resolved], { stdout: "ignore", stderr: "ignore" });
+    // Give xdg-open 500ms to fail fast (e.g. command not found)
+    const exitCode = await Promise.race([
+      proc.exited,
+      new Promise<null>((r) => setTimeout(() => r(null), 500)),
+    ]);
+    if (exitCode !== null && exitCode !== 0) {
+      return c.json({ error: "xdg-open failed" }, 500);
+    }
+    return c.json({ ok: true });
+  } catch (err) {
+    return c.json({ error: `Failed to open: ${err}` }, 500);
+  }
+});
+
 /** Set the active video model. */
 systemRoutes.put("/system/video-model", async (c) => {
   let body: unknown;

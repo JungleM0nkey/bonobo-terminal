@@ -391,6 +391,20 @@ export function updateScriptRun(scriptId: string, exitCode: number): void {
   );
 }
 
+export function updateScriptContent(scriptId: string, patch: { content?: string; name?: string }): ProjectScript | null {
+  const db = getDb();
+  const sets: string[] = [];
+  const params: (string | number | null)[] = [];
+
+  if (patch.content !== undefined) { sets.push("content = ?"); params.push(patch.content); }
+  if (patch.name !== undefined) { sets.push("name = ?"); params.push(patch.name); }
+  if (sets.length === 0) return getProjectScript(scriptId);
+
+  params.push(scriptId);
+  db.run(`UPDATE project_scripts SET ${sets.join(", ")} WHERE id = ?`, params);
+  return getProjectScript(scriptId);
+}
+
 export function removeProjectScript(scriptId: string): boolean {
   const db = getDb();
   const result = db.run("DELETE FROM project_scripts WHERE id = ?", [scriptId]);
@@ -403,9 +417,15 @@ export function removeProjectScript(scriptId: string): boolean {
 
 export function listProjectConversations(projectId: string): ProjectConversation[] {
   const db = getDb();
-  return db.query(
+  const rows = db.query(
     "SELECT * FROM project_conversations WHERE project_id = ? ORDER BY linked_at DESC"
-  ).all(projectId) as unknown as ProjectConversation[];
+  ).all(projectId) as Record<string, unknown>[];
+
+  return rows.map((row) => ({
+    projectId: row.project_id as string,
+    conversationId: row.conversation_id as string,
+    linkedAt: row.linked_at as number,
+  }));
 }
 
 export function linkConversation(projectId: string, conversationId: string): void {

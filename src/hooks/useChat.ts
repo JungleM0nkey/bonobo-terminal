@@ -11,6 +11,36 @@ import type { StreamState } from "../utils/streamCallbacks";
 
 const abortControllers = new Map<string, AbortController>();
 
+// ---------------------------------------------------------------------------
+// Project prompt intent detection
+// ---------------------------------------------------------------------------
+
+const CREATION_VERBS = ["create", "build", "make", "write", "generate", "develop", "code", "implement", "design", "set up", "add"];
+const ARTIFACT_NOUNS = ["app", "application", "game", "page", "website", "web", "script", "tool", "component", "file", "program", "dashboard", "bot", "api", "cli", "plugin", "widget", "calculator", "todo", "chat", "server", "service", "html", "python", "typescript", "react", "project"];
+
+function hasCreationIntent(message: string): boolean {
+  const lower = message.toLowerCase();
+  const hasVerb = CREATION_VERBS.some((v) => lower.includes(v));
+  if (!hasVerb) return false;
+  return ARTIFACT_NOUNS.some((n) => {
+    const idx = lower.indexOf(n);
+    if (idx === -1) return false;
+    const before = idx > 0 ? lower[idx - 1] : " ";
+    const after = idx + n.length < lower.length ? lower[idx + n.length] : " ";
+    return /\W/.test(before) && /\W/.test(after);
+  });
+}
+
+/** Pending file attachments held while the project picker is shown. */
+const pendingFiles = new Map<string, File>();
+
+/** Consume and return a pending file for the given conversation (clears it). */
+export function consumePendingFile(convId: string): File | undefined {
+  const file = pendingFiles.get(convId);
+  pendingFiles.delete(convId);
+  return file;
+}
+
 /** Abort an in-flight stream for a specific conversation. Safe to call if no stream is active. */
 export function abortStream(conversationId: string): void {
   abortControllers.get(conversationId)?.abort();
@@ -34,6 +64,24 @@ export function useChat() {
       const state = useConversationStore.getState();
       const conv = state.conversations.get(conversationId);
       if (!conv) return;
+
+      // Show the project-picker widget before the first LLM call when the
+      // message looks like it will create artifacts (files, scripts, apps, etc.)
+      const isFirstUserMessage = conv.messages.filter((m) => m.role === "user").length === 0;
+      const hasPickerPending = conv.messages.some((m) => m.widget?.type === "project-picker");
+      if (isFirstUserMessage && conv.projectId === undefined && !hasPickerPending && hasCreationIntent(message)) {
+        if (file) pendingFiles.set(conversationId, file);
+        const promptMsg: ChatMessage = {
+          id: crypto.randomUUID(),
+          role: "system",
+          content: null,
+          widget: { type: "project-picker", pendingMessage: message },
+          timestamp: Date.now(),
+        };
+        state.addMessage(conversationId, promptMsg);
+        // Intentionally skip storageService.saveMessage — widget is ephemeral
+        return;
+      }
 
       // Build user message content — multipart if file attached
       let userContent: string | ContentPart[];
@@ -96,6 +144,9 @@ export function useChat() {
       const ctrl = abortControllers.get(conversationId);
       if (!ctrl) return;
 
+      // Pass explicit projectId so the backend routes artifacts to the right project
+      const activeProjectId = conv.projectId && conv.projectId !== "none" ? conv.projectId : undefined;
+
       try {
         if (file) {
           await streamChatWithFile(
@@ -114,7 +165,8 @@ export function useChat() {
             historyForWire,
             useSettingsStore.getState().model,
             callbacks,
-            ctrl.signal
+            ctrl.signal,
+            activeProjectId
           );
         }
       } catch (err) {

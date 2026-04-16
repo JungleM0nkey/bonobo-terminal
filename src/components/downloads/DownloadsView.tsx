@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
-import { Group, Loader, Modal, Text } from "@mantine/core";
+import { Group, Text } from "@mantine/core";
 import { IconDownload } from "@tabler/icons-react";
 import { useDownloads } from "../../hooks/useDownloads";
-import { formatBytes } from "@bonobo/ui";
+import { formatBytes, Scrollbar } from "@bonobo/ui";
 import { fetchDumpContent } from "../../services/downloadService";
 import { DownloadItemRow } from "./DownloadItem";
 import { AddDownloadModal } from "./AddDownloadModal";
+import { useUIStore } from "../../stores/uiStore.js";
 import classes from "./DownloadsView.module.css";
 
 export interface DownloadsRefHandle {
@@ -23,6 +24,8 @@ const statusOrder: Record<string, number> = { downloading: 0, queued: 0, paused:
 
 export function DownloadsView({ addModalOpen = false, onAddModalClose, onHandleRef, onCountChange }: Props) {
   const { downloads, start, pause, resume, cancel, cancelAll } = useDownloads();
+  const openHtmlPreview = useUIStore((s) => s.openHtmlPreview);
+  const activeItemId = useUIStore((s) => s.htmlPreviewContent?.sourceId ?? null);
   const [deletingSet, setDeletingSet] = useState<Set<string>>(new Set());
   const [toast, setToast] = useState<string | null>(null);
   const [toastVisible, setToastVisible] = useState(false);
@@ -47,31 +50,14 @@ export function DownloadsView({ addModalOpen = false, onAddModalClose, onHandleR
     }
   }, [showToast]);
 
-  // --- Dump JSON viewer ---
-  const [viewerOpen, setViewerOpen] = useState(false);
-  const [viewerTitle, setViewerTitle] = useState("");
-  const [viewerContent, setViewerContent] = useState<string | null>(null);
-  const [viewerLoading, setViewerLoading] = useState(false);
-
-  const handleOpenDump = useCallback(async (id: string, filename: string) => {
-    setViewerTitle(filename);
-    setViewerContent(null);
-    setViewerLoading(true);
-    setViewerOpen(true);
+  const handleOpenDump = useCallback(async (id: string, _filename: string) => {
     try {
       const data = await fetchDumpContent(id);
-      setViewerContent(JSON.stringify(data, null, 2));
+      openHtmlPreview(JSON.stringify(data, null, 2), "json", id);
     } catch {
-      setViewerContent("*Failed to load dump content*");
-    } finally {
-      setViewerLoading(false);
+      // silently ignore fetch failures
     }
-  }, []);
-
-  const handleCloseViewer = useCallback(() => setViewerOpen(false), []);
-  const handleViewerTransitionEnd = useCallback(() => {
-    if (!viewerOpen) { setViewerTitle(""); setViewerContent(null); }
-  }, [viewerOpen]);
+  }, [openHtmlPreview]);
 
   const handleAdd = async (url: string, filename?: string) => {
     try {
@@ -130,7 +116,7 @@ export function DownloadsView({ addModalOpen = false, onAddModalClose, onHandleR
           </Group>
         </div>
       )}
-      <div className={classes.list}>
+      <Scrollbar className={classes.list}>
         {downloads.length === 0 ? (
           <div className={classes.empty}>
             <IconDownload size={32} color="var(--mantine-color-dimmed)" />
@@ -147,44 +133,19 @@ export function DownloadsView({ addModalOpen = false, onAddModalClose, onHandleR
               onCancel={handleAnimatedDelete}
               onCopyPath={handleCopyPath}
               onOpenDump={handleOpenDump}
+              active={activeItemId === item.id}
               deleting={deletingSet.has(item.id)}
               onAnimationEnd={() => handleDeleteAnimationDone(item.id)}
             />
           ))
         )}
-      </div>
+      </Scrollbar>
 
       <AddDownloadModal
         opened={addModalOpen}
         onClose={() => onAddModalClose?.()}
         onSubmit={handleAdd}
       />
-
-      {/* ── Dump JSON viewer modal ── */}
-      <Modal
-        opened={viewerOpen}
-        onClose={handleCloseViewer}
-        onTransitionEnd={handleViewerTransitionEnd}
-        title={
-          <Text size="sm" fw={500} truncate className={classes.viewerTitle}>
-            {viewerTitle}
-          </Text>
-        }
-        size="xl"
-        centered
-        padding="md"
-        classNames={{ body: classes.viewerBody }}
-      >
-        <div className={classes.viewerContainer}>
-          {viewerLoading ? (
-            <div className={classes.viewerLoading}>
-              <Loader size="sm" />
-            </div>
-          ) : viewerContent ? (
-            <pre className={classes.jsonContent}>{viewerContent}</pre>
-          ) : null}
-        </div>
-      </Modal>
     </div>
   );
 }

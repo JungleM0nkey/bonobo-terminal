@@ -135,6 +135,14 @@ export async function fetchFileContent(projectId: string, fileId: string): Promi
   return fetchJson<FileContent>(`/api/projects/${projectId}/files/${fileId}/content`);
 }
 
+export async function saveFileContent(projectId: string, fileId: string, content: string): Promise<void> {
+  const res = await apiFetch(`/api/projects/${projectId}/files/${fileId}/content`, {
+    method: "PUT",
+    body: JSON.stringify({ content }),
+  });
+  if (!res.ok) throw new Error(`Save failed: ${res.status}`);
+}
+
 export async function fetchProjectScripts(id: string): Promise<ProjectScript[]> {
   return (await fetchJson<ProjectScript[]>(`/api/projects/${id}/scripts`)) ?? [];
 }
@@ -150,6 +158,15 @@ export async function addProjectScript(id: string, data: { name?: string; conten
 export async function runProjectScript(projectId: string, scriptId: string): Promise<ScriptRunResult> {
   const res = await apiFetch(`/api/projects/${projectId}/scripts/${scriptId}/run`, { method: "POST" });
   if (!res.ok) throw new Error(`Script run failed: ${res.status}`);
+  return res.json();
+}
+
+export async function updateProjectScript(projectId: string, scriptId: string, patch: { content?: string; name?: string }): Promise<ProjectScript> {
+  const res = await apiFetch(`/api/projects/${projectId}/scripts/${scriptId}`, {
+    method: "PATCH",
+    body: JSON.stringify(patch),
+  });
+  if (!res.ok) throw new Error(`Update failed: ${res.status}`);
   return res.json();
 }
 
@@ -176,4 +193,12 @@ export async function linkConversation(projectId: string, conversationId: string
 
 export async function unlinkConversation(projectId: string, conversationId: string): Promise<void> {
   await apiFetch(`/api/projects/${projectId}/conversations/${conversationId}`, { method: "DELETE" });
+}
+
+/** Open a directory in the OS file manager. */
+export async function openFolderInExplorer(path: string): Promise<void> {
+  await apiFetch("/api/system/open-folder", {
+    method: "POST",
+    body: JSON.stringify({ path }),
+  });
 }
