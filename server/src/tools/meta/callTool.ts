@@ -30,6 +30,11 @@ registerTool("call_tool", async (args, context) => {
     return "Error: call_tool cannot invoke itself.";
   }
 
+  // exec_tool_chain guard — must be called directly so the approval gate shows the code
+  if (toolName === "exec_tool_chain") {
+    return "Error: call_tool cannot invoke exec_tool_chain. Call it directly so the code is shown to the user for approval.";
+  }
+
   // MCP guard
   if (toolName.startsWith("mcp_")) {
     return "Use mcp_airis_airis_exec for MCP tools. call_tool handles built-in tools only.";
