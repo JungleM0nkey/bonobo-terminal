@@ -1,6 +1,5 @@
 import { useEffect, useState, useCallback } from "react";
-import { Loader, PasswordInput, Select, useMantineColorScheme, useComputedColorScheme } from "@mantine/core";
-import { SquareToggle } from "@bonobo/ui";
+import { Loader, PasswordInput, Select, SquareToggle, useColorScheme } from "@bonobo/ui";
 import {
   IconKey,
   IconSun,
@@ -31,9 +30,8 @@ const PANEL_TABS = [
 interface ProxyRegion { id: string; label: string; url: string }
 
 export function GeneralSettingsTab() {
-  const { setColorScheme } = useMantineColorScheme();
-  const computedColorScheme = useComputedColorScheme("dark", { getInitialValueInEffect: true });
-  const isDark = computedColorScheme === "dark";
+  const { colorScheme, setColorScheme } = useColorScheme();
+  const isDark = colorScheme === "dark";
 
   const authToken = useSettingsStore((s) => s.authToken);
   const setAuthToken = useSettingsStore((s) => s.setAuthToken);

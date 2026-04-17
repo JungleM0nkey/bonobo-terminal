@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { PasswordInput, Loader } from "@mantine/core";
-import { useDebouncedValue } from "@mantine/hooks";
+import { PasswordInput, Loader, useDebouncedValue } from "@bonobo/ui";
 import { apiFetch } from "../../services/api";
 import classes from "./ApiKeysSection.module.css";
 
@@ -23,7 +22,7 @@ export function ApiKeysSection() {
   const [providers, setProviders] = useState<ProviderEntry[]>([]);
   const [apiKeyInputs, setApiKeyInputs] = useState<Record<string, string>>({});
   const [apiKeySaving, setApiKeySaving] = useState<Record<string, boolean>>({});
-  const [debouncedApiKeys] = useDebouncedValue(apiKeyInputs, 800);
+  const debouncedApiKeys = useDebouncedValue(apiKeyInputs, 800);
   const savedKeysRef = useRef<Record<string, string>>({});
 
   // Discover providers from remote presets + fetch statuses (re-runs on mount)

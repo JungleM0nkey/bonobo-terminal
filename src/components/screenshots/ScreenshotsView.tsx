@@ -1,5 +1,6 @@
 import { type MutableRefObject, useCallback, useEffect, useRef, useState } from "react";
-import { ActionIcon, Group, Modal, Text, Tooltip } from "@mantine/core";
+import { ActionIcon, Group, Text, Tooltip } from "@bonobo/ui";
+import { Modal } from "@bonobo/ui";
 import { IconCamera, IconCopy, IconMinus, IconPlus, IconRestore, IconTrash } from "@tabler/icons-react";
 import { useScreenshots } from "../../hooks/useScreenshots";
 import type { ScreenshotEntry } from "../../services/screenshotService";
@@ -88,15 +89,6 @@ export function ScreenshotsView({ onRefreshRef, onHandleRef, onCountChange }: Pr
     setViewerOpen(false);
   }, []);
 
-  const handleTransitionEnd = useCallback(() => {
-    if (!viewerOpen) {
-      setViewerEntry(null);
-      setViewerUrl(null);
-      setViewerScale(1);
-      setViewerTranslate({ x: 0, y: 0 });
-    }
-  }, [viewerOpen]);
-
   /** Start delete animation for a screenshot in the list */
   const handleAnimatedDelete = useCallback((id: string) => {
     setDeletingSet((prev) => new Set(prev).add(id));
@@ -167,7 +159,6 @@ export function ScreenshotsView({ onRefreshRef, onHandleRef, onCountChange }: Pr
       <Modal
         opened={viewerOpen}
         onClose={handleClose}
-        onTransitionEnd={handleTransitionEnd}
         title={
           <Group gap={8}>
             <Text size="sm" fw={500} truncate>{viewerEntry?.filename}</Text>
@@ -202,8 +193,7 @@ export function ScreenshotsView({ onRefreshRef, onHandleRef, onCountChange }: Pr
         }
         size="xl"
         centered
-        padding="sm"
-        classNames={{ body: classes.viewerBody, title: classes.viewerTitle }}
+        classNames={{ body: classes.viewerBody }}
       >
         {viewerUrl && (
           <div

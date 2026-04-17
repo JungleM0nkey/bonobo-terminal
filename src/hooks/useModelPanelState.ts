@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { useDebouncedValue } from "@mantine/hooks";
+import { useDebouncedValue } from "@bonobo/ui";
 import { FEEDBACK_RESET_MS } from "../config/timing";
 import { useVram } from "./useVram";
 import { apiFetch, fetchJson } from "../services/api";
@@ -46,7 +46,7 @@ export function useModelPanelState() {
 
   // Store
   const authToken = useSettingsStore((s) => s.authToken);
-  const [debouncedToken] = useDebouncedValue(authToken, 500);
+  const debouncedToken = useDebouncedValue(authToken, 500);
   const setAuthToken = useSettingsStore((s) => s.setAuthToken);
 
   // Llama status from global store (SSE subscription runs in AppLayout)

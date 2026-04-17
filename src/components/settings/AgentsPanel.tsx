@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { Select, Tooltip, Loader } from "@mantine/core";
+import { Tooltip, Loader, Select } from "@bonobo/ui";
 import { IconRefresh } from "@tabler/icons-react";
 import { apiFetch, fetchJson } from "../../services/api.js";
 import classes from "./ModelPanel.module.css";

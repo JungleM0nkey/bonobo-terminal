@@ -40,9 +40,12 @@ let backend: Backend = {
   async loadLocal() {
     // Aliased to `~/bonobo-ui/src/federation/manifest.dynamic.ts` by the host
     // Vite when `@bonobo/ui` is symlinked. Runs the viewer through a single
-    // dev server with HMR and no codegen step.
+    // dev server with HMR and no codegen step. Using a variable here prevents
+    // Vite from statically resolving the import at production build time — the
+    // package doesn't export this path, so the static resolver would fail.
+    const modulePath = "@bonobo/ui/federation-manifest";
     const mod = (await import(
-      /* @vite-ignore */ "@bonobo/ui/federation-manifest"
+      /* @vite-ignore */ modulePath
     )) as ManifestModule;
     return mod;
   },

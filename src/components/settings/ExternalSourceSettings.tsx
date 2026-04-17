@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { TextInput, Select } from "@mantine/core";
+import { TextInput, Select } from "@bonobo/ui";
 import {
   IconPlugOff,
   IconRefresh,

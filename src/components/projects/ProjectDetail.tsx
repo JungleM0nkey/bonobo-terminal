@@ -4,8 +4,7 @@
  */
 
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
-import { ActionIcon, Tabs, Text, Tooltip } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
+import { ActionIcon, Text, Tooltip, Tabs, notify } from "@bonobo/ui";
 import {
   IconCode,
   IconTrash,
@@ -62,7 +61,7 @@ export function ProjectDetail({ project, onRefresh }: Props) {
       setScripts(s);
       setConversations(c);
     } catch {
-      notifications.show({ title: "Load failed", message: "Could not load project details", color: "red" });
+      notify({ title: "Load failed", message: "Could not load project details", color: "red" });
     } finally {
       setLoading(false);
     }
@@ -102,7 +101,7 @@ export function ProjectDetail({ project, onRefresh }: Props) {
       setScriptOutput(result);
       loadData();
     } catch (err) {
-      notifications.show({ title: "Run failed", message: String(err), color: "red" });
+      notify({ title: "Run failed", message: String(err), color: "red" });
     } finally {
       setRunningScript(null);
     }
@@ -117,7 +116,7 @@ export function ProjectDetail({ project, onRefresh }: Props) {
       }
       onRefresh();
     } catch {
-      notifications.show({ title: "Delete failed", message: "Could not remove script", color: "red" });
+      notify({ title: "Delete failed", message: "Could not remove script", color: "red" });
     }
   }, [project.id, onRefresh, editorTarget]);
 
@@ -172,7 +171,7 @@ export function ProjectDetail({ project, onRefresh }: Props) {
                 size="xs"
                 onClick={() => {
                   openFolderInExplorer(project.cwd).catch(() => {
-                    notifications.show({ title: "Open failed", message: "Could not open folder in file manager", color: "red" });
+                    notify({ title: "Open failed", message: "Could not open folder in file manager", color: "red" });
                   });
                 }}
               >

@@ -3,9 +3,9 @@
  * for llama-server tuning parameters. Auto-saves on change.
  */
 import { useState, useEffect, useCallback, type MutableRefObject } from "react";
-import { NumberInput, Select, Tooltip, Button } from "@mantine/core";
+import { Tooltip, NumberInput, Button, Select } from "@bonobo/ui";
 import { SquareToggle } from "@bonobo/ui";
-import { useDebouncedValue } from "@mantine/hooks";
+import { useDebouncedValue } from "@bonobo/ui";
 import { IconChevronRight, IconRefresh, IconAlertTriangle } from "@tabler/icons-react";
 import { apiFetch } from "../../services/api";
 import classes from "./ModelPanel.module.css";
@@ -194,7 +194,7 @@ export function InferenceTuning({ presetId, isRemote, isRunning, onRestartNeeded
     setDirty(JSON.stringify(overrides) !== JSON.stringify(saved));
   }, [overrides, saved]);
 
-  const [debouncedOverrides] = useDebouncedValue(overrides, 600);
+  const debouncedOverrides = useDebouncedValue(overrides, 600);
 
   useEffect(() => {
     if (!presetId || isRemote) return;

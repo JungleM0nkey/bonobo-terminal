@@ -1,6 +1,6 @@
 import { type MutableRefObject, useCallback, useEffect, useRef, useState } from "react";
-import { ActionIcon, Loader, Modal, Text, Tooltip } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
+import { Modal } from "@bonobo/ui";
+import { ActionIcon, Loader, Text, Tooltip, notify } from "@bonobo/ui";
 import {
   IconDatabase,
   IconTrash,
@@ -212,7 +212,7 @@ export function KnowledgeView({ onUploadRef }: Props = {}) {
         if (docs !== null) setDocuments(docs);
         if (mems !== null) setMemories(mems);
         if (docsFailed || memsFailed) {
-          notifications.show({
+          notify({
             title: "Partial load",
             message: docsFailed ? "Could not load documents" : "Could not load memories",
             color: "yellow",
@@ -251,7 +251,7 @@ export function KnowledgeView({ onUploadRef }: Props = {}) {
         setDocuments(updated);
       } catch (err) {
         const msg = err instanceof Error ? err.message : "Upload failed";
-        notifications.show({ title: "Upload failed", message: msg, color: "red" });
+        notify({ title: "Upload failed", message: msg, color: "red" });
       }
     },
     [],
@@ -260,7 +260,7 @@ export function KnowledgeView({ onUploadRef }: Props = {}) {
   const handleDeleteDocument = useCallback((documentId: string) => {
     setDeleting((prev) => new Set(prev).add(`doc-${documentId}`));
     deleteDocument(documentId).catch(() => {
-      notifications.show({ title: "Delete failed", message: "Could not delete document", color: "red" });
+      notify({ title: "Delete failed", message: "Could not delete document", color: "red" });
       fetchDocuments().then(setDocuments).catch(() => {});
     });
   }, []);
@@ -268,7 +268,7 @@ export function KnowledgeView({ onUploadRef }: Props = {}) {
   const handleDeleteMemory = useCallback((id: string) => {
     setDeleting((prev) => new Set(prev).add(`mem-${id}`));
     deleteMemory(id).catch(() => {
-      notifications.show({ title: "Delete failed", message: "Could not delete memory", color: "red" });
+      notify({ title: "Delete failed", message: "Could not delete memory", color: "red" });
       fetchMemories().then(setMemories).catch(() => {});
     });
   }, []);
@@ -310,14 +310,6 @@ export function KnowledgeView({ onUploadRef }: Props = {}) {
   const handleCloseViewer = useCallback(() => {
     setViewerOpen(false);
   }, []);
-
-  const handleViewerTransitionEnd = useCallback(() => {
-    if (!viewerOpen) {
-      setViewerTitle("");
-      setViewerContent(null);
-      setViewerLoading(false);
-    }
-  }, [viewerOpen]);
 
   // Build unified list sorted by date (newest first)
   const items: KbItem[] = [
@@ -391,7 +383,6 @@ export function KnowledgeView({ onUploadRef }: Props = {}) {
       <Modal
         opened={viewerOpen}
         onClose={handleCloseViewer}
-        onTransitionEnd={handleViewerTransitionEnd}
         title={
           <Text size="sm" fw={500} truncate className={classes.viewerTitle}>
             {viewerTitle}
@@ -399,7 +390,6 @@ export function KnowledgeView({ onUploadRef }: Props = {}) {
         }
         size="xl"
         centered
-        padding="md"
         classNames={{ body: classes.viewerBody }}
       >
         <Scrollbar className={classes.viewerContainer} style={{ maxHeight: "75vh", height: "auto" }}>

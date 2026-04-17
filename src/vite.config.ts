@@ -5,16 +5,23 @@ import { resolve } from "node:path";
 import { existsSync, lstatSync, realpathSync } from "node:fs";
 
 // Live-source mode: when ~/bonobo-terminal/src/node_modules/@bonobo/ui is a symlink
-// (set up via `ln -sfn ~/bonobo-ui src/node_modules/@bonobo/ui`), import directly
-// from src/index.ts so HMR works through the host's Vite. The published exports
-// point to dist/bonobo-ui.js, which is bundled — fine for production but kills HMR.
+// to ~/bonobo-ui (set up via `ln -sfn ~/bonobo-ui src/node_modules/@bonobo/ui`),
+// import directly from src/index.ts so HMR works through the host's Vite. The
+// published exports point to dist/bonobo-ui.js, which is bundled — fine for
+// production but kills HMR.
+//
+// Note: bun's normal install also creates a symlink (to ../../../node_modules/.bun/...)
+// so we must distinguish by resolving realpath and checking it's NOT inside a
+// node_modules/.bun/ tree.
 const linkTarget = resolve(__dirname, "node_modules/@bonobo/ui");
-const isLinked = existsSync(linkTarget) && lstatSync(linkTarget).isSymbolicLink();
+const isSymlink = existsSync(linkTarget) && lstatSync(linkTarget).isSymbolicLink();
+const resolvedTarget = isSymlink ? realpathSync(linkTarget) : linkTarget;
+const isLinked = isSymlink && !resolvedTarget.includes("/node_modules/.bun/");
 // Resolve to the real path (e.g. ~/bonobo-ui) so Vite's file watcher sees the
 // alias targets as *outside* node_modules. Without this, Vite's default
 // node_modules exclusion prevents it from detecting new .stories.tsx files, so
 // manifest.dynamic.ts glob never updates without a full server restart.
-const realLinkTarget = isLinked ? realpathSync(linkTarget) : linkTarget;
+const realLinkTarget = isLinked ? resolvedTarget : linkTarget;
 // Order matters: the styles.css entry must come BEFORE the bare-package match
 // so the prefix shortcut doesn't rewrite "@bonobo/ui/styles.css" to
 // "<index.ts>/styles.css".
@@ -50,8 +57,7 @@ export default defineConfig(({ command }) => {
       shared: {
         react: { singleton: true, requiredVersion: "^19.0.0" },
         "react-dom": { singleton: true, requiredVersion: "^19.0.0" },
-        "@mantine/core": { singleton: true },
-        "@mantine/hooks": { singleton: true },
+        "@bonobo/ui": { singleton: true },
         "@tabler/icons-react": { singleton: true },
       },
     }),
@@ -75,7 +81,6 @@ export default defineConfig(({ command }) => {
       output: {
         manualChunks(id: string) {
           if (id.includes("mermaid")) return "vendor-mermaid";
-          if (id.includes("@mantine/core") || id.includes("@mantine/hooks")) return "vendor-mantine";
           if (id.includes("@xterm/xterm") || id.includes("@xterm/addon-fit") || id.includes("@xterm/addon-web-links")) return "vendor-xterm";
           if (id.includes("streamdown")) return "vendor-streamdown";
           if (id.includes("three") || id.includes("3d-force-graph") || id.includes("react-force-graph")) return "vendor-three";

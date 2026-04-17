@@ -4,8 +4,7 @@
  */
 
 import { type MutableRefObject, useCallback, useEffect, useState } from "react";
-import { ActionIcon, Text, TextInput, Tooltip } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
+import { ActionIcon, Text, TextInput, Tooltip, notify } from "@bonobo/ui";
 import {
   IconFolderCode,
   IconFolder,
@@ -67,7 +66,7 @@ export function ProjectsView({ onCreateRef }: Props) {
     try {
       await remove(id);
     } catch {
-      notifications.show({ title: "Delete failed", message: "Could not delete project", color: "red" });
+      notify({ title: "Delete failed", message: "Could not delete project", color: "red" });
     }
     setDeleting((prev) => { const next = new Set(prev); next.delete(id); return next; });
   }, [deleteTarget, remove]);
@@ -77,7 +76,7 @@ export function ProjectsView({ onCreateRef }: Props) {
     try {
       await update(renaming.id, { name: renaming.name.trim() });
     } catch {
-      notifications.show({ title: "Rename failed", message: "Could not rename project", color: "red" });
+      notify({ title: "Rename failed", message: "Could not rename project", color: "red" });
     }
     setRenaming(null);
   }, [renaming, update]);

@@ -1,5 +1,5 @@
 import { useRef, useEffect, useCallback, type Ref } from "react";
-import { Stack } from "@mantine/core";
+import { Stack } from "@bonobo/ui";
 import { IconChevronsDown, IconChevronsUp } from "@tabler/icons-react";
 import { Scrollbar } from "@bonobo/ui";
 import { ChatMessage } from "./ChatMessage";
@@ -179,7 +179,7 @@ export function ChatMessages({ messages, streamingMessageId, model, pendingAppro
         onScroll={handleScroll}
         className={classes.chatScroll}
       >
-        <Stack gap={0} ref={contentRef}>
+        <Stack gap={0} ref={contentRef as any}>
           {messages.map((msg, idx) => (
             <div key={msg.id} data-message-index={idx}>
               <ChatMessage

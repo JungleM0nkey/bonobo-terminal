@@ -1,6 +1,5 @@
 import { useCallback, useState, useRef, forwardRef, useImperativeHandle } from "react";
-import { Textarea, ActionIcon, Group, Box, Text, Tooltip, CopyButton } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
+import { Textarea, ActionIcon, Group, Box, Text, Tooltip, CopyButton, notify } from "@bonobo/ui";
 import { IconSend2, IconPaperclip, IconPlayerStop, IconCopy, IconCheck, IconDownload, IconRefresh } from "@tabler/icons-react";
 import { SlashCommandMenu } from "./SlashCommandMenu";
 import type { SlashCommandMenuHandle } from "./SlashCommandMenu";
@@ -114,14 +113,14 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
           // KB mode — upload to knowledge base, don't inline file content
           try {
             const result = await uploadDocument(attachedFile);
-            notifications.show({
+            notify({
               title: "Saved to Knowledge Base",
               message: `${result.filename} — ${result.chunkCount} chunks indexed`,
               color: "teal",
               autoClose: 4000,
             });
           } catch (err) {
-            notifications.show({
+            notify({
               title: "KB upload failed",
               message: err instanceof Error ? err.message : "Unknown error",
               color: "red",

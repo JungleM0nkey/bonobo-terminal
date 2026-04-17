@@ -9,8 +9,7 @@ import CodeMirror from "@uiw/react-codemirror";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { EditorView } from "@codemirror/view";
 import type { Extension } from "@codemirror/state";
-import { ActionIcon, Tooltip } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
+import { ActionIcon, Tooltip, notify } from "@bonobo/ui";
 import {
   IconDeviceFloppy,
   IconArrowBack,
@@ -18,7 +17,6 @@ import {
   IconTerminal2,
   IconTrash,
   IconX,
-  IconMinus,
 } from "@tabler/icons-react";
 import { getFileIcon, getFileExtension, getFileTypeColor, FloatingWindow } from "@bonobo/ui";
 import classes from "./ProjectCodeEditor.module.css";
@@ -218,9 +216,9 @@ export function ProjectCodeEditor({
       await onSave(value);
       initialContent.current = value;
       setDirty(false);
-      notifications.show({ title: "Saved", message: title, color: "teal", autoClose: 2000 });
+      notify({ title: "Saved", message: title, color: "teal", autoClose: 2000 });
     } catch {
-      notifications.show({ title: "Save failed", message: "Could not save file", color: "red" });
+      notify({ title: "Save failed", message: "Could not save file", color: "red" });
     } finally {
       setSaving(false);
     }
@@ -243,7 +241,7 @@ export function ProjectCodeEditor({
       await onDelete();
       onClose();
     } catch {
-      notifications.show({ title: "Delete failed", message: "Could not delete", color: "red" });
+      notify({ title: "Delete failed", message: "Could not delete", color: "red" });
     }
   }, [onDelete, title, onClose]);
 

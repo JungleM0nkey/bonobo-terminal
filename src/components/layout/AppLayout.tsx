@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect } from "react";
-import { AppShell } from "@mantine/core";
+import { AppShell } from "@bonobo/ui";
 import { PanelGroup, Panel, PanelResizeHandle } from "react-resizable-panels";
 import { ChatPanel } from "./ChatPanel";
 import { RightPanel } from "./RightPanel";

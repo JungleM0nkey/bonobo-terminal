@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef, useCallback } from "react";
-import { Drawer } from "@mantine/core";
+import { Drawer } from "@bonobo/ui";
 import {
   IconCpu,
   IconServer,
@@ -109,13 +109,12 @@ export function SettingsDrawer() {
       lockScroll={false}
       styles={{
         header: { display: "none" },
-        content: { overflow: "hidden", display: "flex", flexDirection: "column" as const },
         body: {
+          overflow: "hidden",
           display: "flex",
-          flexDirection: "column",
+          flexDirection: "column" as const,
           flex: 1,
           minHeight: 0,
-          overflow: "hidden",
           padding: 0,
         },
       }}

@@ -216,6 +216,7 @@ export function useChatActions({
             messages: [] as never[],
             createdAt: now,
             updatedAt: now,
+            sortOrder: now,
           };
           convState.addConversation(conv);
           convState.setActiveConversation(convId);
@@ -245,6 +246,7 @@ export function useChatActions({
           messages: [] as never[],
           createdAt: now,
           updatedAt: now,
+          sortOrder: now,
         };
         convState.addConversation(conv);
         convState.setActiveConversation(convId);
