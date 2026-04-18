@@ -1,14 +1,13 @@
 import { useState, useEffect, useCallback } from "react";
-import { TextInput, Select } from "@bonobo/ui";
+import { Button, Modal, Select, TextInput } from "@bonobo/ui";
 import {
   IconPlugOff,
   IconRefresh,
   IconChevronRight,
-  IconX,
 } from "@tabler/icons-react";
 import { apiFetch } from "../../services/api";
-import { ModalPortal } from "@bonobo/ui";
 import classes from "./McpServerSettings.module.css";
+import actions from "../../styles/modalActions.module.css";
 
 interface McpServerInfo {
   name: string;
@@ -200,87 +199,64 @@ function AddServerModal({
   };
 
   return (
-    <ModalPortal open onClose={onClose}>
-      <div className={classes.modal}>
-        <div className={classes.modalHeader}>
-          <span className={classes.modalTitle}>Add MCP Server</span>
-          <button
-            type="button"
-            className={classes.modalClose}
-            onClick={onClose}
-          >
-            <IconX size={12} />
-          </button>
-        </div>
-        <div className={classes.modalBody}>
-          {error && <div className={classes.modalError}>{error}</div>}
+    <Modal opened onClose={onClose} title="Add MCP Server" size="md">
+      <div className={classes.modalBody}>
+        {error && <div className={classes.modalError}>{error}</div>}
+        <TextInput
+          label="Name"
+          placeholder="my-server"
+          size="xs"
+          value={name}
+          onChange={(e) => setName(e.currentTarget.value)}
+          styles={{ input: { borderRadius: 0, fontFamily: "'JetBrains Mono', monospace", fontSize: "12px" } }}
+        />
+        <Select
+          label="Transport"
+          size="xs"
+          data={[
+            { value: "sse", label: "SSE (HTTP)" },
+            { value: "stdio", label: "Stdio (subprocess)" },
+          ]}
+          value={transport}
+          onChange={setTransport}
+          styles={{ input: { borderRadius: 0, fontFamily: "'JetBrains Mono', monospace", fontSize: "12px" } }}
+        />
+        {transport === "sse" ? (
           <TextInput
-            label="Name"
-            placeholder="my-server"
+            label="URL"
+            placeholder="http://localhost:11235/mcp/sse"
             size="xs"
-            value={name}
-            onChange={(e) => setName(e.currentTarget.value)}
+            value={url}
+            onChange={(e) => setUrl(e.currentTarget.value)}
             styles={{ input: { borderRadius: 0, fontFamily: "'JetBrains Mono', monospace", fontSize: "12px" } }}
           />
-          <Select
-            label="Transport"
-            size="xs"
-            data={[
-              { value: "sse", label: "SSE (HTTP)" },
-              { value: "stdio", label: "Stdio (subprocess)" },
-            ]}
-            value={transport}
-            onChange={setTransport}
-            styles={{ input: { borderRadius: 0, fontFamily: "'JetBrains Mono', monospace", fontSize: "12px" } }}
-          />
-          {transport === "sse" ? (
+        ) : (
+          <>
             <TextInput
-              label="URL"
-              placeholder="http://localhost:11235/mcp/sse"
+              label="Command"
+              placeholder="/usr/bin/my-mcp-server"
               size="xs"
-              value={url}
-              onChange={(e) => setUrl(e.currentTarget.value)}
+              value={command}
+              onChange={(e) => setCommand(e.currentTarget.value)}
               styles={{ input: { borderRadius: 0, fontFamily: "'JetBrains Mono', monospace", fontSize: "12px" } }}
             />
-          ) : (
-            <>
-              <TextInput
-                label="Command"
-                placeholder="/usr/bin/my-mcp-server"
-                size="xs"
-                value={command}
-                onChange={(e) => setCommand(e.currentTarget.value)}
-                styles={{ input: { borderRadius: 0, fontFamily: "'JetBrains Mono', monospace", fontSize: "12px" } }}
-              />
-              <TextInput
-                label="Arguments"
-                placeholder="--flag value (space-separated)"
-                size="xs"
-                value={args}
-                onChange={(e) => setArgs(e.currentTarget.value)}
-                styles={{ input: { borderRadius: 0, fontFamily: "'JetBrains Mono', monospace", fontSize: "12px" } }}
-              />
-            </>
-          )}
-        </div>
-        <div className={classes.modalActions}>
-          <button
-            type="button"
-            className={classes.modalBtnCancel}
-            onClick={onClose}
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            className={classes.modalBtnPrimary}
-            disabled={!canSubmit || adding}
-            onClick={handleSubmit}
-          >
-            {adding ? "Connecting..." : "Connect"}
-          </button>
-        </div>
+            <TextInput
+              label="Arguments"
+              placeholder="--flag value (space-separated)"
+              size="xs"
+              value={args}
+              onChange={(e) => setArgs(e.currentTarget.value)}
+              styles={{ input: { borderRadius: 0, fontFamily: "'JetBrains Mono', monospace", fontSize: "12px" } }}
+            />
+          </>
+        )}
       </div>
-    </ModalPortal>
+      <div className={actions.actions}>
+        <Button variant="subtle" onClick={onClose}>Cancel</Button>
+        <Button variant="filled" loading={adding} disabled={!canSubmit} onClick={handleSubmit}>
+          Connect
+        </Button>
+      </div>
+    </Modal>
   );
 }
