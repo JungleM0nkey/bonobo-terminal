@@ -9,11 +9,28 @@ export interface ApprovalWSData {
   convId: string;
 }
 
+export type ApprovalDecision = "approve" | "approve-all-remaining" | "reject";
+
+export interface RequestApprovalOptions {
+  chainContext?: { chainId: string; kind: "inner" };
+  allowApproveAllRemaining?: boolean;
+}
+
+export function parseApprovalDecision(
+  data: Record<string, unknown> | null | undefined
+): ApprovalDecision | null {
+  if (!data || typeof data.type !== "string") return null;
+  if (data.type === "tool:approve") return "approve";
+  if (data.type === "tool:approve-all-remaining") return "approve-all-remaining";
+  if (data.type === "tool:deny") return "reject";
+  return null;
+}
+
 // Pending approval requests — resolved when user approves/denies
 const pendingApprovals = new Map<
   string,
   {
-    resolve: (approved: boolean) => void;
+    resolve: (decision: ApprovalDecision) => void;
     toolCall: ToolCall;
     convId: string;
     timer: ReturnType<typeof setTimeout>;
@@ -58,19 +75,17 @@ export function handleApprovalMessage(
   try {
     const data = JSON.parse(message);
 
-    if (data.type === "tool:approve" && data.toolCallId) {
+    const decision = parseApprovalDecision(data);
+    if (decision && typeof data.toolCallId === "string") {
       const pending = pendingApprovals.get(data.toolCallId);
       if (pending) {
-        pending.resolve(true);
+        pending.resolve(decision);
         pendingApprovals.delete(data.toolCallId);
       }
-    } else if (data.type === "tool:deny" && data.toolCallId) {
-      const pending = pendingApprovals.get(data.toolCallId);
-      if (pending) {
-        pending.resolve(false);
-        pendingApprovals.delete(data.toolCallId);
-      }
-    } else if (data.type === "sudo:response" && data.requestId) {
+      return;
+    }
+
+    if (data.type === "sudo:response" && data.requestId) {
       const pending = pendingSudoRequests.get(data.requestId);
       if (pending) {
         clearTimeout(pending.timer);
@@ -95,7 +110,7 @@ export function handleApprovalClose(
       for (const [id, pending] of pendingApprovals) {
         if (pending.convId === convId) {
           clearTimeout(pending.timer);
-          pending.resolve(false);
+          pending.resolve("reject");
           pendingApprovals.delete(id);
         }
       }
@@ -114,24 +129,34 @@ export function handleApprovalClose(
 /**
  * Request approval from the user for a tool call.
  * Sends the request via WebSocket and waits for the response.
+ * Returns a discriminated ApprovalDecision.
  */
 export async function requestApproval(
   convId: string,
   toolCall: ToolCall,
   riskTier: string,
-  batchInfo?: { index: number; total: number }
-): Promise<boolean> {
+  batchInfo?: { index: number; total: number },
+  options?: RequestApprovalOptions,
+): Promise<ApprovalDecision> {
   const connections = approvalConnections.get(convId);
   if (!connections || connections.size === 0) {
     log.warn(`No approval WS connections for conversation ${convId}`);
-    return false;
+    return "reject";
   }
 
   // Redact sensitive fields before sending to frontend
   const sanitizedArgs: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(toolCall.arguments)) {
+    if (k === "_plan" || k === "_dynamicWarning") continue;
     sanitizedArgs[k] = REDACTED_FIELDS.has(k) ? "***" : v;
   }
+
+  const planField = toolCall.name === "exec_tool_chain"
+    ? (toolCall.arguments as Record<string, unknown>)._plan
+    : undefined;
+  const dynamicWarning = toolCall.name === "exec_tool_chain"
+    ? (toolCall.arguments as Record<string, unknown>)._dynamicWarning
+    : undefined;
 
   const payload = JSON.stringify({
     type: "tool:request",
@@ -145,6 +170,10 @@ export async function requestApproval(
       approvalIndex: batchInfo.index,
       approvalTotal: batchInfo.total,
     }),
+    ...(planField !== undefined && { plan: planField }),
+    ...(dynamicWarning !== undefined && { dynamicWarning }),
+    ...(options?.chainContext && { chainContext: options.chainContext }),
+    ...(options?.allowApproveAllRemaining && { allowApproveAllRemaining: true }),
   });
 
   for (const ws of connections) {
@@ -155,25 +184,40 @@ export async function requestApproval(
     }
   }
 
-  // Wait for approval/denial (60s timeout, auto-deny if no response)
-  return new Promise<boolean>((resolvePromise) => {
+  // Wait for approval/denial (60s timeout, auto-reject if no response)
+  return new Promise<ApprovalDecision>((resolvePromise) => {
     const timer = setTimeout(() => {
       if (pendingApprovals.has(toolCall.id)) {
         pendingApprovals.delete(toolCall.id);
-        resolvePromise(false);
+        resolvePromise("reject");
       }
     }, 60_000);
 
     pendingApprovals.set(toolCall.id, {
-      resolve: (approved: boolean) => {
+      resolve: (decision: ApprovalDecision) => {
         clearTimeout(timer);
-        resolvePromise(approved);
+        resolvePromise(decision);
       },
       toolCall,
       convId,
       timer,
     });
   });
+}
+
+/**
+ * Boolean adapter for requestApproval.
+ * Returns true for "approve" or "approve-all-remaining", false for "reject".
+ * Use this for existing callers that only need a boolean result.
+ */
+export async function requestApprovalBoolean(
+  convId: string,
+  toolCall: ToolCall,
+  riskTier: string,
+  batchInfo?: { index: number; total: number },
+): Promise<boolean> {
+  const decision = await requestApproval(convId, toolCall, riskTier, batchInfo);
+  return decision === "approve" || decision === "approve-all-remaining";
 }
 
 /**

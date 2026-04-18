@@ -1,6 +1,6 @@
 import type { ToolCall, ToolResult } from "../../types/index.js";
 import { needsApproval, getRiskTier } from "./toolRouter.js";
-import { requestApproval, sendToolResult } from "../../ws/approvalHandler.js";
+import { requestApprovalBoolean, sendToolResult } from "../../ws/approvalHandler.js";
 import { ptyManager } from "../ptyManager.js";
 import { getSessionState } from "../sessionState.js";
 import { getErrorMessage } from "../../utils/errorMessage.js";
@@ -93,7 +93,7 @@ export async function executeTool(
     const heartbeat = setInterval(() => llamaManager.markChunkReceived(), 10_000);
     let approved: boolean;
     try {
-      approved = await requestApproval(convId, toolCall, riskTier, batchInfo);
+      approved = await requestApprovalBoolean(convId, toolCall, riskTier, batchInfo);
     } finally {
       clearInterval(heartbeat);
     }

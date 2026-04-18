@@ -8,7 +8,7 @@
 
 import type { ToolCall, ToolResult } from "../../types/index.js";
 import { needsApproval, getRiskTier } from "../tools/toolRouter.js";
-import { requestApproval, sendToolResult } from "../../ws/approvalHandler.js";
+import { requestApprovalBoolean, sendToolResult } from "../../ws/approvalHandler.js";
 import { getSessionState } from "../sessionState.js";
 import { mcpClient } from "./mcpClient.js";
 import { getErrorMessage } from "../../utils/errorMessage.js";
@@ -118,7 +118,7 @@ export async function tryMcpTool(
   // MCP tools default to read -- check approval unless skipApproval is set
   if (!options?.skipApproval && needsApproval(toolCall.name, toolCall.arguments)) {
     const riskTier = getRiskTier(toolCall.name, toolCall.arguments);
-    const approved = await requestApproval(convId, toolCall, riskTier);
+    const approved = await requestApprovalBoolean(convId, toolCall, riskTier);
 
     if (!approved) {
       const result: ToolResult = {
