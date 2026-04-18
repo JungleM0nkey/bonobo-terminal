@@ -1,9 +1,9 @@
 .bar {
   display: flex;
   align-items: stretch;
-  border-bottom: 1px solid var(--mantine-color-default-border);
+  border-bottom: 2px solid var(--bonobo-color-border);
   flex-shrink: 0;
-  background: var(--mantine-color-body);
+  background: var(--bonobo-color-body);
   min-height: 35px;
 }
 
@@ -11,7 +11,8 @@
   display: flex;
   flex: 1;
   min-width: 0;
-  overflow-x: auto;
+  overflow-x: clip;
+  overflow-y: visible;
 }
 
 /* ── Tab wrapper (positions context menu + drop indicator) ── */
@@ -29,7 +30,7 @@
   top: 0;
   width: 1px;
   height: 100%;
-  background: var(--mantine-color-default-border);
+  background: var(--bonobo-color-border);
   z-index: 1;
 }
 
@@ -42,7 +43,7 @@
   padding: 7px 10px;
   border: none;
   border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
+  margin-bottom: -2px;
   background: light-dark(
     rgba(0, 0, 0, 0.03),
     rgba(255, 255, 255, 0.02)
@@ -52,25 +53,25 @@
   font-family: var(--font-mono);
   font-size: 11px;
   color: light-dark(
-    var(--mantine-color-gray-5),
-    var(--mantine-color-dark-3)
+    var(--bonobo-color-dark-5),
+    var(--bonobo-color-dark-3)
   );
   transition: color 40ms ease, border-color 40ms ease, background 40ms ease;
   flex-shrink: 0;
   max-width: 180px;
 
   &:hover {
-    color: var(--mantine-color-text);
+    color: var(--bonobo-color-text);
     background: light-dark(
-      var(--mantine-color-gray-1),
+      var(--bonobo-color-dark-1),
       rgba(255, 255, 255, 0.04)
     );
   }
 
   &[data-active] {
-    color: var(--mantine-color-text);
+    color: var(--bonobo-color-text);
     background: none;
-    border-bottom-color: var(--mantine-primary-color-filled);
+    border-bottom-color: var(--bonobo-color-blue-6);
   }
 
   &:hover .tabClose,
@@ -95,7 +96,7 @@
   top: 0;
   width: 2px;
   height: 100%;
-  background: var(--mantine-primary-color-filled);
+  background: var(--bonobo-color-blue-6);
   z-index: 2;
   border-radius: 0;
 }
@@ -107,7 +108,7 @@
   top: 0;
   width: 2px;
   height: 100%;
-  background: var(--mantine-primary-color-filled);
+  background: var(--bonobo-color-blue-6);
   z-index: 2;
   border-radius: 0;
 }
@@ -118,16 +119,16 @@
   display: flex;
   align-items: center;
   padding: 7px 10px;
-  border: 1px dashed var(--mantine-primary-color-filled);
-  border-bottom: 2px solid var(--mantine-primary-color-filled);
-  margin-bottom: -1px;
+  border: 1px dashed var(--bonobo-color-blue-6);
+  border-bottom: 2px solid var(--bonobo-color-blue-6);
+  margin-bottom: -2px;
   background: light-dark(
-    color-mix(in srgb, var(--mantine-color-blue-5) 10%, transparent),
-    color-mix(in srgb, var(--mantine-color-blue-5) 14%, transparent)
+    color-mix(in srgb, var(--bonobo-color-blue-5) 10%, transparent),
+    color-mix(in srgb, var(--bonobo-color-blue-5) 14%, transparent)
   );
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--mantine-primary-color-filled);
+  color: var(--bonobo-color-blue-6);
   white-space: nowrap;
   max-width: 180px;
   overflow: hidden;
@@ -144,7 +145,7 @@
 
 /* Tab bar glow when a floating window is hovering over it */
 .tabs[data-dock-over] {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mantine-primary-color-filled) 50%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bonobo-color-blue-6) 50%, transparent);
 }
 
 /* Ghost tab that follows the pointer during tear-off */
@@ -153,14 +154,14 @@
   z-index: 500;
   padding: 5px 12px;
   background: light-dark(
-    var(--mantine-color-gray-1),
-    var(--mantine-color-dark-6)
+    var(--bonobo-color-dark-1),
+    var(--bonobo-color-dark-6)
   );
-  border: 1px solid var(--mantine-primary-color-filled);
+  border: 1px solid var(--bonobo-color-blue-6);
   border-radius: 0;
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--mantine-color-text);
+  color: var(--bonobo-color-text);
   white-space: nowrap;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
   pointer-events: none;
@@ -169,9 +170,9 @@
 
 /* When context menu is open, keep tab visually highlighted */
 .tabWrapper[data-menu-open] .tab {
-  color: var(--mantine-color-text);
+  color: var(--bonobo-color-text);
   background: light-dark(
-    var(--mantine-color-gray-1),
+    var(--bonobo-color-dark-1),
     rgba(255, 255, 255, 0.04)
   );
 }
@@ -191,16 +192,16 @@
   height: 14px;
   border-radius: 2px;
   opacity: 0;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   transition: opacity 40ms ease, background 40ms ease, color 40ms ease;
   flex-shrink: 0;
 
   &:hover {
     background: light-dark(
-      var(--mantine-color-gray-3),
+      var(--bonobo-color-dark-3),
       rgba(255, 255, 255, 0.1)
     );
-    color: var(--mantine-color-red-6);
+    color: var(--bonobo-color-red-6);
   }
 }
 
@@ -209,12 +210,12 @@
 .renameInput {
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--mantine-color-text);
+  color: var(--bonobo-color-text);
   background: light-dark(
-    var(--mantine-color-white),
+    #ffffff,
     rgba(255, 255, 255, 0.06)
   );
-  border: 1px solid var(--mantine-primary-color-filled);
+  border: 1px solid var(--bonobo-color-blue-6);
   border-radius: 0;
   padding: 0 4px;
   outline: none;
@@ -229,7 +230,7 @@
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: var(--mantine-color-cyan-5);
+  background: var(--bonobo-color-cyan-5);
   animation: streamPulse 1.5s ease-in-out infinite;
   flex-shrink: 0;
 }
@@ -259,8 +260,8 @@
   min-width: 160px;
   padding: 4px 0;
   background: light-dark(
-    var(--mantine-color-gray-1),
-    var(--mantine-color-dark-6)
+    var(--bonobo-color-dark-1),
+    var(--bonobo-color-dark-6)
   );
   border: var(--border-default);
   border-radius: 0;
@@ -292,14 +293,14 @@
 
   &:hover {
     background: light-dark(
-      var(--mantine-color-gray-2),
+      var(--bonobo-color-dark-2),
       rgba(255, 255, 255, 0.06)
     );
   }
 
   &:active {
     background: light-dark(
-      var(--mantine-color-gray-3),
+      var(--bonobo-color-dark-3),
       rgba(255, 255, 255, 0.1)
     );
   }
@@ -307,7 +308,7 @@
 
 /* Flash feedback on action click */
 @keyframes actionFlash {
-  0% { background: light-dark(var(--mantine-color-blue-1), rgba(59, 130, 246, 0.15)); }
+  0% { background: light-dark(var(--bonobo-color-blue-1), rgba(59, 130, 246, 0.15)); }
   100% { background: transparent; }
 }
 
@@ -323,83 +324,7 @@
 .menuDivider {
   height: 1px;
   margin: 4px 8px;
-  background: var(--mantine-color-default-border);
-}
-
-/* ── Delete-all modal ──────────────────────────────────────── */
-
-.modalOverlay {
-  position: fixed;
-  inset: 0;
-  z-index: 400;
-  background: rgba(0, 0, 0, 0.55);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  animation: modalFadeIn 120ms ease-out;
-}
-
-@keyframes modalFadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-.modal {
-  background: light-dark(
-    var(--mantine-color-gray-0),
-    var(--mantine-color-dark-7)
-  );
-  border: var(--border-default);
-  border-radius: 0;
-  min-width: 340px;
-  max-width: 460px;
-  width: 90vw;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
-  animation: modalSlideIn 120ms ease-out;
-}
-
-@keyframes modalSlideIn {
-  from { opacity: 0; transform: translateY(-8px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-.modalHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--mantine-color-default-border);
-}
-
-.modalTitle {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--mantine-color-text);
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-}
-
-.modalClose {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border: none;
-  border-radius: 0;
-  background: none;
-  cursor: pointer;
-  color: var(--mantine-color-dimmed);
-  transition: background 40ms ease, color 40ms ease;
-
-  &:hover {
-    background: light-dark(
-      var(--mantine-color-gray-3),
-      rgba(255, 255, 255, 0.08)
-    );
-    color: var(--mantine-color-text);
-  }
+  background: var(--bonobo-color-border);
 }
 
 .modalBody {
@@ -412,7 +337,7 @@
 .modalWarning {
   font-family: var(--font-mono);
   font-size: 12px;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   line-height: 1.6;
 }
 
@@ -421,7 +346,7 @@
   flex-direction: column;
   gap: 1px;
   border: var(--border-default);
-  background: var(--mantine-color-default-border);
+  background: var(--bonobo-color-border);
   max-height: 200px;
 }
 
@@ -432,15 +357,15 @@
   gap: 8px;
   padding: 6px 10px;
   background: light-dark(
-    var(--mantine-color-white),
-    var(--mantine-color-dark-7)
+    #ffffff,
+    var(--bonobo-color-dark-7)
   );
 }
 
 .modalListTitle {
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--mantine-color-text);
+  color: var(--bonobo-color-text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -450,55 +375,7 @@
 .modalListMeta {
   font-family: var(--font-mono);
   font-size: 9px;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   flex-shrink: 0;
 }
 
-.modalActions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 6px;
-  padding: 0 14px 14px;
-}
-
-.modalBtn {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 500;
-  padding: 6px 14px;
-  border: var(--border-default);
-  border-radius: 0;
-  cursor: pointer;
-  transition: background 40ms ease, color 40ms ease, border-color 40ms ease;
-  letter-spacing: 0.01em;
-}
-
-.modalBtnCancel {
-  composes: modalBtn;
-  background: none;
-  color: var(--mantine-color-dimmed);
-
-  &:hover {
-    background: light-dark(
-      var(--mantine-color-gray-2),
-      rgba(255, 255, 255, 0.05)
-    );
-    color: var(--mantine-color-text);
-  }
-}
-
-.modalBtnDanger {
-  composes: modalBtn;
-  background: var(--mantine-color-red-9);
-  border-color: var(--mantine-color-red-9);
-  color: #fff;
-
-  &:hover {
-    background: var(--mantine-color-red-8);
-    border-color: var(--mantine-color-red-8);
-  }
-
-  &:active {
-    background: var(--mantine-color-red-7);
-  }
-}

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ActionIcon, Button, Modal, ModalPortal, Scrollbar, Tooltip } from "@bonobo/ui";
+import { ActionIcon, Button, Modal, Scrollbar, Tooltip } from "@bonobo/ui";
 import {
   IconBug,
   IconCamera,
@@ -676,41 +676,30 @@ export function ChatTabBar({
         </div>
       </Modal>
 
-      <ModalPortal open={deleteTarget !== null} onClose={() => setDeleteTarget(null)}>
-          <div className={classes.modal}>
-            <div className={classes.modalHeader}>
-              <span className={classes.modalTitle}>Delete chat</span>
-              <button
-                type="button"
-                className={classes.modalClose}
-                onClick={() => setDeleteTarget(null)}
-              >
-                <IconX size={12} />
-              </button>
-            </div>
-            <div className={classes.modalBody}>
-              <div className={classes.modalWarning}>
-                Delete "{conversations.find((c) => c.id === deleteTarget)?.title || "Untitled"}"? This action cannot be undone.
-              </div>
-            </div>
-            <div className={classes.modalActions}>
-              <button
-                type="button"
-                className={classes.modalBtnCancel}
-                onClick={() => setDeleteTarget(null)}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className={classes.modalBtnDanger}
-                onClick={handleConfirmDelete}
-              >
-                Delete
-              </button>
-            </div>
+      <Modal
+        opened={deleteTarget !== null}
+        onClose={() => setDeleteTarget(null)}
+        title="Delete chat"
+        size="md"
+      >
+        <div className={classes.modalBody}>
+          <div className={classes.modalWarning}>
+            Delete "{conversations.find((c) => c.id === deleteTarget)?.title || "Untitled"}"? This action cannot be undone.
           </div>
-      </ModalPortal>
+        </div>
+        <div className={actions.actions}>
+          <Button variant="subtle" onClick={() => setDeleteTarget(null)}>
+            Cancel
+          </Button>
+          <Button
+            variant="filled"
+            className={actions.dangerButton}
+            onClick={handleConfirmDelete}
+          >
+            Delete
+          </Button>
+        </div>
+      </Modal>
     </div>
   );
 }
