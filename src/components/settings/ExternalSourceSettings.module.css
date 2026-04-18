@@ -166,7 +166,7 @@
   &:hover {
     background: light-dark(
       var(--bonobo-color-dark-2),
-      rgba(255, 255, 255, 0.06)
+      color-mix(in srgb, white 6%, transparent)
     );
     color: var(--bonobo-color-text);
   }
@@ -299,7 +299,7 @@
     color: var(--bonobo-color-text);
     background: light-dark(
       var(--bonobo-color-dark-1),
-      rgba(255, 255, 255, 0.03)
+      color-mix(in srgb, white 3%, transparent)
     );
   }
 
@@ -321,7 +321,7 @@
   font-size: 10px;
   color: var(--bonobo-color-red-6);
   padding: 6px 8px;
-  border: 1px solid light-dark(var(--bonobo-color-red-2), rgba(239, 68, 68, 0.2));
-  background: light-dark(var(--bonobo-color-red-0), rgba(239, 68, 68, 0.05));
+  border: 1px solid light-dark(var(--bonobo-color-red-2), color-mix(in srgb, var(--bonobo-color-red-5) 20%, transparent));
+  background: light-dark(var(--bonobo-color-red-0), color-mix(in srgb, var(--bonobo-color-red-5) 5%, transparent));
 }
 

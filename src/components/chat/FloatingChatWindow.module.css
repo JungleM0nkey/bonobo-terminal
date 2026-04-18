@@ -12,7 +12,7 @@
   color: var(--bonobo-color-text);
   background: light-dark(
     #ffffff,
-    rgba(255, 255, 255, 0.06)
+    color-mix(in srgb, white 6%, transparent)
   );
   border: 1px solid var(--bonobo-color-blue-6);
   border-radius: 0;
@@ -40,7 +40,7 @@
   &:hover {
     background: light-dark(
       var(--bonobo-color-dark-3),
-      rgba(255, 255, 255, 0.08)
+      color-mix(in srgb, white 8%, transparent)
     );
     color: var(--bonobo-color-text);
   }
@@ -59,7 +59,7 @@
   );
   border: var(--border-default);
   border-radius: 0;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  box-shadow: 0 4px 12px color-mix(in srgb, black 15%, transparent);
   animation: exportMenuIn 120ms ease-out;
 }
 
@@ -85,7 +85,7 @@
   &:hover {
     background: light-dark(
       var(--bonobo-color-dark-2),
-      rgba(255, 255, 255, 0.06)
+      color-mix(in srgb, white 6%, transparent)
     );
   }
 }
