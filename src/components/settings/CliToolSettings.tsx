@@ -1,13 +1,12 @@
 import { useState, useEffect, useCallback } from "react";
-import { TextInput, Select } from "@bonobo/ui";
+import { Button, Modal, Select, TextInput } from "@bonobo/ui";
 import {
-  IconRefresh,
   IconChevronRight,
+  IconRefresh,
   IconTrash,
-  IconX,
 } from "@tabler/icons-react";
 import { apiFetch } from "../../services/api";
-import { ModalPortal } from "@bonobo/ui";
+import actions from "../../styles/modalActions.module.css";
 import classes from "./CliToolSettings.module.css";
 
 /* ── Types ────────────────────────────────────────────────────── */
@@ -288,75 +287,57 @@ function AddCliToolModal({
   };
 
   return (
-    <ModalPortal open onClose={onClose}>
-      <div className={classes.modal}>
-        <div className={classes.modalHeader}>
-          <span className={classes.modalTitle}>Add CLI Source</span>
-          <button
-            type="button"
-            className={classes.modalClose}
-            onClick={onClose}
-          >
-            <IconX size={12} />
-          </button>
-        </div>
-        <div className={classes.modalBody}>
-          {error && <div className={classes.modalError}>{error}</div>}
-          <TextInput
-            label="Name"
-            placeholder="my-api"
-            size="xs"
-            value={name}
-            onChange={(e) => setName(e.currentTarget.value)}
-            styles={inputStyles}
-          />
-          <TextInput
-            label="URL"
-            placeholder="http://localhost:8080/mcp/sse"
-            size="xs"
-            value={url}
-            onChange={(e) => setUrl(e.currentTarget.value)}
-            styles={inputStyles}
-          />
-          <Select
-            label="Transport"
-            size="xs"
-            data={[
-              { value: "auto", label: "Auto" },
-              { value: "sse", label: "SSE" },
-              { value: "streamable", label: "Streamable HTTP" },
-            ]}
-            value={transport}
-            onChange={setTransport}
-            styles={inputStyles}
-          />
-          <TextInput
-            label="Auth Header (optional)"
-            placeholder="Bearer <token>"
-            size="xs"
-            value={authHeader}
-            onChange={(e) => setAuthHeader(e.currentTarget.value)}
-            styles={inputStyles}
-          />
-        </div>
-        <div className={classes.modalActions}>
-          <button
-            type="button"
-            className={classes.modalBtnCancel}
-            onClick={onClose}
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            className={classes.modalBtnPrimary}
-            disabled={!canSubmit || adding}
-            onClick={handleSubmit}
-          >
-            {adding ? "Adding..." : "Add"}
-          </button>
-        </div>
+    <Modal opened onClose={onClose} title="Add CLI Source" size="md">
+      <div className={classes.modalBody}>
+        {error && <div className={classes.modalError}>{error}</div>}
+        <TextInput
+          label="Name"
+          placeholder="my-api"
+          size="xs"
+          value={name}
+          onChange={(e) => setName(e.currentTarget.value)}
+          styles={inputStyles}
+        />
+        <TextInput
+          label="URL"
+          placeholder="http://localhost:8080/mcp/sse"
+          size="xs"
+          value={url}
+          onChange={(e) => setUrl(e.currentTarget.value)}
+          styles={inputStyles}
+        />
+        <Select
+          label="Transport"
+          size="xs"
+          data={[
+            { value: "auto", label: "Auto" },
+            { value: "sse", label: "SSE" },
+            { value: "streamable", label: "Streamable HTTP" },
+          ]}
+          value={transport}
+          onChange={setTransport}
+          styles={inputStyles}
+        />
+        <TextInput
+          label="Auth Header (optional)"
+          placeholder="Bearer <token>"
+          size="xs"
+          value={authHeader}
+          onChange={(e) => setAuthHeader(e.currentTarget.value)}
+          styles={inputStyles}
+        />
       </div>
-    </ModalPortal>
+      <div className={actions.actions}>
+        <Button variant="subtle" onClick={onClose}>Cancel</Button>
+        <Button
+          variant="filled"
+          loading={adding}
+          disabled={!canSubmit || adding}
+          onClick={handleSubmit}
+        >
+          Add
+        </Button>
+      </div>
+    </Modal>
   );
 }
