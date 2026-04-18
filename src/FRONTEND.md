@@ -138,7 +138,6 @@ src/
 │   │   ├── SshSettings.tsx              # SSH connections + hosts
 │   │   ├── TunnelDashboard.tsx          # SSH tunnel viewer
 │   │   ├── UpdatePanel.tsx             # ik_llama.cpp update management
-│   │   ├── EnvironmentSettings.tsx     # Environment configuration
 │   │   ├── InfrastructureSettings.tsx  # SSH + connections (collapsed default)
 │   │   ├── AgentsPanel.tsx             # Sub-agent model configuration
 │   │   ├── ApiKeysSection.tsx          # API key management
