@@ -34,7 +34,12 @@ registerTool("exec_tool_chain", async (args, context) => {
   );
 
   try {
-    return await runChain(context.convId, code, bindings, CHAIN_TIMEOUT_MS, state);
+    const output = await runChain(context.convId, code, bindings, CHAIN_TIMEOUT_MS, state);
+    if (typeof output === "string" && output.startsWith("__CHAIN_REJECTED__:")) {
+      const tool = output.slice("__CHAIN_REJECTED__:".length);
+      return `Error: Chain aborted — user rejected inner call to "${tool}".`;
+    }
+    return output;
   } catch (err) {
     return `Error: Chain execution failed: ${getErrorMessage(err)}`;
   }

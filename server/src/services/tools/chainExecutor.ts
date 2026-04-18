@@ -49,7 +49,6 @@ export function buildToolBindings(
   state: ChainState,
   onProgress?: (msg: string) => void,
 ): ChainBindings {
-  void state;
   const bindings: ChainBindings = {} as ChainBindings;
 
   // Built-in tool proxies (exclude exec_tool_chain itself — a chain cannot nest
@@ -57,7 +56,11 @@ export function buildToolBindings(
   for (const name of getRegisteredToolNames()) {
     if (name === "exec_tool_chain") continue;
     bindings[name] = async (...args: unknown[]) => {
-      const tier = getRiskTier(name, args[0] as Record<string, unknown>);
+      if (state.rejected) {
+        throw new ApprovalRejectedError(state.rejectedTool ?? name);
+      }
+      const argObj = (args[0] as Record<string, unknown>) ?? {};
+      const tier = getRiskTier(name, argObj);
       if (tier === "destructive") {
         throw new Error(
           `Tool "${name}" is not available in chains because it is classified as destructive-tier. ` +
@@ -65,7 +68,6 @@ export function buildToolBindings(
           "are blocked inside exec_tool_chain for safety.",
         );
       }
-      const argObj = (args[0] as Record<string, unknown>) ?? {};
       onProgress?.(`Running ${name}…`);
       const toolCall: ToolCall = { id: crypto.randomUUID(), name, arguments: argObj };
       const result = await executeTool(convId, toolCall, undefined, {
@@ -83,14 +85,17 @@ export function buildToolBindings(
   for (const tool of mcpClient.getCachedTools()) {
     const fnName = "mcp_" + tool.qualifiedName.replace(/\./g, "_");
     bindings[fnName] = async (...args: unknown[]) => {
-      const tier = getRiskTier(fnName, args[0] as Record<string, unknown>);
+      if (state.rejected) {
+        throw new ApprovalRejectedError(state.rejectedTool ?? fnName);
+      }
+      const argObj = (args[0] as Record<string, unknown>) ?? {};
+      const tier = getRiskTier(fnName, argObj);
       if (tier === "destructive") {
         throw new Error(
           `Tool "${fnName}" is not available in chains because it is classified as destructive-tier. ` +
           "Destructive operations are blocked inside exec_tool_chain for safety.",
         );
       }
-      const argObj = (args[0] as Record<string, unknown>) ?? {};
       onProgress?.(`Running ${fnName}…`);
       const toolCall: ToolCall = { id: crypto.randomUUID(), name: fnName, arguments: argObj };
       const dispatchResult = await tryMcpTool(convId, toolCall, { skipApproval: true });
@@ -210,11 +215,19 @@ async function runChainWithWorker(
         } else if (msg.type === "result") {
           clearTimeout(timeoutHandle);
           worker.terminate();
-          resolve(msg.result as string);
+          if (state.rejected) {
+            resolve(`__CHAIN_REJECTED__:${state.rejectedTool ?? "<unknown>"}`);
+          } else {
+            resolve(msg.result as string);
+          }
         } else if (msg.type === "error") {
           clearTimeout(timeoutHandle);
           worker.terminate();
-          reject(new Error(msg.error ?? "Unknown error from worker"));
+          if (state.rejected) {
+            resolve(`__CHAIN_REJECTED__:${state.rejectedTool ?? "<unknown>"}`);
+          } else {
+            reject(new Error(msg.error ?? "Unknown error from worker"));
+          }
         }
       } catch (err) {
         clearTimeout(timeoutHandle);
@@ -246,7 +259,6 @@ function runChainMainThread(
   timeoutMs: number,
   state: ChainState,
 ): Promise<string> {
-  void state;
   const paramNames = Object.keys(bindings);
   const paramValues = Object.values(bindings);
 
@@ -265,10 +277,16 @@ function runChainMainThread(
   return Promise.race([fn(...paramValues), timeoutPromise]).then(
     (result) => {
       clearTimeout(timeoutHandle);
+      if (state.rejected) {
+        return `__CHAIN_REJECTED__:${state.rejectedTool ?? "<unknown>"}`;
+      }
       return result == null ? "" : String(result);
     },
     (err) => {
       clearTimeout(timeoutHandle);
+      if (state.rejected) {
+        return `__CHAIN_REJECTED__:${state.rejectedTool ?? "<unknown>"}`;
+      }
       throw new Error(getErrorMessage(err));
     },
   );

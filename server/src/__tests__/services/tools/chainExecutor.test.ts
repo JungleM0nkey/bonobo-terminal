@@ -1,5 +1,5 @@
 import { describe, it, expect } from "bun:test";
-import { runChain, buildToolBindings, createChainState } from "../../../services/tools/chainExecutor.js";
+import { runChain, createChainState, ApprovalRejectedError } from "../../../services/tools/chainExecutor.js";
 import { getRiskTier } from "../../../services/tools/commandRisk.js";
 import type { ChainBindings } from "../../../services/tools/chainExecutor.js";
 
@@ -114,6 +114,49 @@ describe("runChain", () => {
     );
     expect(typeof result).toBe("string");
     expect(result.length).toBeGreaterThan(0);
+  });
+
+  it("post-check: discards chain result when state.rejected is set", async () => {
+    const state = makeState();
+    state.rejected = true;
+    state.rejectedTool = "exec_command";
+    const result = await runChain(
+      TEST_CONV_ID,
+      'return "would-be-value";',
+      makeFakeBindings(),
+      5000,
+      state,
+    ).catch((e: Error) => e.message);
+    expect(String(result)).not.toContain("would-be-value");
+    expect(String(result).toLowerCase()).toContain("reject");
+  });
+
+  it("subsequent-binding halt: once rejected, next binding throws immediately", async () => {
+    const state = makeState();
+    let secondCallInvoked = false;
+    const bindings = makeFakeBindings({
+      exec_command: async () => {
+        state.rejected = true;
+        state.rejectedTool = "exec_command";
+        throw new Error("ApprovalRejected:exec_command");
+      },
+      read_file: async () => {
+        // Emulate the production binding wrapper's entry-guard (Task 9's change).
+        // When state.rejected is set, the wrapper throws ApprovalRejectedError immediately
+        // so that a try/catch in the chain body cannot swallow the rejection and continue.
+        if (state.rejected) throw new ApprovalRejectedError(state.rejectedTool ?? "read_file");
+        secondCallInvoked = true;
+        return "never";
+      },
+    });
+    const code = `
+      try { await exec_command({ command: "rm -rf /" }); } catch {}
+      try { await read_file({ path: "/etc/passwd" }); } catch {}
+      return "looks-ok";
+    `;
+    const result = await runChain(TEST_CONV_ID, code, bindings, 5000, state).catch((e: Error) => e.message);
+    expect(String(result)).not.toContain("looks-ok");
+    expect(secondCallInvoked).toBe(false);
   });
 });
 
