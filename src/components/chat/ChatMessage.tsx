@@ -261,13 +261,15 @@ export const ChatMessage = memo(function ChatMessage({ message, isStreaming = fa
                       onApprove={suppressBuiltinButtons ? undefined : pa.onApprove}
                       onDeny={suppressBuiltinButtons ? undefined : pa.onDeny}
                     />
-                    {pa.toolCall.name === "exec_tool_chain" && pa.toolCall.plan && (
+                    {pa.toolCall.name === "exec_tool_chain" &&
+                      ((pa.toolCall.plan && pa.toolCall.plan.length > 0) ||
+                        pa.toolCall.dynamicWarning) && (
                       <ChainPlanDisplay
-                        plan={pa.toolCall.plan}
+                        plan={pa.toolCall.plan ?? []}
                         dynamicWarning={pa.toolCall.dynamicWarning}
                       />
                     )}
-                    {suppressBuiltinButtons && (
+                    {suppressBuiltinButtons && pa.onApproveAllRemaining && (
                       <Group gap={4} style={{ marginTop: 8 }}>
                         <Button size="xs" onClick={() => pa.onApprove(pa.toolCall.id)}>
                           Approve
@@ -275,7 +277,7 @@ export const ChatMessage = memo(function ChatMessage({ message, isStreaming = fa
                         <Button
                           size="xs"
                           variant="light"
-                          onClick={() => pa.onApproveAllRemaining!(pa.toolCall.id)}
+                          onClick={() => pa.onApproveAllRemaining?.(pa.toolCall.id)}
                         >
                           Approve all remaining
                         </Button>
