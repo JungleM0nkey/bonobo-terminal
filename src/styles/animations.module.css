@@ -1,3 +1,20 @@
+/* Global animation tokens. Loaded via any consumer that imports this file
+   for its canonical classes (.slideIn, .pulse, etc.). Tokens have fallback
+   values in every consumer so missing-import is graceful, not a regression.
+   Distribution sample (Apr 2026): 40ms 107×, 80ms 46×, 120ms 8×, 300ms 7×.
+   `ease` 175× / `ease-out` 2× → `--ease-default: ease` is the right base.
+
+   When src/index.css settles (parallel rewrite in flight), move this block
+   there so tokens load globally regardless of consumer imports. */
+:global(:root) {
+  --duration-fast: 40ms;
+  --duration-base: 80ms;
+  --duration-slow: 120ms;
+  --duration-modal: 300ms;
+  --ease-default: ease;
+  --ease-out: ease-out;
+}
+
 /* Canonical animations shared across components. Use these helper classes
    instead of redeclaring @keyframes per file.
 

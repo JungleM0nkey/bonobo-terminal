@@ -6,13 +6,13 @@ Shared CSS modules for cross-component patterns. Files here are imported by mult
 
 | File | Use when |
 |---|---|
-| `animations.module.css` | You need a slide-in, fade-in, pulse, spin, loading marquee, panel slide-in, or row delete-out animation. Don't define new local `@keyframes` for these. |
+| `animations.module.css` | You need a slide-in, fade-in, pulse, spin, loading marquee, panel slide-in, or row delete-out animation. Hosts the global `--duration-*` / `--ease-*` tokens. Don't define new local `@keyframes` for these. |
 | `utilities.module.css` | You need an empty-state placeholder or consistent scrollbar styling. |
-| `modalActions.module.css` | You're rendering a modal footer button row (used with `<Modal>` + `<Button>` from `@bonobo/ui`). Also currently hosts the global `--duration-*` / `--ease-*` tokens. |
+| `modalActions.module.css` | **DEPRECATED** — migrated to `<Modal.Footer>` from `@bonobo/ui@0.7.9`. Safe to delete once any straggler imports are confirmed gone. |
 
 ## Animation tokens
 
-Defined in `:global(:root)` from `modalActions.module.css` (loaded by every migrated modal). Use these instead of literal `40ms ease`-style values:
+Defined in `:global(:root)` from `animations.module.css`. Loaded whenever a consumer imports the file for its canonical classes. Tokens have fallback values in every consumer so missing-import is graceful, not a regression. Use these instead of literal `40ms ease`-style values:
 
 | Token | Value | Use when |
 |---|---|---|
@@ -29,7 +29,7 @@ Defined in `:global(:root)` from `modalActions.module.css` (loaded by every migr
 }
 ```
 
-Once `src/index.css` settles (parallel session), tokens move to a dedicated `tokens.css` so they're not coupled to the modal-actions file.
+Once `src/index.css` settles (parallel session), tokens move there so they load globally regardless of consumer imports.
 
 ## Canonical animations
 

@@ -1,20 +1,5 @@
-/* Modal footer button row layout. Use with <Modal> + <Button> from @bonobo/ui.
-   Buttons themselves are <Button>, not styled here.
-   Extracted from per-site .modalActions blocks (10 sites, identical layout). */
-
-/* Global animation tokens. Hosted here (not in src/index.css) because that
-   file is currently undergoing a parallel rewrite. Move to a dedicated
-   tokens.css in Phase 3a-finalize once the parallel work settles.
-   Distribution sample (Apr 2026): 40ms 107×, 80ms 46×, 120ms 8×, 300ms 7×.
-   `ease` 175× / `ease-out` 2× → `--ease-default: ease` is the right base. */
-:global(:root) {
-  --duration-fast: 40ms;
-  --duration-base: 80ms;
-  --duration-slow: 120ms;
-  --duration-modal: 300ms;
-  --ease-default: ease;
-  --ease-out: ease-out;
-}
+/* DEPRECATED: All consumers migrated to <Modal.Footer> from @bonobo/ui@0.7.9.
+   Kept temporarily for any straggler imports; safe to delete once verified. */
 
 .actions {
   display: flex;
