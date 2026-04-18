@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ActionIcon, Tooltip } from "@mantine/core";
+import { ActionIcon, Tooltip } from "@bonobo/ui";
 import {
   IconBug,
   IconCamera,
@@ -16,11 +16,12 @@ import {
 } from "@tabler/icons-react";
 import { useConversations } from "../../hooks/useConversations";
 import { useUIStore } from "../../stores/uiStore.js";
-import { ModalPortal, Scrollbar } from "@bonobo/ui";
+import { Modal, ModalPortal, Button, Scrollbar } from "@bonobo/ui";
 import { exportAsJSON, exportAsMarkdown } from "../../services/exportService";
 import { AddToProjectMenu } from "./AddToProjectMenu";
 import type { Conversation } from "../../types/chat";
 import classes from "./ChatTabBar.module.css";
+import actions from "../../styles/modalActions.module.css";
 
 /** Vertical pixel threshold before a tab drag becomes a tear-off. */
 const TEAR_OFF_THRESHOLD_Y = 40;
@@ -327,7 +328,7 @@ function ConversationTab({
           <MenuAction
             icon={<IconTrash size={13} />}
             label="Delete"
-            color="var(--mantine-color-red-6)"
+            color="var(--bonobo-color-red-6)"
             onClick={() => { onDelete(conv.id); setMenuOpen(false); }}
           />
         </div>,
@@ -638,54 +639,47 @@ export function ChatTabBar({
         </ActionIcon>
       </Tooltip>
 
-      <ModalPortal open={clearModalOpen} onClose={() => setClearModalOpen(false)}>
-          <div className={classes.modal}>
-            <div className={classes.modalHeader}>
-              <span className={classes.modalTitle}>Delete all chats</span>
-              <button
-                type="button"
-                className={classes.modalClose}
-                onClick={() => setClearModalOpen(false)}
-              >
-                <IconX size={12} />
-              </button>
-            </div>
-            <div className={classes.modalBody}>
-              <div className={classes.modalWarning}>
-                This will permanently delete all {conversations.length} conversation{conversations.length !== 1 ? "s" : ""}. This action cannot be undone.
-              </div>
-              <Scrollbar className={classes.modalList} style={{ height: "auto" }}>
-                {conversations.map((conv) => (
-                  <div key={conv.id} className={classes.modalListRow}>
-                    <span className={classes.modalListTitle}>{conv.title || "Untitled"}</span>
-                    <span className={classes.modalListMeta}>
-                      {conv.messages.length} msg{conv.messages.length !== 1 ? "s" : ""}
-                    </span>
-                  </div>
-                ))}
-              </Scrollbar>
-            </div>
-            <div className={classes.modalActions}>
-              <button
-                type="button"
-                className={classes.modalBtnCancel}
-                onClick={() => setClearModalOpen(false)}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className={classes.modalBtnDanger}
-                onClick={() => {
-                  clearAllConversations();
-                  setClearModalOpen(false);
-                }}
-              >
-                Delete all
-              </button>
-            </div>
+      <Modal
+        opened={clearModalOpen}
+        onClose={() => setClearModalOpen(false)}
+        title="Delete all chats"
+        size="md"
+      >
+        <div className={classes.modalBody}>
+          <div className={classes.modalWarning}>
+            This will permanently delete all {conversations.length} conversation{conversations.length !== 1 ? "s" : ""}. This action cannot be undone.
           </div>
-      </ModalPortal>
+          <Scrollbar className={classes.modalList} style={{ height: "auto" }}>
+            {conversations.map((conv) => (
+              <div key={conv.id} className={classes.modalListRow}>
+                <span className={classes.modalListTitle}>{conv.title || "Untitled"}</span>
+                <span className={classes.modalListMeta}>
+                  {conv.messages.length} msg{conv.messages.length !== 1 ? "s" : ""}
+                </span>
+              </div>
+            ))}
+          </Scrollbar>
+        </div>
+        <div className={actions.actions}>
+          <Button variant="subtle" onClick={() => setClearModalOpen(false)}>
+            Cancel
+          </Button>
+          <Button
+            variant="filled"
+            style={{
+              background: "var(--bonobo-color-red-9)",
+              borderColor: "var(--bonobo-color-red-9)",
+              color: "#fff",
+            }}
+            onClick={() => {
+              clearAllConversations();
+              setClearModalOpen(false);
+            }}
+          >
+            Delete all
+          </Button>
+        </div>
+      </Modal>
 
       <ModalPortal open={deleteTarget !== null} onClose={() => setDeleteTarget(null)}>
           <div className={classes.modal}>
