@@ -1,7 +1,7 @@
 import { useEffect, useRef, useCallback } from "react";
 import { useToolStore } from "../stores/toolStore.js";
 import { wsUrl, getAuthToken } from "../services/api";
-import type { ToolCall } from "../types/tools";
+import type { ExtendedToolCall } from "../types/tools";
 
 export function useToolApproval(conversationId: string | null) {
   const wsRef = useRef<WebSocket | null>(null);
@@ -39,20 +39,25 @@ export function useToolApproval(conversationId: string | null) {
         const data = JSON.parse(event.data);
 
         if (data.type === "tool:request") {
-          const toolCall: ToolCall = {
+          const toolCall: ExtendedToolCall = {
             id: data.toolCall.id,
             name: data.toolCall.name,
             arguments: data.toolCall.arguments,
             riskTier: data.toolCall.riskTier,
             approvalIndex: data.approvalIndex,
             approvalTotal: data.approvalTotal,
+            // Chain-approval extension fields (Task 13)
+            plan: data.plan,
+            dynamicWarning: data.dynamicWarning,
+            chainContext: data.chainContext,
+            allowApproveAllRemaining: data.allowApproveAllRemaining,
           };
 
-          addPendingApproval(toolCall, (approved) => {
+          addPendingApproval(toolCall, (type) => {
             if (ws.readyState === WebSocket.OPEN) {
               ws.send(
                 JSON.stringify({
-                  type: approved ? "tool:approve" : "tool:deny",
+                  type,
                   toolCallId: toolCall.id,
                 })
               );
@@ -95,7 +100,7 @@ export function useToolApproval(conversationId: string | null) {
       // isn't left waiting for a response on a dead WebSocket.
       const pending = useToolStore.getState().pendingApprovals;
       for (const [, entry] of pending) {
-        entry.resolve(false);
+        entry.resolve("tool:deny");
       }
       // Close WS regardless of readyState (spec allows closing CONNECTING sockets)
       ws.close();
@@ -106,7 +111,7 @@ export function useToolApproval(conversationId: string | null) {
   const approve = useCallback(
     (toolCallId: string) => {
       const pending = useToolStore.getState().pendingApprovals.get(toolCallId);
-      pending?.resolve(true);
+      pending?.resolve("tool:approve");
     },
     []
   );
@@ -114,10 +119,18 @@ export function useToolApproval(conversationId: string | null) {
   const deny = useCallback(
     (toolCallId: string) => {
       const pending = useToolStore.getState().pendingApprovals.get(toolCallId);
-      pending?.resolve(false);
+      pending?.resolve("tool:deny");
     },
     []
   );
 
-  return { approve, deny };
+  const approveAllRemaining = useCallback(
+    (toolCallId: string) => {
+      const pending = useToolStore.getState().pendingApprovals.get(toolCallId);
+      pending?.resolve("tool:approve-all-remaining");
+    },
+    []
+  );
+
+  return { approve, deny, approveAllRemaining };
 }

@@ -69,7 +69,7 @@ export function ChatPanel() {
   }, [lastAssistantMessage]);
 
   const pendingApprovals = useToolStore((s) => s.pendingApprovals);
-  const { approve, deny } = useToolApproval(activeConversationId);
+  const { approve, deny, approveAllRemaining } = useToolApproval(activeConversationId);
 
   // Convert pending approvals to inline format for ChatMessages
   const inlineApprovals = useMemo(() => {
@@ -83,11 +83,17 @@ export function ChatPanel() {
         riskTier: toolCall.riskTier,
         approvalIndex: toolCall.approvalIndex,
         approvalTotal: toolCall.approvalTotal,
+        // Chain-approval extension fields (Task 13)
+        plan: toolCall.plan,
+        dynamicWarning: toolCall.dynamicWarning,
+        chainContext: toolCall.chainContext,
+        allowApproveAllRemaining: toolCall.allowApproveAllRemaining,
       },
       onApprove: approve,
       onDeny: deny,
+      onApproveAllRemaining: approveAllRemaining,
     }));
-  }, [pendingApprovals, approve, deny]);
+  }, [pendingApprovals, approve, deny, approveAllRemaining]);
 
   // --- Toast state ---
   const [toast, setToast] = useState<string | null>(null);

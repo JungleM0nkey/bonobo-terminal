@@ -4,14 +4,15 @@ import { IconChevronsDown, IconChevronsUp } from "@tabler/icons-react";
 import { Scrollbar } from "@bonobo/ui";
 import { ChatMessage } from "./ChatMessage";
 import type { ChatMessage as ChatMessageType, InlineToolCall } from "../../types/chat";
-import type { RiskTier } from "../../types/tools";
+import type { RiskTier, ChainApprovalFields } from "../../types/tools";
 import { useUIStore } from "../../stores/uiStore.js";
 import classes from "./ChatMessages.module.css";
 
 interface PendingApprovalEntry {
-  toolCall: InlineToolCall & { riskTier?: RiskTier; approvalIndex?: number; approvalTotal?: number };
+  toolCall: InlineToolCall & { riskTier?: RiskTier; approvalIndex?: number; approvalTotal?: number } & ChainApprovalFields;
   onApprove: (id: string) => void;
   onDeny: (id: string) => void;
+  onApproveAllRemaining?: (id: string) => void;
 }
 
 interface ChatMessagesProps {

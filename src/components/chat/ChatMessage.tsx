@@ -1,5 +1,5 @@
 import React, { memo, useMemo } from "react";
-import { Paper, Group, Text, ThemeIcon, Box, Image } from "@mantine/core";
+import { Paper, Group, Text, ThemeIcon, Box, Image, Stack, Badge, Button } from "@bonobo/ui";
 import { IconUser } from "@tabler/icons-react";
 import { StreamingMarkdown } from "./StreamingMarkdown";
 import { ThinkingBlock } from "./ThinkingBlock";
@@ -11,7 +11,7 @@ import { AuthErrorBlock } from "./AuthErrorBlock";
 import { McpServerPicker } from "./McpServerPicker";
 import { ProjectPickerCard } from "./ProjectPickerCard";
 import type { ChatMessage as ChatMessageType, InlineToolCall } from "../../types/chat";
-import type { RiskTier } from "../../types/tools";
+import type { RiskTier, ChainApprovalFields, ChainPlanEntry } from "../../types/tools";
 import { extractTextContent, groupToolCalls } from "@bonobo/ui";
 import { useSettingsStore } from "../../stores/settingsStore.js";
 import classes from "./ChatMessage.module.css";
@@ -28,10 +28,68 @@ function ModelIcon({ size = 14 }: { size?: number }) {
   );
 }
 
+function riskTierColor(tier: string): string {
+  switch (tier) {
+    case "read": return "green";
+    case "write": return "yellow";
+    case "execute": return "orange";
+    case "destructive": return "red";
+    default: return "gray";
+  }
+}
+
+function formatPlanArgs(args: unknown): string {
+  if (args === null || args === undefined) return "";
+  try {
+    const s = JSON.stringify(args);
+    return s.length > 80 ? s.slice(0, 77) + "..." : s;
+  } catch {
+    return "...";
+  }
+}
+
+interface ChainPlanDisplayProps {
+  plan: ChainPlanEntry[];
+  dynamicWarning?: string;
+}
+
+function ChainPlanDisplay({ plan, dynamicWarning }: ChainPlanDisplayProps) {
+  return (
+    <Stack gap={4} style={{ marginTop: 8 }}>
+      {dynamicWarning && (
+        <Text c="orange.6" size="sm">
+          WARNING: {dynamicWarning}
+        </Text>
+      )}
+      <Text size="sm" fw={600}>
+        Plan ({plan.length} inner call{plan.length === 1 ? "" : "s"}):
+      </Text>
+      <Stack gap={2}>
+        {plan.map((entry, i) => (
+          <Group key={i} gap={6} wrap="nowrap">
+            <Badge size="xs" variant="light" color={riskTierColor(entry.riskTier)}>
+              {entry.riskTier}
+            </Badge>
+            <Text size="sm" ff="monospace" style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
+              {entry.nestedCallTool
+                ? `call_tool -> ${entry.nestedCallTool.tool}(...)`
+                : `${entry.tool}(${formatPlanArgs(entry.args)})`}
+            </Text>
+            {entry.insideLoop && (
+              <Text size="xs" c="dimmed">(in loop)</Text>
+            )}
+          </Group>
+        ))}
+      </Stack>
+    </Stack>
+  );
+}
+
 interface PendingApprovalInfo {
-  toolCall: InlineToolCall & { riskTier?: RiskTier; approvalIndex?: number; approvalTotal?: number };
+  toolCall: InlineToolCall & { riskTier?: RiskTier; approvalIndex?: number; approvalTotal?: number } & ChainApprovalFields;
   onApprove: (id: string) => void;
   onDeny: (id: string) => void;
+  onApproveAllRemaining?: (id: string) => void;
 }
 
 interface ChatMessageProps {
@@ -183,17 +241,57 @@ export const ChatMessage = memo(function ChatMessage({ message, isStreaming = fa
                   );
                 });
               })()}
-              {pendingApprovals?.map((pa) => (
-                <ToolCallInline
-                  key={pa.toolCall.id}
-                  toolCall={pa.toolCall}
-                  riskTier={pa.toolCall.riskTier}
-                  approvalIndex={pa.toolCall.approvalIndex}
-                  approvalTotal={pa.toolCall.approvalTotal}
-                  onApprove={pa.onApprove}
-                  onDeny={pa.onDeny}
-                />
-              ))}
+              {pendingApprovals?.map((pa) => {
+                // For inner-call approvals with "approve all remaining", we
+                // render our own 3-button bar and suppress the library's built-in
+                // approve/deny buttons by omitting those props.
+                const suppressBuiltinButtons = !!pa.toolCall.allowApproveAllRemaining;
+                return (
+                  <Box key={pa.toolCall.id}>
+                    {pa.toolCall.chainContext?.kind === "inner" && (
+                      <Text size="sm" c="yellow.6" fw={600} style={{ marginBottom: 4 }}>
+                        Inside exec_tool_chain — risky inner call
+                      </Text>
+                    )}
+                    <ToolCallInline
+                      toolCall={pa.toolCall}
+                      riskTier={pa.toolCall.riskTier}
+                      approvalIndex={pa.toolCall.approvalIndex}
+                      approvalTotal={pa.toolCall.approvalTotal}
+                      onApprove={suppressBuiltinButtons ? undefined : pa.onApprove}
+                      onDeny={suppressBuiltinButtons ? undefined : pa.onDeny}
+                    />
+                    {pa.toolCall.name === "exec_tool_chain" && pa.toolCall.plan && (
+                      <ChainPlanDisplay
+                        plan={pa.toolCall.plan}
+                        dynamicWarning={pa.toolCall.dynamicWarning}
+                      />
+                    )}
+                    {suppressBuiltinButtons && (
+                      <Group gap={4} style={{ marginTop: 8 }}>
+                        <Button size="xs" onClick={() => pa.onApprove(pa.toolCall.id)}>
+                          Approve
+                        </Button>
+                        <Button
+                          size="xs"
+                          variant="light"
+                          onClick={() => pa.onApproveAllRemaining!(pa.toolCall.id)}
+                        >
+                          Approve all remaining
+                        </Button>
+                        <Button
+                          size="xs"
+                          color="red"
+                          variant="light"
+                          onClick={() => pa.onDeny(pa.toolCall.id)}
+                        >
+                          Reject
+                        </Button>
+                      </Group>
+                    )}
+                  </Box>
+                );
+              })}
             </Box>
           )}
           {images.length > 0 && (
