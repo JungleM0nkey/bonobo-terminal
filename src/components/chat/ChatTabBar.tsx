@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ActionIcon, Tooltip } from "@bonobo/ui";
+import { ActionIcon, Button, Modal, ModalPortal, Scrollbar, Tooltip } from "@bonobo/ui";
 import {
   IconBug,
   IconCamera,
@@ -16,7 +16,6 @@ import {
 } from "@tabler/icons-react";
 import { useConversations } from "../../hooks/useConversations";
 import { useUIStore } from "../../stores/uiStore.js";
-import { Modal, ModalPortal, Button, Scrollbar } from "@bonobo/ui";
 import { exportAsJSON, exportAsMarkdown } from "../../services/exportService";
 import { AddToProjectMenu } from "./AddToProjectMenu";
 import type { Conversation } from "../../types/chat";
@@ -666,11 +665,7 @@ export function ChatTabBar({
           </Button>
           <Button
             variant="filled"
-            style={{
-              background: "var(--bonobo-color-red-9)",
-              borderColor: "var(--bonobo-color-red-9)",
-              color: "#fff",
-            }}
+            className={actions.dangerButton}
             onClick={() => {
               clearAllConversations();
               setClearModalOpen(false);
