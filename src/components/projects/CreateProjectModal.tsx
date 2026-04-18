@@ -1,12 +1,12 @@
 /**
- * Custom blocky modal for creating a new project.
- * Uses the app's established modal system (no Mantine Modal).
+ * Create-project modal — uses library Modal + Button.
  */
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { IconX } from "@tabler/icons-react";
+import { Button, Modal } from "@bonobo/ui";
 import { DirectoryPicker } from "../shared/DirectoryPicker";
 import classes from "./CreateProjectModal.module.css";
+import actions from "../../styles/modalActions.module.css";
 
 interface Props {
   opened: boolean;
@@ -110,126 +110,112 @@ export function CreateProjectModal({ opened, onClose, onCreate, linkedChatTitle 
     [tagInput, tags, addTag, handleClose],
   );
 
-  // Close on overlay click
-  const handleOverlayClick = useCallback(
-    (e: React.MouseEvent) => {
-      if (e.target === e.currentTarget) handleClose();
-    },
-    [handleClose],
-  );
-
   if (!opened) return null;
 
   const canSubmit = name.trim().length > 0 && cwd.trim().length > 0 && !loading;
 
   return (
-    <div className={classes.modalOverlay} onClick={handleOverlayClick}>
-      <div className={classes.modal}>
-        {/* Header */}
-        <div className={classes.modalHeader}>
-          <span className={classes.modalTitle}>New Project</span>
-          <button className={classes.modalClose} onClick={handleClose} aria-label="Close">
-            <IconX size={12} />
-          </button>
+    <Modal
+      opened
+      onClose={handleClose}
+      title="New Project"
+      size="md"
+    >
+      {/* Body */}
+      <div className={classes.modalBody}>
+        {error && <div className={classes.modalError}>{error}</div>}
+
+        {linkedChatTitle && (
+          <div className={classes.linkedChat}>
+            Linking chat: <strong>{linkedChatTitle}</strong>
+          </div>
+        )}
+
+        <div className={classes.fieldGroup}>
+          <label className={classes.fieldLabel} data-required>Name</label>
+          <input
+            ref={nameRef}
+            className={classes.fieldInput}
+            type="text"
+            placeholder="my-app"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={handleFieldKeyDown}
+            autoComplete="off"
+            spellCheck={false}
+          />
         </div>
 
-        {/* Body */}
-        <div className={classes.modalBody}>
-          {error && <div className={classes.modalError}>{error}</div>}
+        <div className={classes.fieldGroup}>
+          <label className={classes.fieldLabel} data-required>Working Directory</label>
+          <DirectoryPicker
+            value={cwd}
+            onChange={setCwd}
+            placeholder="/home/user/projects/my-app"
+            onEscape={handleClose}
+            onSubmit={handleSubmit}
+          />
+        </div>
 
-          {linkedChatTitle && (
-            <div className={classes.linkedChat}>
-              Linking chat: <strong>{linkedChatTitle}</strong>
-            </div>
-          )}
+        <div className={classes.fieldGroup}>
+          <label className={classes.fieldLabel}>Description</label>
+          <textarea
+            className={classes.fieldTextarea}
+            placeholder="Optional project description"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Escape") handleClose(); }}
+            rows={2}
+            spellCheck={false}
+          />
+        </div>
 
-          <div className={classes.fieldGroup}>
-            <label className={classes.fieldLabel} data-required>Name</label>
+        <div className={classes.fieldGroup}>
+          <label className={classes.fieldLabel}>Tags</label>
+          <div
+            className={classes.tagsContainer}
+            onClick={() => tagInputRef.current?.focus()}
+          >
+            {tags.map((tag) => (
+              <span key={tag} className={classes.tag}>
+                {tag}
+                <button
+                  className={classes.tagRemove}
+                  onClick={(e) => { e.stopPropagation(); removeTag(tag); }}
+                  aria-label={`Remove ${tag}`}
+                >
+                  x
+                </button>
+              </span>
+            ))}
             <input
-              ref={nameRef}
-              className={classes.fieldInput}
+              ref={tagInputRef}
+              className={classes.tagInput}
               type="text"
-              placeholder="my-app"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              onKeyDown={handleFieldKeyDown}
+              placeholder={tags.length === 0 ? "Type and press Enter" : ""}
+              value={tagInput}
+              onChange={(e) => setTagInput(e.target.value)}
+              onKeyDown={handleTagKeyDown}
+              onBlur={() => { if (tagInput.trim()) addTag(tagInput); }}
               autoComplete="off"
               spellCheck={false}
             />
           </div>
-
-          <div className={classes.fieldGroup}>
-            <label className={classes.fieldLabel} data-required>Working Directory</label>
-            <DirectoryPicker
-              value={cwd}
-              onChange={setCwd}
-              placeholder="/home/user/projects/my-app"
-              onEscape={handleClose}
-              onSubmit={handleSubmit}
-            />
-          </div>
-
-          <div className={classes.fieldGroup}>
-            <label className={classes.fieldLabel}>Description</label>
-            <textarea
-              className={classes.fieldTextarea}
-              placeholder="Optional project description"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Escape") handleClose(); }}
-              rows={2}
-              spellCheck={false}
-            />
-          </div>
-
-          <div className={classes.fieldGroup}>
-            <label className={classes.fieldLabel}>Tags</label>
-            <div
-              className={classes.tagsContainer}
-              onClick={() => tagInputRef.current?.focus()}
-            >
-              {tags.map((tag) => (
-                <span key={tag} className={classes.tag}>
-                  {tag}
-                  <button
-                    className={classes.tagRemove}
-                    onClick={(e) => { e.stopPropagation(); removeTag(tag); }}
-                    aria-label={`Remove ${tag}`}
-                  >
-                    x
-                  </button>
-                </span>
-              ))}
-              <input
-                ref={tagInputRef}
-                className={classes.tagInput}
-                type="text"
-                placeholder={tags.length === 0 ? "Type and press Enter" : ""}
-                value={tagInput}
-                onChange={(e) => setTagInput(e.target.value)}
-                onKeyDown={handleTagKeyDown}
-                onBlur={() => { if (tagInput.trim()) addTag(tagInput); }}
-                autoComplete="off"
-                spellCheck={false}
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Actions */}
-        <div className={classes.modalActions}>
-          <button className={classes.modalBtnCancel} onClick={handleClose}>
-            Cancel
-          </button>
-          <button
-            className={classes.modalBtnPrimary}
-            onClick={handleSubmit}
-            disabled={!canSubmit}
-          >
-            {loading ? "Creating..." : "Create"}
-          </button>
         </div>
       </div>
-    </div>
+
+      {/* Actions */}
+      <div className={actions.actions}>
+        <Button variant="subtle" onClick={handleClose}>Cancel</Button>
+        <Button
+          variant="filled"
+          onClick={handleSubmit}
+          loading={loading}
+          disabled={!canSubmit}
+        >
+          Create
+        </Button>
+      </div>
+    </Modal>
   );
 }
