@@ -27,6 +27,10 @@ cd server && bun test src/__tests__/config/modelPresets.test.ts
 cd server && bun run typecheck        # backend
 cd src && bun run typecheck            # frontend
 
+# Lint CSS modules (warn-mode baseline; 0 errors, 58 known warnings)
+cd src && bun run lint:css
+cd src && bun run lint:css:fix         # auto-fix what stylelint can
+
 # Benchmarks
 cd server && bun run bench            # streaming benchmark
 cd server && bun run bench:compare    # compare results
@@ -46,7 +50,7 @@ bun run build
 - `server/` — Backend (Bun + Hono + TypeScript). Entry: `server/src/index.ts`
 - `src/` — Frontend (React 19 + Mantine 8 + Vite 6). Entry: `src/main.tsx`
 
-The `@bonobo/ui` component library lives in its own repo at `http://192.168.20.2:3032/m0nkey/bonobo-ui` (Gitea). The host resolves it from Verdaccio (`@bonobo/ui@^0.5.1`) for build-time imports, and from Gitea release assets via `/api/bonobo-ui/*` proxy for the runtime `/components` federation viewer. See Component Library section.
+The `@bonobo/ui` component library lives in its own repo at `http://192.168.20.2:3032/m0nkey/bonobo-ui` (Gitea). The host resolves it from Verdaccio (`@bonobo/ui@^0.7.10`) for build-time imports, and from Gitea release assets via `/api/bonobo-ui/*` proxy for the runtime `/components` federation viewer. See Component Library section.
 
 The frontend is a SPA that communicates with the backend via:
 - **HTTP** `/api/*` — REST endpoints (Hono routes)
@@ -259,13 +263,34 @@ Step-by-step guides in `server/data/task-patterns.json`, injected by `taskPatter
 
 Key hooks: `useChat`, `useChatActions`, `useInputHistory`, `useFileAttachment`, `useDragDrop`, `useVram`, `useMelmboxStatus`, `useLlamaActions`, `useTerminal`, `useConversations`, `useToolApproval`, `useDownloads`, `useLlamaStatus`, `usePresetSync`, `useScreenshots`
 
+### Shared CSS modules (`src/styles/`)
+
+Cross-component patterns extracted out of co-located component CSS. Files here are imported by multiple components; one-off styling stays in `src/components/<area>/<Component>.module.css`.
+
+| File | Use when |
+|---|---|
+| `animations.module.css` | Slide-in, fade-in, pulse, spin, loading marquee, panel slide-in, or row delete-out animation. Hosts the global `--duration-*` / `--ease-*` tokens. Don't define new local `@keyframes` matching these names. |
+| `utilities.module.css` | Empty-state placeholder (`.empty`) or consistent scrollbar styling (`.scrollbar`). |
+| `modalActions.module.css` | **DEPRECATED** — migrated to `<Modal.Footer>` from `@bonobo/ui@0.7.9+`. Safe to delete once any straggler imports are confirmed gone. |
+
+**Animation tokens** (in `:global(:root)` from `animations.module.css`): `--duration-fast` (40ms), `--duration-base` (80ms), `--duration-slow` (120ms), `--duration-modal` (300ms), `--ease-default` (ease), `--ease-out` (ease-out). All var() consumers use fallback values so a missing import is graceful, not a regression.
+
+**Lint baseline** (`cd src && bun run lint:css`): 0 errors, 58 warnings — 41 `color-no-hex` (raw hex; should use `--bonobo-color-*` tokens) + 17 `declaration-no-important` (mostly `KMapNode`, `ProfilesModal`, `SpeedTestModal`). Warnings are non-blocking; tracked as future migration work.
+
 ### Component Library (`@bonobo/ui`)
 
 Reusable React components live in **its own repo** at `http://192.168.20.2:3032/m0nkey/bonobo-ui` (Gitea). No workspace mirror exists — the host installs from Verdaccio like any other npm package.
 
 **Two consumption paths:**
-- **Build-time (app UI):** npm install from Verdaccio (`@bonobo:registry=http://192.168.100.133:4873/`). Pinned to `@bonobo/ui@^0.5.1` in `src/package.json`. 44 `import … from "@bonobo/ui"` sites in the frontend.
+- **Build-time (app UI):** npm install from Verdaccio (`@bonobo:registry=http://192.168.100.133:4873/`). Pinned to `@bonobo/ui@^0.7.10` in `src/package.json`. 44+ `import … from "@bonobo/ui"` sites in the frontend.
 - **Runtime (`/components` viewer):** Module Federation bundle fetched from Gitea release assets through a backend proxy. See `docs/component-viewer.md`.
+
+**Primitive surface highlights (0.7.10+):**
+- **`<Modal>`** — props: `opened`, `onClose`, `title`, `size` (`sm`/`md`/`lg`/`xl`/`full`), `withCloseButton`, `radius`, `centered`, `classNames.body`, `describedBy` (id of in-body description for SR users), `ariaLabel` (for title-less modals). Built-in: ESC close, click-outside, `role="dialog"`, `aria-modal`, `aria-labelledby` (auto from title), focus management (focus into dialog on open, restore previous on close), body scroll lock.
+- **`<Modal.Footer>`** — compound subcomponent for the right-aligned button row. Use this instead of a hand-rolled `<div className="actions">`. Replaces the deprecated `src/styles/modalActions.module.css`.
+- **`<Button>`** — `variant`: `filled`/`outline`/`ghost`/`subtle`/`light`/`default`. `color`: `default`/`danger` (other legacy values like `red`/`yellow`/`gray` accepted as no-op compat shim — migrate `red` → `danger`). `loading` and `disabled` props; library merges `disabled || loading` internally so don't double-gate.
+- **`<TextInput>`** — `variant="terminal"` (sharp corners + 12px monospace) for terminal/CLI surfaces. Replaces inline `styles={{ input: { borderRadius: 0, fontFamily: ... } }}` blocks.
+- **`<Alert>`** — `color`: `red`/`yellow`/`blue`/`green`/`gray`. `variant`: `light`/`filled`/`outline`. Use this for in-modal warning copy, paired with `<Modal describedBy={alertId}>`.
 
 **Version floor:** `@bonobo/ui@>=0.7.1` is required for consumers that do not wrap their app in `MantineProvider` (i.e. use `BonoboProvider` alone). Earlier 0.7.x releases shipped theme tokens without the `html, body` base rules, producing a black-text-on-dark-background regression once `@mantine/core/styles.css` was removed. See `docs/dark-mode-regression-0.7.0.md` for the full post-mortem.
 
@@ -285,7 +310,7 @@ Reusable React components live in **its own repo** at `http://192.168.20.2:3032/
 - Resolver/loader in `src/components/viewer/{remoteResolver,remoteLoader}.ts` calls `registerRemotes` + `loadRemote` from `@module-federation/runtime`.
 - Env: `VITE_BONOBO_UI_LOCAL=1` swaps to `http://localhost:5000/remoteEntry.js` for local iteration (`bun run dev:remote` in the library repo).
 
-**Build (library side):** `cd ~/bonobo-ui && bun run build` (lib bundle) or `bun run build:federation` (federation remote → `dist/federation/`). Release: `bun version patch && git push --follow-tags` triggers `.gitea/workflows/release.yml` on the melmbox-pinned runner.
+**Build (library side):** `cd ~/bonobo-ui && bun run build` (lib bundle) or `bun run build:federation` (federation remote → `dist/federation/`). Release: `npm version patch && git push --follow-tags` (note: `bun version` is not a builtin) triggers `.gitea/workflows/release.yml` on the melmbox-pinned runner.
 
 **Infrastructure notes:**
 - `WORKFLOW_TOKEN` Gitea Actions secret was regenerated 2026-04-13 with `write:repository`; CI's `akkuman/gitea-release-action` should now upload federation assets automatically. `BONOBO_UI_GITEA_TOKEN` in `server/.env` is a fallback PAT for manual upload.
