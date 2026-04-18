@@ -1,7 +1,39 @@
-import { describe, it, expect } from "bun:test";
-import { runChain, createChainState, ApprovalRejectedError } from "../../../services/tools/chainExecutor.js";
-import { getRiskTier } from "../../../services/tools/commandRisk.js";
+import { describe, it, expect, mock } from "bun:test";
 import type { ChainBindings } from "../../../services/tools/chainExecutor.js";
+
+// ---------------------------------------------------------------------------
+// Module-level mocks for integration tests — declared before importing the
+// modules under test so chainExecutor.ts receives the mocked versions.
+// ---------------------------------------------------------------------------
+
+type ApprovalDecision = "approve" | "approve-all-remaining" | "reject";
+
+// Mutable mock state that each test can flip
+let mockApprovalDecision: ApprovalDecision = "approve";
+let mockExecuteToolImpl: ((...args: unknown[]) => unknown) | null = null;
+
+const approvalSpy = mock(async (..._args: unknown[]) => mockApprovalDecision);
+
+mock.module("../../../ws/approvalHandler.js", () => ({
+  requestApproval: approvalSpy,
+  requestApprovalBoolean: async (..._args: unknown[]) => mockApprovalDecision !== "reject",
+}));
+
+mock.module("../../../services/tools/toolExecutor.js", () => ({
+  executeTool: async (...args: unknown[]) => {
+    if (mockExecuteToolImpl) return mockExecuteToolImpl(...args);
+    return { toolCallId: "x", content: "ok", status: "ok" };
+  },
+  getRegisteredToolNames: () => [
+    "read_file", "write_file", "exec_command", "exec_script",
+    "web_scrape", "save_memory", "search_memory", "run_code",
+    "batch_commands", "read_terminal", "query_url",
+  ],
+}));
+
+// Now import the modules under test (they receive the mocked versions above)
+import { runChain, createChainState, ApprovalRejectedError, buildToolBindings } from "../../../services/tools/chainExecutor.js";
+import { getRiskTier } from "../../../services/tools/commandRisk.js";
 
 const TEST_CONV_ID = "test-conv-id";
 
@@ -157,6 +189,103 @@ describe("runChain", () => {
     const result = await runChain(TEST_CONV_ID, code, bindings, 5000, state).catch((e: Error) => e.message);
     expect(String(result)).not.toContain("looks-ok");
     expect(secondCallInvoked).toBe(false);
+  });
+
+  it("gate: read tier inner call runs without approval request", async () => {
+    const state = makeState();
+    const calls: string[] = [];
+    const bindings = makeFakeBindings({
+      read_file: async () => { calls.push("read_file"); return "content"; },
+    });
+    await runChain(
+      TEST_CONV_ID,
+      'await read_file({ path: "/tmp/x" }); return "done";',
+      bindings,
+      5000,
+      state,
+    );
+    expect(calls).toEqual(["read_file"]);
+    expect(state.approveAllRemaining).toBe(false);
+  });
+
+  it("gate: approve-all-remaining flag skips subsequent gates", async () => {
+    const state = makeState();
+    state.approveAllRemaining = true;
+    let calls = 0;
+    const bindings = makeFakeBindings({
+      exec_command: async () => { calls += 1; return "ok"; },
+    });
+    await runChain(
+      TEST_CONV_ID,
+      `await exec_command({ command: "touch /tmp/a" });
+       await exec_command({ command: "touch /tmp/b" });
+       return "done";`,
+      bindings,
+      5000,
+      state,
+    );
+    expect(calls).toBe(2);
+    expect(state.rejected).toBe(false);
+  });
+});
+
+describe("inner-call gate (integration)", () => {
+  it("fires requestApproval for write-tier inner calls with chainContext", async () => {
+    mockApprovalDecision = "approve";
+    mockExecuteToolImpl = null;
+    approvalSpy.mockClear();
+
+    const integState = createChainState();
+    const bindings = buildToolBindings(TEST_CONV_ID, integState);
+    await runChain(
+      TEST_CONV_ID,
+      'await write_file({ path: "/tmp/x", content: "hi" }); return "done";',
+      bindings,
+      5000,
+      integState,
+    );
+    expect(approvalSpy).toHaveBeenCalled();
+    const callArgs = approvalSpy.mock.calls[0] as unknown[];
+    // arg[2] is the riskTier
+    expect(callArgs[2]).toBe("write");
+    // arg[4] is the options object
+    const opts = callArgs[4] as { chainContext: { chainId: string; kind: string }; allowApproveAllRemaining: boolean };
+    expect(opts?.chainContext?.kind).toBe("inner");
+    expect(opts?.allowApproveAllRemaining).toBe(true);
+  });
+
+  it("rejection aborts the chain with the sentinel", async () => {
+    mockApprovalDecision = "reject";
+    mockExecuteToolImpl = null;
+    approvalSpy.mockClear();
+
+    const integState = createChainState();
+    const bindings = buildToolBindings(TEST_CONV_ID, integState);
+    const result = await runChain(
+      TEST_CONV_ID,
+      `try { await write_file({ path: "/tmp/x", content: "hi" }); } catch {}
+       return "looks-ok";`,
+      bindings,
+      5000,
+      integState,
+    );
+    expect(String(result)).toContain("__CHAIN_REJECTED__:");
+    expect(String(result)).toContain("write_file");
+    expect(integState.rejected).toBe(true);
+  });
+
+  it("real binding guard: entry-guard fires when state.rejected is pre-set (uses real buildToolBindings)", async () => {
+    mockApprovalDecision = "approve";
+    mockExecuteToolImpl = null;
+
+    const integState = createChainState();
+    const bindings = buildToolBindings(TEST_CONV_ID, integState);
+    integState.rejected = true;
+    integState.rejectedTool = "read_file";
+    // Pick any registered binding; read_file is stable.
+    const rf = bindings["read_file"];
+    expect(typeof rf).toBe("function");
+    await expect((rf as (...a: unknown[]) => unknown)({ path: "/tmp/x" })).rejects.toThrow(ApprovalRejectedError);
   });
 });
 

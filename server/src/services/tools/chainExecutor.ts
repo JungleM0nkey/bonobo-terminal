@@ -7,6 +7,7 @@ import { tryMcpTool } from "../mcp/mcpToolDispatch.js";
 import { extractMcpText } from "../../utils/mcpHelpers.js";
 import { getErrorMessage } from "../../utils/errorMessage.js";
 import { getRiskTier } from "./commandRisk.js";
+import { requestApproval } from "../../ws/approvalHandler.js";
 import type { ToolCall } from "../../types/index.js";
 
 // ChainBindings is an open-ended map so the model can call any tool by name.
@@ -68,6 +69,30 @@ export function buildToolBindings(
           "are blocked inside exec_tool_chain for safety.",
         );
       }
+      // Per-call approval gate for non-read, non-destructive tiers.
+      // read → auto-run (handled below). destructive → already blocked above.
+      if (tier !== "read" && !state.approveAllRemaining) {
+        const gateToolCall: ToolCall = { id: crypto.randomUUID(), name, arguments: argObj };
+        const decision = await requestApproval(
+          convId,
+          gateToolCall,
+          tier,
+          undefined,
+          {
+            chainContext: { chainId: state.chainId, kind: "inner" },
+            allowApproveAllRemaining: true,
+          },
+        );
+        if (decision === "reject") {
+          state.rejected = true;
+          state.rejectedTool = name;
+          state.workerRef?.terminate();
+          throw new ApprovalRejectedError(name);
+        }
+        if (decision === "approve-all-remaining") {
+          state.approveAllRemaining = true;
+        }
+      }
       onProgress?.(`Running ${name}…`);
       const toolCall: ToolCall = { id: crypto.randomUUID(), name, arguments: argObj };
       const result = await executeTool(convId, toolCall, undefined, {
@@ -95,6 +120,31 @@ export function buildToolBindings(
           `Tool "${fnName}" is not available in chains because it is classified as destructive-tier. ` +
           "Destructive operations are blocked inside exec_tool_chain for safety.",
         );
+      }
+      // Per-call approval gate for non-read, non-destructive tiers.
+      // read → auto-run. destructive → already blocked above.
+      // MCP tools with unknown tiers default to execute (intentionally stricter).
+      if (tier !== "read" && !state.approveAllRemaining) {
+        const gateToolCall: ToolCall = { id: crypto.randomUUID(), name: fnName, arguments: argObj };
+        const decision = await requestApproval(
+          convId,
+          gateToolCall,
+          tier,
+          undefined,
+          {
+            chainContext: { chainId: state.chainId, kind: "inner" },
+            allowApproveAllRemaining: true,
+          },
+        );
+        if (decision === "reject") {
+          state.rejected = true;
+          state.rejectedTool = fnName;
+          state.workerRef?.terminate();
+          throw new ApprovalRejectedError(fnName);
+        }
+        if (decision === "approve-all-remaining") {
+          state.approveAllRemaining = true;
+        }
       }
       onProgress?.(`Running ${fnName}…`);
       const toolCall: ToolCall = { id: crypto.randomUUID(), name: fnName, arguments: argObj };
@@ -179,6 +229,10 @@ async function runChainWithWorker(
 
     const timeoutHandle = setTimeout(() => {
       worker.terminate();
+      if (state.rejected) {
+        resolve(`__CHAIN_REJECTED__:${state.rejectedTool ?? "<unknown>"}`);
+        return;
+      }
       reject(new Error(`exec_tool_chain timed out after ${timeoutMs}ms`));
     }, timeoutMs);
 
@@ -267,11 +321,14 @@ function runChainMainThread(
   const fn = AsyncFn(...paramNames, code) as (...args: unknown[]) => Promise<unknown>;
 
   let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
-  const timeoutPromise = new Promise<never>((_, reject) => {
-    timeoutHandle = setTimeout(
-      () => reject(new Error(`exec_tool_chain timed out after ${timeoutMs}ms`)),
-      timeoutMs,
-    );
+  const timeoutPromise = new Promise<string>((resolve, reject) => {
+    timeoutHandle = setTimeout(() => {
+      if (state.rejected) {
+        resolve(`__CHAIN_REJECTED__:${state.rejectedTool ?? "<unknown>"}`);
+        return;
+      }
+      reject(new Error(`exec_tool_chain timed out after ${timeoutMs}ms`));
+    }, timeoutMs);
   });
 
   return Promise.race([fn(...paramValues), timeoutPromise]).then(
