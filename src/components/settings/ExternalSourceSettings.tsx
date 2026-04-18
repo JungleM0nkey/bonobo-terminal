@@ -438,9 +438,9 @@ function AddSourceModal({
               label="Name"
               placeholder="my-server"
               size="xs"
+              variant="terminal"
               value={mcpName}
               onChange={(e) => setMcpName(e.currentTarget.value)}
-              styles={inputStyles}
             />
             <Select
               label="Transport"
@@ -458,9 +458,9 @@ function AddSourceModal({
                 label="URL"
                 placeholder="http://localhost:11235/mcp/sse"
                 size="xs"
+                variant="terminal"
                 value={mcpUrl}
                 onChange={(e) => setMcpUrl(e.currentTarget.value)}
-                styles={inputStyles}
               />
             ) : (
               <>
@@ -468,17 +468,17 @@ function AddSourceModal({
                   label="Command"
                   placeholder="/usr/bin/my-mcp-server"
                   size="xs"
+                  variant="terminal"
                   value={mcpCommand}
                   onChange={(e) => setMcpCommand(e.currentTarget.value)}
-                  styles={inputStyles}
                 />
                 <TextInput
                   label="Arguments"
                   placeholder="--flag value (space-separated)"
                   size="xs"
+                  variant="terminal"
                   value={mcpArgs}
                   onChange={(e) => setMcpArgs(e.currentTarget.value)}
-                  styles={inputStyles}
                 />
               </>
             )}
@@ -492,17 +492,17 @@ function AddSourceModal({
               label="Name"
               placeholder="my-api"
               size="xs"
+              variant="terminal"
               value={cliName}
               onChange={(e) => setCliName(e.currentTarget.value)}
-              styles={inputStyles}
             />
             <TextInput
               label="URL"
               placeholder="http://localhost:8080/mcp/sse"
               size="xs"
+              variant="terminal"
               value={cliUrl}
               onChange={(e) => setCliUrl(e.currentTarget.value)}
-              styles={inputStyles}
             />
             <Select
               label="Transport"
@@ -520,9 +520,9 @@ function AddSourceModal({
               label="Auth Header (optional)"
               placeholder="Bearer <token>"
               size="xs"
+              variant="terminal"
               value={cliAuthHeader}
               onChange={(e) => setCliAuthHeader(e.currentTarget.value)}
-              styles={inputStyles}
             />
           </>
         )}

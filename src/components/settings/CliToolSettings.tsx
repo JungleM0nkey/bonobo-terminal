@@ -293,17 +293,17 @@ function AddCliToolModal({
           label="Name"
           placeholder="my-api"
           size="xs"
+          variant="terminal"
           value={name}
           onChange={(e) => setName(e.currentTarget.value)}
-          styles={inputStyles}
         />
         <TextInput
           label="URL"
           placeholder="http://localhost:8080/mcp/sse"
           size="xs"
+          variant="terminal"
           value={url}
           onChange={(e) => setUrl(e.currentTarget.value)}
-          styles={inputStyles}
         />
         <Select
           label="Transport"
@@ -321,9 +321,9 @@ function AddCliToolModal({
           label="Auth Header (optional)"
           placeholder="Bearer <token>"
           size="xs"
+          variant="terminal"
           value={authHeader}
           onChange={(e) => setAuthHeader(e.currentTarget.value)}
-          styles={inputStyles}
         />
       </div>
       <Modal.Footer>

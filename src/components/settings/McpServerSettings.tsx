@@ -205,9 +205,9 @@ function AddServerModal({
           label="Name"
           placeholder="my-server"
           size="xs"
+          variant="terminal"
           value={name}
           onChange={(e) => setName(e.currentTarget.value)}
-          styles={{ input: { borderRadius: 0, fontFamily: "'JetBrains Mono', monospace", fontSize: "12px" } }}
         />
         <Select
           label="Transport"
@@ -225,9 +225,9 @@ function AddServerModal({
             label="URL"
             placeholder="http://localhost:11235/mcp/sse"
             size="xs"
+            variant="terminal"
             value={url}
             onChange={(e) => setUrl(e.currentTarget.value)}
-            styles={{ input: { borderRadius: 0, fontFamily: "'JetBrains Mono', monospace", fontSize: "12px" } }}
           />
         ) : (
           <>
@@ -235,17 +235,17 @@ function AddServerModal({
               label="Command"
               placeholder="/usr/bin/my-mcp-server"
               size="xs"
+              variant="terminal"
               value={command}
               onChange={(e) => setCommand(e.currentTarget.value)}
-              styles={{ input: { borderRadius: 0, fontFamily: "'JetBrains Mono', monospace", fontSize: "12px" } }}
             />
             <TextInput
               label="Arguments"
               placeholder="--flag value (space-separated)"
               size="xs"
+              variant="terminal"
               value={args}
               onChange={(e) => setArgs(e.currentTarget.value)}
-              styles={{ input: { borderRadius: 0, fontFamily: "'JetBrains Mono', monospace", fontSize: "12px" } }}
             />
           </>
         )}

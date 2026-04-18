@@ -195,14 +195,6 @@ function AddHostModal({
     }
   };
 
-  const inputStyles = {
-    input: {
-      borderRadius: 0,
-      fontFamily: "'JetBrains Mono', monospace",
-      fontSize: "12px",
-    },
-  };
-
   return (
     <Modal opened onClose={onClose} title="Add Server" size="md">
       <div className={classes.modalBody}>
@@ -211,33 +203,33 @@ function AddHostModal({
           label="Alias"
           placeholder="my-server"
           size="xs"
+          variant="terminal"
           value={alias}
           onChange={(e) => setAlias(e.currentTarget.value)}
-          styles={inputStyles}
         />
         <TextInput
           label="Hostname / IP"
           placeholder="192.168.1.100"
           size="xs"
+          variant="terminal"
           value={hostname}
           onChange={(e) => setHostname(e.currentTarget.value)}
-          styles={inputStyles}
         />
         <TextInput
           label="Port"
           placeholder="22"
           size="xs"
+          variant="terminal"
           value={port}
           onChange={(e) => setPort(e.currentTarget.value)}
-          styles={inputStyles}
         />
         <TextInput
           label="User"
           placeholder="root"
           size="xs"
+          variant="terminal"
           value={user}
           onChange={(e) => setUser(e.currentTarget.value)}
-          styles={inputStyles}
         />
       </div>
       <Modal.Footer>
