@@ -197,7 +197,6 @@ Tools not in the `<tools>` block — discovered on demand. Controlled by `DISCOV
 | `get_system_info` | System diagnostics |
 | `check_llama_updates` | ik_llama.cpp updater |
 | `generate_network_diagram` | Mermaid network diagram |
-| `generate_diagram` | Mermaid diagram via remote model sub-agent |
 
 Two tool injection modes (`preset.nativeToolCalling`): **Native** (OpenAI tools API, grammar-constrained) or **XML** (system prompt `<tools>` block with `<tool_call>` format).
 
@@ -223,8 +222,6 @@ When the active model lacks a capability, subtasks are delegated to secondary mo
 **Vision (`analyze_image`):** Service in `server/src/services/agents/visionAgent.ts`. Fallback: melmbox Ollama (`gemma3:4b`, 60s) → remote vision API (30s) → error. Conditionally injected when `!preset.vision` and image-related content detected.
 
 **Research (`delegate_research`):** Service in `server/src/services/agents/researchAgentService.ts`. Multi-round autonomous loop (up to 6 rounds) with `internet_search` + `web_scrape`. Fallback: local Ollama (`qwen3:1.7b`) → melmbox (`qwen3:8b-q4_K_M`) → null (main model does its own search). Env vars: `RESEARCH_AGENT_MODEL`, `RESEARCH_AGENT_URL`, `RESEARCH_AGENT_MELMBOX_MODEL`, `RESEARCH_AGENT_MELMBOX_URL`.
-
-**Diagrams (`generate_diagram`):** Service in `server/src/services/agents/mermaidAgentService.ts`. Discoverable tool — delegates Mermaid diagram generation to a remote model (Synthetic API) that handles structured syntax reliably. Local models consistently produce malformed Mermaid. Fallback: Synthetic API (prefers coding model) → melmbox Ollama (`qwen3:8b-q4_K_M`) → null. Env vars: `MERMAID_AGENT_MELMBOX_URL`, `MERMAID_AGENT_MELMBOX_MODEL`.
 
 ### Context Management
 

@@ -40,7 +40,6 @@ export const DISCOVERABLE_TOOL_NAMES = new Set([
   "get_system_info",
   "check_llama_updates",
   "generate_network_diagram",
-  "generate_diagram",
 ]);
 
 export {

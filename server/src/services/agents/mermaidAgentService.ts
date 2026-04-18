@@ -1,3 +1,6 @@
+// TODO(b2-or-later): unused after generate_diagram tool removal (B1, 2026-04-17).
+// Delete this file and any related tests if no consumer reappears.
+
 /**
  * mermaidAgentService.ts — Sub-agent for generating valid Mermaid diagrams.
  *

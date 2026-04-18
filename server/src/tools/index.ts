@@ -52,9 +52,8 @@ import "./system/checkLlamaUpdates.js";
 // Video: generation + ComfyUI workflows
 import "./video/generateVideo.js";
 
-// Diagram: network + mermaid
+// Diagram: network
 import "./diagram/generateNetworkDiagram.js";
-import "./diagram/generateDiagram.js";
 
 // Projects: script management
 import "./projects/addScriptToProject.js";

@@ -34,5 +34,4 @@ export const DIAGRAM_TOOLS = data.diagram;
 export const MCP_TOOLS = data.mcp;
 export const KNOWLEDGE_TOOLS = data.knowledge;
 export const SUB_AGENT_TOOLS = data.subAgent;
-export const MERMAID_AGENT_TOOLS = data.mermaidAgent;
 export const RESEARCH_AGENT_TOOLS = data.researchAgent;

@@ -66,7 +66,7 @@ export function buildSystemPrompt(opts: SystemPromptOpts): string {
 - No emojis. Use markdown for structure. Keep responses concise.
 - **Markdown format**: blank line before every heading, list, and code block. Blank line AFTER headings before body text. Space after # (use "## Title" not "##Title"). Each list item on its own line. Never glue text to \`\`\` fences or to **bold** section titles.
 - **Code blocks**: always specify the language tag (\`\`\`python, \`\`\`bash, etc.). For diffs, use \`\`\`diff with +/- line prefixes.
-- Diagrams: always inline \`\`\`mermaid blocks (rendered as interactive SVG). Never ASCII art or files. For complex diagrams, use find_tool("diagram") to discover the generate_diagram tool — it delegates to a remote model that produces validated mermaid syntax.
+- Diagrams: always inline \`\`\`mermaid blocks (rendered as interactive SVG). Never ASCII art or files. Write mermaid syntax directly — diagrams render inline.
 - **Act, don't instruct**: When the user asks you to do something, execute it. Don't give them a script to run — run it yourself. If a multi-step pipeline fails partway, fix the issue and retry.
 - **Code generation**: When writing scripts, programs, or config files (>30 lines), prefer write_file to save them to disk, then briefly describe what the file does and how to run it. If write_file is unavailable or the user denies it, emit the full code in a single fenced \`\`\`lang block with the correct language tag — never as plain unfenced text. Every opening \`\`\` must be matched with a closing \`\`\` on its own line.
 - **Verify intermediate results**: After extracting data (URLs, filenames, etc.), check the output is clean before feeding it to the next step. Spot-check at least the first few lines.
