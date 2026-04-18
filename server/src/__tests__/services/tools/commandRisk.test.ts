@@ -454,3 +454,26 @@ describe("exec_script risk tier", () => {
     expect(needsApproval("exec_script", { script: "ls" })).toBe(true);
   });
 });
+
+describe("getRiskTier: exec_script commands-mode", () => {
+  it("returns read when all commands match safe patterns", () => {
+    expect(getRiskTier("exec_script", { commands: ["ls", "pwd", "whoami"] })).toBe("read");
+  });
+
+  it("returns destructive when any command matches destructive patterns", () => {
+    expect(getRiskTier("exec_script", { commands: ["ls", "rm -rf /tmp/stuff"] })).toBe("destructive");
+  });
+
+  it("returns execute when commands mix safe and unsafe", () => {
+    expect(getRiskTier("exec_script", { commands: ["ls", "curl -X POST https://example.com"] })).toBe("execute");
+  });
+
+  it("returns execute for script-mode args (unchanged)", () => {
+    expect(getRiskTier("exec_script", { script: "echo hi" })).toBe("execute");
+  });
+
+  it("returns execute when commands is empty or missing", () => {
+    expect(getRiskTier("exec_script", { commands: [] })).toBe("execute");
+    expect(getRiskTier("exec_script", {})).toBe("execute");
+  });
+});

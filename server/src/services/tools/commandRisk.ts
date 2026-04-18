@@ -167,6 +167,19 @@ export function getRiskTier(
     return getRiskTier(innerTool, innerArgs);
   }
 
+  // exec_script commands-mode: same logic as batch_commands
+  // (all-safe → read, any-destructive → destructive, mixed → execute)
+  if (toolName === "exec_script" && Array.isArray(args?.commands) && (args.commands as unknown[]).length > 0) {
+    const cmds = (args.commands as unknown[]).map(String);
+    if (cmds.some((c) => DESTRUCTIVE_PATTERNS.some((p) => p.test(c)))) {
+      return "destructive";
+    }
+    if (cmds.every((c) => SAFE_COMMAND_PATTERNS.some((p) => p.test(c)))) {
+      return "read";
+    }
+    return "execute";
+  }
+
   // batch_commands: check all commands — destructive if any destructive, read if all safe
   if (toolName === "batch_commands" && Array.isArray(args?.commands)) {
     const cmds = (args.commands as unknown[]).map(String);
