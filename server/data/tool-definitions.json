@@ -7,10 +7,17 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "command": { "type": "string" },
-          "timeout_ms": { "type": "integer", "description": "Default: 30000" }
+          "command": {
+            "type": "string"
+          },
+          "timeout_ms": {
+            "type": "integer",
+            "description": "Default: 30000"
+          }
         },
-        "required": ["command"]
+        "required": [
+          "command"
+        ]
       },
       "riskTier": "execute"
     },
@@ -20,7 +27,10 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "lines": { "type": "integer", "description": "Default: 50, max: 500" }
+          "lines": {
+            "type": "integer",
+            "description": "Default: 50, max: 500"
+          }
         }
       },
       "riskTier": "read"
@@ -31,10 +41,17 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "path": { "type": "string" },
-          "max_lines": { "type": "integer", "description": "Default: 200" }
+          "path": {
+            "type": "string"
+          },
+          "max_lines": {
+            "type": "integer",
+            "description": "Default: 200"
+          }
         },
-        "required": ["path"]
+        "required": [
+          "path"
+        ]
       },
       "riskTier": "read"
     },
@@ -44,10 +61,17 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "path": { "type": "string" },
-          "content": { "type": "string" }
+          "path": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          }
         },
-        "required": ["path", "content"]
+        "required": [
+          "path",
+          "content"
+        ]
       },
       "riskTier": "write"
     },
@@ -57,9 +81,14 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "url": { "type": "string", "description": "Full URL (http/https)" }
+          "url": {
+            "type": "string",
+            "description": "Full URL (http/https)"
+          }
         },
-        "required": ["url"]
+        "required": [
+          "url"
+        ]
       },
       "riskTier": "read"
     },
@@ -69,10 +98,18 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "url": { "type": "string", "description": "URL to query (required)" },
-          "question": { "type": "string" }
+          "url": {
+            "type": "string",
+            "description": "URL to query (required)"
+          },
+          "question": {
+            "type": "string"
+          }
         },
-        "required": ["url", "question"]
+        "required": [
+          "url",
+          "question"
+        ]
       },
       "riskTier": "read"
     },
@@ -82,30 +119,49 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "commands": { "type": "array", "items": { "type": "string" } },
-          "stop_on_error": { "type": "boolean", "description": "Default: false" }
+          "commands": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "stop_on_error": {
+            "type": "boolean",
+            "description": "Default: false"
+          }
         },
-        "required": ["commands"]
+        "required": [
+          "commands"
+        ]
       },
       "riskTier": "execute"
     },
     {
       "name": "exec_script",
-      "description": "Execute a multi-line bash script locally in a single call. Use this instead of chaining multiple exec_command calls -- it requires only one approval for the entire script. By default, scripts run with `set -euo pipefail` (stop on first error). Set stop_on_error=false for audit-style scripts where some commands may fail. Do not use for interactive commands. No sudo support -- use exec_command for sudo.",
+      "description": "Run bash in one of two modes. Script mode: pass a multi-line string via `script`; runs under `set -euo pipefail` with unified stdout/stderr. Commands mode: pass an array via `commands`; each runs sequentially with per-command output. Provide exactly one of `script` or `commands`. No sudo support -- use exec_command for sudo.",
       "parameters": {
         "type": "object",
         "properties": {
-          "script": { "type": "string", "description": "Multi-line bash script to execute." },
+          "script": {
+            "type": "string",
+            "description": "Multi-line bash script (script mode). Provide exactly one of script or commands."
+          },
+          "commands": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Sequential commands (commands mode). Provide exactly one of script or commands. Max 10 commands, 30s per command."
+          },
           "stop_on_error": {
             "type": "boolean",
-            "description": "Prepend `set -euo pipefail` to stop on first error. Default: true. Set to false for audit scripts where failures are expected."
+            "description": "Default: true. Script mode: prepend `set -euo pipefail`. Commands mode: halt on first failure."
           },
           "timeout_ms": {
             "type": "integer",
-            "description": "Execution timeout in milliseconds. Default: 120000 (2 min). Max: 600000 (10 min)."
+            "description": "Script-mode timeout in milliseconds. Default: 120000 (2 min). Max: 600000 (10 min). Commands mode uses 30s per command."
           }
-        },
-        "required": ["script"]
+        }
       },
       "riskTier": "execute"
     },
@@ -115,13 +171,30 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "project_name": { "type": "string", "description": "Project name (case-insensitive). Use this OR project_id." },
-          "project_id": { "type": "string", "description": "Project ID. Use this OR project_name." },
-          "name": { "type": "string", "description": "Script name (optional, derived from content if not provided)." },
-          "content": { "type": "string", "description": "The script content to save." },
-          "language": { "type": "string", "description": "Programming language (e.g., python, bash, javascript). Auto-detected from name extension if not provided." }
+          "project_name": {
+            "type": "string",
+            "description": "Project name (case-insensitive). Use this OR project_id."
+          },
+          "project_id": {
+            "type": "string",
+            "description": "Project ID. Use this OR project_name."
+          },
+          "name": {
+            "type": "string",
+            "description": "Script name (optional, derived from content if not provided)."
+          },
+          "content": {
+            "type": "string",
+            "description": "The script content to save."
+          },
+          "language": {
+            "type": "string",
+            "description": "Programming language (e.g., python, bash, javascript). Auto-detected from name extension if not provided."
+          }
         },
-        "required": ["content"]
+        "required": [
+          "content"
+        ]
       },
       "riskTier": "write"
     }
@@ -133,11 +206,23 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "content": { "type": "string" },
-          "tags": { "type": "array", "items": { "type": "string" } },
-          "source": { "type": "string", "description": "e.g. user, file, command" }
+          "content": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "source": {
+            "type": "string",
+            "description": "e.g. user, file, command"
+          }
         },
-        "required": ["content"]
+        "required": [
+          "content"
+        ]
       },
       "riskTier": "read"
     },
@@ -147,10 +232,16 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "query": { "type": "string" },
-          "limit": { "type": "integer" }
+          "query": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer"
+          }
         },
-        "required": ["query"]
+        "required": [
+          "query"
+        ]
       },
       "riskTier": "read"
     }
@@ -162,13 +253,39 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "code": { "type": "string", "description": "Script source code" },
-          "language": { "type": "string", "enum": ["python", "bash", "javascript", "typescript"] },
-          "inputs": { "type": "array", "items": { "type": "string" }, "description": "Host paths to mount read-only into /input/" },
-          "timeout_s": { "type": "integer", "description": "Wall-clock timeout. Default: 60, max: 300" },
-          "max_output": { "type": "integer", "description": "Max stdout chars. Default: 20000" }
+          "code": {
+            "type": "string",
+            "description": "Script source code"
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "python",
+              "bash",
+              "javascript",
+              "typescript"
+            ]
+          },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Host paths to mount read-only into /input/"
+          },
+          "timeout_s": {
+            "type": "integer",
+            "description": "Wall-clock timeout. Default: 60, max: 300"
+          },
+          "max_output": {
+            "type": "integer",
+            "description": "Max stdout chars. Default: 20000"
+          }
         },
-        "required": ["code", "language"]
+        "required": [
+          "code",
+          "language"
+        ]
       },
       "riskTier": "execute"
     }
@@ -180,9 +297,14 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "query": { "type": "string", "description": "What you need to do (e.g. 'search code', 'SSH into server', 'generate video')" }
+          "query": {
+            "type": "string",
+            "description": "What you need to do (e.g. 'search code', 'SSH into server', 'generate video')"
+          }
         },
-        "required": ["query"]
+        "required": [
+          "query"
+        ]
       },
       "riskTier": "read"
     },
@@ -192,16 +314,25 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "tool_name": { "type": "string", "description": "Exact tool name from find_tool results (e.g. 'generate_video', 'search_code')" },
-          "args": { "type": "object", "description": "Tool arguments as a JSON object matching the parameter schema from find_tool" }
+          "tool_name": {
+            "type": "string",
+            "description": "Exact tool name from find_tool results (e.g. 'generate_video', 'search_code')"
+          },
+          "args": {
+            "type": "object",
+            "description": "Tool arguments as a JSON object matching the parameter schema from find_tool"
+          }
         },
-        "required": ["tool_name", "args"]
+        "required": [
+          "tool_name",
+          "args"
+        ]
       },
       "riskTier": "execute"
     },
     {
       "name": "exec_tool_chain",
-      "description": "Write a JavaScript async function body that chains multiple tool calls in one shot. Use when a task requires 3+ sequential or parallel tool calls. All built-in and MCP tools are pre-injected as named async functions returning Promise<string>. Call listTools() inside your code to see available function names. Use return to provide the final result string. Note: destructive-tier operations (file deletion with rm -rf, git force-push, disk formatting, etc.) are not available inside chains — they are blocked for safety.",
+      "description": "Write a JavaScript async function body that chains multiple tool calls in one shot. Use when a task requires 3+ sequential or parallel tool calls. All built-in and MCP tools are pre-injected as named async functions returning Promise<string>. Call listTools() inside your code to see available function names. Use return to provide the final result string. Note: destructive-tier operations (file deletion with rm -rf, git force-push, disk formatting, etc.) are not available inside chains \u2014 they are blocked for safety.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -214,7 +345,10 @@
             "description": "Brief description shown in the approval prompt, e.g. 'Reading 3 files then summarizing'."
           }
         },
-        "required": ["code", "description"]
+        "required": [
+          "code",
+          "description"
+        ]
       },
       "riskTier": "execute"
     }
@@ -226,19 +360,50 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "pattern": { "type": "string" },
-          "path": { "type": "string" },
-          "mode": { "type": "string", "enum": ["content", "files", "count"] },
-          "file_type": { "type": "string", "description": "e.g. ts, py" },
-          "case_insensitive": { "type": "boolean" },
-          "max_results": { "type": "integer" },
-          "glob": { "type": "string", "description": "e.g. '*.ts'" },
-          "word_match": { "type": "boolean" },
-          "fixed_string": { "type": "boolean" },
-          "multiline": { "type": "boolean" },
-          "context_lines": { "type": "integer" }
+          "pattern": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "content",
+              "files",
+              "count"
+            ]
+          },
+          "file_type": {
+            "type": "string",
+            "description": "e.g. ts, py"
+          },
+          "case_insensitive": {
+            "type": "boolean"
+          },
+          "max_results": {
+            "type": "integer"
+          },
+          "glob": {
+            "type": "string",
+            "description": "e.g. '*.ts'"
+          },
+          "word_match": {
+            "type": "boolean"
+          },
+          "fixed_string": {
+            "type": "boolean"
+          },
+          "multiline": {
+            "type": "boolean"
+          },
+          "context_lines": {
+            "type": "integer"
+          }
         },
-        "required": ["pattern"]
+        "required": [
+          "pattern"
+        ]
       },
       "riskTier": "read"
     },
@@ -248,15 +413,36 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "pattern": { "type": "string" },
-          "path": { "type": "string" },
-          "extension": { "type": "string" },
-          "max_results": { "type": "integer" },
-          "glob_mode": { "type": "boolean" },
-          "type": { "type": "string", "enum": ["file", "directory", "symlink"] },
-          "max_depth": { "type": "integer" }
+          "pattern": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "extension": {
+            "type": "string"
+          },
+          "max_results": {
+            "type": "integer"
+          },
+          "glob_mode": {
+            "type": "boolean"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "file",
+              "directory",
+              "symlink"
+            ]
+          },
+          "max_depth": {
+            "type": "integer"
+          }
         },
-        "required": ["pattern"]
+        "required": [
+          "pattern"
+        ]
       },
       "riskTier": "read"
     },
@@ -266,12 +452,24 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "pattern": { "type": "string" },
-          "language": { "type": "string", "description": "e.g. ts, py, go" },
-          "path": { "type": "string" },
-          "max_results": { "type": "integer" }
+          "pattern": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string",
+            "description": "e.g. ts, py, go"
+          },
+          "path": {
+            "type": "string"
+          },
+          "max_results": {
+            "type": "integer"
+          }
         },
-        "required": ["pattern", "language"]
+        "required": [
+          "pattern",
+          "language"
+        ]
       },
       "riskTier": "read"
     },
@@ -281,12 +479,30 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "path": { "type": "string" },
-          "kind": { "type": "string", "enum": ["function", "class", "method", "type", "variable", "all"] },
-          "language": { "type": "string" },
-          "max_results": { "type": "integer" }
+          "path": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "function",
+              "class",
+              "method",
+              "type",
+              "variable",
+              "all"
+            ]
+          },
+          "language": {
+            "type": "string"
+          },
+          "max_results": {
+            "type": "integer"
+          }
         },
-        "required": ["path"]
+        "required": [
+          "path"
+        ]
       },
       "riskTier": "read"
     }
@@ -298,11 +514,21 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "url": { "type": "string" },
-          "max_depth": { "type": "integer", "description": "Default: 1" },
-          "max_pages": { "type": "integer", "description": "Default: 5" }
+          "url": {
+            "type": "string"
+          },
+          "max_depth": {
+            "type": "integer",
+            "description": "Default: 1"
+          },
+          "max_pages": {
+            "type": "integer",
+            "description": "Default: 5"
+          }
         },
-        "required": ["url"]
+        "required": [
+          "url"
+        ]
       },
       "riskTier": "read"
     },
@@ -312,12 +538,28 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "query": { "type": "string" },
-          "pageno": { "type": "integer" },
-          "time_range": { "type": "string", "enum": ["day", "week", "month", "year"] },
-          "language": { "type": "string" }
+          "query": {
+            "type": "string"
+          },
+          "pageno": {
+            "type": "integer"
+          },
+          "time_range": {
+            "type": "string",
+            "enum": [
+              "day",
+              "week",
+              "month",
+              "year"
+            ]
+          },
+          "language": {
+            "type": "string"
+          }
         },
-        "required": ["query"]
+        "required": [
+          "query"
+        ]
       },
       "riskTier": "read"
     },
@@ -327,10 +569,16 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "query": { "type": "string" },
-          "limit": { "type": "integer" }
+          "query": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer"
+          }
         },
-        "required": ["query"]
+        "required": [
+          "query"
+        ]
       },
       "riskTier": "read"
     }
@@ -342,9 +590,13 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "query": { "type": "string" }
+          "query": {
+            "type": "string"
+          }
         },
-        "required": ["query"]
+        "required": [
+          "query"
+        ]
       },
       "riskTier": "read"
     }
@@ -356,10 +608,18 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "url": { "type": "string", "description": "Direct file URL (http/https)" },
-          "filename": { "type": "string", "description": "Override filename" }
+          "url": {
+            "type": "string",
+            "description": "Direct file URL (http/https)"
+          },
+          "filename": {
+            "type": "string",
+            "description": "Override filename"
+          }
         },
-        "required": ["url"]
+        "required": [
+          "url"
+        ]
       },
       "riskTier": "execute"
     },
@@ -369,12 +629,31 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "url":     { "type": "string", "description": "URL to download from" },
-          "site":    { "type": "string", "enum": ["youtube", "deviantart"], "description": "Optional override; auto-detected from URL hostname if omitted" },
-          "limit":   { "type": "integer", "description": "Optional cap on items for albums/playlists" },
-          "options": { "type": "object", "additionalProperties": true, "description": "Site-specific options (e.g., { format: \"best\", range: \"1-10\" })" }
+          "url": {
+            "type": "string",
+            "description": "URL to download from"
+          },
+          "site": {
+            "type": "string",
+            "enum": [
+              "youtube",
+              "deviantart"
+            ],
+            "description": "Optional override; auto-detected from URL hostname if omitted"
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Optional cap on items for albums/playlists"
+          },
+          "options": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Site-specific options (e.g., { format: \"best\", range: \"1-10\" })"
+          }
         },
-        "required": ["url"]
+        "required": [
+          "url"
+        ]
       },
       "riskTier": "execute"
     }
@@ -386,14 +665,28 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "host": { "type": "string" },
-          "user": { "type": "string" },
-          "port": { "type": "integer" },
-          "password": { "type": "string" },
-          "key_path": { "type": "string" },
-          "use_agent": { "type": "boolean" }
+          "host": {
+            "type": "string"
+          },
+          "user": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer"
+          },
+          "password": {
+            "type": "string"
+          },
+          "key_path": {
+            "type": "string"
+          },
+          "use_agent": {
+            "type": "boolean"
+          }
         },
-        "required": ["host"]
+        "required": [
+          "host"
+        ]
       },
       "riskTier": "execute"
     },
@@ -403,11 +696,20 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "connection_id": { "type": "string" },
-          "command": { "type": "string" },
-          "timeout_ms": { "type": "integer" }
+          "connection_id": {
+            "type": "string"
+          },
+          "command": {
+            "type": "string"
+          },
+          "timeout_ms": {
+            "type": "integer"
+          }
         },
-        "required": ["connection_id", "command"]
+        "required": [
+          "connection_id",
+          "command"
+        ]
       },
       "riskTier": "execute"
     },
@@ -417,8 +719,14 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "connection_id": { "type": "string", "description": "Active SSH connection UUID from ssh_connect." },
-          "script": { "type": "string", "description": "Multi-line bash script to execute on the remote host." },
+          "connection_id": {
+            "type": "string",
+            "description": "Active SSH connection UUID from ssh_connect."
+          },
+          "script": {
+            "type": "string",
+            "description": "Multi-line bash script to execute on the remote host."
+          },
           "stop_on_error": {
             "type": "boolean",
             "description": "Prepend `set -euo pipefail` to stop on first error. Default: true. Set to false for audit scripts where failures are expected."
@@ -428,7 +736,10 @@
             "description": "Execution timeout in milliseconds. Default: 120000 (2 min). Max: 600000 (10 min)."
           }
         },
-        "required": ["connection_id", "script"]
+        "required": [
+          "connection_id",
+          "script"
+        ]
       },
       "riskTier": "execute"
     },
@@ -438,10 +749,17 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "connection_id": { "type": "string" },
-          "remote_path": { "type": "string" }
+          "connection_id": {
+            "type": "string"
+          },
+          "remote_path": {
+            "type": "string"
+          }
         },
-        "required": ["connection_id", "remote_path"]
+        "required": [
+          "connection_id",
+          "remote_path"
+        ]
       },
       "riskTier": "read"
     },
@@ -451,11 +769,21 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "connection_id": { "type": "string" },
-          "remote_path": { "type": "string" },
-          "content": { "type": "string" }
+          "connection_id": {
+            "type": "string"
+          },
+          "remote_path": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          }
         },
-        "required": ["connection_id", "remote_path", "content"]
+        "required": [
+          "connection_id",
+          "remote_path",
+          "content"
+        ]
       },
       "riskTier": "write"
     },
@@ -465,19 +793,35 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "connection_id": { "type": "string" },
-          "local_port": { "type": "integer" },
-          "remote_host": { "type": "string", "description": "Target host on the remote side to forward to. Defaults to localhost on the remote side if omitted." },
-          "remote_port": { "type": "integer" }
+          "connection_id": {
+            "type": "string"
+          },
+          "local_port": {
+            "type": "integer"
+          },
+          "remote_host": {
+            "type": "string",
+            "description": "Target host on the remote side to forward to. Defaults to localhost on the remote side if omitted."
+          },
+          "remote_port": {
+            "type": "integer"
+          }
         },
-        "required": ["connection_id", "local_port", "remote_port"]
+        "required": [
+          "connection_id",
+          "local_port",
+          "remote_port"
+        ]
       },
       "riskTier": "execute"
     },
     {
       "name": "ssh_list_connections",
       "description": "List active SSH connections.",
-      "parameters": { "type": "object", "properties": {} },
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      },
       "riskTier": "read"
     },
     {
@@ -486,9 +830,13 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "connection_id": { "type": "string" }
+          "connection_id": {
+            "type": "string"
+          }
         },
-        "required": ["connection_id"]
+        "required": [
+          "connection_id"
+        ]
       },
       "riskTier": "write"
     }
@@ -500,7 +848,16 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "scope": { "type": "string", "enum": ["all", "hardware", "network", "services", "os"] }
+          "scope": {
+            "type": "string",
+            "enum": [
+              "all",
+              "hardware",
+              "network",
+              "services",
+              "os"
+            ]
+          }
         }
       },
       "riskTier": "read"
@@ -510,7 +867,10 @@
     {
       "name": "check_llama_updates",
       "description": "Check if a newer ik_llama.cpp binary is available.",
-      "parameters": { "type": "object", "properties": {} },
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      },
       "riskTier": "read"
     }
   ],
@@ -521,9 +881,16 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "commands": { "type": "array", "items": { "type": "string" } }
+          "commands": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
         },
-        "required": ["commands"]
+        "required": [
+          "commands"
+        ]
       },
       "riskTier": "execute"
     }
@@ -535,17 +902,43 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "image_path": { "type": "string", "description": "Absolute path to image (png/jpg/webp). Use \"attached\" when the user attached an image to their message." },
-          "prompt": { "type": "string", "description": "Desired motion/action" },
+          "image_path": {
+            "type": "string",
+            "description": "Absolute path to image (png/jpg/webp). Use \"attached\" when the user attached an image to their message."
+          },
+          "prompt": {
+            "type": "string",
+            "description": "Desired motion/action"
+          },
           "resolution": {
             "type": "string",
-            "enum": ["sd", "sd-portrait", "hd", "hd-portrait", "fullhd", "square"],
+            "enum": [
+              "sd",
+              "sd-portrait",
+              "hd",
+              "hd-portrait",
+              "fullhd",
+              "square"
+            ],
             "description": "Default: hd (960x544)"
           },
-          "duration": { "type": "string", "enum": ["short", "medium", "long"], "description": "3s/5s/8s, default: medium" },
-          "seed": { "type": "integer" }
+          "duration": {
+            "type": "string",
+            "enum": [
+              "short",
+              "medium",
+              "long"
+            ],
+            "description": "3s/5s/8s, default: medium"
+          },
+          "seed": {
+            "type": "integer"
+          }
         },
-        "required": ["image_path", "prompt"]
+        "required": [
+          "image_path",
+          "prompt"
+        ]
       },
       "riskTier": "execute"
     }
@@ -577,7 +970,10 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "query": { "type": "string", "description": "Filter by name/description" }
+          "query": {
+            "type": "string",
+            "description": "Filter by name/description"
+          }
         }
       },
       "riskTier": "read"
@@ -588,14 +984,42 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "name": { "type": "string", "description": "Unique name for this server (e.g., 'cloudflare', 'github')" },
-          "transport": { "type": "string", "enum": ["stdio", "streamable-http", "sse"], "description": "Default: stdio" },
-          "command": { "type": "string", "description": "For stdio: executable (e.g., 'npx', 'docker', 'python')" },
-          "args": { "type": "array", "items": { "type": "string" }, "description": "For stdio: command arguments" },
-          "env": { "type": "object", "description": "For stdio: extra env vars (e.g., API keys)" },
-          "url": { "type": "string", "description": "For streamable-http/sse: server URL" }
+          "name": {
+            "type": "string",
+            "description": "Unique name for this server (e.g., 'cloudflare', 'github')"
+          },
+          "transport": {
+            "type": "string",
+            "enum": [
+              "stdio",
+              "streamable-http",
+              "sse"
+            ],
+            "description": "Default: stdio"
+          },
+          "command": {
+            "type": "string",
+            "description": "For stdio: executable (e.g., 'npx', 'docker', 'python')"
+          },
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "For stdio: command arguments"
+          },
+          "env": {
+            "type": "object",
+            "description": "For stdio: extra env vars (e.g., API keys)"
+          },
+          "url": {
+            "type": "string",
+            "description": "For streamable-http/sse: server URL"
+          }
         },
-        "required": ["name"]
+        "required": [
+          "name"
+        ]
       },
       "riskTier": "execute"
     }
@@ -607,11 +1031,26 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "query": { "type": "string" },
-          "limit": { "type": "integer" },
-          "source": { "type": "string", "enum": ["document", "chat-export", "auto-extract", "conversation", "user-request"] }
+          "query": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "document",
+              "chat-export",
+              "auto-extract",
+              "conversation",
+              "user-request"
+            ]
+          }
         },
-        "required": ["query"]
+        "required": [
+          "query"
+        ]
       },
       "riskTier": "read"
     }
@@ -639,7 +1078,7 @@
   "researchAgent": [
     {
       "name": "delegate_research",
-      "description": "Delegate web research to a specialised research agent. The agent autonomously searches the internet, scrapes multiple pages, and returns verified findings with source citations. Use this for research tasks that require reading multiple web pages — the agent scrapes each page and only reports facts it actually read. Much more reliable than doing search + scrape yourself when you need to cover many sources. Returns prose findings with inline [Source: URL] citations.",
+      "description": "Delegate web research to a specialised research agent. The agent autonomously searches the internet, scrapes multiple pages, and returns verified findings with source citations. Use this for research tasks that require reading multiple web pages \u2014 the agent scrapes each page and only reports facts it actually read. Much more reliable than doing search + scrape yourself when you need to cover many sources. Returns prose findings with inline [Source: URL] citations.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -649,11 +1088,17 @@
           },
           "depth": {
             "type": "string",
-            "enum": ["quick", "standard", "deep"],
+            "enum": [
+              "quick",
+              "standard",
+              "deep"
+            ],
             "description": "Research depth. quick: 2 pages, standard: 5 pages (default), deep: 8+ pages."
           }
         },
-        "required": ["query"]
+        "required": [
+          "query"
+        ]
       },
       "riskTier": "read"
     }

@@ -404,7 +404,7 @@ export function FloatingChatWindow({
           </Button>
           <Button
             variant="filled"
-            className={actions.dangerButton}
+            color="danger"
             onClick={handleDeleteConfirm}
           >
             Delete

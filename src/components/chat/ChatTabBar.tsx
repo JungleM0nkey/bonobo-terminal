@@ -665,7 +665,7 @@ export function ChatTabBar({
           </Button>
           <Button
             variant="filled"
-            className={actions.dangerButton}
+            color="danger"
             onClick={() => {
               clearAllConversations();
               setClearModalOpen(false);
@@ -693,7 +693,7 @@ export function ChatTabBar({
           </Button>
           <Button
             variant="filled"
-            className={actions.dangerButton}
+            color="danger"
             onClick={handleConfirmDelete}
           >
             Delete
