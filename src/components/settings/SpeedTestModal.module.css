@@ -18,7 +18,7 @@
   align-items: center;
   gap: 10px;
   padding: 8px 12px;
-  border-bottom: 1px solid var(--mantine-color-default-border);
+  border-bottom: 1px solid var(--bonobo-color-border);
   flex-shrink: 0;
 }
 
@@ -32,14 +32,14 @@
 .lastResult {
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
 .lastResultSpeed {
-  color: var(--mantine-color-text);
+  color: var(--bonobo-color-text);
   font-weight: 600;
 }
 
@@ -56,7 +56,7 @@
 .leftCol {
   flex: 1;
   overflow-x: hidden;
-  border-right: 1px solid var(--mantine-color-default-border);
+  border-right: 1px solid var(--bonobo-color-border);
 }
 
 /* Right: tuning parameters */
@@ -73,14 +73,14 @@
   align-items: center;
   gap: 6px;
   padding: 6px 10px;
-  border-bottom: 1px solid var(--mantine-color-default-border);
+  border-bottom: 1px solid var(--bonobo-color-border);
   flex-shrink: 0;
   font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.5px;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
 }
 
 .rightColHeaderLabel {
@@ -133,7 +133,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 6px 12px;
-  border-bottom: 1px solid var(--mantine-color-default-border);
+  border-bottom: 1px solid var(--bonobo-color-border);
 }
 
 .historyLabel {
@@ -142,13 +142,13 @@
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.5px;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
 }
 
 .historyCount {
   font-family: var(--font-mono);
   font-size: 10px;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
 }
 
 .table {
@@ -166,8 +166,8 @@
   font-size: 9px;
   text-transform: uppercase;
   letter-spacing: 0.5px;
-  color: var(--mantine-color-dimmed);
-  border-bottom: 1px solid var(--mantine-color-default-border);
+  color: var(--bonobo-color-dimmed);
+  border-bottom: 1px solid var(--bonobo-color-border);
   user-select: none;
   white-space: nowrap;
 
@@ -182,7 +182,7 @@
 
 .table td {
   padding: 4px 6px;
-  border-bottom: 1px solid color-mix(in srgb, var(--mantine-color-default-border) 50%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--bonobo-color-border) 50%, transparent);
   white-space: nowrap;
 
   &:first-child {
@@ -199,16 +199,16 @@
 }
 
 .table tr:hover td {
-  background: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-5));
+  background: light-dark(var(--bonobo-color-dark-0), var(--bonobo-color-dark-5));
 }
 
 .speedCell {
   font-weight: 600;
-  color: var(--mantine-color-teal-4);
+  color: var(--bonobo-color-teal-4);
 }
 
 .dateCell {
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
 }
 
 .actionsCell {
@@ -240,13 +240,13 @@
   border: none;
   background: none;
   cursor: pointer;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   font-family: var(--font-mono);
   font-size: 9px;
   transition: color 40ms ease;
 
   &:hover {
-    color: var(--mantine-color-text);
+    color: var(--bonobo-color-text);
   }
 }
 
@@ -259,7 +259,7 @@
 }
 
 .configRow {
-  background: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6));
+  background: light-dark(var(--bonobo-color-dark-0), var(--bonobo-color-dark-6));
 }
 
 .configRow td {
@@ -275,11 +275,11 @@
 }
 
 .configKey {
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
 }
 
 .configVal {
-  color: var(--mantine-color-text);
+  color: var(--bonobo-color-text);
 }
 
 /* ── Empty state ── */
@@ -296,7 +296,7 @@
 /* ── New row highlight ── */
 
 @keyframes newRowFade {
-  from { background: color-mix(in srgb, var(--mantine-color-teal-9) 15%, transparent); }
+  from { background: color-mix(in srgb, var(--bonobo-color-teal-9) 15%, transparent); }
   to { background: transparent; }
 }
 
@@ -308,7 +308,7 @@
 
 .autoTuneBanner {
   flex-shrink: 0;
-  border-top: 1px solid var(--mantine-color-default-border);
+  border-top: 1px solid var(--bonobo-color-border);
   padding: 6px 12px;
   display: flex;
   flex-wrap: wrap;
@@ -316,27 +316,27 @@
   gap: 4px 10px;
   font-family: var(--font-mono);
   font-size: 10px;
-  background: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6));
+  background: light-dark(var(--bonobo-color-dark-0), var(--bonobo-color-dark-6));
 }
 
 .autoTuneSummary {
-  color: var(--mantine-color-text);
+  color: var(--bonobo-color-text);
   font-weight: 500;
   width: 100%;
   margin-bottom: 2px;
 }
 
 .autoTuneChangeKey {
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
 }
 
 .autoTuneChangeVal {
-  color: var(--mantine-color-teal-4);
+  color: var(--bonobo-color-teal-4);
   font-weight: 600;
 }
 
 .autoTuneChangeOld {
-  color: var(--mantine-color-red-4);
+  color: var(--bonobo-color-red-4);
   text-decoration: line-through;
   margin-right: 4px;
 }

@@ -20,8 +20,8 @@
   padding: 10px 12px;
   border: var(--border-default);
   background: light-dark(
-    var(--mantine-color-gray-0),
-    var(--mantine-color-dark-6)
+    var(--bonobo-color-dark-0),
+    var(--bonobo-color-dark-6)
   );
 }
 
@@ -34,7 +34,7 @@
 .versionLabel {
   font-family: var(--font-mono);
   font-size: 10px;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   flex-shrink: 0;
   min-width: 68px;
 }
@@ -43,7 +43,7 @@
   font-family: var(--font-mono);
   font-size: 12px;
   font-weight: 600;
-  color: var(--mantine-color-text);
+  color: var(--bonobo-color-text);
 }
 
 .versionMeta {
@@ -52,14 +52,14 @@
   gap: 4px;
   font-family: var(--font-mono);
   font-size: 10px;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
 }
 
 .versionLink {
   font-family: var(--font-mono);
   font-size: 12px;
   font-weight: 600;
-  color: var(--mantine-color-teal-5);
+  color: var(--bonobo-color-teal-5);
   text-decoration: none;
 
   &:hover {
@@ -71,7 +71,7 @@
   font-family: var(--font-mono);
   font-size: 12px;
   font-weight: 600;
-  color: var(--mantine-color-text);
+  color: var(--bonobo-color-text);
   text-decoration: none;
 
   &:hover {
@@ -82,21 +82,21 @@
 .commitHash {
   font-family: var(--font-mono);
   font-size: 10px;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   margin-left: 6px;
 }
 
 .dateHint {
   font-family: var(--font-mono);
   font-size: 9px;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   margin-left: 6px;
 }
 
 .staleBadge {
   font-family: var(--font-mono);
   font-size: 9px;
-  color: var(--mantine-color-yellow-6);
+  color: var(--bonobo-color-yellow-6);
   margin-left: 6px;
   font-style: italic;
 }
@@ -109,21 +109,21 @@
   gap: 5px;
   font-family: var(--font-mono);
   font-size: 10px;
-  color: var(--mantine-color-green-6);
+  color: var(--bonobo-color-green-6);
 }
 
 .updateAvailable {
   font-family: var(--font-mono);
   font-size: 10px;
-  color: var(--mantine-color-teal-5);
+  color: var(--bonobo-color-teal-5);
   padding: 8px 10px;
-  border: 1px solid color-mix(in srgb, var(--mantine-color-teal-9) 20%, transparent);
-  background: color-mix(in srgb, var(--mantine-color-teal-9) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--bonobo-color-teal-9) 20%, transparent);
+  background: color-mix(in srgb, var(--bonobo-color-teal-9) 10%, transparent);
 }
 
 .assetName {
   font-size: 9px;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   margin-top: 3px;
   word-break: break-all;
 }
@@ -135,15 +135,15 @@
   flex-direction: column;
   gap: 8px;
   padding: 10px 12px;
-  background: color-mix(in srgb, var(--mantine-color-teal-9) 8%, transparent);
-  border: 1px solid color-mix(in srgb, var(--mantine-color-teal-9) 20%, transparent);
+  background: color-mix(in srgb, var(--bonobo-color-teal-9) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--bonobo-color-teal-9) 20%, transparent);
 }
 
 .confirmTitle {
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 600;
-  color: var(--mantine-color-text);
+  color: var(--bonobo-color-text);
 }
 
 .confirmDetails {
@@ -161,7 +161,7 @@
 .confirmKey {
   font-family: var(--font-mono);
   font-size: 10px;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   flex-shrink: 0;
   min-width: 48px;
 }
@@ -169,14 +169,14 @@
 .confirmVal {
   font-family: var(--font-mono);
   font-size: 10px;
-  color: var(--mantine-color-text);
+  color: var(--bonobo-color-text);
   word-break: break-all;
 }
 
 .confirmWarning {
   font-family: var(--font-mono);
   font-size: 10px;
-  color: var(--mantine-color-yellow-6);
+  color: var(--bonobo-color-yellow-6);
 }
 
 /* ── Progress (E11/E12) ─────────────────────────────────────── */
@@ -193,21 +193,21 @@
   gap: 5px;
   font-family: var(--font-mono);
   font-size: 10px;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
 }
 
 .progressBar {
   height: 4px;
   background: light-dark(
-    var(--mantine-color-gray-2),
-    var(--mantine-color-dark-5)
+    var(--bonobo-color-dark-2),
+    var(--bonobo-color-dark-5)
   );
   overflow: hidden;
 }
 
 .progressFill {
   height: 100%;
-  background: var(--mantine-color-teal-6);
+  background: var(--bonobo-color-teal-6);
   transition: width 200ms ease;
 }
 
@@ -225,7 +225,7 @@
   gap: 5px;
   font-family: var(--font-mono);
   font-size: 10px;
-  color: var(--mantine-color-green-6);
+  color: var(--bonobo-color-green-6);
 }
 
 /* ── Controls ───────────────────────────────────────────────── */
@@ -262,16 +262,16 @@
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   background: light-dark(
-    var(--mantine-color-gray-0),
-    var(--mantine-color-dark-8)
+    var(--bonobo-color-dark-0),
+    var(--bonobo-color-dark-8)
   );
   cursor: pointer;
   transition: color 40ms ease;
 
   &:hover {
-    color: var(--mantine-color-text);
+    color: var(--bonobo-color-text);
   }
 }
 
@@ -291,8 +291,8 @@
   gap: 2px;
   padding: 8px 10px;
   background: light-dark(
-    var(--mantine-color-white),
-    var(--mantine-color-dark-7)
+    var(--bonobo-color-white),
+    var(--bonobo-color-dark-7)
   );
 }
 
@@ -305,7 +305,7 @@
 .detailKey {
   font-family: var(--font-mono);
   font-size: 10px;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   flex-shrink: 0;
   min-width: 58px;
 }
@@ -313,14 +313,14 @@
 .detailVal {
   font-family: var(--font-mono);
   font-size: 10px;
-  color: var(--mantine-color-text);
+  color: var(--bonobo-color-text);
   word-break: break-all;
 }
 
 .detailLink {
   font-family: var(--font-mono);
   font-size: 10px;
-  color: var(--mantine-color-teal-5);
+  color: var(--bonobo-color-teal-5);
   text-decoration: none;
   word-break: break-all;
 
@@ -344,12 +344,12 @@
   gap: 8px;
   padding: 5px 10px;
   border-bottom: 1px solid light-dark(
-    var(--mantine-color-gray-2),
-    var(--mantine-color-dark-5)
+    var(--bonobo-color-dark-2),
+    var(--bonobo-color-dark-5)
   );
   background: light-dark(
-    var(--mantine-color-white),
-    var(--mantine-color-dark-7)
+    var(--bonobo-color-white),
+    var(--bonobo-color-dark-7)
   );
 
   &:last-child {
@@ -358,7 +358,7 @@
 }
 
 .buildRowActive {
-  background: color-mix(in srgb, var(--mantine-color-teal-9) 8%, transparent);
+  background: color-mix(in srgb, var(--bonobo-color-teal-9) 8%, transparent);
 }
 
 .buildInfo {
@@ -372,7 +372,7 @@
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 600;
-  color: var(--mantine-color-text);
+  color: var(--bonobo-color-text);
   white-space: nowrap;
 }
 
@@ -380,7 +380,7 @@
   font-family: var(--font-mono);
   font-size: 9px;
   font-weight: 600;
-  color: var(--mantine-color-teal-5);
+  color: var(--bonobo-color-teal-5);
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
@@ -388,7 +388,7 @@
 .buildSize {
   font-family: var(--font-mono);
   font-size: 9px;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
 }
 
 .buildActions {
@@ -405,20 +405,20 @@
   height: 22px;
   border: none;
   background: transparent;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   cursor: pointer;
   transition: color 60ms ease, background 60ms ease;
 
   &:hover {
-    color: var(--mantine-color-text);
+    color: var(--bonobo-color-text);
     background: light-dark(
-      var(--mantine-color-gray-1),
-      var(--mantine-color-dark-5)
+      var(--bonobo-color-dark-1),
+      var(--bonobo-color-dark-5)
     );
   }
 
   &[data-danger]:hover {
-    color: var(--mantine-color-red-6);
+    color: var(--bonobo-color-red-6);
   }
 
   &:disabled {
@@ -432,7 +432,7 @@
 .errorText {
   font-family: var(--font-mono);
   font-size: 10px;
-  color: var(--mantine-color-red-6);
+  color: var(--bonobo-color-red-6);
   padding: 4px 0;
 }
 
@@ -447,8 +447,3 @@
   to { transform: rotate(360deg); }
 }
 
-/* ── Mantine blocky overrides ── */
-
-.root :global(.mantine-Button-root) {
-  border-radius: 0;
-}

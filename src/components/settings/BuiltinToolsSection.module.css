@@ -7,13 +7,13 @@
   display: flex;
   flex-direction: column;
   gap: 1px;
-  background: var(--mantine-color-default-border);
+  background: var(--bonobo-color-border);
 }
 
 .groupCard {
   background: light-dark(
-    var(--mantine-color-white),
-    var(--mantine-color-dark-7)
+    var(--bonobo-color-white),
+    var(--bonobo-color-dark-7)
   );
   padding: 6px 10px;
 }
@@ -29,7 +29,7 @@
 .groupChevron {
   display: flex;
   align-items: center;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   transition: transform 80ms ease;
   flex-shrink: 0;
 
@@ -42,7 +42,7 @@
   font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 600;
-  color: var(--mantine-color-text);
+  color: var(--bonobo-color-text);
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -53,7 +53,7 @@
 .groupToolCount {
   font-family: var(--font-mono);
   font-size: 9px;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -74,26 +74,26 @@
 
 .badgeActive {
   composes: badge;
-  color: var(--mantine-color-green-4);
-  background: color-mix(in srgb, var(--mantine-color-green-9) 15%, transparent);
+  color: var(--bonobo-color-green-4);
+  background: color-mix(in srgb, var(--bonobo-color-green-9) 15%, transparent);
 }
 
 .badgeConditional {
   composes: badge;
-  color: var(--mantine-color-yellow-4);
-  background: color-mix(in srgb, var(--mantine-color-yellow-9) 15%, transparent);
+  color: var(--bonobo-color-yellow-4);
+  background: color-mix(in srgb, var(--bonobo-color-yellow-9) 15%, transparent);
 }
 
 .badgeRemote {
   composes: badge;
-  color: var(--mantine-color-grape-4);
-  background: color-mix(in srgb, var(--mantine-color-grape-9) 15%, transparent);
+  color: var(--bonobo-color-violet-4);
+  background: color-mix(in srgb, var(--bonobo-color-violet-9) 15%, transparent);
 }
 
 .badgeAlways {
   composes: badge;
-  color: var(--mantine-color-blue-4);
-  background: color-mix(in srgb, var(--mantine-color-blue-9) 15%, transparent);
+  color: var(--bonobo-color-blue-4);
+  background: color-mix(in srgb, var(--bonobo-color-blue-9) 15%, transparent);
 }
 
 /* ── Expanded tool list ─────────────────────────────────── */
@@ -103,22 +103,22 @@
   flex-direction: column;
   gap: 1px;
   margin-top: 6px;
-  background: var(--mantine-color-default-border);
+  background: var(--bonobo-color-border);
   border: var(--border-default);
 }
 
 .toolRow {
   padding: 3px 8px;
   background: light-dark(
-    var(--mantine-color-gray-0),
-    color-mix(in srgb, var(--mantine-color-dark-7) 70%, var(--mantine-color-dark-8))
+    var(--bonobo-color-dark-0),
+    color-mix(in srgb, var(--bonobo-color-dark-7) 70%, var(--bonobo-color-dark-8))
   );
 }
 
 .toolName {
   font-family: var(--font-mono);
   font-size: 9px;
-  color: var(--mantine-color-text);
+  color: var(--bonobo-color-text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

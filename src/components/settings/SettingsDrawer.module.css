@@ -3,11 +3,11 @@
 .tabBar {
   display: flex;
   align-items: stretch;
-  border-bottom: 1px solid var(--mantine-color-default-border);
+  border-bottom: 1px solid var(--bonobo-color-border);
   padding: 0;
   flex-shrink: 0;
   min-height: 35px;
-  background: var(--mantine-color-body);
+  background: var(--bonobo-color-body);
 }
 
 .tab {
@@ -24,20 +24,20 @@
   white-space: nowrap;
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   transition: color 40ms ease, border-color 40ms ease, background 40ms ease;
 
   &:hover {
-    color: var(--mantine-color-text);
+    color: var(--bonobo-color-text);
     background: light-dark(
-      var(--mantine-color-gray-1),
-      rgba(255, 255, 255, 0.03)
+      var(--bonobo-color-dark-1),
+      color-mix(in srgb, white 3%, transparent)
     );
   }
 
   &[data-active] {
-    color: var(--mantine-color-text);
-    border-bottom-color: var(--mantine-primary-color-filled);
+    color: var(--bonobo-color-text);
+    border-bottom-color: var(--bonobo-color-blue-6);
   }
 }
 
@@ -74,10 +74,10 @@
   display: flex;
   flex-direction: column;
   min-width: 140px;
-  border: 1px solid var(--mantine-color-default-border);
+  border: 1px solid var(--bonobo-color-border);
   border-top: none;
-  background: var(--mantine-color-body);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+  background: var(--bonobo-color-body);
+  box-shadow: 0 4px 12px color-mix(in srgb, black 20%, transparent);
 }
 
 .tabDropdownItem {
@@ -92,25 +92,26 @@
   white-space: nowrap;
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   transition: color 40ms ease, background 40ms ease;
 
   &:hover {
-    color: var(--mantine-color-text);
+    color: var(--bonobo-color-text);
     background: light-dark(
-      var(--mantine-color-gray-1),
-      rgba(255, 255, 255, 0.05)
+      var(--bonobo-color-dark-1),
+      color-mix(in srgb, white 5%, transparent)
     );
   }
 
   &[data-active] {
-    color: var(--mantine-color-text);
+    color: var(--bonobo-color-text);
   }
 }
 
 /* ── Tab content area ────────────────────────────────────── */
 
 .content {
+  position: relative;
   padding: 14px 16px;
   display: flex;
   flex-direction: column;
@@ -142,22 +143,22 @@
   font-size: 9px;
   font-weight: 600;
   padding: 3px 10px;
-  border: 1px solid var(--mantine-color-default-border);
+  border: 1px solid var(--bonobo-color-border);
   border-radius: 2px;
   background: transparent;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   cursor: pointer;
   transition: all 60ms ease;
 }
 
 .proxyRegionBtn:hover {
-  color: var(--mantine-color-text);
-  border-color: var(--mantine-color-text);
+  color: var(--bonobo-color-text);
+  border-color: var(--bonobo-color-text);
 }
 
 .proxyRegionBtn[data-active] {
-  background: var(--mantine-color-teal-9);
-  border-color: var(--mantine-color-teal-9);
+  background: var(--bonobo-color-teal-9);
+  border-color: var(--bonobo-color-teal-9);
   color: white;
 }
 
@@ -167,19 +168,19 @@
   padding: 3px 6px;
   margin-top: 4px;
   border-radius: 2px;
-  color: var(--mantine-color-red-5);
-  background: color-mix(in srgb, var(--mantine-color-red-9) 10%, transparent);
+  color: var(--bonobo-color-red-5);
+  background: color-mix(in srgb, var(--bonobo-color-red-9) 10%, transparent);
 }
 
 .proxyTestResult[data-ok] {
-  color: var(--mantine-color-teal-5);
-  background: color-mix(in srgb, var(--mantine-color-teal-9) 10%, transparent);
+  color: var(--bonobo-color-teal-5);
+  background: color-mix(in srgb, var(--bonobo-color-teal-9) 10%, transparent);
 }
 
 .proxyInfoNote {
   font-family: var(--font-mono);
   font-size: 8px;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   margin-top: 4px;
   opacity: 0.7;
 }

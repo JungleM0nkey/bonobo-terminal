@@ -16,26 +16,26 @@
   flex: 1;
   height: 4px;
   background: light-dark(
-    var(--mantine-color-gray-2),
-    rgba(255, 255, 255, 0.06)
+    var(--bonobo-color-dark-2),
+    color-mix(in srgb, white 6%, transparent)
   );
   overflow: hidden;
 }
 
 .barFill {
   height: 100%;
-  background: var(--mantine-primary-color-filled);
+  background: var(--bonobo-color-blue-6);
   transition: width 200ms ease;
 
   &[data-full] {
-    background: var(--mantine-color-yellow-6);
+    background: var(--bonobo-color-yellow-6);
   }
 }
 
 .barLabel {
   font-family: var(--font-mono);
   font-size: 9px;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -56,12 +56,12 @@
   padding: 1px 5px;
   border-radius: 0;
   white-space: nowrap;
-  color: var(--mantine-color-teal-4);
-  background: color-mix(in srgb, var(--mantine-color-teal-9) 12%, transparent);
-  border: 1px solid color-mix(in srgb, var(--mantine-color-teal-9) 20%, transparent);
+  color: var(--bonobo-color-teal-4);
+  background: color-mix(in srgb, var(--bonobo-color-teal-9) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--bonobo-color-teal-9) 20%, transparent);
 }
 
 .discoverableLabel {
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   font-size: 0.85em;
 }

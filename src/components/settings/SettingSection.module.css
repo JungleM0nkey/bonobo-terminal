@@ -5,7 +5,7 @@
   display: flex;
   flex-direction: column;
   gap: 1px;
-  background: var(--mantine-color-default-border);
+  background: var(--bonobo-color-border);
   border: var(--border-default);
 }
 
@@ -27,10 +27,10 @@
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   background: light-dark(
-    var(--mantine-color-gray-0),
-    var(--mantine-color-dark-8)
+    var(--bonobo-color-dark-0),
+    var(--bonobo-color-dark-8)
   );
   text-align: left;
 }
@@ -41,7 +41,12 @@
 }
 
 .header[data-collapsible]:hover {
-  color: var(--mantine-color-text);
+  color: var(--bonobo-color-text);
+}
+
+.header[data-collapsible]:focus-visible {
+  outline: 1px solid var(--bonobo-color-text);
+  outline-offset: -1px;
 }
 
 .headerIcon {
@@ -83,21 +88,21 @@
   width: 18px;
   height: 18px;
   padding: 0;
-  border: 1px solid var(--mantine-color-default-border);
+  border: 1px solid var(--bonobo-color-border);
   border-radius: 0;
   background: transparent;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   cursor: pointer;
   transition: background 40ms ease, color 40ms ease, border-color 40ms ease;
 }
 
 .headerAddBtn:hover {
   background: light-dark(
-    var(--mantine-color-gray-2),
-    rgba(255, 255, 255, 0.08)
+    var(--bonobo-color-dark-2),
+    color-mix(in srgb, white 8%, transparent)
   );
-  color: var(--mantine-color-text);
-  border-color: var(--mantine-color-text);
+  color: var(--bonobo-color-text);
+  border-color: var(--bonobo-color-text);
 }
 
 /* ── Row (label + control on the right) ──────────────────── */
@@ -110,8 +115,8 @@
   padding: 6px 10px;
   min-height: 32px;
   background: light-dark(
-    var(--mantine-color-white),
-    var(--mantine-color-dark-7)
+    var(--bonobo-color-white),
+    var(--bonobo-color-dark-7)
   );
   transition: background 120ms ease;
 }
@@ -125,17 +130,17 @@
 
 .row[data-clickable]:hover {
   background: light-dark(
-    var(--mantine-color-gray-1),
-    var(--mantine-color-dark-6)
+    var(--bonobo-color-dark-1),
+    var(--bonobo-color-dark-6)
   );
 }
 
 .row[data-active] {
   background: light-dark(
-    var(--mantine-color-gray-1),
-    var(--mantine-color-dark-6)
+    var(--bonobo-color-dark-1),
+    var(--bonobo-color-dark-6)
   );
-  border-left: 2px solid var(--mantine-primary-color-filled);
+  border-left: 2px solid var(--bonobo-color-blue-6);
   padding-left: 8px;
 }
 
@@ -156,14 +161,14 @@
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 500;
-  color: var(--mantine-color-text);
+  color: var(--bonobo-color-text);
   line-height: 1.3;
 }
 
 .rowDesc {
   font-family: var(--font-mono);
   font-size: 9px;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   line-height: 1.3;
 }
 
@@ -178,8 +183,8 @@
 .block {
   padding: 8px 10px;
   background: light-dark(
-    var(--mantine-color-white),
-    var(--mantine-color-dark-7)
+    var(--bonobo-color-white),
+    var(--bonobo-color-dark-7)
   );
 }
 

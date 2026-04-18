@@ -20,7 +20,7 @@
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 600;
-  color: var(--mantine-color-text);
+  color: var(--bonobo-color-text);
 }
 
 .statusDot {
@@ -30,17 +30,34 @@
   flex-shrink: 0;
 
   &[data-status="connected"] {
-    background: var(--mantine-color-green-6);
-    box-shadow: 0 0 4px var(--mantine-color-green-6);
+    background: var(--bonobo-color-green-6);
+    box-shadow: 0 0 4px var(--bonobo-color-green-6);
   }
 
   &[data-status="offline"] {
-    background: var(--mantine-color-gray-6);
+    background: var(--bonobo-color-dark-6);
   }
 }
 
 .errorText {
   font-family: var(--font-mono);
   font-size: 10px;
-  color: var(--mantine-color-red-6);
+  color: var(--bonobo-color-red-6);
+}
+
+/* Fix PasswordInput visibility toggle button overflow.
+   The toggle (ActionIcon xs, 22px tall) overflows the 22px-tall input.
+   Ensure the row wrapper clips the toggle at the input boundary. */
+.row :global([class*="_inputRow_"]),
+.row :global([class*="_wrapper_"]) {
+  overflow: visible;
+}
+
+/* Constrain the toggle button itself to not exceed input height */
+.row :global([class*="_toggle_"]) {
+  height: 20px !important;
+  width: 20px !important;
+  max-height: 20px !important;
+  top: 50% !important;
+  transform: translateY(-50%) !important;
 }

@@ -10,7 +10,7 @@
 
 .toolCard {
   background: light-dark(
-    #ffffff,
+    var(--bonobo-color-white),
     var(--bonobo-color-dark-7)
   );
   padding: 8px 10px;

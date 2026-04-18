@@ -35,7 +35,7 @@
   gap: 10px;
   padding: 8px 10px;
   background: light-dark(
-    #ffffff,
+    var(--bonobo-color-white),
     var(--bonobo-color-dark-7)
   );
 }
@@ -127,7 +127,7 @@
   gap: 8px;
   padding: 8px 10px;
   background: light-dark(
-    #ffffff,
+    var(--bonobo-color-white),
     var(--bonobo-color-dark-7)
   );
 }
