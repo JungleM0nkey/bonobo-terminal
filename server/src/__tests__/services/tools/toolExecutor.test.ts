@@ -4,7 +4,7 @@ import { getSessionState, destroySessionState } from "../../../services/sessionS
 
 // Use known read-tier tool names so needsApproval() returns false
 // and we skip the WS approval flow in tests.
-// "get_working_directory" and "read_terminal" are read-tier tools.
+// "read_terminal" and "read_file" are read-tier tools.
 
 const TEST_CONV = "test-conv-executor";
 
@@ -43,17 +43,17 @@ describe("toolExecutor", () => {
   });
 
   it("records action in session state after execution", async () => {
-    registerTool("get_working_directory", async () => "/home/test");
+    registerTool("read_terminal", async () => "terminal output");
 
     await executeTool(TEST_CONV, {
       id: "call_track",
-      name: "get_working_directory",
+      name: "read_terminal",
       arguments: {},
     });
 
     const state = getSessionState(TEST_CONV);
     const serialized = state.serialize();
-    expect(serialized).toContain("get_working_directory");
+    expect(serialized).toContain("read_terminal");
   });
 
   it("handles tool handler errors gracefully", async () => {

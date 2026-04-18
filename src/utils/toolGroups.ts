@@ -1,7 +1,7 @@
 /** Tool group constants and categorization logic (extracted from StatusBar). */
 
 export const CORE_TOOLS = new Set([
-  "exec_command", "read_terminal", "read_file", "write_file", "get_working_directory",
+  "exec_command", "read_terminal", "read_file", "write_file",
   "batch_commands",
 ]);
 

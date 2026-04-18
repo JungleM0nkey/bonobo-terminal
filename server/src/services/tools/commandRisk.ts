@@ -8,7 +8,6 @@ const CURL_WRITE_FLAGS = /(?:\s-[a-zA-Z]*[XdFToO]\b|\s--(?:request|data(?:-\w+)?
 export const RISK_TIERS: Record<string, RiskTier> = {
   read_terminal: "read",
   read_file: "read",
-  get_working_directory: "read",
   search_code: "read",
   find_files: "read",
   search_code_structural: "read",
@@ -31,6 +30,7 @@ export const RISK_TIERS: Record<string, RiskTier> = {
   connect_mcp_server: "execute",
   ssh_write_file: "write",
   ssh_disconnect: "write",
+  add_script_to_project: "write",
   exec_command: "execute",
   exec_script: "execute",
   browse_web: "execute",

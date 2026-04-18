@@ -52,12 +52,6 @@
       "riskTier": "write"
     },
     {
-      "name": "get_working_directory",
-      "description": "Get current working directory.",
-      "parameters": { "type": "object", "properties": {} },
-      "riskTier": "read"
-    },
-    {
       "name": "web_scrape",
       "description": "Fetch a URL as Markdown. For large listings use exec_command with curl+grep.",
       "parameters": {
@@ -114,6 +108,22 @@
         "required": ["script"]
       },
       "riskTier": "execute"
+    },
+    {
+      "name": "add_script_to_project",
+      "description": "Add a script to an existing project. Use this when the user asks to save a script to a specific project. The project must already exist -- use project_name or project_id to identify it. Returns an error if the project doesn't exist.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "project_name": { "type": "string", "description": "Project name (case-insensitive). Use this OR project_id." },
+          "project_id": { "type": "string", "description": "Project ID. Use this OR project_name." },
+          "name": { "type": "string", "description": "Script name (optional, derived from content if not provided)." },
+          "content": { "type": "string", "description": "The script content to save." },
+          "language": { "type": "string", "description": "Programming language (e.g., python, bash, javascript). Auto-detected from name extension if not provided." }
+        },
+        "required": ["content"]
+      },
+      "riskTier": "write"
     }
   ],
   "memory": [

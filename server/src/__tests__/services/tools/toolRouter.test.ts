@@ -14,7 +14,6 @@ describe("selectTools", () => {
     expect(names).toContain("read_terminal");
     expect(names).toContain("read_file");
     expect(names).toContain("write_file");
-    expect(names).toContain("get_working_directory");
     expect(names).toContain("web_scrape");
     expect(names).toContain("query_url");
     expect(names).toContain("batch_commands");
@@ -23,7 +22,7 @@ describe("selectTools", () => {
     expect(names).toContain("run_code");
     expect(names).toContain("find_tool");
     expect(names).toContain("call_tool");
-    expect(tools.length).toBe(13); // 8 core + 2 memory + 1 run_code + 2 meta
+    expect(tools.length).toBe(15); // 9 core + 2 memory + 1 run_code + 3 meta
   });
 
   it("loads code search tools for search-related messages", () => {
@@ -237,7 +236,6 @@ describe("needsApproval", () => {
   it("returns false for read-tier tools", () => {
     expect(needsApproval("read_file")).toBe(false);
     expect(needsApproval("read_terminal")).toBe(false);
-    expect(needsApproval("get_working_directory")).toBe(false);
     expect(needsApproval("search_code")).toBe(false);
     expect(needsApproval("find_files")).toBe(false);
     expect(needsApproval("list_symbols")).toBe(false);

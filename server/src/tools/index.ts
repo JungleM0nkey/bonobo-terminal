@@ -8,7 +8,6 @@ import "./core/batchCommands.js";
 import "./core/readTerminal.js";
 import "./core/readFile.js";
 import "./core/writeFile.js";
-import "./core/getWorkingDirectory.js";
 import "./core/runCode.js";
 
 // Code search: grep, find, structural, symbols
@@ -56,6 +55,9 @@ import "./video/generateVideo.js";
 // Diagram: network + mermaid
 import "./diagram/generateNetworkDiagram.js";
 import "./diagram/generateDiagram.js";
+
+// Projects: script management
+import "./projects/addScriptToProject.js";
 
 // MCP: tool discovery + server connection
 import "./mcp/discoverTools.js";

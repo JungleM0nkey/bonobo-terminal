@@ -432,9 +432,9 @@ export function buildGraph(data: KnowledgeMapResponse): {
   add("core", "Core Tools", "online", {
     icon: "terminal",
     category: "tools",
-    detail: "8 tools",
+    detail: "7 tools",
     description: "Always-available tools for execution, file I/O, and web access",
-    items: ["exec_command", "read_terminal", "read_file", "write_file", "get_working_directory", "web_scrape", "query_url", "batch_commands"],
+    items: ["exec_command", "read_terminal", "read_file", "write_file", "web_scrape", "query_url", "batch_commands"],
   });
   add("search", "Code Search", "idle", {
     icon: "search",

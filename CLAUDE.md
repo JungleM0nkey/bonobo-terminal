@@ -97,7 +97,7 @@ Tool implementations are organized into domain-specific subdirectories. Each fil
 
 | Directory | Purpose | Files |
 |-----------|---------|-------|
-| `core/` | Shell execution, file I/O, sandboxed code | `execCommand`, `execScript`, `batchCommands`, `readTerminal`, `readFile`, `writeFile`, `getWorkingDirectory`, `runCode` |
+| `core/` | Shell execution, file I/O, sandboxed code | `execCommand`, `execScript`, `batchCommands`, `readTerminal`, `readFile`, `writeFile`, `runCode` |
 | `codeSearch/` | Code navigation and search | `searchCode`, `findFiles`, `searchCodeStructural`, `listSymbols` |
 | `web/` | Web scraping, crawling, browsing, search | `webScrape`, `webSearch`, `webCrawl`, `browseWeb`, `internetSearch`, `searchWebIndex`, `crawl4aiUtils` |
 | `memory/` | Recall and persistence | `saveMemory`, `searchMemory`, `searchKnowledge`, `searchToolResults` |
@@ -173,7 +173,7 @@ Tool groups and keyword triggers:
 
 | Group | Trigger keywords | Tools |
 |-------|-----------------|-------|
-| Core (always on) | — | `exec_command`, `exec_script`, `read_terminal`, `read_file`, `write_file`, `get_working_directory`, `web_scrape`, `query_url`, `batch_commands`, `save_memory`, `search_memory`, `run_code` |
+| Core (always on) | — | `exec_command`, `exec_script`, `read_terminal`, `read_file`, `write_file`, `web_scrape`, `query_url`, `batch_commands`, `save_memory`, `search_memory`, `run_code` |
 | Meta (always on) | — | `find_tool`, `call_tool`, `exec_tool_chain` |
 | Code search | find, grep, class, function, definition... | `search_code`, `find_files`, `search_code_structural`, `list_symbols` |
 | Web | URL, browse, scrape, research... | `web_crawl`, `internet_search`, `search_web_index`, `delegate_research` (research trigger only) |
@@ -271,6 +271,10 @@ Reusable React components live in **its own repo** at `http://192.168.20.2:3032/
 - **Build-time (app UI):** npm install from Verdaccio (`@bonobo:registry=http://192.168.100.133:4873/`). Pinned to `@bonobo/ui@^0.5.1` in `src/package.json`. 44 `import … from "@bonobo/ui"` sites in the frontend.
 - **Runtime (`/components` viewer):** Module Federation bundle fetched from Gitea release assets through a backend proxy. See `docs/component-viewer.md`.
 
+**Version floor:** `@bonobo/ui@>=0.7.1` is required for consumers that do not wrap their app in `MantineProvider` (i.e. use `BonoboProvider` alone). Earlier 0.7.x releases shipped theme tokens without the `html, body` base rules, producing a black-text-on-dark-background regression once `@mantine/core/styles.css` was removed. See `docs/dark-mode-regression-0.7.0.md` for the full post-mortem.
+
+**Theming contract:** The library owns the `html, body` base rules and every theme token definition in CSS (`src/theme/tokens.css`). `BonoboProvider` only flips `data-theme` and the `.light`/`.dark` class on `<html>` — it does **not** set theme tokens via JS. Consumers must not write `--bonobo-*` / `--mantine-*` values through `root.style.setProperty` either; doing so fights the cascade and will drift across releases. Prefer the `--bonobo-*` scale; the `--mantine-*` scale is retained as a compat alias for the 0.6.x → 0.7.x migration window and is **deprecated** — it may be removed in a future major.
+
 **Peer deps:** React 18/19, Mantine 8, @tabler/icons-react 3. **Optional peers:** streamdown, mermaid, shiki, @xyflow/react, @xterm/xterm, @xterm/addon-search, simple-icons.
 
 **What lives in the library:** Pure display components (callback props, no store access), utility functions (formatters, timing constants, model preset helpers), types shared between frontend and library consumers, standalone CSS Module styles.
@@ -362,7 +366,7 @@ Use at the **start of any codebase exploration**. Best for semantic queries, NOT
 - **Runtime**: Bun (not Node). Tests use `bun:test`. Imports use `.js` extension for ESM compatibility.
 - **Auth**: All API/WS requests require `Authorization: Bearer <token>`. Token is in `server/.auth-token`.
 - **No emojis** in LLM output — enforced in system prompt.
-- **SSE event types**: `tools`, `content`, `content_rollback`, `thinking`, `tool_calls`, `tool_result`, `tool_executing`, `usage`, `fallback`, `rate_limit`, `auth_error`, `error`, `[DONE]`.
+- **SSE event types**: `tools`, `content`, `content_rollback`, `thinking`, `tool_calls`, `tool_call_delta`, `tool_result`, `tool_executing`, `usage`, `fallback`, `rate_limit`, `auth_error`, `error`, `[DONE]`. `tool_call_delta` carries the live in-flight value of an authored-content arg (write_file/exec_script/exec_tool_chain) so the frontend can render it as it streams.
 
 ## Known Issues
 

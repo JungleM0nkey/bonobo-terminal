@@ -209,20 +209,6 @@ describe("E2E: Tool executor integration", () => {
     expect(result.content).toContain("Error");
   });
 
-  it("executes get_working_directory tool", async () => {
-    const { executeTool } = await import("../services/tools/toolExecutor.js");
-
-    const result = await executeTool("test-conv-e2e-2", {
-      id: "tc-2",
-      name: "get_working_directory",
-      arguments: {},
-    });
-
-    expect(result.toolCallId).toBe("tc-2");
-    expect(result.status).toBe("success");
-    expect(result.content).toContain("/");
-  });
-
   it("returns error for unknown tool", async () => {
     const { executeTool } = await import("../services/tools/toolExecutor.js");
 

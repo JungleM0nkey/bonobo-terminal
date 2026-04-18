@@ -142,7 +142,7 @@ bonobo-terminal/
         sudoCache.ts    # Sudo password caching
       tools/            # Tool implementations (27 tools)
         execCommand.ts, batchCommands.ts, readFile.ts, writeFile.ts,
-        readTerminal.ts, getWorkingDirectory.ts, searchCode.ts,
+        readTerminal.ts, searchCode.ts,
         findFiles.ts, listSymbols.ts, searchCodeStructural.ts,
         saveMemory.ts, searchMemory.ts, searchWebIndex.ts,
         webScrape.ts, webSearch.ts, webCrawl.ts, browseWeb.ts,
@@ -400,7 +400,7 @@ Tools are loaded dynamically based on keyword triggers in the user's message. Th
 
 | Category | Tools | Trigger Keywords |
 |----------|-------|-----------------|
-| Core (always loaded) | exec_command, batch_commands, read_terminal, read_file, write_file, get_working_directory, web_scrape, web_search | (always) |
+| Core (always loaded) | exec_command, batch_commands, read_terminal, read_file, write_file, web_scrape, web_search | (always) |
 | Code search | search_code, find_files, search_code_structural, list_symbols | find, search, grep, codebase |
 | Memory | save_memory, search_memory, search_web_index | remember, recall, history, save |
 | Web | web_crawl, discover_tools, internet_search, search_tool_results | browse, scrape, web, research |
@@ -414,7 +414,7 @@ Tools are categorized by risk level. Higher tiers require explicit user approval
 
 | Tier | Approval | Examples |
 |------|----------|---------|
-| `read` | Auto-approved | read_file, search_code, find_files, get_working_directory |
+| `read` | Auto-approved | read_file, search_code, find_files |
 | `write` | Requires approval | write_file, save_memory |
 | `execute` | Requires approval | exec_command, ssh_connect, ssh_run, airis-exec |
 | `destructive` | Requires approval + warning | exec_command with `rm -rf`, `DROP TABLE`, `git push --force` |

@@ -57,7 +57,7 @@ describe("levenshtein distance", () => {
 const TOOL_NAMES = [
   "read_file", "write_file", "exec_command", "search_code",
   "find_files", "ssh_connect", "ssh_run", "web_scrape",
-  "batch_commands", "get_working_directory", "run_code",
+  "batch_commands", "run_code",
 ];
 
 describe("fuzzy tool suggestions", () => {
