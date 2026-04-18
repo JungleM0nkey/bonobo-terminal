@@ -7,8 +7,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { IconCheck, IconPlus, IconX } from "@tabler/icons-react";
-import { ModalPortal, Scrollbar } from "@bonobo/ui";
+import { IconCheck, IconPlus } from "@tabler/icons-react";
+import { Button, Modal, Scrollbar } from "@bonobo/ui";
 import { useProjectStore } from "../../stores/projectStore";
 import { useUIStore } from "../../stores/uiStore";
 import {
@@ -23,6 +23,7 @@ import {
 import { CreateProjectModal } from "../projects/CreateProjectModal";
 import type { Conversation } from "../../types/chat";
 import classes from "./AddToProjectMenu.module.css";
+import actions from "../../styles/modalActions.module.css";
 
 // ---------------------------------------------------------------------------
 // Artifact extraction
@@ -341,83 +342,67 @@ function ArtifactReviewModal({
   const checkedCount = files.filter((f) => f.checked).length + scripts.filter((s) => s.checked).length;
 
   return (
-    <ModalPortal open onClose={onClose}>
-      <div className={classes.modal}>
-        <div className={classes.modalHeader}>
-          <span className={classes.modalTitle}>Add to "{project.name}"</span>
-          <button type="button" className={classes.modalClose} onClick={onClose}>
-            <IconX size={12} />
-          </button>
-        </div>
+    <Modal opened onClose={onClose} title={`Add to "${project.name}"`} size="md">
+      <Scrollbar className={classes.modalBody} style={{ height: "auto" }}>
+        {!hasArtifacts && (
+          <div className={classes.emptyNote}>
+            No files or scripts found in this conversation. The conversation will be linked to the project.
+          </div>
+        )}
 
-        <Scrollbar className={classes.modalBody} style={{ height: "auto" }}>
-          {!hasArtifacts && (
-            <div className={classes.emptyNote}>
-              No files or scripts found in this conversation. The conversation will be linked to the project.
+        {files.length > 0 && (
+          <>
+            <div className={classes.sectionLabel}>Files ({files.filter((f) => f.checked).length}/{files.length})</div>
+            <div className={classes.artifactList}>
+              {files.map((f, i) => (
+                <div
+                  key={f.path}
+                  className={classes.artifactRow}
+                  onClick={() => toggleFile(i)}
+                >
+                  <span className={classes.artifactCheck} data-checked={f.checked || undefined}>
+                    {f.checked && <IconCheck size={10} />}
+                  </span>
+                  <span className={classes.artifactName} title={f.path}>{f.path}</span>
+                  <span className={classes.artifactMeta}>{f.sourceTool}</span>
+                </div>
+              ))}
             </div>
-          )}
+          </>
+        )}
 
-          {files.length > 0 && (
-            <>
-              <div className={classes.sectionLabel}>Files ({files.filter((f) => f.checked).length}/{files.length})</div>
-              <div className={classes.artifactList}>
-                {files.map((f, i) => (
-                  <div
-                    key={f.path}
-                    className={classes.artifactRow}
-                    onClick={() => toggleFile(i)}
-                  >
-                    <span className={classes.artifactCheck} data-checked={f.checked || undefined}>
-                      {f.checked && <IconCheck size={10} />}
-                    </span>
-                    <span className={classes.artifactName} title={f.path}>{f.path}</span>
-                    <span className={classes.artifactMeta}>{f.sourceTool}</span>
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
+        {scripts.length > 0 && (
+          <>
+            <div className={classes.sectionLabel}>Scripts ({scripts.filter((s) => s.checked).length}/{scripts.length})</div>
+            <div className={classes.artifactList}>
+              {scripts.map((s, i) => (
+                <div
+                  key={`${s.sourceTool}-${i}`}
+                  className={classes.artifactRow}
+                  onClick={() => toggleScript(i)}
+                >
+                  <span className={classes.artifactCheck} data-checked={s.checked || undefined}>
+                    {s.checked && <IconCheck size={10} />}
+                  </span>
+                  <span className={classes.artifactName} title={s.name}>{s.name}</span>
+                  <span className={classes.artifactMeta}>{s.language}</span>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+      </Scrollbar>
 
-          {scripts.length > 0 && (
-            <>
-              <div className={classes.sectionLabel}>Scripts ({scripts.filter((s) => s.checked).length}/{scripts.length})</div>
-              <div className={classes.artifactList}>
-                {scripts.map((s, i) => (
-                  <div
-                    key={`${s.sourceTool}-${i}`}
-                    className={classes.artifactRow}
-                    onClick={() => toggleScript(i)}
-                  >
-                    <span className={classes.artifactCheck} data-checked={s.checked || undefined}>
-                      {s.checked && <IconCheck size={10} />}
-                    </span>
-                    <span className={classes.artifactName} title={s.name}>{s.name}</span>
-                    <span className={classes.artifactMeta}>{s.language}</span>
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
-        </Scrollbar>
-
-        <div className={classes.modalActions}>
-          <button type="button" className={classes.modalBtnCancel} onClick={onClose}>
-            Cancel
-          </button>
-          <button
-            type="button"
-            className={classes.modalBtnPrimary}
-            onClick={handleSubmit}
-            disabled={submitting}
-          >
-            {submitting
-              ? "Adding..."
-              : hasArtifacts
-                ? `Add${checkedCount > 0 ? ` (${checkedCount})` : ""}`
-                : "Link"}
-          </button>
-        </div>
+      <div className={actions.actions}>
+        <Button variant="subtle" onClick={onClose}>Cancel</Button>
+        <Button
+          variant="filled"
+          onClick={handleSubmit}
+          loading={submitting}
+        >
+          {hasArtifacts ? `Add${checkedCount > 0 ? ` (${checkedCount})` : ""}` : "Link"}
+        </Button>
       </div>
-    </ModalPortal>
+    </Modal>
   );
 }

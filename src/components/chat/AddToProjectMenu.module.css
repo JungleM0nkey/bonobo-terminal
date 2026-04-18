@@ -7,8 +7,8 @@
   max-width: 260px;
   padding: 4px 0;
   background: light-dark(
-    var(--mantine-color-gray-1),
-    var(--mantine-color-dark-6)
+    var(--bonobo-color-dark-1),
+    var(--bonobo-color-dark-6)
   );
   border: var(--border-default);
   border-radius: 0;
@@ -38,7 +38,7 @@
 
   &:hover {
     background: light-dark(
-      var(--mantine-color-gray-2),
+      var(--bonobo-color-dark-2),
       rgba(255, 255, 255, 0.06)
     );
   }
@@ -67,82 +67,24 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--mantine-color-teal-5);
+  color: var(--bonobo-color-teal-5);
 }
 
 .submenuDivider {
   height: 1px;
   margin: 4px 8px;
-  background: var(--mantine-color-default-border);
+  background: var(--bonobo-color-border);
 }
 
 .submenuEmpty {
   padding: 5px 12px;
   font-family: var(--font-mono);
   font-size: 10px;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   font-style: italic;
 }
 
 /* ── Artifact review modal ──────────────────────────────────── */
-
-.modal {
-  background: light-dark(
-    var(--mantine-color-gray-0),
-    var(--mantine-color-dark-7)
-  );
-  border: var(--border-default);
-  border-radius: 0;
-  min-width: 360px;
-  max-width: 520px;
-  width: 90vw;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
-  animation: modalSlideIn 120ms ease-out;
-}
-
-@keyframes modalSlideIn {
-  from { opacity: 0; transform: translateY(-8px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-.modalHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--mantine-color-default-border);
-}
-
-.modalTitle {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--mantine-color-text);
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-}
-
-.modalClose {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border: none;
-  border-radius: 0;
-  background: none;
-  cursor: pointer;
-  color: var(--mantine-color-dimmed);
-  transition: background 40ms ease, color 40ms ease;
-
-  &:hover {
-    background: light-dark(
-      var(--mantine-color-gray-3),
-      rgba(255, 255, 255, 0.08)
-    );
-    color: var(--mantine-color-text);
-  }
-}
 
 .modalBody {
   padding: 14px;
@@ -156,7 +98,7 @@
   font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 600;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
@@ -166,7 +108,7 @@
   flex-direction: column;
   gap: 1px;
   border: var(--border-default);
-  background: var(--mantine-color-default-border);
+  background: var(--bonobo-color-border);
 }
 
 .artifactRow {
@@ -175,15 +117,15 @@
   gap: 8px;
   padding: 6px 10px;
   background: light-dark(
-    var(--mantine-color-white),
-    var(--mantine-color-dark-7)
+    #ffffff,
+    var(--bonobo-color-dark-7)
   );
   cursor: pointer;
   transition: background 40ms ease;
 
   &:hover {
     background: light-dark(
-      var(--mantine-color-gray-1),
+      var(--bonobo-color-dark-1),
       rgba(255, 255, 255, 0.03)
     );
   }
@@ -193,7 +135,7 @@
   flex-shrink: 0;
   width: 14px;
   height: 14px;
-  border: 1px solid var(--mantine-color-default-border);
+  border: 1px solid var(--bonobo-color-border);
   border-radius: 0;
   display: flex;
   align-items: center;
@@ -203,8 +145,8 @@
 }
 
 .artifactCheck[data-checked] {
-  background: var(--mantine-primary-color-filled);
-  border-color: var(--mantine-primary-color-filled);
+  background: var(--bonobo-color-blue-6);
+  border-color: var(--bonobo-color-blue-6);
   color: #fff;
 }
 
@@ -213,7 +155,7 @@
   min-width: 0;
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--mantine-color-text);
+  color: var(--bonobo-color-text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -223,62 +165,13 @@
   flex-shrink: 0;
   font-family: var(--font-mono);
   font-size: 9px;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
 }
 
 .emptyNote {
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   padding: 8px 0;
 }
 
-.modalActions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 6px;
-  padding: 0 14px 14px;
-}
-
-.modalBtn {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 500;
-  padding: 6px 14px;
-  border: var(--border-default);
-  border-radius: 0;
-  cursor: pointer;
-  transition: background 40ms ease, color 40ms ease, border-color 40ms ease;
-  letter-spacing: 0.01em;
-}
-
-.modalBtnCancel {
-  composes: modalBtn;
-  background: none;
-  color: var(--mantine-color-dimmed);
-
-  &:hover {
-    background: light-dark(
-      var(--mantine-color-gray-2),
-      rgba(255, 255, 255, 0.05)
-    );
-    color: var(--mantine-color-text);
-  }
-}
-
-.modalBtnPrimary {
-  composes: modalBtn;
-  background: var(--mantine-primary-color-filled);
-  border-color: var(--mantine-primary-color-filled);
-  color: #fff;
-
-  &:hover {
-    background: var(--mantine-primary-color-filled-hover);
-    border-color: var(--mantine-primary-color-filled-hover);
-  }
-
-  &:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-}
