@@ -1,0 +1,62 @@
+{
+  "extends": ["stylelint-config-standard"],
+  "rules": {
+    "selector-class-pattern": null,
+    "custom-property-pattern": null,
+    "no-descending-specificity": null,
+    "declaration-block-no-redundant-longhand-properties": null,
+    "media-feature-range-notation": null,
+    "alpha-value-notation": null,
+    "color-function-notation": null,
+    "selector-not-notation": null,
+    "shorthand-property-no-redundant-values": null,
+    "value-keyword-case": null,
+    "declaration-block-single-line-max-declarations": null,
+    "comment-empty-line-before": null,
+    "rule-empty-line-before": null,
+    "at-rule-empty-line-before": null,
+    "declaration-empty-line-before": null,
+    "color-hex-length": null,
+    "length-zero-no-unit": null,
+    "import-notation": null,
+    "keyframes-name-pattern": null,
+    "font-family-name-quotes": null,
+    "color-no-hex": [
+      true,
+      {
+        "severity": "warning",
+        "message": "Use --bonobo-color-* tokens instead of raw hex (audit: ~50 sites Apr 2026)"
+      }
+    ],
+    "declaration-no-important": [
+      true,
+      {
+        "severity": "warning",
+        "message": "!important is a code smell — refactor selector specificity (baseline: 17 sites, mostly KMapNode + CreateProjectModal)"
+      }
+    ],
+    "function-no-unknown": [
+      true,
+      {
+        "ignoreFunctions": ["light-dark", "color-mix"]
+      }
+    ],
+    "selector-pseudo-class-no-unknown": [
+      true,
+      {
+        "ignorePseudoClasses": ["global"]
+      }
+    ],
+    "property-no-unknown": [
+      true,
+      {
+        "ignoreProperties": ["composes"]
+      }
+    ]
+  },
+  "ignoreFiles": [
+    "dist/**",
+    "node_modules/**",
+    "**/.__mf__temp/**"
+  ]
+}
