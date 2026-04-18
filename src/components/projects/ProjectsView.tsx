@@ -4,7 +4,7 @@
  */
 
 import { type MutableRefObject, useCallback, useEffect, useState } from "react";
-import { ActionIcon, Button, Modal, Text, TextInput, Tooltip, notify } from "@bonobo/ui";
+import { ActionIcon, Text, Tooltip, notify } from "@bonobo/ui";
 import {
   IconFolderCode,
   IconFolder,
@@ -14,12 +14,12 @@ import {
   IconX,
   IconSearch,
 } from "@tabler/icons-react";
+import { ModalPortal } from "@bonobo/ui";
 import { useProjects } from "../../hooks/useProjects";
 import { ProjectDetail } from "./ProjectDetail";
 import { CreateProjectModal } from "./CreateProjectModal";
 import type { ProjectSummary } from "../../services/projectApi";
 import classes from "./ProjectsView.module.css";
-import actions from "../../styles/modalActions.module.css";
 
 interface Props {
   onCreateRef?: MutableRefObject<(() => void) | null>;
@@ -96,21 +96,6 @@ export function ProjectsView({ onCreateRef }: Props) {
 
   return (
     <div className={classes.container}>
-      {/* Filter bar — only shown when there are enough projects to filter */}
-      {projects.length > 3 && (
-        <div className={classes.controlsBar}>
-          <TextInput
-            size="xs"
-            placeholder="Filter..."
-            leftSection={<IconSearch size={12} />}
-            value={filter}
-            onChange={(e) => setFilter(e.currentTarget.value)}
-            styles={{ input: { fontFamily: "var(--font-mono)", fontSize: 10, height: 22, minHeight: 22 } }}
-            style={{ flex: 1 }}
-          />
-        </div>
-      )}
-
       {/* Split layout */}
       <div className={classes.splitLayout}>
         {/* Left: project list */}
@@ -121,7 +106,7 @@ export function ProjectsView({ onCreateRef }: Props) {
             </div>
           ) : filtered.length === 0 ? (
             <div className={classes.empty}>
-              <IconFolderCode size={28} color="var(--mantine-color-dimmed)" />
+              <IconFolderCode size={28} color="var(--bonobo-color-dimmed)" />
               <Text size="xs" c="dimmed" ta="center">
                 {projects.length === 0 ? "No projects yet" : "No matches"}
               </Text>
@@ -149,14 +134,13 @@ export function ProjectsView({ onCreateRef }: Props) {
                 <div className={classes.projectInfo}>
                   {renaming?.id === project.id ? (
                     <div style={{ display: "flex", gap: 4, alignItems: "center" }} onClick={(e) => e.stopPropagation()}>
-                      <TextInput
-                        size="xs"
+                      <input
+                        type="text"
+                        className={classes.renameInput}
                         value={renaming.name}
                         onChange={(e) => setRenaming({ ...renaming, name: e.currentTarget.value })}
                         onKeyDown={(e) => { if (e.key === "Enter") handleRenameSubmit(); if (e.key === "Escape") setRenaming(null); }}
-                        styles={{ input: { fontSize: 11, height: 22, minHeight: 22 } }}
                         autoFocus
-                        style={{ flex: 1 }}
                       />
                       <ActionIcon variant="subtle" size="xs" color="green" onClick={handleRenameSubmit}>
                         <IconCheck size={10} />
@@ -196,6 +180,19 @@ export function ProjectsView({ onCreateRef }: Props) {
               </div>
             ))
           )}
+          {/* Filter input at the bottom of the list */}
+          {projects.length > 3 && (
+            <div className={classes.filterWrapper}>
+              <IconSearch size={12} className={classes.filterIcon} />
+              <input
+                type="text"
+                className={classes.filterInput}
+                placeholder="Filter..."
+                value={filter}
+                onChange={(e) => setFilter(e.currentTarget.value)}
+              />
+            </div>
+          )}
         </div>
 
         {/* Right: detail */}
@@ -204,7 +201,7 @@ export function ProjectsView({ onCreateRef }: Props) {
             <ProjectDetail project={selectedProject} onRefresh={refresh} />
           ) : (
             <div className={classes.empty}>
-              <IconFolderCode size={32} color="var(--mantine-color-dimmed)" />
+              <IconFolderCode size={32} color="var(--bonobo-color-dimmed)" />
               <Text size="sm" c="dimmed">Select a project</Text>
             </div>
           )}
@@ -219,22 +216,29 @@ export function ProjectsView({ onCreateRef }: Props) {
       />
 
       {/* Delete confirmation modal */}
-      <Modal
-        opened={deleteTarget !== null}
-        onClose={() => setDeleteTarget(null)}
-        title="Delete project"
-        size="sm"
-      >
-        <div className={classes.modalBody}>
-          <div className={classes.modalWarning}>
-            Delete "{projects.find((p) => p.id === deleteTarget)?.name || "Untitled"}"? All tracked files and scripts will be unlinked. This cannot be undone.
+      <ModalPortal open={deleteTarget !== null} onClose={() => setDeleteTarget(null)}>
+        <div className={classes.modal}>
+          <div className={classes.modalHeader}>
+            <span className={classes.modalTitle}>Delete project</span>
+            <button type="button" className={classes.modalClose} onClick={() => setDeleteTarget(null)}>
+              <IconX size={12} />
+            </button>
+          </div>
+          <div className={classes.modalBody}>
+            <div className={classes.modalWarning}>
+              Delete "{projects.find((p) => p.id === deleteTarget)?.name || "Untitled"}"? All tracked files and scripts will be unlinked. This cannot be undone.
+            </div>
+          </div>
+          <div className={classes.modalActions}>
+            <button type="button" className={classes.modalBtnCancel} onClick={() => setDeleteTarget(null)}>
+              Cancel
+            </button>
+            <button type="button" className={classes.modalBtnDanger} onClick={handleConfirmDelete}>
+              Delete
+            </button>
           </div>
         </div>
-        <div className={actions.actions}>
-          <Button variant="subtle" onClick={() => setDeleteTarget(null)}>Cancel</Button>
-          <Button variant="filled" className={actions.dangerButton} onClick={handleConfirmDelete}>Delete</Button>
-        </div>
-      </Modal>
+      </ModalPortal>
     </div>
   );
 }

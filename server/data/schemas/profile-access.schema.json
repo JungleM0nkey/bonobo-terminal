@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Profile Access Levels",
+  "description": "Read-only / read-write access levels for ocli profiles. String values are shorthand for { access: value }. Object values support autoProvisioned marker for TTL-based cleanup.",
+  "type": "object",
+  "additionalProperties": {
+    "$ref": "#/$defs/accessLevelEntry"
+  },
+  "$defs": {
+    "accessLevelEntry": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": ["read-only", "read-write"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "access": {
+              "type": "string",
+              "enum": ["read-only", "read-write"]
+            },
+            "autoProvisioned": {
+              "type": "boolean"
+            }
+          },
+          "required": ["access"],
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}

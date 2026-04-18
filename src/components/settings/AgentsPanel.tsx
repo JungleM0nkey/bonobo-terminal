@@ -161,7 +161,7 @@ export function AgentsPanel() {
                             background: "none",
                             border: "none",
                             cursor: "pointer",
-                            color: "var(--mantine-color-dimmed)",
+                            color: "var(--bonobo-color-dimmed)",
                             padding: 0,
                             display: "flex",
                             alignItems: "center",
@@ -178,7 +178,7 @@ export function AgentsPanel() {
                   <div style={{
                     fontFamily: "var(--font-mono)",
                     fontSize: 10,
-                    color: "var(--mantine-color-dimmed)",
+                    color: "var(--bonobo-color-dimmed)",
                     lineHeight: 1.3,
                   }}>
                     {agent.description}
@@ -201,7 +201,7 @@ export function AgentsPanel() {
                           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", gap: 8 }}>
                             <span>{option.value}</span>
                             {sz ? (
-                              <span style={{ fontSize: 9, color: "var(--mantine-color-dimmed)", opacity: 0.6, flexShrink: 0 }}>
+                              <span style={{ fontSize: 9, color: "var(--bonobo-color-dimmed)", opacity: 0.6, flexShrink: 0 }}>
                                 {formatSize(sz)}
                               </span>
                             ) : null}

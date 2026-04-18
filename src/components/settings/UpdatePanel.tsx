@@ -1,4 +1,5 @@
-import { Button, Loader, Tooltip } from "@mantine/core";
+import { Button } from "@bonobo/ui";
+import { Loader, Tooltip } from "@bonobo/ui";
 import {
   IconCheck,
   IconDownload,

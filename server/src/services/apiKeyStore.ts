@@ -70,6 +70,17 @@ export function saveApiKey(envVar: string, key: string): void {
   }
 }
 
+/** Persist all API keys to disk (full replacement merged with existing). */
+export function saveAll(keys: Record<string, string>): void {
+  try {
+    const saved = loadJson<Record<string, string>>(KEYS_PATH, {});
+    const merged = { ...saved, ...keys };
+    saveJson(KEYS_PATH, merged, { mode: 0o600 });
+  } catch (err) {
+    log.warn(`Failed to save API keys: ${err}`);
+  }
+}
+
 // Load saved keys on module init (server startup)
 loadSavedApiKeys();
 

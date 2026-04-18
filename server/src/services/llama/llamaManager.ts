@@ -30,6 +30,7 @@ import {
   presetToArgs,
   generateRouterPresetIni,
   routerModeArgs,
+  getHFPresets,
   type ModelPreset,
 } from "../../config/modelPresets.js";
 import { resolvePreset, getActivePresetId, setActivePresetId } from "../../config/presetOverrides.js";
@@ -195,7 +196,7 @@ class LlamaManagerImpl extends EventEmitter {
   }
 
   getPresets(): ModelPreset[] {
-    return ALL_PRESETS;
+    return [...ALL_PRESETS, ...getHFPresets()];
   }
 
   /** Whether the server is draining (rejecting new requests before binary swap). */

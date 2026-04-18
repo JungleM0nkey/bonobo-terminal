@@ -1,11 +1,27 @@
-import { useState, useCallback, useEffect, useRef } from "react";
-import { Stack, Select, Text, Loader } from "@bonobo/ui";
+import { useState, useCallback, useRef } from "react";
+import { Stack, Select, Text, Loader, Button } from "@bonobo/ui";
+import { IconChevronDown, IconSearch, IconX } from "@tabler/icons-react";
 import { HFSearchBar } from "./HFSearchBar.js";
 import { HFFilterChips } from "./HFFilterChips.js";
 import { HFModelCard } from "./HFModelCard.js";
 import { HFDownloads, type DownloadItem } from "./HFDownloads.js";
 import { HFCreatePresetModal } from "./HFCreatePresetModal.js";
 import { searchModels, saveHFPreset, type HFModelSummary } from "../../services/huggingfaceApi.js";
+import classes from "./HuggingFaceModels.module.css";
+
+export function HuggingFaceModels({ onPanelOpenChange }: { onPanelOpenChange: (open: boolean) => void }) {
+  return (
+    <div className={classes.trigger} onClick={() => onPanelOpenChange(true)}>
+      <span className={classes.triggerIcon}>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z" fill="currentColor"/>
+        </svg>
+      </span>
+      <span className={classes.triggerLabel}>Search HuggingFace Models</span>
+      <IconChevronDown size={12} className={classes.triggerChevron} />
+    </div>
+  );
+}
 
 const SORT_OPTIONS = [
   { value: "downloads", label: "Most Downloads" },
@@ -14,7 +30,12 @@ const SORT_OPTIONS = [
   { value: "lastModified", label: "Recently Updated" },
 ];
 
-export function HuggingFaceModels() {
+interface HuggingFaceModelsProps {
+  panelOpen: boolean;
+  onPanelOpenChange: (open: boolean) => void;
+}
+
+export function HuggingFaceModelsPanel({ panelOpen, onPanelOpenChange }: HuggingFaceModelsProps) {
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState(["gguf"]);
   const [sort, setSort] = useState("downloads");
@@ -49,10 +70,6 @@ export function HuggingFaceModels() {
       setLoading(false);
     }
   }, [search, filters, sort]);
-
-  useEffect(() => {
-    doSearch();
-  }, [doSearch]);
 
   const handleDownload = useCallback((modelId: string, filename: string, totalBytes: number) => {
     const id = `${modelId}/${filename}`;
@@ -173,56 +190,82 @@ export function HuggingFaceModels() {
   }, []);
 
   return (
-    <Stack gap="md">
-      <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
-        <HFSearchBar value={search} onChange={setSearch} />
-        <Select
-          size="sm"
-          style={{ width: 160 }}
-          data={SORT_OPTIONS}
-          value={sort}
-          onChange={(v) => { if (v) setSort(v); }}
-        />
-      </div>
+    <>
+      {panelOpen && (
+        <div className={classes.panel}>
+          <div className={classes.panelHeader}>
+            <Text fw={600} size="sm">HuggingFace Model Search</Text>
+            <button
+              type="button"
+              className={classes.closeBtn}
+              onClick={() => onPanelOpenChange(false)}
+              aria-label="Close"
+            >
+              <IconX size={14} />
+            </button>
+          </div>
 
-      <HFFilterChips active={filters} onChange={setFilters} />
+          <div className={classes.panelBody}>
+            <div className={classes.searchControls}>
+              <HFSearchBar value={search} onChange={setSearch} debounce={false} />
+              <Button
+                size="sm"
+                leftSection={<IconSearch size={13} />}
+                onClick={doSearch}
+                disabled={loading}
+              >
+                Search
+              </Button>
+              <Select
+                size="sm"
+                style={{ width: 140, flexShrink: 0 }}
+                data={SORT_OPTIONS}
+                value={sort}
+                onChange={(v) => { if (v) setSort(v); }}
+              />
+            </div>
 
-      {loading && <Loader size="sm" />}
-      {error && <Text c="red" size="sm">{error}</Text>}
+            <HFFilterChips active={filters} onChange={setFilters} />
 
-      {models.length === 0 && !loading && !error && (
-        <Text c="dimmed" size="sm">No models found. Try adjusting your filters.</Text>
-      )}
+            {loading && <Loader size="sm" />}
+            {error && <Text c="red" size="xs">{error}</Text>}
 
-      <Stack gap="xs">
-        {models.map((model) => (
-          <HFModelCard
-            key={model.id}
-            model={model}
-            expanded={selectedModel === model.id}
-            onToggle={() => setSelectedModel(selectedModel === model.id ? null : model.id)}
-            onDownload={handleDownload}
+            {models.length === 0 && !loading && !error && (
+              <Text c="dimmed" size="xs">Click Search to find models on HuggingFace.</Text>
+            )}
+
+            <Stack gap="xs" className={classes.resultsList}>
+              {models.map((model) => (
+                <HFModelCard
+                  key={model.id}
+                  model={model}
+                  expanded={selectedModel === model.id}
+                  onToggle={() => setSelectedModel(selectedModel === model.id ? null : model.id)}
+                  onDownload={handleDownload}
+                />
+              ))}
+            </Stack>
+          </div>
+
+          <HFDownloads
+            downloads={downloads}
+            onCancel={handleCancel}
+            onPause={handlePause}
+            onResume={(id) => {
+              const dl = downloads.find((d) => d.id === id);
+              if (dl) handleResume(id, dl.modelId, dl.filename, dl.totalBytes);
+            }}
           />
-        ))}
-      </Stack>
 
-      <HFDownloads
-        downloads={downloads}
-        onCancel={handleCancel}
-        onPause={handlePause}
-        onResume={(id) => {
-          const dl = downloads.find((d) => d.id === id);
-          if (dl) handleResume(id, dl.modelId, dl.filename, dl.totalBytes);
-        }}
-      />
-
-      <HFCreatePresetModal
-        opened={presetModal.open}
-        onClose={() => setPresetModal((p) => ({ ...p, open: false }))}
-        modelPath={presetModal.modelPath}
-        filename={presetModal.filename}
-        onSave={handlePresetSave}
-      />
-    </Stack>
+          <HFCreatePresetModal
+            opened={presetModal.open}
+            onClose={() => setPresetModal((p) => ({ ...p, open: false }))}
+            modelPath={presetModal.modelPath}
+            filename={presetModal.filename}
+            onSave={handlePresetSave}
+          />
+        </div>
+      )}
+    </>
   );
 }

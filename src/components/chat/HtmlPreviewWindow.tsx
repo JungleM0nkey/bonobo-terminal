@@ -12,7 +12,7 @@ import { json as langJson } from "@codemirror/lang-json";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { EditorView } from "@codemirror/view";
 import { EditorState } from "@codemirror/state";
-import { ActionIcon, Tooltip } from "@mantine/core";
+import { ActionIcon, Tooltip } from "@bonobo/ui";
 import {
   IconBrandHtml5,
   IconBraces,
@@ -33,7 +33,7 @@ const themeOverrides = EditorView.theme({
   },
   "&.cm-focused": { outline: "none" },
   ".cm-gutters": {
-    borderRight: "1px solid var(--mantine-color-default-border)",
+    borderRight: "1px solid var(--bonobo-color-border)",
     borderRadius: "0",
   },
 });
@@ -105,9 +105,9 @@ export function HtmlPreviewWindow() {
 
   const titleIcon =
     language === "json" ? (
-      <IconBraces size={13} stroke={1.5} color="var(--mantine-color-yellow-5)" />
+      <IconBraces size={13} stroke={1.5} color="var(--bonobo-color-yellow-5)" />
     ) : (
-      <IconBrandHtml5 size={13} stroke={1.5} color="var(--mantine-color-orange-5)" />
+      <IconBrandHtml5 size={13} stroke={1.5} color="var(--bonobo-color-orange-5)" />
     );
   const title = language === "json" ? "JSON viewer" : "HTML preview";
 

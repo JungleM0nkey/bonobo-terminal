@@ -70,7 +70,7 @@ const themeOverrides = EditorView.theme({
     outline: "none",
   },
   ".cm-gutters": {
-    borderRight: "1px solid var(--mantine-color-default-border)",
+    borderRight: "1px solid var(--bonobo-color-border)",
     borderRadius: "0",
   },
   ".cm-activeLineGutter": {
@@ -266,7 +266,7 @@ export function ProjectCodeEditor({
   return (
     <FloatingWindow
       title={title}
-      titleIcon={<FileIcon size={13} stroke={1.5} color={`var(--mantine-color-${color}-5)`} />}
+      titleIcon={<FileIcon size={13} stroke={1.5} color={`var(--bonobo-color-${color}-5)`} />}
       initialPos={{ left: 200, top: 100 }}
       defaultWidth="min(640px, calc(100vw - 40px))"
       defaultHeight="min(480px, calc(100vh - 120px))"

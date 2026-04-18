@@ -52,13 +52,13 @@
   align-items: center;
   cursor: pointer;
   transition: background 40ms ease;
-  border-bottom: 1px solid var(--mantine-color-default-border);
+  border-bottom: 1px solid var(--bonobo-color-border);
   overflow: hidden;
 
   &:hover {
     background: light-dark(
-      var(--mantine-color-gray-0),
-      var(--mantine-color-dark-5)
+      var(--bonobo-color-dark-0),
+      var(--bonobo-color-dark-5)
     );
   }
 
@@ -89,18 +89,18 @@
 }
 
 .rowIcon[data-source="document"] {
-  background: color-mix(in srgb, var(--mantine-color-cyan-9) 15%, transparent);
-  color: var(--mantine-color-cyan-4);
+  background: color-mix(in srgb, var(--bonobo-color-cyan-9) 15%, transparent);
+  color: var(--bonobo-color-cyan-4);
 }
 
 .rowIcon[data-source="chat-export"] {
-  background: color-mix(in srgb, var(--mantine-color-violet-9) 15%, transparent);
-  color: var(--mantine-color-violet-4);
+  background: color-mix(in srgb, var(--bonobo-color-violet-9) 15%, transparent);
+  color: var(--bonobo-color-violet-4);
 }
 
 .rowIcon[data-source="auto-extract"] {
-  background: color-mix(in srgb, var(--mantine-color-teal-9) 15%, transparent);
-  color: var(--mantine-color-teal-4);
+  background: color-mix(in srgb, var(--bonobo-color-teal-9) 15%, transparent);
+  color: var(--bonobo-color-teal-4);
 }
 
 /* ── Row info ─────────────────────────────────────────────── */
@@ -124,18 +124,18 @@
 }
 
 .badge[data-source="document"] {
-  color: var(--mantine-color-cyan-4);
-  background: color-mix(in srgb, var(--mantine-color-cyan-9) 20%, transparent);
+  color: var(--bonobo-color-cyan-4);
+  background: color-mix(in srgb, var(--bonobo-color-cyan-9) 20%, transparent);
 }
 
 .badge[data-source="chat-export"] {
-  color: var(--mantine-color-violet-4);
-  background: color-mix(in srgb, var(--mantine-color-violet-9) 20%, transparent);
+  color: var(--bonobo-color-violet-4);
+  background: color-mix(in srgb, var(--bonobo-color-violet-9) 20%, transparent);
 }
 
 .badge[data-source="auto-extract"] {
-  color: var(--mantine-color-teal-4);
-  background: color-mix(in srgb, var(--mantine-color-teal-9) 20%, transparent);
+  color: var(--bonobo-color-teal-4);
+  background: color-mix(in srgb, var(--bonobo-color-teal-9) 20%, transparent);
 }
 
 /* ── Action icons ─────────────────────────────────────────── */
@@ -164,8 +164,8 @@
 .emptySpinner {
   width: 18px;
   height: 18px;
-  border: 2px solid var(--mantine-color-default-border);
-  border-top-color: var(--mantine-primary-color-filled);
+  border: 2px solid var(--bonobo-color-border);
+  border-top-color: var(--bonobo-color-blue-6);
   border-radius: 0;
   animation: spinnerRotate 0.8s linear infinite;
 }

@@ -5,7 +5,8 @@
  * history table of all past speed tests with config snapshots.
  */
 import { useState, useEffect, useCallback, useRef, Fragment } from "react";
-import { Modal, Button, Loader, Text, ActionIcon, Tooltip } from "@mantine/core";
+import { Modal, Button } from "@bonobo/ui";
+import { Loader, Text, ActionIcon, Tooltip } from "@bonobo/ui";
 import { IconGauge, IconTrash, IconChevronRight, IconWand, IconRefresh } from "@tabler/icons-react";
 import { apiFetch } from "../../services/api";
 import { useUIStore } from "../../stores/uiStore.js";

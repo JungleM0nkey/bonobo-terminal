@@ -1,4 +1,4 @@
-import { Button } from "@mantine/core";
+import { Button } from "@bonobo/ui";
 import { IconDownload } from "@tabler/icons-react";
 import type { UpdateCheckResult, UpdateInfo } from "../useUpdateState";
 import { formatBytes } from "@bonobo/ui";

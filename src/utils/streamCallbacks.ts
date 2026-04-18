@@ -105,6 +105,15 @@ export function createStreamCallbacks(opts: StreamCallbacksOptions) {
       useConversationStore.getState().updateLastMessage(conversationId, state.accumulated);
       state.contentDirty = false;
     },
+    onToolCallArgDelta: (data: { tool_call_id: string; name: string; arg: string; partial: string }) => {
+      useConversationStore.getState().updateToolCallStreamingArg(
+        conversationId,
+        data.tool_call_id,
+        data.name,
+        data.arg,
+        data.partial,
+      );
+    },
     onToolCalls: (calls: Array<{ id: string; name: string; arguments: unknown }>) => {
       state.toolRound++;
       const round = state.toolRound;

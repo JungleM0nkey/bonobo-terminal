@@ -208,7 +208,7 @@ export function ProjectDetail({ project, onRefresh }: Props) {
             <div className={classes.empty}><span className={classes.emptySpinner} /></div>
           ) : scripts.length === 0 ? (
             <div className={classes.empty}>
-              <IconCode size={28} color="var(--mantine-color-dimmed)" />
+              <IconCode size={28} color="var(--bonobo-color-dimmed)" />
               <Text size="xs" c="dimmed">No scripts recorded</Text>
             </div>
           ) : (
@@ -255,7 +255,7 @@ export function ProjectDetail({ project, onRefresh }: Props) {
             <div className={classes.empty}><span className={classes.emptySpinner} /></div>
           ) : conversations.length === 0 ? (
             <div className={classes.empty}>
-              <IconMessageCircle size={28} color="var(--mantine-color-dimmed)" />
+              <IconMessageCircle size={28} color="var(--bonobo-color-dimmed)" />
               <Text size="xs" c="dimmed">No linked conversations</Text>
             </div>
           ) : (

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { Loader } from "@mantine/core";
+import { Loader } from "@bonobo/ui";
 import { IconCpu, IconCloud } from "@tabler/icons-react";
 import { fetchJson } from "../../services/api.js";
 import { useUIStore } from "../../stores/uiStore.js";
@@ -66,7 +66,7 @@ export function ModelPicker({ onSelect }: ModelPickerProps) {
         disabled={!!swappingId}
         onClick={() => handleSelect(p.id)}
       >
-        {isLoading && <Loader size={8} color="var(--mantine-color-dimmed)" />}
+        {isLoading && <Loader size={8} color="var(--bonobo-color-dimmed)" />}
         <span className={classes.pickerItemInfo}>
           <span className={classes.pickerItemName}>{p.label}</span>
           {(p.briefDescription || ctx) && (

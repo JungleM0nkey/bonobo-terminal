@@ -293,11 +293,11 @@ export function InferenceTuning({ presetId, isRemote, isRunning, onRestartNeeded
         <IconChevronRight
           size={11}
           className={classes.tuningChevron}
-          data-open={open || undefined}
+          data-open={(headless || open) ? true : undefined}
         />
       </button>}
 
-      <div className={headless ? undefined : classes.tuningBodyWrap} data-open={headless || open || undefined}>
+      <div className={headless ? undefined : classes.tuningBodyWrap} data-open={(headless || open) ? true : undefined}>
         <div className={classes.tuningBody}>
           <div className={classes.tuningControls}>
 

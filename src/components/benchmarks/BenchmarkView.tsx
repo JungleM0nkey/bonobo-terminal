@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Text } from "@mantine/core";
+import { Text } from "@bonobo/ui";
 import { IconGauge, IconPlayerPlay, IconPlayerStop, IconX } from "@tabler/icons-react";
 import { Scrollbar } from "@bonobo/ui";
 import type {
@@ -181,7 +181,7 @@ export function BenchmarkView() {
       <Scrollbar className={classes.resultsList}>
         {noResults ? (
           <div className={classes.empty}>
-            <IconGauge size={28} color="var(--mantine-color-gray-6)" />
+            <IconGauge size={28} color="var(--bonobo-color-gray-6)" />
             <Text size="sm" c="dimmed">No benchmark results</Text>
             <Text size="xs" c="dimmed">Select a mode and click Run</Text>
           </div>

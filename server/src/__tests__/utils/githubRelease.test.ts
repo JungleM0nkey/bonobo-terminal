@@ -46,6 +46,7 @@ describe("parseRelease", () => {
       tag_name: "ik_llama-v1.0.0-b5678-abc1234",
       published_at: "2026-04-01T00:00:00Z",
       assets: SAMPLE_ASSETS,
+      body: "",
     };
 
     const parsed = parseRelease(release);
@@ -60,6 +61,7 @@ describe("parseRelease", () => {
       tag_name: "v2.3.1-b999-deadbeef",
       published_at: "2026-04-01T00:00:00Z",
       assets: [],
+      body: "",
     };
 
     const parsed = parseRelease(release);
@@ -72,6 +74,7 @@ describe("parseRelease", () => {
       tag_name: "not-a-valid-tag",
       published_at: "2026-04-01T00:00:00Z",
       assets: [],
+      body: "",
     };
 
     expect(() => parseRelease(release)).toThrow("Cannot parse release tag");
@@ -82,6 +85,7 @@ describe("parseRelease", () => {
       tag_name: "ik_llama-v1.0.0-abc1234",
       published_at: "2026-04-01T00:00:00Z",
       assets: [],
+      body: "",
     };
 
     expect(() => parseRelease(release)).toThrow("Cannot parse release tag");

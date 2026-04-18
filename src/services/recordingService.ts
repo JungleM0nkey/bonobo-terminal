@@ -7,21 +7,28 @@ let mediaRecorder: MediaRecorder | null = null;
 let recordedChunks: Blob[] = [];
 let mediaStream: MediaStream | null = null;
 let onStopCallback: (() => void) | null = null;
+let recordingStartTime = 0;
 let isStarting = false;
+let isStopping = false;
+let pendingResolve: ((filename: string) => void) | null = null;
+let pendingReject: ((err: Error) => void) | null = null;
 
 export function isRecording(): boolean {
   return mediaRecorder !== null && mediaRecorder.state === "recording";
 }
 
+export function getRecordingStartTime(): number {
+  return recordingStartTime;
+}
+
 /** Start recording the browser tab. Returns once the user grants permission. */
-export async function startRecording(onStop?: () => void): Promise<void> {
+export async function startRecording(): Promise<void> {
   if (isRecording() || isStarting) {
     throw new Error("Already recording");
   }
 
   isStarting = true;
   try {
-    // Request tab capture — browser will show a permission prompt
     mediaStream = await navigator.mediaDevices.getDisplayMedia({
       video: true,
       audio: true,
@@ -33,9 +40,8 @@ export async function startRecording(onStop?: () => void): Promise<void> {
 
   try {
     recordedChunks = [];
-    onStopCallback = onStop ?? null;
+    recordingStartTime = Date.now();
 
-    // Prefer VP9+Opus, fall back to VP8+Opus, then whatever the browser supports
     const mimeType = MediaRecorder.isTypeSupported("video/webm;codecs=vp9,opus")
       ? "video/webm;codecs=vp9,opus"
       : MediaRecorder.isTypeSupported("video/webm;codecs=vp8,opus")
@@ -50,40 +56,9 @@ export async function startRecording(onStop?: () => void): Promise<void> {
       }
     };
 
-    // If the user stops sharing via the browser's built-in "Stop sharing" button,
-    // clean up gracefully so the UI state stays consistent.
-    mediaStream.getVideoTracks()[0]?.addEventListener("ended", () => {
-      const cb = onStopCallback; // capture before cleanup nulls it
-      if (mediaRecorder?.state === "recording") {
-        mediaRecorder.stop();
-      }
-      cleanup();
-      cb?.();
-    });
-
-    mediaRecorder.start(1000); // collect data every second
-  } catch (err) {
-    cleanup();
-    throw err;
-  } finally {
-    isStarting = false;
-  }
-}
-
-/**
- * Stop recording and trigger a browser save-as download.
- * Returns the filename used.
- */
-export async function stopRecording(): Promise<string> {
-  if (!mediaRecorder || mediaRecorder.state !== "recording") {
-    throw new Error("Not recording");
-  }
-
-  const recorder = mediaRecorder;
-  return new Promise<string>((resolve, reject) => {
-    recorder.onstop = () => {
+    mediaRecorder.onstop = () => {
       try {
-        const blob = new Blob(recordedChunks, { type: recorder.mimeType });
+        const blob = new Blob(recordedChunks, { type: mediaRecorder?.mimeType ?? "video/webm" });
         const filename = `recording-${new Date().toISOString().replace(/[:.]/g, "-")}.webm`;
 
         const url = URL.createObjectURL(blob);
@@ -93,15 +68,51 @@ export async function stopRecording(): Promise<string> {
         a.click();
         setTimeout(() => URL.revokeObjectURL(url), 30_000);
 
+        const cb = onStopCallback;
         cleanup();
-        resolve(filename);
+        cb?.();
+        pendingResolve?.(filename);
       } catch (err) {
+        const cb = onStopCallback;
         cleanup();
-        reject(err);
+        cb?.();
+        pendingReject?.(err instanceof Error ? err : new Error(String(err)));
       }
     };
 
-    recorder.stop();
+    mediaStream.getVideoTracks()[0]?.addEventListener("ended", () => {
+      if (isStopping) return;
+      stopRecording().catch(() => {});
+    });
+
+    mediaRecorder.start(1000);
+  } catch (err) {
+    cleanup();
+    throw err;
+  } finally {
+    isStarting = false;
+  }
+}
+
+export async function stopRecording(): Promise<string> {
+  if (isStopping) {
+    throw new Error("Already stopping");
+  }
+  if (!mediaRecorder || mediaRecorder.state !== "recording") {
+    throw new Error("Not recording");
+  }
+
+  isStopping = true;
+  return new Promise<string>((resolve, reject) => {
+    pendingResolve = resolve;
+    pendingReject = reject;
+
+    if (mediaRecorder?.state === "recording") {
+      mediaRecorder.stop();
+    } else {
+      cleanup();
+      resolve("");
+    }
   });
 }
 
@@ -113,4 +124,8 @@ function cleanup() {
   mediaRecorder = null;
   recordedChunks = [];
   onStopCallback = null;
+  recordingStartTime = 0;
+  isStopping = false;
+  pendingResolve = null;
+  pendingReject = null;
 }

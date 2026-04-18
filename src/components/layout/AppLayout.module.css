@@ -7,18 +7,18 @@
 
 .resizeHandle {
   width: 4px;
-  background: var(--mantine-color-default-border);
+  background: var(--bonobo-color-border);
   transition: background 40ms ease;
 
   &:hover,
   &[data-resize-handle-active] {
-    background: var(--mantine-primary-color-filled);
+    background: var(--bonobo-color-blue-6);
   }
 }
 
 .footer {
   display: flex;
   align-items: center;
-  padding-inline: var(--mantine-spacing-md);
-  border-top: 1px solid var(--mantine-color-default-border);
+  padding-inline: var(--space-6);
+  border-top: 1px solid var(--bonobo-color-border);
 }

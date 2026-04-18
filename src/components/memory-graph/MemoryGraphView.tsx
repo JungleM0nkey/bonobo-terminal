@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import ForceGraph3D from "react-force-graph-3d";
 import { GridHelper } from "three";
-import { Loader, Text } from "@mantine/core";
+import { Loader, Text } from "@bonobo/ui";
 import { useUIStore } from "../../stores/uiStore.js";
 import {
   NODE_TYPE_LABELS,

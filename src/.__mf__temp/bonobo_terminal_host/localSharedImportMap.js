@@ -4,13 +4,8 @@
     import {loadShare} from "@module-federation/runtime";
     const importMap = {
       
-        "@mantine/core": async () => {
-          let pkg = await import("__mf__virtual/bonobo_terminal_host__prebuild___mf_0_mantine_mf_1_core__prebuild__.js");
-            return pkg;
-        }
-      ,
-        "@mantine/hooks": async () => {
-          let pkg = await import("__mf__virtual/bonobo_terminal_host__prebuild___mf_0_mantine_mf_1_hooks__prebuild__.js");
+        "@bonobo/ui": async () => {
+          let pkg = await import("__mf__virtual/bonobo_terminal_host__prebuild___mf_0_bonobo_mf_1_ui__prebuild__.js");
             return pkg;
         }
       ,
@@ -32,20 +27,20 @@
     }
       const usedShared = {
       
-          "@mantine/core": {
-            name: "@mantine/core",
-            version: "8.3.16",
+          "@bonobo/ui": {
+            name: "@bonobo/ui",
+            version: "0.7.11",
             scope: ["default"],
             loaded: false,
             from: "bonobo_terminal_host",
             async get () {
               if (false) {
-                throw new Error(`[Module Federation] Shared module '${"@mantine/core"}' must be provided by host`);
+                throw new Error(`[Module Federation] Shared module '${"@bonobo/ui"}' must be provided by host`);
               }
-              usedShared["@mantine/core"].loaded = true
-              const {"@mantine/core": pkgDynamicImport} = importMap
+              usedShared["@bonobo/ui"].loaded = true
+              const {"@bonobo/ui": pkgDynamicImport} = importMap
               const res = await pkgDynamicImport()
-              const exportModule = false && "@mantine/core" === "react"
+              const exportModule = false && "@bonobo/ui" === "react"
                 ? (res?.default ?? res)
                 : {...res}
               // All npm packages pre-built by vite will be converted to esm
@@ -59,46 +54,14 @@
             },
             shareConfig: {
               singleton: true,
-              requiredVersion: "^8.3.16",
-              
-            }
-          }
-        ,
-          "@mantine/hooks": {
-            name: "@mantine/hooks",
-            version: "8.3.16",
-            scope: ["default"],
-            loaded: false,
-            from: "bonobo_terminal_host",
-            async get () {
-              if (false) {
-                throw new Error(`[Module Federation] Shared module '${"@mantine/hooks"}' must be provided by host`);
-              }
-              usedShared["@mantine/hooks"].loaded = true
-              const {"@mantine/hooks": pkgDynamicImport} = importMap
-              const res = await pkgDynamicImport()
-              const exportModule = false && "@mantine/hooks" === "react"
-                ? (res?.default ?? res)
-                : {...res}
-              // All npm packages pre-built by vite will be converted to esm
-              Object.defineProperty(exportModule, "__esModule", {
-                value: true,
-                enumerable: false
-              })
-              return function () {
-                return exportModule
-              }
-            },
-            shareConfig: {
-              singleton: true,
-              requiredVersion: "^8.3.16",
+              requiredVersion: "^0.7.11",
               
             }
           }
         ,
           "@tabler/icons-react": {
             name: "@tabler/icons-react",
-            version: "3.40.0",
+            version: "3.41.1",
             scope: ["default"],
             loaded: false,
             from: "bonobo_terminal_host",
@@ -123,7 +86,7 @@
             },
             shareConfig: {
               singleton: true,
-              requiredVersion: "^3.40.0",
+              requiredVersion: "^3.41.1",
               
             }
           }

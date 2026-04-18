@@ -1,19 +1,24 @@
 .root {
   width: 100%;
   height: 100%;
+  align-items: center;
 }
 
 .label {
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   user-select: none;
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
 }
 
 .tag {
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--mantine-color-dimmed);
+  line-height: 1;
+  color: var(--bonobo-color-dimmed);
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -28,16 +33,16 @@
   flex-shrink: 0;
 }
 
-.dot[data-color="green"] { background: var(--mantine-color-green-5); }
-.dot[data-color="teal"] { background: var(--mantine-color-teal-5); }
-.dot[data-color="gray"] { background: var(--mantine-color-gray-6); }
-.dot[data-color="blue"] { background: var(--mantine-color-blue-5); }
-.dot[data-color="violet"] { background: var(--mantine-color-violet-5); }
-.dot[data-color="cyan"] { background: var(--mantine-color-cyan-5); }
-.dot[data-color="orange"] { background: var(--mantine-color-orange-5); }
-.dot[data-color="grape"] { background: var(--mantine-color-grape-5); }
-.dot[data-color="yellow"] { background: var(--mantine-color-yellow-5); }
-.dot[data-color="red"] { background: var(--mantine-color-red-5); }
+.dot[data-color="green"] { background: var(--bonobo-color-green-5); }
+.dot[data-color="teal"] { background: var(--bonobo-color-teal-5); }
+.dot[data-color="gray"] { background: var(--bonobo-color-dark-6); }
+.dot[data-color="blue"] { background: var(--bonobo-color-blue-5); }
+.dot[data-color="violet"] { background: var(--bonobo-color-violet-5); }
+.dot[data-color="cyan"] { background: var(--bonobo-color-cyan-5); }
+.dot[data-color="orange"] { background: var(--bonobo-color-orange-5); }
+.dot[data-color="grape"] { background: var(--bonobo-color-violet-5); }
+.dot[data-color="yellow"] { background: var(--bonobo-color-yellow-5); }
+.dot[data-color="red"] { background: var(--bonobo-color-red-5); }
 
 
 
@@ -48,7 +53,7 @@
 .vramBar {
   width: 32px;
   height: 4px;
-  background: var(--mantine-color-dark-5);
+  background: var(--bonobo-color-dark-5);
   border-radius: 1px;
   overflow: hidden;
   flex-shrink: 0;
@@ -61,15 +66,15 @@
 }
 
 .vramFill[data-level="ok"] {
-  background: var(--mantine-color-teal-5);
+  background: var(--bonobo-color-teal-5);
 }
 
 .vramFill[data-level="warn"] {
-  background: var(--mantine-color-yellow-5);
+  background: var(--bonobo-color-yellow-5);
 }
 
 .vramFill[data-level="critical"] {
-  background: var(--mantine-color-red-5);
+  background: var(--bonobo-color-red-5);
 }
 
 .actionGroup {

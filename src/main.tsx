@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BonoboProvider, ErrorBoundary, NotificationsHost } from "@bonobo/ui";
 import "@bonobo/ui/styles.css";
+import "./index.css";
 import { App } from "./App";
 
 const root = document.getElementById("root");

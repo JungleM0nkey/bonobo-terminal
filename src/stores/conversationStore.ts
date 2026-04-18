@@ -21,6 +21,11 @@ export interface ConversationStore {
   addLastMessageToolCalls: (conversationId: string, toolCalls: InlineToolCall[]) => void;
   updateLastMessageToolResult: (conversationId: string, toolCallId: string, result: string, status: "done" | "error") => void;
   updateToolCallProgress: (conversationId: string, toolCallId: string, progress: string) => void;
+  /** Live-streaming preview of an authored-content tool arg (write_file/exec_script/exec_tool_chain).
+   *  `partial` is the full accumulated value so far. Cleared when the tool completes.
+   *  Creates a "running" placeholder if the tool call hasn't been added yet —
+   *  deltas arrive BEFORE the eventual tool_calls SSE event. */
+  updateToolCallStreamingArg: (conversationId: string, toolCallId: string, name: string, argName: string, partial: string) => void;
   updateLastMessageTokenStats: (conversationId: string, stats: TokenStats) => void;
   updateLastMessageSources: (conversationId: string, sources: SourceCitation[]) => void;
 }
@@ -121,16 +126,34 @@ export const useConversationStore = create<ConversationStore>()(
         conv.messages.length === 0 ? null : { messages: conv.messages.slice(0, -1) }
       )),
     addLastMessageToolCalls: (conversationId, toolCalls) =>
-      set((s) => updateLastMsg(s, conversationId, (m) => ({
-        ...m,
-        inlineToolCalls: [...(m.inlineToolCalls ?? []), ...toolCalls],
-      }))),
+      set((s) => updateLastMsg(s, conversationId, (m) => {
+        // Merge with any eager placeholders created by tool_call_delta events:
+        // when a tool call already exists with the same id, replace it but
+        // preserve its `streamingArgs` so the live preview survives until the
+        // tool result arrives.
+        const existing = m.inlineToolCalls ?? [];
+        const merged = [...existing];
+        for (const newCall of toolCalls) {
+          const idx = merged.findIndex((tc) => tc.id === newCall.id);
+          if (idx >= 0) {
+            merged[idx] = { ...newCall, streamingArgs: existing[idx].streamingArgs };
+          } else {
+            merged.push(newCall);
+          }
+        }
+        return { ...m, inlineToolCalls: merged };
+      })),
     updateLastMessageToolResult: (conversationId, toolCallId, result, status) =>
       set((s) => updateLastMsg(s, conversationId, (m) => ({
         ...m,
         inlineToolCalls: (m.inlineToolCalls ?? []).map((tc) =>
           tc.id === toolCallId
-            ? { ...tc, status, ...(status === "error" ? { error: result } : { result }) }
+            ? {
+                ...tc,
+                status,
+                streamingArgs: undefined,
+                ...(status === "error" ? { error: result } : { result }),
+              }
             : tc
         ),
       }))),
@@ -141,6 +164,34 @@ export const useConversationStore = create<ConversationStore>()(
           tc.id === toolCallId ? { ...tc, progress } : tc
         ),
       }))),
+    updateToolCallStreamingArg: (conversationId, toolCallId, name, argName, partial) =>
+      set((s) => updateLastMsg(s, conversationId, (m) => {
+        const calls = m.inlineToolCalls ?? [];
+        const idx = calls.findIndex((tc) => tc.id === toolCallId);
+        if (idx >= 0) {
+          const next = [...calls];
+          next[idx] = {
+            ...next[idx],
+            streamingArgs: { ...(next[idx].streamingArgs ?? {}), [argName]: partial },
+          };
+          return { ...m, inlineToolCalls: next };
+        }
+        // Eager placeholder so the live preview renders before tool_calls SSE.
+        // addLastMessageToolCalls (later) merges by id and preserves streamingArgs.
+        return {
+          ...m,
+          inlineToolCalls: [
+            ...calls,
+            {
+              id: toolCallId,
+              name,
+              arguments: {},
+              status: "running" as const,
+              streamingArgs: { [argName]: partial },
+            },
+          ],
+        };
+      })),
     updateLastMessageTokenStats: (conversationId, stats) =>
       set((s) => updateLastMsg(s, conversationId, (m) => ({ ...m, tokenStats: stats }))),
     updateLastMessageSources: (conversationId, sources) =>

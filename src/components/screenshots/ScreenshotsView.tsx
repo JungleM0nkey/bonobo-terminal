@@ -136,7 +136,7 @@ export function ScreenshotsView({ onRefreshRef, onHandleRef, onCountChange }: Pr
       <Scrollbar className={classes.list}>
         {screenshots.length === 0 ? (
           <div className={classes.empty}>
-            <IconCamera size={32} color="var(--mantine-color-dimmed)" />
+            <IconCamera size={32} color="var(--bonobo-color-dimmed)" />
             <Text size="sm" c="dimmed">No screenshots</Text>
             <Text size="xs" c="dimmed">Use /screenshot to capture the chat</Text>
           </div>

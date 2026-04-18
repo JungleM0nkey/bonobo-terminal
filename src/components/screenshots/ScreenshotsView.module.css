@@ -13,7 +13,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 4px 12px;
-  border-bottom: 1px solid var(--mantine-color-default-border);
+  border-bottom: 1px solid var(--bonobo-color-border);
   flex-shrink: 0;
 }
 
@@ -61,13 +61,13 @@
   align-items: center;
   cursor: pointer;
   transition: background 40ms ease;
-  border-bottom: 1px solid var(--mantine-color-default-border);
+  border-bottom: 1px solid var(--bonobo-color-border);
   overflow: hidden;
 
   &:hover {
     background: light-dark(
-      var(--mantine-color-gray-0),
-      var(--mantine-color-dark-5)
+      var(--bonobo-color-dark-0),
+      var(--bonobo-color-dark-5)
     );
   }
 
@@ -91,7 +91,7 @@
   border-radius: 2px;
   object-fit: contain;
   flex-shrink: 0;
-  background: var(--mantine-color-dark-6);
+  background: var(--bonobo-color-dark-6);
   image-rendering: -webkit-optimize-contrast;
   image-rendering: crisp-edges;
 }
@@ -130,8 +130,8 @@
   border-radius: 4px;
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--mantine-color-text);
-  background: light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-5));
+  color: var(--bonobo-color-text);
+  background: light-dark(var(--bonobo-color-dark-1), var(--bonobo-color-dark-5));
   border: var(--border-default);
   white-space: nowrap;
   opacity: 0;

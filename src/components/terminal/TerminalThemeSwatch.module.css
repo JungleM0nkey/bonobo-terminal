@@ -1,0 +1,15 @@
+.strip {
+  display: inline-flex;
+  gap: 1px;
+  padding: 1px;
+  background: var(--bonobo-color-border);
+  flex-shrink: 0;
+  vertical-align: middle;
+  pointer-events: none;
+}
+
+.swatch {
+  display: block;
+  flex-shrink: 0;
+  border-radius: 0;
+}

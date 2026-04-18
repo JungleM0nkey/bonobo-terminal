@@ -1,0 +1,75 @@
+/*
+ * Global base + streamdown dark-mode code-block overrides.
+ *
+ * The Mantine-token compat shim lived here until Wave 2.B.2 (2026-04-17).
+ * @bonobo/ui@0.7.1 now ships full `--mantine-color-*` compat in its own CSS
+ * (canonical Mantine values for teal/pink, rgba banner tints, primary-filled
+ * tokens, grape→violet aliases), so the shim became redundant and was removed.
+ * If a stray `--mantine-*` ref ever stops resolving, either the library
+ * regressed its compat layer or a new token name was introduced — add it
+ * back to a scoped shim and file against @bonobo/ui.
+ */
+
+html,
+body {
+  font-family:
+    "Inter", system-ui, -apple-system, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  background: var(--bonobo-color-body);
+  color: var(--bonobo-color-dark-0);
+}
+
+/* Override library's markdown code-block styling for dark mode.
+   The library's `._markdown_1ppbq_1 pre:not([data-streamdown])` rule sets
+   `background: var(--mantine-color-gray-1)`, and ColorSchemeContext injects
+   `--mantine-color-gray-1: #A6A7AB` inline on <html> (a light gray —
+   appropriate as dark-mode TEXT, wrong as a code-block background). Inline
+   styles on html outrank our :root overrides, so we have to target the
+   rule itself. */
+.dark [class*="_markdown_"] pre:not([data-streamdown]),
+.dark [class*="_markdown_"] [data-streamdown="inline-code"],
+.dark [class*="_markdown_"] code:not(pre code) {
+  background: var(--bonobo-color-dark-5) !important;
+  color: var(--bonobo-color-text);
+}
+
+.dark [class*="_markdown_"] [data-streamdown="code-block-body"] pre,
+.dark [class*="_markdown_"] [data-streamdown="code-block-body"] {
+  background: var(--bonobo-color-dark-6) !important;
+  color: var(--bonobo-color-text);
+}
+
+.dark [class*="_markdown_"] [data-streamdown="code-block"] {
+  background: var(--bonobo-color-dark-7) !important;
+  border-color: var(--bonobo-color-dark-4) !important;
+}
+
+.dark [class*="_markdown_"] [data-streamdown="code-block-actions"] {
+  background: var(--bonobo-color-dark-5) !important;
+  border-color: var(--bonobo-color-dark-4) !important;
+}
+
+:root,
+.dark {
+  /* Force dark scheme so CSS light-dark() picks the dark branch.
+     Without this, color-scheme defaults to 'normal' → light-dark() resolves
+     to its first (light) argument, which after the gray→dark sed sweep is
+     a dark-background color used as text → invisible surfaces. */
+  color-scheme: dark;
+}
+
+/* Fix @bonobo/ui Modal centering — the overlay uses flex centering but the
+   modal's inline `position:relative;top:50%;transform:translateY(-50%)` when
+   centered=true conflicts with flex alignment. Override to always use flex. */
+[class*="_overlay_1f9pz_1"] {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+[class*="_overlay_1f9pz_1"] > [class*="_modal_1f9pz_11"] {
+  position: static !important;
+  top: auto !important;
+  transform: none !important;
+  margin: auto !important;
+}

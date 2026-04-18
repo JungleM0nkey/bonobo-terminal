@@ -33,8 +33,9 @@ export function useChatActions({
   const handleTabScreenshot = useCallback(
     async (convId: string) => {
       const convState = useConversationStore.getState();
+      const needsSwitch = convState.activeConversationId !== convId;
       // Switch to the target tab first so it renders
-      if (convState.activeConversationId !== convId) {
+      if (needsSwitch) {
         convState.setActiveConversation(convId);
         // Wait two frames for React to render the new conversation
         await new Promise((r) =>
@@ -150,14 +151,17 @@ export function useChatActions({
             return;
           }
           try {
-            await startRecording(() => {
-              useUIStore.getState().setRecording(false);
-            });
+            await startRecording();
             useUIStore.getState().setRecording(true);
             showToast("Recording started");
           } catch (err) {
-            const msg = err instanceof Error ? err.message : "Failed to start";
-            showToast(`Recording failed: ${msg}`);
+            useUIStore.getState().setRecording(false);
+            if (err instanceof DOMException && err.name === "NotAllowedError") {
+              showToast("Screen recording permission was denied.");
+            } else {
+              const msg = err instanceof Error ? err.message : "Failed to start";
+              showToast(`Recording failed: ${msg}`);
+            }
           }
           return;
         }
@@ -169,7 +173,6 @@ export function useChatActions({
           }
           try {
             const filename = await stopRecording();
-            useUIStore.getState().setRecording(false);
             showToast(`Recording saved: ${filename}`);
           } catch (err) {
             useUIStore.getState().setRecording(false);

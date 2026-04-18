@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Modal, Loader, Text, ActionIcon, Tooltip } from "@mantine/core";
+import { Modal } from "@bonobo/ui";
+import { Loader, Text, ActionIcon, Tooltip, Button } from "@bonobo/ui";
 import { IconTerminal, IconTopologyStar3, IconDownload, IconCamera, IconRefresh, IconFileDownload, IconChartDots3, IconBrain, IconMap, IconTrash, IconGauge, IconDatabase, IconUpload, IconX, IconFolderCode, IconPlus } from "@tabler/icons-react";
 import { UpdatePanel } from "../settings/UpdatePanel";
 import type { ScreenshotsRefHandle } from "../screenshots/ScreenshotsView";
@@ -58,6 +59,7 @@ export function RightPanel() {
   const screenshotsRefreshRef = useRef<(() => void) | null>(null);
   const screenshotsHandleRef = useRef<ScreenshotsRefHandle | null>(null);
   const [screenshotCount, setScreenshotCount] = useState(0);
+  const [deleteAllScreenshotsOpen, setDeleteAllScreenshotsOpen] = useState(false);
   const [addDownloadOpen, setAddDownloadOpen] = useState(false);
   const downloadsHandleRef = useRef<DownloadsRefHandle | null>(null);
   const [downloadCount, setDownloadCount] = useState(0);
@@ -193,7 +195,7 @@ export function RightPanel() {
             {activeTab === "screenshots" && (
               <PanelTabs.Actions>
                 <Tooltip label="Delete all screenshots">
-                  <ActionIcon variant="subtle" size="sm" color="orange" aria-label="Delete all screenshots" disabled={screenshotCount === 0} onClick={() => screenshotsHandleRef.current?.removeAll()}>
+                  <ActionIcon variant="subtle" size="sm" color="orange" aria-label="Delete all screenshots" disabled={screenshotCount === 0} onClick={() => setDeleteAllScreenshotsOpen(true)}>
                     <IconTrash size={15} stroke={1.5} />
                   </ActionIcon>
                 </Tooltip>
@@ -389,9 +391,33 @@ export function RightPanel() {
         title={<Text size="sm" fw={600}>ik_llama.cpp Updates</Text>}
         size="md"
         centered
-        padding="md"
       >
         <UpdatePanel />
+      </Modal>
+
+      <Modal
+        opened={deleteAllScreenshotsOpen}
+        onClose={() => setDeleteAllScreenshotsOpen(false)}
+        title={<Text size="sm" fw={600}>Delete all screenshots?</Text>}
+        size="sm"
+        centered
+      >
+        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+          <Text size="sm">
+            This will permanently delete all {screenshotCount} screenshot{screenshotCount !== 1 ? "s" : ""}. This action cannot be undone.
+          </Text>
+          <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+            <Button variant="subtle" onClick={() => setDeleteAllScreenshotsOpen(false)}>
+              Cancel
+            </Button>
+            <Button variant="filled" color="red" onClick={() => {
+              screenshotsHandleRef.current?.removeAll();
+              setDeleteAllScreenshotsOpen(false);
+            }}>
+              Delete all
+            </Button>
+          </div>
+        </div>
       </Modal>
     </PanelTabs>
     </div>

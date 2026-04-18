@@ -59,6 +59,17 @@ export interface StreamCallbacks {
   onFirstContent?: () => void;
   /** Heartbeat callback -- marks progress for stall / health monitors. */
   markChunkReceived?: () => void;
+  /** Live partial values of authored-content args (write_file/exec_script/exec_tool_chain).
+   *  Fired after every chunk that advances a streaming-target arg. The receiver
+   *  is expected to throttle/batch before forwarding to the client. */
+  onToolCallArgDelta?: (
+    deltas: Array<{
+      id: string;
+      name: string;
+      argName: "content" | "script" | "code";
+      partial: string;
+    }>,
+  ) => Promise<void>;
 }
 
 /** Outcome of reading the full SSE stream for one round. */
@@ -163,6 +174,26 @@ export async function readLLMStream(
           assistantContent += result.contentDelta;
           await callbacks.onContentDelta(result.contentDelta);
           if (callbacks.isStreamClosed()) break;
+        }
+
+        // Live arg preview deltas for streaming-target tools (write_file etc.)
+        // Skip the XML in-flight sentinel — that preview has no real call id
+        // yet and will be promoted to a real id on parse completion.
+        if (callbacks.onToolCallArgDelta) {
+          const previews = interceptor.getArgPreviews();
+          if (previews.size > 0) {
+            const deltas: Array<{
+              id: string;
+              name: string;
+              argName: "content" | "script" | "code";
+              partial: string;
+            }> = [];
+            for (const [id, p] of previews) {
+              if (id === StreamInterceptor.XML_INFLIGHT_PREVIEW_ID) continue;
+              deltas.push({ id, name: p.toolName, argName: p.argName, partial: p.partial });
+            }
+            if (deltas.length > 0) await callbacks.onToolCallArgDelta(deltas);
+          }
         }
 
         // Tool call complete -- delegate to caller

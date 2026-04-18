@@ -7,7 +7,7 @@ import {
   Badge,
   ActionIcon,
   Divider,
-} from "@mantine/core";
+} from "@bonobo/ui";
 import { IconPlugOff } from "@tabler/icons-react";
 import { TunnelDashboard } from "./TunnelDashboard";
 import { apiFetch } from "../../services/api";

@@ -10,7 +10,7 @@
  * JSON `null` values explicitly unset inherited fields (converted to `undefined`).
  */
 
-import { readFileSync } from "fs";
+import { readFileSync, existsSync } from "fs";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 
@@ -150,6 +150,64 @@ const MINIMAX_PRESETS: ModelPreset[] = resolvePresets(data.minimax ?? [], data.b
 export const DEFAULT_PRESET_ID = data.defaultPresetId;
 
 // ---------------------------------------------------------------------------
+// HuggingFace downloaded model presets (runtime-only, persisted in hf-presets.json)
+// ---------------------------------------------------------------------------
+
+interface HFPreset {
+  id: string;
+  label: string;
+  description: string;
+  modelPath: string;
+  contextSize: number;
+  flashAttention: boolean;
+  jinja: boolean;
+  noContextShift: boolean;
+  gpuLayers?: number;
+  batchSize?: number;
+  ubatchSize?: number;
+  cacheTypeK?: string;
+  cacheTypeV?: string;
+  threads?: number;
+  nativeToolCalling?: boolean;
+  thinkingBudget?: number;
+  temperature?: number;
+  topP?: number;
+  topK?: number;
+  minP?: number;
+  repeatPenalty?: number;
+  reasoningFormat?: string;
+}
+
+const HF_PRESETS_PATH = join(__dirname, "../../data/hf-presets.json");
+
+function loadHFPresets(): ModelPreset[] {
+  if (!existsSync(HF_PRESETS_PATH)) return [];
+  try {
+    const raw = readFileSync(HF_PRESETS_PATH, "utf-8");
+    const hfPresets = JSON.parse(raw) as HFPreset[];
+    return hfPresets.map((p) => ({
+      ...p,
+      remote: false,
+    })) as ModelPreset[];
+  } catch {
+    return [];
+  }
+}
+
+let _hfPresets: ModelPreset[] | null = null;
+
+export function getHFPresets(): ModelPreset[] {
+  if (!_hfPresets) {
+    _hfPresets = loadHFPresets();
+  }
+  return _hfPresets;
+}
+
+export function reloadHFPresets(): void {
+  _hfPresets = loadHFPresets();
+}
+
+// ---------------------------------------------------------------------------
 // FORCE_XML_TOOLS override
 // ---------------------------------------------------------------------------
 
@@ -168,8 +226,13 @@ const FORCE_XML_TOOLS = process.env.FORCE_XML_TOOLS === "1";
 /** All presets (local + remote). */
 export const ALL_PRESETS: ModelPreset[] = [...MODEL_PRESETS, ...SYNTHETIC_PRESETS, ...DEEPINFRA_PRESETS, ...MINIMAX_PRESETS];
 
+/** All presets including HuggingFace downloaded models. */
+export function getAllPresetsIncludingHF(): ModelPreset[] {
+  return [...ALL_PRESETS, ...getHFPresets()];
+}
+
 export function findPreset(id: string): ModelPreset | undefined {
-  return ALL_PRESETS.find((p) => p.id === id);
+  return getAllPresetsIncludingHF().find((p) => p.id === id);
 }
 
 /**

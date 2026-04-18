@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Text } from "@mantine/core";
+import { Text } from "@bonobo/ui";
 import { IconDatabase, IconSparkles } from "@tabler/icons-react";
 import { fetchKbStatus } from "../../services/knowledgeService";
 import type { KbStatus } from "../../services/knowledgeService";

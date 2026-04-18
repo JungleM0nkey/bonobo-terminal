@@ -11,12 +11,14 @@ export async function handleRecordCommand(): Promise<CommandResult> {
     return { systemMessage: "Already recording. Use `/stop-record` to stop.", toast: true };
   }
   try {
-    await startRecording(() => {
-      useUIStore.getState().setRecording(false);
-    });
+    await startRecording();
     useUIStore.getState().setRecording(true);
     return { systemMessage: "Recording started.", toast: true };
   } catch (err) {
+    useUIStore.getState().setRecording(false);
+    if (err instanceof DOMException && err.name === "NotAllowedError") {
+      return { systemMessage: "Screen recording permission was denied.", toast: true };
+    }
     const msg = err instanceof Error ? err.message : "Failed to start recording";
     return { systemMessage: `Recording failed: ${msg}`, toast: true };
   }
@@ -28,7 +30,6 @@ export async function handleStopRecordCommand(): Promise<CommandResult> {
   }
   try {
     const filename = await stopRecording();
-    useUIStore.getState().setRecording(false);
     return { systemMessage: `Recording saved: **${filename}**`, toast: true };
   } catch (err) {
     useUIStore.getState().setRecording(false);

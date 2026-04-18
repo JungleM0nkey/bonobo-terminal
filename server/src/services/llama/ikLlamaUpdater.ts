@@ -44,7 +44,7 @@ export interface VersionMetadata {
 export interface UpdateCheckResult {
   available: boolean;
   current: VersionInfo | null;
-  latest: { build: number; commit: string; tag: string; publishedAt: string } | null;
+  latest: { build: number; commit: string; tag: string; publishedAt: string; releaseNotes: string | null } | null;
   asset: AssetInfo | null;
 }
 
@@ -75,6 +75,30 @@ const CHECK_CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
 
 const DEFAULT_BINARIES_DIR = join(USER_DATA_DIR, "binaries/ik_llama");
 const CHECK_TIMEOUT_MS = 10_000;
+
+const SUMMARIZE_MAX_LEN = 2500;
+
+function summarizeNotes(body: string, url: string): string {
+  if (body.length <= SUMMARIZE_MAX_LEN) return body;
+  let truncated = body.slice(0, SUMMARIZE_MAX_LEN);
+  const lastNewline = truncated.lastIndexOf("\n");
+  const lastSpace = truncated.lastIndexOf(" ");
+  const breakAt = lastNewline > 0 ? lastNewline : (lastSpace > 0 ? lastSpace : SUMMARIZE_MAX_LEN);
+  truncated = truncated.slice(0, breakAt);
+  const lines = truncated.split("\n");
+  while (lines.length > 0) {
+    const last = lines[lines.length - 1];
+    const isListItem = /^[*-]/.test(last.trim());
+    const endsProperly = last.endsWith(">") || last.endsWith("\n");
+    if (isListItem && !endsProperly) {
+      lines.pop();
+    } else {
+      break;
+    }
+  }
+  truncated = lines.join("\n");
+  return `${truncated}\u2026\n\n[View full release notes on GitHub →](${url})`;
+}
 
 /** Find llama-server binary in a build directory, searching up to 3 levels deep. */
 function findLlamaServerBinary(buildDir: string): string | null {
@@ -236,6 +260,7 @@ export class IkLlamaUpdater extends EventEmitter {
             commit: meta.current.commit,
             tag: meta.current.tag,
             publishedAt: meta.current.installedAt,
+            releaseNotes: null,
           },
           asset: null,
         };
@@ -282,7 +307,7 @@ export class IkLlamaUpdater extends EventEmitter {
       const currentBuild = meta?.current?.build ?? 0;
 
       // Find the release with the highest build number that has a matching asset
-      let bestRelease: { build: number; commit: string; tag: string; publishedAt: string } | null = null;
+      let bestRelease: { build: number; commit: string; tag: string; publishedAt: string; releaseNotes: string | null } | null = null;
       let bestAsset: AssetInfo | null = null;
 
       for (const release of releases) {
@@ -296,7 +321,14 @@ export class IkLlamaUpdater extends EventEmitter {
 
         const asset = matchAsset(variant, parsed.assets);
         if (asset && (!bestRelease || parsed.build > bestRelease.build)) {
-          bestRelease = { build: parsed.build, commit: parsed.commit, tag: parsed.tag, publishedAt: parsed.publishedAt };
+          const releaseUrl = `https://github.com/${GITHUB_REPO}/releases/tag/${encodeURIComponent(parsed.tag)}`;
+          bestRelease = {
+            build: parsed.build,
+            commit: parsed.commit,
+            tag: parsed.tag,
+            publishedAt: parsed.publishedAt,
+            releaseNotes: release.body ? summarizeNotes(release.body, releaseUrl) : null,
+          };
           bestAsset = asset;
         }
       }
@@ -321,6 +353,7 @@ export class IkLlamaUpdater extends EventEmitter {
         commit: meta.current.commit,
         tag: meta.current.tag,
         publishedAt: meta.current.installedAt,
+        releaseNotes: null,
       } : null);
 
       const result: UpdateCheckResult = {
@@ -740,3 +773,6 @@ export class IkLlamaUpdater extends EventEmitter {
 
 // Singleton
 export const ikLlamaUpdater = new IkLlamaUpdater();
+
+// Exported for testing
+export { summarizeNotes };

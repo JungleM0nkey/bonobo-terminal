@@ -344,13 +344,13 @@ export function KnowledgeView({ onUploadRef }: Props = {}) {
           </div>
         ) : loadError ? (
           <div className={classes.empty}>
-            <IconDatabase size={32} color="var(--mantine-color-dimmed)" />
+            <IconDatabase size={32} color="var(--bonobo-color-dimmed)" />
             <Text size="sm" c="dimmed">Could not load knowledge base</Text>
             <Text size="xs" c="dimmed">Check that the backend is reachable</Text>
           </div>
         ) : items.length === 0 ? (
           <div className={classes.empty}>
-            <IconDatabase size={32} color="var(--mantine-color-dimmed)" />
+            <IconDatabase size={32} color="var(--bonobo-color-dimmed)" />
             <Text size="sm" c="dimmed">Knowledge base is empty</Text>
             <Text size="xs" c="dimmed">Upload a file or save memories during conversations</Text>
           </div>

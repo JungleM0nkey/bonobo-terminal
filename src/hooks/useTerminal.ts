@@ -9,6 +9,7 @@ import { SearchAddon } from "@xterm/addon-search";
 import { ImageAddon } from "xterm-addon-image";
 import { TerminalWS } from "../services/terminalService";
 import { useUIStore } from "../stores/uiStore.js";
+import { useSettingsStore } from "../stores/settingsStore.js";
 import { findTerminalTheme } from "../components/terminal/terminalThemes";
 import type { DistroId } from "../components/terminal/distroIcons";
 
@@ -32,12 +33,12 @@ export function useTerminal({ conversationId }: UseTerminalOptions) {
     const container = containerRef.current;
     if (!container || !conversationId) return;
 
-    const uiState = useUIStore.getState();
-    const initialTheme = findTerminalTheme(uiState.terminalTheme);
+    const settingsState = useSettingsStore.getState();
+    const initialTheme = findTerminalTheme(settingsState.terminalTheme);
 
     const term = new Terminal({
       cursorBlink: true,
-      fontSize: uiState.terminalFontSize,
+      fontSize: settingsState.terminalFontSize,
       fontFamily: "'JetBrains Mono', 'Fira Code', 'Cascadia Code', 'MesloLGM Nerd Font Mono', monospace",
       theme: initialTheme.theme,
       allowProposedApi: true,
@@ -131,7 +132,7 @@ export function useTerminal({ conversationId }: UseTerminalOptions) {
     resizeObserver.observe(container);
 
     // Live theme/font updates from settings
-    const unsubStore = useUIStore.subscribe((s, prev) => {
+    const unsubStore = useSettingsStore.subscribe((s, prev) => {
       if (s.terminalTheme !== prev.terminalTheme) {
         term.options.theme = findTerminalTheme(s.terminalTheme).theme;
       }

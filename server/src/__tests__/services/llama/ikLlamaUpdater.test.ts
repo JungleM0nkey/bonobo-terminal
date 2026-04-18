@@ -201,6 +201,7 @@ const SAMPLE_RELEASE = {
       size: 39_000_000,
     },
   ],
+  body: "",
 };
 
 describe("parseRelease", () => {
@@ -281,7 +282,7 @@ describe("matchAsset", () => {
   });
 });
 
-import { IkLlamaUpdater } from "../../../services/llama/ikLlamaUpdater.js";
+import { IkLlamaUpdater, summarizeNotes } from "../../../services/llama/ikLlamaUpdater.js";
 
 describe("checkForUpdates cache", () => {
   let testDir: string;
@@ -478,5 +479,48 @@ describe("rollback", () => {
 
     // Verify binary path was updated and points to the llama-server binary
     expect(capturedBinaryPath).toContain("llama-server");
+  });
+});
+
+describe("summarizeNotes", () => {
+  const TEST_URL = "https://github.com/Thireus/ik_llama.cpp/releases/tag/v1.0.0";
+
+  it("returns short notes unchanged", () => {
+    const short = "This is a short release note.";
+    expect(summarizeNotes(short, TEST_URL)).toBe(short);
+  });
+
+  it("truncates long notes at word boundary (newline)", () => {
+    const lineBlock = "Line one\nLine two\nLine three\nAnd more content here\n";
+    const body = lineBlock.repeat(100);
+    const result = summarizeNotes(body, TEST_URL);
+    expect(result).toContain("[View full release notes on GitHub →]");
+    expect(result.length).toBeGreaterThan(2500);
+  });
+
+  it("truncates long notes at word boundary (space)", () => {
+    const longLine = "a".repeat(2600) + " finalword";
+    const result = summarizeNotes(longLine, TEST_URL);
+    expect(result).not.toContain("finalword");
+    expect(result).toContain("[View full release notes on GitHub →]");
+  });
+
+  it("preserves markdown links in short notes", () => {
+    const withLinks = "See [this issue](https://github.com/Thireus/ik_llama.cpp/issues/123) for details.";
+    expect(summarizeNotes(withLinks, TEST_URL)).toBe(withLinks);
+  });
+
+  it("strips trailing incomplete markdown list items when truncating", () => {
+    const longItem = "- " + "x".repeat(2500);
+    const body = `Intro\n- Complete item\n${longItem}`;
+    const result = summarizeNotes(body, TEST_URL);
+    expect(result).not.toContain("x".repeat(100));
+    expect(result).toContain("Intro");
+  });
+
+  it("appends Read more link when truncated", () => {
+    const longBody = "x".repeat(3000);
+    const result = summarizeNotes(longBody, TEST_URL);
+    expect(result).toContain(TEST_URL);
   });
 });

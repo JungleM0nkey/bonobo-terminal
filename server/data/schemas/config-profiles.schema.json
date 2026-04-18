@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Config Profiles",
+  "type": "object",
+  "properties": {
+    "profiles": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/profile" }
+    },
+    "_activeProfileId": { "type": ["string", "null"] },
+    "_defaultProfileId": { "type": ["string", "null"] }
+  },
+  "$defs": {
+    "profile": {
+      "type": "object",
+      "required": ["name", "createdAt", "updatedAt"],
+      "properties": {
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "frontend": { "$ref": "#/$defs/frontendSettings" },
+        "inference": { "$ref": "#/$defs/inferenceSettings" },
+        "vpnProxy": { "$ref": "#/$defs/vpnProxySettings" },
+        "apiKeys": { "type": "object", "additionalProperties": { "type": "string" } },
+        "videoModel": { "$ref": "#/$defs/videoModelSettings" },
+        "agents": { "type": "object", "additionalProperties": { "type": "string" } },
+        "builtinTools": { "type": "array", "items": { "type": "string" } },
+        "externalSources": { "type": "array", "items": { "$ref": "#/$defs/externalSource" } },
+        "infrastructure": { "type": "array", "items": { "$ref": "#/$defs/infrastructureServer" } }
+      },
+      "additionalProperties": false
+    },
+    "frontendSettings": {
+      "type": "object",
+      "properties": {
+        "terminalTheme": { "type": "string" },
+        "terminalFontSize": { "type": "number" },
+        "codeWordWrap": { "type": "boolean" },
+        "hiddenTabs": { "type": "array", "items": { "type": "string" } }
+      },
+      "additionalProperties": false
+    },
+    "inferenceSettings": {
+      "type": "object",
+      "properties": {
+        "globalOverrides": { "type": "object" },
+        "presetOverrides": { "type": "object" },
+        "activePresetId": { "type": ["string", "null"] }
+      },
+      "additionalProperties": false
+    },
+    "vpnProxySettings": {
+      "type": "object",
+      "properties": {
+        "proxyUrl": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "videoModelSettings": {
+      "type": "object",
+      "properties": {
+        "modelId": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "externalSource": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "type": { "type": "string" },
+        "enabled": { "type": "boolean" },
+        "url": { "type": "string" },
+        "config": { "type": "object" }
+      },
+      "required": ["id", "name", "type"],
+      "additionalProperties": false
+    },
+    "infrastructureServer": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "type": { "type": "string" },
+        "url": { "type": "string" },
+        "host": { "type": "string" },
+        "enabled": { "type": "boolean" }
+      },
+      "required": ["id", "name", "url"],
+      "additionalProperties": false
+    }
+  }
+}

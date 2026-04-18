@@ -2,7 +2,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { federation } from "@module-federation/vite";
 import { resolve } from "node:path";
-import { existsSync, lstatSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 
 // Live-source mode: when ~/bonobo-terminal/src/node_modules/@bonobo/ui is a symlink
 // to ~/bonobo-ui (set up via `ln -sfn ~/bonobo-ui src/node_modules/@bonobo/ui`),
@@ -25,15 +25,31 @@ const realLinkTarget = isLinked ? resolvedTarget : linkTarget;
 // Order matters: the styles.css entry must come BEFORE the bare-package match
 // so the prefix shortcut doesn't rewrite "@bonobo/ui/styles.css" to
 // "<index.ts>/styles.css".
+const liveStylesPath = isLinked ? resolve(realLinkTarget, "src/theme/tokens.css") : "";
 const liveAlias = isLinked
   ? [
-      { find: "@bonobo/ui/styles.css", replacement: resolve(realLinkTarget, "src/theme/variables.css") },
+      { find: "@bonobo/ui/styles.css", replacement: liveStylesPath },
       // Live manifest for the /components viewer — bypasses module federation
       // and the separate :5000 dev server when bonobo-ui is symlinked.
       { find: "@bonobo/ui/federation-manifest", replacement: resolve(realLinkTarget, "src/federation/manifest.dynamic.ts") },
       { find: /^@bonobo\/ui$/, replacement: resolve(realLinkTarget, "src/index.ts") },
     ]
   : [];
+
+// Dev-only assertion: in live-source mode, confirm the aliased styles file has
+// the `html, body` base rules. Without them, body background is transparent and
+// dark mode renders against the browser default (white), not the theme color.
+// See docs/dark-mode-regression-0.7.0.md (Wave 2.A writes these rules).
+if (isLinked) {
+  const stylesSrc = readFileSync(liveStylesPath, "utf8");
+  if (!/html\s*,\s*body/.test(stylesSrc)) {
+    throw new Error(
+      `[bonobo-terminal] Live-source @bonobo/ui/styles.css (${liveStylesPath}) is missing the \`html, body\` base rule — ` +
+        `dark mode will render body as transparent. ` +
+        `Pull the latest bonobo-ui or switch back to published @bonobo/ui via \`rm src/node_modules/@bonobo/ui && bun install\`.`,
+    );
+  }
+}
 
 export default defineConfig(({ command }) => {
   if (isLinked && command === "build") {

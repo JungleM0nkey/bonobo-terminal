@@ -16,7 +16,7 @@ import {
   type NodeMouseHandler,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { Loader, Text } from "@mantine/core";
+import { Loader, Text } from "@bonobo/ui";
 import { useUIStore } from "../../stores/uiStore.js";
 import { apiFetch } from "../../services/api";
 import { buildGraph, type KnowledgeMapResponse, type KMapNodeData } from "./knowledgeMapData";
@@ -254,7 +254,7 @@ function KnowledgeMapInner({ legendOpen }: { legendOpen: boolean }) {
         proOptions={{ hideAttribution: true }}
         minZoom={0.3}
         maxZoom={2}
-        style={{ background: "var(--mantine-color-dark-7)" }}
+        style={{ background: "var(--bonobo-color-dark-7)" }}
       >
         <Background
           id="grid"
@@ -265,14 +265,14 @@ function KnowledgeMapInner({ legendOpen }: { legendOpen: boolean }) {
         />
         <Controls
           showInteractive={false}
-          style={{ background: "var(--mantine-color-dark-7)", borderColor: "var(--mantine-color-default-border)" }}
+          style={{ background: "var(--bonobo-color-dark-7)", borderColor: "var(--bonobo-color-border)" }}
         />
         <MiniMap
           pannable
           zoomable
           nodeColor={minimapNodeColor}
           maskColor="rgba(0,0,0,0.75)"
-          style={{ background: "var(--mantine-color-dark-7)", borderRadius: 0 }}
+          style={{ background: "var(--bonobo-color-dark-7)", borderRadius: 0 }}
         />
       </ReactFlow>
 

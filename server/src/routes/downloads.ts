@@ -5,7 +5,7 @@ import { resolve } from "path";
 import { readFileSync, existsSync } from "fs";
 import { downloadManager, type DownloadEntry } from "../services/downloadManager.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
-import { DUMPS_DIR } from "../config/paths.js";
+import { DUMPS_DIR, DOWNLOADS_DIR } from "../config/paths.js";
 
 const downloadRoutes = new Hono();
 
@@ -135,7 +135,8 @@ downloadRoutes.delete("/downloads/:id", (c) => {
   return c.body(null, 204);
 });
 
-// GET /downloads/:id/content — read a completed dump file's JSON content
+// GET /downloads/:id/content — read a completed file's content (dumps or regular downloads)
+// Only supports text-based files (json, txt, html, css, js, etc.)
 downloadRoutes.get("/downloads/:id/content", (c) => {
   const id = c.req.param("id");
   const entry = downloadManager.getDownload(id);
@@ -144,21 +145,28 @@ downloadRoutes.get("/downloads/:id/content", (c) => {
     return c.json({ error: "Download not complete" }, 400);
   }
 
-  // Only serve files inside the dumps directory (path traversal guard)
   const realPath = resolve(entry.destPath);
-  if (!realPath.startsWith(resolve(DUMPS_DIR) + "/")) {
-    return c.json({ error: "Content viewing is only supported for dump files" }, 403);
+  const allowedDirs = [resolve(DUMPS_DIR), resolve(DOWNLOADS_DIR)];
+  const isAllowedDir = allowedDirs.some((dir) => realPath.startsWith(dir + "/"));
+  if (!isAllowedDir) {
+    return c.json({ error: "Content viewing is not allowed for this file" }, 403);
   }
   if (!existsSync(realPath)) {
     return c.json({ error: "File not found on disk" }, 404);
   }
 
+  const filename = entry.filename.toLowerCase();
+  const isJsonLike = filename.endsWith(".json") || filename.endsWith(".jsonl");
+
   try {
     const raw = readFileSync(realPath, "utf-8");
-    const data = JSON.parse(raw);
-    return c.json(data);
+    if (isJsonLike) {
+      const data = JSON.parse(raw);
+      return c.json(data);
+    }
+    return c.text(raw);
   } catch {
-    return c.json({ error: "Failed to read dump file" }, 500);
+    return c.json({ error: "Failed to read file content" }, 500);
   }
 });
 

@@ -1,4 +1,5 @@
-import { Button, Tooltip, Loader } from "@mantine/core";
+import { Button } from "@bonobo/ui";
+import { Tooltip, Loader } from "@bonobo/ui";
 import { IconCopy, IconChevronDown } from "@tabler/icons-react";
 import { useModelPanelState } from "../../hooks/useModelPanelState";
 import type { ModelPreset } from "./modelPanelTypes";
@@ -8,15 +9,17 @@ import { PresetCard } from "./PresetCard.js";
 import { ResourceBar } from "./ResourceBar.js";
 import { CrashHistoryPanel } from "./CrashHistoryPanel.js";
 import { ProviderGroup } from "./ProviderGroup.js";
+import { HuggingFaceModels } from "./HuggingFaceModels.js";
 import classes from "./ModelPanel.module.css";
 
 /* ── ModelPanel ─────────────────────────────────────────────────── */
 
 interface ModelPanelProps {
   mode: "local" | "remote";
+  onHfModelsPanelOpenChange?: (open: boolean) => void;
 }
 
-export function ModelPanel({ mode }: ModelPanelProps) {
+export function ModelPanel({ mode, onHfModelsPanelOpenChange }: ModelPanelProps) {
   const {
     presets,
     activePresetId,
@@ -97,6 +100,10 @@ export function ModelPanel({ mode }: ModelPanelProps) {
 
         return (
           <>
+            <HuggingFaceModels
+              onPanelOpenChange={onHfModelsPanelOpenChange ?? (() => {})}
+            />
+
             <div className={classes.presetList}>
               <span className={classes.groupStatus} style={{ padding: "6px 10px 4px" }}>
                 <span className={classes.statusPulse} data-status={llamaStatus} />

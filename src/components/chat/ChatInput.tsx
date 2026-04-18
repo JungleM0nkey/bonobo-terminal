@@ -278,7 +278,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
           />
 
           {/* Input row */}
-          <Group gap={0} align="flex-end" wrap="nowrap" className={classes.inputRow} data-muted={llamaStatus === "starting" || undefined}>
+          <Group gap={0} align="center" wrap="nowrap" className={classes.inputRow} data-muted={llamaStatus === "starting" || undefined}>
             <Tooltip label="Attach file" position="top">
               <ActionIcon
                 size="lg"
@@ -306,6 +306,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
               autosize
               minRows={1}
               maxRows={8}
+              rows={1}
               disabled={disabled || llamaStatus === "starting"}
               value={value}
               onChange={handleChange}

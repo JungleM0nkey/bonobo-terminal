@@ -62,7 +62,7 @@ export function VideoModelSelector() {
             <span style={{
               fontFamily: "var(--font-mono)",
               fontSize: 9,
-              color: "var(--mantine-color-dimmed)",
+              color: "var(--bonobo-color-dimmed)",
               whiteSpace: "nowrap",
             }}>
               {m.speed}

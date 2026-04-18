@@ -118,14 +118,18 @@ export function streamProgress(
   return controller;
 }
 
-/** Fetch the JSON content of a completed dump file by download ID. */
+/** Fetch the content of a completed file by download ID. Returns parsed JSON for JSON files, raw text for others. */
 export async function fetchDumpContent(id: string): Promise<unknown> {
   const res = await apiFetch(`/api/downloads/${id}/content`);
   if (!res.ok) {
-    const err = await res.json().catch(() => ({ error: "Failed to load dump" }));
-    throw new Error(err.error ?? "Failed to load dump");
+    const err = await res.json().catch(() => ({ error: "Failed to load content" }));
+    throw new Error(err.error ?? "Failed to load content");
   }
-  return res.json();
+  const contentType = res.headers.get("content-type") ?? "";
+  if (contentType.includes("application/json")) {
+    return res.json();
+  }
+  return res.text();
 }
 
 // ---------------------------------------------------------------------------

@@ -7,8 +7,16 @@ import {
   IconShield,
   IconApi,
   IconLayoutSidebar,
+  IconTerminal,
+  IconTopologyStar3,
+  IconDownload,
+  IconCamera,
+  IconGauge,
+  IconDatabase,
+  IconFolderCode,
 } from "@tabler/icons-react";
-import { TERMINAL_THEMES } from "../terminal/terminalThemes";
+import { TERMINAL_THEMES, findTerminalTheme } from "../terminal/terminalThemes";
+import { TerminalThemeSwatch } from "../terminal/TerminalThemeSwatch";
 import { ApiKeysSection } from "./ApiKeysSection";
 import { useUIStore } from "../../stores/uiStore.js";
 import { useSettingsStore } from "../../stores/settingsStore.js";
@@ -18,13 +26,13 @@ import classes from "./SettingsDrawer.module.css";
 
 /** Right-panel tabs that can be toggled. Terminal is always visible. */
 const PANEL_TABS = [
-  { key: "terminal", label: "Terminal" },
-  { key: "knowledge", label: "Graph" },
-  { key: "downloads", label: "Downloads" },
-  { key: "screenshots", label: "Screenshots" },
-  { key: "benchmarks", label: "Benchmarks" },
-  { key: "kb", label: "Knowledge Base" },
-  { key: "projects", label: "Projects" },
+  { key: "terminal", label: "Terminal", icon: <IconTerminal size={14} /> },
+  { key: "knowledge", label: "Graph", icon: <IconTopologyStar3 size={14} /> },
+  { key: "downloads", label: "Downloads", icon: <IconDownload size={14} /> },
+  { key: "screenshots", label: "Screenshots", icon: <IconCamera size={14} /> },
+  { key: "benchmarks", label: "Benchmarks", icon: <IconGauge size={14} /> },
+  { key: "kb", label: "Knowledge Base", icon: <IconDatabase size={14} /> },
+  { key: "projects", label: "Projects", icon: <IconFolderCode size={14} /> },
 ] as const;
 
 interface ProxyRegion { id: string; label: string; url: string }
@@ -35,9 +43,9 @@ export function GeneralSettingsTab() {
 
   const authToken = useSettingsStore((s) => s.authToken);
   const setAuthToken = useSettingsStore((s) => s.setAuthToken);
-  const codeWordWrap = useUIStore((s) => s.codeWordWrap);
-  const terminalTheme = useUIStore((s) => s.terminalTheme);
-  const terminalFontSize = useUIStore((s) => s.terminalFontSize);
+  const codeWordWrap = useSettingsStore((s) => s.codeWordWrap);
+  const terminalTheme = useSettingsStore((s) => s.terminalTheme);
+  const terminalFontSize = useSettingsStore((s) => s.terminalFontSize);
   const hiddenTabs = useSettingsStore((s) => s.hiddenTabs);
   const setTabHidden = useSettingsStore((s) => s.setTabHidden);
 
@@ -102,19 +110,26 @@ export function GeneralSettingsTab() {
         <SettingRow label="Code word wrap">
           <SquareToggle
             checked={codeWordWrap}
-            onChange={(e) => useUIStore.getState().setCodeWordWrap(e.currentTarget.checked)}
+            onChange={(e) => useSettingsStore.getState().setCodeWordWrap(e.currentTarget.checked)}
             size="sm"
           />
         </SettingRow>
         <SettingRow label="Terminal theme">
           <Select
             size="xs"
-            w={140}
+            w={220}
             radius={0}
             data={TERMINAL_THEMES.map((t) => ({ value: t.id, label: t.label }))}
             value={terminalTheme}
-            onChange={(v) => v && useUIStore.getState().setTerminalTheme(v)}
+            onChange={(v) => v && useSettingsStore.getState().setTerminalTheme(v)}
             allowDeselect={false}
+            renderOption={({ option }) => (
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", gap: 8 }}>
+                <span>{option.label}</span>
+                <TerminalThemeSwatch theme={findTerminalTheme(option.value).theme} size={9} />
+              </div>
+            )}
+            rightSection={<TerminalThemeSwatch theme={findTerminalTheme(terminalTheme).theme} size={7} />}
             styles={{ input: { fontFamily: "var(--font-mono)", fontSize: 11 } }}
           />
         </SettingRow>
@@ -125,7 +140,7 @@ export function GeneralSettingsTab() {
             radius={0}
             data={["10", "11", "12", "13", "14", "15", "16", "18", "20"]}
             value={String(terminalFontSize)}
-            onChange={(v) => v && useUIStore.getState().setTerminalFontSize(Number(v))}
+            onChange={(v) => v && useSettingsStore.getState().setTerminalFontSize(Number(v))}
             allowDeselect={false}
             styles={{ input: { fontFamily: "var(--font-mono)", fontSize: 11 } }}
           />
@@ -137,7 +152,7 @@ export function GeneralSettingsTab() {
           const isTerminal = tab.key === "terminal";
           const visible = isTerminal || !hiddenTabs.includes(tab.key);
           return (
-            <SettingRow key={tab.key} label={tab.label} disabled={isTerminal}>
+            <SettingRow key={tab.key} label={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>{tab.icon}{tab.label}</span>} disabled={isTerminal}>
               <SquareToggle
                 checked={visible}
                 onChange={(e) => setTabHidden(tab.key, !e.currentTarget.checked)}

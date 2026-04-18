@@ -13,7 +13,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 4px 12px;
-  border-bottom: 1px solid var(--mantine-color-default-border);
+  border-bottom: 1px solid var(--bonobo-color-border);
   flex-shrink: 0;
 }
 
@@ -62,13 +62,13 @@
   padding: 8px 12px;
   align-items: center;
   transition: background 40ms ease;
-  border-bottom: 1px solid var(--mantine-color-default-border);
+  border-bottom: 1px solid var(--bonobo-color-border);
   overflow: hidden;
 
   &:hover {
     background: light-dark(
-      var(--mantine-color-gray-0),
-      var(--mantine-color-dark-5)
+      var(--bonobo-color-dark-0),
+      var(--bonobo-color-dark-5)
     );
   }
 
@@ -100,28 +100,28 @@
 
 .rowIcon[data-status="downloading"],
 .rowIcon[data-status="queued"] {
-  background: color-mix(in srgb, var(--mantine-color-blue-9) 15%, transparent);
-  color: var(--mantine-color-blue-4);
+  background: color-mix(in srgb, var(--bonobo-color-blue-9) 15%, transparent);
+  color: var(--bonobo-color-blue-4);
 }
 
 .rowIcon[data-status="paused"] {
-  background: color-mix(in srgb, var(--mantine-color-yellow-9) 15%, transparent);
-  color: var(--mantine-color-yellow-4);
+  background: color-mix(in srgb, var(--bonobo-color-yellow-9) 15%, transparent);
+  color: var(--bonobo-color-yellow-4);
 }
 
 .rowIcon[data-status="complete"] {
-  background: color-mix(in srgb, var(--mantine-color-green-9) 15%, transparent);
-  color: var(--mantine-color-green-4);
+  background: color-mix(in srgb, var(--bonobo-color-green-9) 15%, transparent);
+  color: var(--bonobo-color-green-4);
 }
 
 .rowIcon[data-status="error"] {
-  background: color-mix(in srgb, var(--mantine-color-red-9) 15%, transparent);
-  color: var(--mantine-color-red-4);
+  background: color-mix(in srgb, var(--bonobo-color-red-9) 15%, transparent);
+  color: var(--bonobo-color-red-4);
 }
 
 .rowIcon[data-status="dump"] {
-  background: color-mix(in srgb, var(--mantine-color-violet-9) 15%, transparent);
-  color: var(--mantine-color-violet-4);
+  background: color-mix(in srgb, var(--bonobo-color-violet-9) 15%, transparent);
+  color: var(--bonobo-color-violet-4);
 }
 
 /* ── Row info ───────────────────────────────────────────────── */
@@ -146,28 +146,28 @@
 
 .badge[data-status="downloading"],
 .badge[data-status="queued"] {
-  color: var(--mantine-color-blue-4);
-  background: color-mix(in srgb, var(--mantine-color-blue-9) 20%, transparent);
+  color: var(--bonobo-color-blue-4);
+  background: color-mix(in srgb, var(--bonobo-color-blue-9) 20%, transparent);
 }
 
 .badge[data-status="paused"] {
-  color: var(--mantine-color-yellow-4);
-  background: color-mix(in srgb, var(--mantine-color-yellow-9) 20%, transparent);
+  color: var(--bonobo-color-yellow-4);
+  background: color-mix(in srgb, var(--bonobo-color-yellow-9) 20%, transparent);
 }
 
 .badge[data-status="complete"] {
-  color: var(--mantine-color-green-4);
-  background: color-mix(in srgb, var(--mantine-color-green-9) 20%, transparent);
+  color: var(--bonobo-color-green-4);
+  background: color-mix(in srgb, var(--bonobo-color-green-9) 20%, transparent);
 }
 
 .badge[data-status="error"] {
-  color: var(--mantine-color-red-4);
-  background: color-mix(in srgb, var(--mantine-color-red-9) 20%, transparent);
+  color: var(--bonobo-color-red-4);
+  background: color-mix(in srgb, var(--bonobo-color-red-9) 20%, transparent);
 }
 
 .badge[data-status="dump"] {
-  color: var(--mantine-color-violet-4);
-  background: color-mix(in srgb, var(--mantine-color-violet-9) 20%, transparent);
+  color: var(--bonobo-color-violet-4);
+  background: color-mix(in srgb, var(--bonobo-color-violet-9) 20%, transparent);
 }
 
 /* ── Progress bar (inline, below info) ──────────────────────── */
@@ -198,8 +198,8 @@
   border-radius: 4px;
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--mantine-color-text);
-  background: light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-5));
+  color: var(--bonobo-color-text);
+  background: light-dark(var(--bonobo-color-dark-1), var(--bonobo-color-dark-5));
   border: var(--border-default);
   white-space: nowrap;
   opacity: 0;
@@ -258,5 +258,5 @@
   line-height: 1.5;
   white-space: pre-wrap;
   word-break: break-word;
-  color: var(--mantine-color-text);
+  color: var(--bonobo-color-text);
 }

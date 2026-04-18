@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, Group, Modal, TextInput } from "@mantine/core";
+import { Button, Group, Modal, TextInput } from "@bonobo/ui";
 
 interface Props {
   opened: boolean;

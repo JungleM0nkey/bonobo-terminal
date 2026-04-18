@@ -19,6 +19,16 @@ interface SSECallbacks {
   onToolResult: (data: { tool_call_id: string; result: string | { content: string; status: string; toolCallId: string } }) => void;
   onToolCalls?: (calls: Array<{ id: string; name: string; arguments: unknown }>) => void;
   onToolExecuting?: (data: { tool_call_id: string; name: string; status?: string }) => void;
+  /** Live partial value of an authored-content arg (write_file/exec_script/exec_tool_chain).
+   *  Fires BEFORE the eventual `tool_calls` event — `name` lets the frontend
+   *  create an eager placeholder so the live preview can render immediately.
+   *  `partial` is the FULL accumulated value so far — frontend should replace, not concat. */
+  onToolCallArgDelta?: (data: {
+    tool_call_id: string;
+    name: string;
+    arg: "content" | "script" | "code";
+    partial: string;
+  }) => void;
   onUsage?: (usage: { prompt_tokens: number; completion_tokens: number; total_tokens: number }) => void;
   onFallback?: (data: { from: string; reason: string; retryAfter?: number | null }) => void;
   onContentRollback?: (chars: number) => void;
@@ -127,6 +137,16 @@ async function readSSEStream(
 
           if (parsed.type === "tool_calls") {
             callbacks.onToolCalls?.(parsed.calls);
+            continue;
+          }
+
+          if (parsed.type === "tool_call_delta") {
+            callbacks.onToolCallArgDelta?.({
+              tool_call_id: parsed.tool_call_id,
+              name: parsed.name,
+              arg: parsed.arg,
+              partial: parsed.partial,
+            });
             continue;
           }
 

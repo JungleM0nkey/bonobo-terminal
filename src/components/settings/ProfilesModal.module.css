@@ -1,0 +1,167 @@
+.modalBody {
+  padding: 0 !important;
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  max-height: 60vh;
+  overflow: hidden;
+}
+
+/* ── Empty state ── */
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px;
+}
+
+/* ── Profile list ── */
+
+.profileList {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 0;
+}
+
+/* ── Profile row ── */
+
+.profileRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--bonobo-color-border) 50%, transparent);
+  transition: background 120ms ease;
+}
+
+.profileRow:last-child {
+  border-bottom: none;
+}
+
+.profileRow:hover {
+  background: light-dark(
+    var(--bonobo-color-dark-1),
+    var(--bonobo-color-dark-6)
+  );
+}
+
+.profileRow[data-active] {
+  background: light-dark(
+    var(--bonobo-color-dark-1),
+    var(--bonobo-color-dark-6)
+  );
+  border-left: 2px solid var(--bonobo-color-blue-6);
+  padding-left: 10px;
+}
+
+/* ── Profile info ── */
+
+.profileInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.profileNameRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.profileName {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--bonobo-color-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.defaultBadge,
+.activeBadge {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  padding: 1px 5px;
+  border-radius: 2px;
+  white-space: nowrap;
+}
+
+.defaultBadge {
+  color: var(--bonobo-color-teal-4);
+  background: color-mix(in srgb, var(--bonobo-color-teal-9) 15%, transparent);
+}
+
+.activeBadge {
+  color: var(--bonobo-color-blue-4);
+  background: color-mix(in srgb, var(--bonobo-color-blue-9) 15%, transparent);
+}
+
+.profileDesc {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--bonobo-color-dimmed);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.profileDate {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--bonobo-color-dimmed);
+  opacity: 0.7;
+}
+
+/* ── Default star ── */
+
+.defaultStar {
+  color: var(--bonobo-color-teal-4);
+  flex-shrink: 0;
+}
+
+/* ── Rename input ── */
+
+.renameInput {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+}
+
+/* ── Profile actions ── */
+
+.profileActions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+/* ── Footer ── */
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 10px 12px;
+  border-top: 1px solid var(--bonobo-color-border);
+  flex-shrink: 0;
+}
+
+/* ── Create form ── */
+
+.createForm {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+}

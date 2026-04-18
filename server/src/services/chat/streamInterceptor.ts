@@ -3,6 +3,11 @@ import { repairJson } from "../../utils/jsonRepair.js";
 import { recoverArgs } from "../../utils/argRecovery.js";
 import { createLogger } from "../../utils/logger.js";
 import { parseToolCallXml } from "./toolCallParser.js";
+import {
+  extractStreamingArgValue,
+  STREAMING_TOOL_ARGS,
+  type StreamingArgPreview,
+} from "./streamingArgExtractor.js";
 
 const log = createLogger("streamInterceptor");
 
@@ -46,6 +51,13 @@ export class StreamInterceptor {
   private thinkingAccumulator = "";
   private failedToolCallParses = 0;
   private static readonly MAX_FAILED_PARSES = 3;
+
+  /** Live partial values of authored-content args (write_file/exec_script/exec_tool_chain).
+   *  Keyed by tool-call id (or `XML_INFLIGHT_ID` until the XML block fully parses). */
+  private argPreviews: Map<string, StreamingArgPreview> = new Map();
+  /** Sentinel key used while an XML tool-call block is still buffering and
+   *  the real call id has not been assigned yet. Remapped on parse. */
+  private static readonly XML_INFLIGHT_ID = "__xml_inflight__";
 
   /**
    * Strip orphan XML tool-call tags that escaped the tag extraction engine.
@@ -148,6 +160,13 @@ export class StreamInterceptor {
         }
       }
       result.toolCallDeltas = Array.from(this.pendingToolCalls.values());
+
+      // Update live arg previews for streaming-target tools (native mode)
+      for (const delta of this.pendingToolCalls.values()) {
+        if (!STREAMING_TOOL_ARGS[delta.name]) continue;
+        const preview = extractStreamingArgValue(delta.argumentsJson, "native", delta.name);
+        if (preview) this.argPreviews.set(delta.id, preview);
+      }
     }
 
     // Check finish reason
@@ -317,18 +336,28 @@ export class StreamInterceptor {
 
     let content = extracted.before;
 
-    // Post-process each completed tool call block
+    // Post-process each completed tool call block. For streaming-target tools,
+    // capture the final value of their authored arg as a preview so the
+    // frontend's last delta matches what tool_calls SSE will deliver.
     for (const block of extracted.inside) {
       const parsed = parseToolCallXml(block);
       if (parsed) {
         this.failedToolCallParses = 0;
         const idx = this.toolCallIndex++;
+        const callId = `call_${crypto.randomUUID()}`;
         this.pendingToolCalls.set(idx, {
           index: idx,
-          id: `call_${crypto.randomUUID()}`,
+          id: callId,
           name: parsed.name,
           argumentsJson: JSON.stringify(parsed.arguments),
         });
+        const argName = STREAMING_TOOL_ARGS[parsed.name];
+        if (argName) {
+          const value = parsed.arguments[argName];
+          if (typeof value === "string" && value.length > 0) {
+            this.argPreviews.set(callId, { argName, partial: value, toolName: parsed.name });
+          }
+        }
       } else {
         this.failedToolCallParses++;
         if (this.failedToolCallParses >= StreamInterceptor.MAX_FAILED_PARSES) {
@@ -336,6 +365,18 @@ export class StreamInterceptor {
           // and emit remaining text as content to break the silent loop
           this.inToolCall = false;
         }
+      }
+    }
+
+    // Live preview for the still-open <tool_call> block (if any). The buffer
+    // now reflects only the in-flight block (completed blocks were consumed
+    // into `extracted.inside` above). Clear stale sentinel first so a closed
+    // block's old preview can't linger.
+    this.argPreviews.delete(StreamInterceptor.XML_INFLIGHT_ID);
+    if (this.inToolCall && this.toolCallBuffer) {
+      const preview = extractStreamingArgValue(this.toolCallBuffer, "xml");
+      if (preview) {
+        this.argPreviews.set(StreamInterceptor.XML_INFLIGHT_ID, preview);
       }
     }
 
@@ -405,6 +446,18 @@ export class StreamInterceptor {
   }
 
   /**
+   * Returns live partial values of authored-content args for streaming-target
+   * tool calls. Map key = tool call id (or sentinel while XML is buffering).
+   * Caller should filter out the sentinel when forwarding to the client.
+   */
+  getArgPreviews(): Map<string, StreamingArgPreview> {
+    return this.argPreviews;
+  }
+
+  /** Sentinel id used while an XML tool-call block is mid-buffer. */
+  static readonly XML_INFLIGHT_PREVIEW_ID = StreamInterceptor.XML_INFLIGHT_ID;
+
+  /**
    * Get all accumulated tool calls and reset state.
    */
   flushToolCalls(): ToolCall[] {
@@ -446,6 +499,7 @@ export class StreamInterceptor {
       });
     }
     this.pendingToolCalls.clear();
+    this.argPreviews.clear();
     return calls;
   }
 
@@ -503,6 +557,7 @@ export class StreamInterceptor {
    */
   reset(): void {
     this.pendingToolCalls.clear();
+    this.argPreviews.clear();
     this.inThinking = false;
     this.inToolCall = false;
     this.toolCallBuffer = "";

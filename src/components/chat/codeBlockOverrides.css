@@ -34,10 +34,10 @@ button[data-html-preview-btn] {
   background: transparent;
   border: none;
   cursor: pointer;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   transition: color 60ms ease;
 }
 
 button[data-html-preview-btn]:hover {
-  color: var(--mantine-color-text);
+  color: var(--bonobo-color-text);
 }

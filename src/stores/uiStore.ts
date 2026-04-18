@@ -17,6 +17,7 @@ export interface UIStore {
   terminalHasNewOutput: boolean;
   resourcesOpen: boolean;
   recording: boolean;
+  recordingStartTime: number | null;
   activeRightTab: string;
   /** Current llama-server status (from SSE stream). */
   llamaStatus: "stopped" | "starting" | "running" | "stopping" | "error";
@@ -40,12 +41,6 @@ export interface UIStore {
   floatingChatWindows: Map<string, { left: number; top: number }>;
   /** Ghost tab shown in the tab bar while a floating window is being dragged over it. */
   dockGhost: { convId: string; insertIndex: number } | null;
-  /** Global word-wrap preference for code blocks (per-block override via toolbar). */
-  codeWordWrap: boolean;
-  /** Terminal theme ID. */
-  terminalTheme: string;
-  /** Terminal font size in px. */
-  terminalFontSize: number;
   /** Callback to send text to the active terminal PTY. Set by useTerminal. */
   sendToTerminal: ((data: string) => void) | null;
   /** Signal counters — replace ta:* custom window events. Consumers useEffect on value. */
@@ -85,6 +80,7 @@ export interface UIStore {
   }) => void;
   setSyntheticQuota: (quota: { limit: number; requests: number; renewsAt: string } | null) => void;
   setRecording: (active: boolean) => void;
+  setRecordingStartTime: (time: number | null) => void;
   showToast: (message: string) => void;
   clearToast: () => void;
   openDiagramPanel: (svg: string) => void;
@@ -104,9 +100,6 @@ export interface UIStore {
   clearScrollToMessage: () => void;
   signalProjectsUpdated: () => void;
   signalScrollToBottom: () => void;
-  setCodeWordWrap: (enabled: boolean) => void;
-  setTerminalTheme: (id: string) => void;
-  setTerminalFontSize: (size: number) => void;
   setSendToTerminal: (fn: ((data: string) => void) | null) => void;
 }
 
@@ -126,6 +119,7 @@ export const useUIStore = create<UIStore>()(
     terminalHasNewOutput: false,
     resourcesOpen: false,
     recording: false,
+    recordingStartTime: null,
     activeRightTab: "terminal",
     llamaStatus: "stopped",
     llamaError: null,
@@ -139,9 +133,6 @@ export const useUIStore = create<UIStore>()(
     htmlPreviewContent: null,
     floatingChatWindows: new Map(),
     dockGhost: null,
-    codeWordWrap: false,
-    terminalTheme: "default",
-    terminalFontSize: 14,
     sendToTerminal: null,
     memorySavedSeq: 0,
     messageCompleteSeq: 0,
@@ -194,6 +185,7 @@ export const useUIStore = create<UIStore>()(
       }),
     setSyntheticQuota: (quota) => set({ syntheticQuota: quota }),
     setRecording: (active) => set({ recording: active }),
+    setRecordingStartTime: (time) => set({ recordingStartTime: time }),
     showToast: (message) => set({ toastMessage: message }),
     clearToast: () => set({ toastMessage: null }),
     openDiagramPanel: (svg) => set({ diagramPanelSvg: svg, activeRightTab: "diagram" }),
@@ -225,9 +217,6 @@ export const useUIStore = create<UIStore>()(
     signalProxyChanged: () => set((s) => ({ proxyChangedSeq: s.proxyChangedSeq + 1 })),
     scrollToMessage: (index) => set({ scrollToMessageIndex: index }),
     clearScrollToMessage: () => set({ scrollToMessageIndex: null }),
-    setCodeWordWrap: (enabled) => set({ codeWordWrap: enabled }),
-    setTerminalTheme: (id) => set({ terminalTheme: id }),
-    setTerminalFontSize: (size) => set({ terminalFontSize: Math.max(8, Math.min(24, size)) }),
     setSendToTerminal: (fn) => set({ sendToTerminal: fn }),
     signalProjectsUpdated: () => set((s) => ({ projectsUpdatedSeq: s.projectsUpdatedSeq + 1 })),
     signalScrollToBottom: () => set((s) => ({ scrollToBottomSeq: s.scrollToBottomSeq + 1 })),

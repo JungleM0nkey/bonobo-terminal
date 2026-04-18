@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { Loader, Text } from "@mantine/core";
+import { Loader, Text } from "@bonobo/ui";
 import { useConversationStore } from "../../stores/conversationStore.js";
 import { apiFetch } from "../../services/api";
 import type { DistroId } from "../terminal/distroIcons";

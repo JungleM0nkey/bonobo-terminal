@@ -61,12 +61,13 @@ Installed from Verdaccio (`@bonobo:registry` in `.npmrc`). Lives in its own repo
 ```bash
 ln -sfn ~/bonobo-ui ~/bonobo-terminal/src/node_modules/@bonobo/ui
 ```
-Undo:
-```bash
-rm ~/bonobo-terminal/src/node_modules/@bonobo/ui && bun install
-```
 
 **Never use `bun link`** — it installs duplicate Vite/etc. into `src/node_modules` and breaks the workspace. Only `ln -sfn` is safe.
+
+**Symlink gets removed on `bun install`** — When you run `bun install` (e.g., after updating a dependency), the symlink is replaced with the published version from the registry. If HMR stops working after an install, restore the symlink:
+```bash
+ln -sfn ~/bonobo-ui ~/bonobo-terminal/src/node_modules/@bonobo/ui
+```
 
 **`vite build` refuses if `@bonobo/ui` is symlinked** — intentional safety guard so unpublished code can't ship to production.
 

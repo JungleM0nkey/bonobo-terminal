@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Select, Badge, Group } from "@mantine/core";
+import { Select } from "@bonobo/ui";
+import { Badge, Group } from "@bonobo/ui";
 import { formatRelativeTime } from "@bonobo/ui";
 import { listReleases, type ResolveMode, type ReleaseSummary } from "./remoteResolver";
 

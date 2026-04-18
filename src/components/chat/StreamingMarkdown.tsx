@@ -1,5 +1,6 @@
 import { StreamingMarkdown as BaseStreamingMarkdown } from "@bonobo/ui";
 import { useUIStore } from "../../stores/uiStore.js";
+import { useSettingsStore } from "../../stores/settingsStore.js";
 import "./codeBlockOverrides.css";
 
 const showToast = (msg: string) => useUIStore.getState().showToast(msg);
@@ -118,7 +119,7 @@ interface StreamingMarkdownProps {
 
 export function StreamingMarkdown({ content, isStreaming = false }: StreamingMarkdownProps) {
   const openDiagramPanel = useUIStore((s) => s.openDiagramPanel);
-  const codeWordWrap = useUIStore((s) => s.codeWordWrap);
+  const codeWordWrap = useSettingsStore((s) => s.codeWordWrap);
   const sendToTerminal = useUIStore((s) => s.sendToTerminal);
 
   return (

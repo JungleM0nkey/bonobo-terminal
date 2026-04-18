@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
-import { Group, Text } from "@mantine/core";
+import { Group, Text } from "@bonobo/ui";
 import { IconDownload } from "@tabler/icons-react";
 import { useDownloads } from "../../hooks/useDownloads";
 import { formatBytes, Scrollbar } from "@bonobo/ui";
@@ -50,10 +50,13 @@ export function DownloadsView({ addModalOpen = false, onAddModalClose, onHandleR
     }
   }, [showToast]);
 
-  const handleOpenDump = useCallback(async (id: string, _filename: string) => {
+  const handleOpenDump = useCallback(async (id: string, filename: string) => {
     try {
       const data = await fetchDumpContent(id);
-      openHtmlPreview(JSON.stringify(data, null, 2), "json", id);
+      const isJsonFile = filename.toLowerCase().match(/\.(json|jsonl)$/);
+      const content = isJsonFile ? JSON.stringify(data, null, 2) : String(data);
+      const language = isJsonFile ? "json" : "text";
+      openHtmlPreview(content, language, id);
     } catch {
       // silently ignore fetch failures
     }
@@ -119,7 +122,7 @@ export function DownloadsView({ addModalOpen = false, onAddModalClose, onHandleR
       <Scrollbar className={classes.list}>
         {downloads.length === 0 ? (
           <div className={classes.empty}>
-            <IconDownload size={32} color="var(--mantine-color-dimmed)" />
+            <IconDownload size={32} color="var(--bonobo-color-dimmed)" />
             <Text size="sm" c="dimmed">No downloads</Text>
             <Text size="xs" c="dimmed">Use the + button or /download command</Text>
           </div>
@@ -133,6 +136,7 @@ export function DownloadsView({ addModalOpen = false, onAddModalClose, onHandleR
               onCancel={handleAnimatedDelete}
               onCopyPath={handleCopyPath}
               onOpenDump={handleOpenDump}
+              onOpenFile={handleOpenDump}
               active={activeItemId === item.id}
               deleting={deletingSet.has(item.id)}
               onAnimationEnd={() => handleDeleteAnimationDone(item.id)}

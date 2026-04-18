@@ -1,0 +1,31 @@
+# Console errors/warnings observed during regression capture
+
+## 2 errors (both hydration / markup)
+
+### msgid=196 — React hydration warning
+In HTML, <button> cannot be a descendant of <button>.
+Location: Settings drawer > Infrastructure section > SettingSectionAddBtn
+Trace snippet:
+  NotificationsHost > App > AppLayout > AppShellRoot
+    SettingsDrawer > Drawer > _drawer_... > _content_...
+      SettingSection icon={Server} title="Infrastructure" collapsible
+        <button class="_header_6f6sj_18" data-collapsible>
+          <span class="_headerActions">
+            SettingSectionAddBtn
+              <button class="_headerAddBtn_6f6sj_79" title="Add server">
+
+Root cause: SettingSection renders its header as <button> (for collapse toggle),
+but also puts an action button (SettingSectionAddBtn) inside that header. The
+nested buttons are invalid HTML and break React 19 hydration.
+
+### msgid=197 — Same as above, general form
+<button> cannot contain a nested button.
+
+Note: these are library-shipped components (@bonobo/ui SettingSection + SettingSectionAddBtn).
+Out of scope for Wave 2 token migration, but worth fixing in @bonobo/ui@0.7.1.
+
+## No console messages referencing:
+- CSS custom property errors
+- Module federation / loadRemote failures
+- Network 401/403
+- Vite HMR failures

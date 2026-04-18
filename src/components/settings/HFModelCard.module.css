@@ -1,0 +1,94 @@
+.card {
+  background: var(--bonobo-color-dark-8);
+  border: 1px solid var(--bonobo-color-border);
+  transition: border-color 80ms ease;
+}
+
+.card:hover {
+  border-color: var(--bonobo-border-strong);
+}
+
+.main {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.info {
+  flex: 1;
+  min-width: 0;
+}
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.modelId {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--bonobo-color-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gatedBadge {
+  flex-shrink: 0;
+}
+
+.author {
+  font-size: 10px;
+  margin-top: 1px;
+}
+
+.meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.stat {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--bonobo-color-dimmed);
+  white-space: nowrap;
+}
+
+.chevron {
+  color: var(--bonobo-color-dimmed);
+  margin-left: 2px;
+}
+
+.badges {
+  padding: 0 10px 6px;
+  flex-wrap: wrap;
+}
+
+.quantBadge {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.03em;
+  background: color-mix(in srgb, var(--bonobo-color-teal-9) 20%, transparent);
+  color: var(--bonobo-color-teal-4);
+  border: none;
+}
+
+.pipelineBadge {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  background: color-mix(in srgb, var(--bonobo-color-dark-3) 60%, transparent);
+  color: var(--bonobo-color-dimmed);
+  border: none;
+  text-transform: lowercase;
+}

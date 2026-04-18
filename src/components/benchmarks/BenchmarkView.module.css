@@ -13,7 +13,7 @@
   align-items: center;
   gap: 8px;
   padding: 6px 12px;
-  border-bottom: 1px solid var(--mantine-color-default-border);
+  border-bottom: 1px solid var(--bonobo-color-border);
   flex-shrink: 0;
 }
 
@@ -25,8 +25,8 @@
   padding: 4px 10px;
   border: var(--border-default);
   border-radius: 2px;
-  background: var(--mantine-color-dark-7);
-  color: var(--mantine-color-dimmed);
+  background: var(--bonobo-color-dark-7);
+  color: var(--bonobo-color-dimmed);
   cursor: pointer;
   font-family: var(--font-mono);
   font-size: 10px;
@@ -38,14 +38,14 @@
 }
 
 .modeBtn:hover {
-  color: var(--mantine-color-text);
-  background: var(--mantine-color-dark-6);
+  color: var(--bonobo-color-text);
+  background: var(--bonobo-color-dark-6);
 }
 
 .modeBtnActive {
-  color: var(--mantine-color-text);
-  background: var(--mantine-color-dark-5);
-  border-color: color-mix(in srgb, var(--mantine-primary-color-filled) 40%, var(--mantine-color-default-border));
+  color: var(--bonobo-color-text);
+  background: var(--bonobo-color-dark-5);
+  border-color: color-mix(in srgb, var(--bonobo-color-blue-6) 40%, var(--bonobo-color-border));
 }
 
 .modeBtnDisabled {
@@ -61,8 +61,8 @@
   padding: 4px 10px;
   border: var(--border-default);
   border-radius: 2px;
-  background: var(--mantine-color-dark-7);
-  color: var(--mantine-color-teal-4);
+  background: var(--bonobo-color-dark-7);
+  color: var(--bonobo-color-teal-4);
   cursor: pointer;
   font-family: var(--font-mono);
   font-size: 10px;
@@ -75,16 +75,16 @@
 }
 
 .runBtn:hover {
-  background: var(--mantine-color-dark-6);
-  color: var(--mantine-color-teal-3);
+  background: var(--bonobo-color-dark-6);
+  color: var(--bonobo-color-teal-3);
 }
 
 .runBtnCancel {
-  color: var(--mantine-color-red-4);
+  color: var(--bonobo-color-red-4);
 }
 
 .runBtnCancel:hover {
-  color: var(--mantine-color-red-3);
+  color: var(--bonobo-color-red-3);
 }
 
 /* ── Mode description ─────────────────────────────────────── */
@@ -93,8 +93,8 @@
   padding: 2px 12px 4px;
   font-family: var(--font-mono);
   font-size: 10px;
-  color: var(--mantine-color-dimmed);
-  border-bottom: 1px solid var(--mantine-color-default-border);
+  color: var(--bonobo-color-dimmed);
+  border-bottom: 1px solid var(--bonobo-color-border);
   flex-shrink: 0;
 }
 
@@ -103,27 +103,27 @@
 .progressBar {
   flex-shrink: 0;
   padding: 4px 12px 6px;
-  border-bottom: 1px solid var(--mantine-color-default-border);
+  border-bottom: 1px solid var(--bonobo-color-border);
 }
 
 .progressLabel {
   font-family: var(--font-mono);
   font-size: 10px;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   margin-bottom: 3px;
 }
 
 .progressTrack {
   width: 100%;
   height: 3px;
-  background: var(--mantine-color-dark-5);
+  background: var(--bonobo-color-dark-5);
   border-radius: 1px;
   overflow: hidden;
 }
 
 .progressFill {
   height: 100%;
-  background: var(--mantine-color-cyan-5);
+  background: var(--bonobo-color-cyan-5);
   transition: width 300ms ease;
 }
 
@@ -144,10 +144,10 @@
   align-items: center;
   gap: 8px;
   padding: 5px 12px;
-  border-bottom: 1px solid var(--mantine-color-default-border);
+  border-bottom: 1px solid var(--bonobo-color-border);
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--mantine-color-text);
+  color: var(--bonobo-color-text);
 
   &:last-child {
     border-bottom: none;
@@ -160,7 +160,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
 }
 
 .resultDot {
@@ -171,21 +171,21 @@
 }
 
 .resultDot[data-status="pass"] {
-  background: var(--mantine-color-teal-5);
+  background: var(--bonobo-color-teal-5);
 }
 
 .resultDot[data-status="fail"] {
-  background: var(--mantine-color-red-5);
+  background: var(--bonobo-color-red-5);
 }
 
 .resultDot[data-status="pending"] {
-  background: var(--mantine-color-gray-6);
+  background: var(--bonobo-color-dark-6);
 }
 
 .resultTag {
   font-family: var(--font-mono);
   font-size: 10px;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   flex-shrink: 0;
   min-width: 48px;
   text-align: right;
@@ -203,13 +203,13 @@
 }
 
 .resultMode[data-mode="native"] {
-  color: var(--mantine-color-cyan-4);
-  background: color-mix(in srgb, var(--mantine-color-cyan-9) 20%, transparent);
+  color: var(--bonobo-color-cyan-4);
+  background: color-mix(in srgb, var(--bonobo-color-cyan-9) 20%, transparent);
 }
 
 .resultMode[data-mode="xml"] {
-  color: var(--mantine-color-violet-4);
-  background: color-mix(in srgb, var(--mantine-color-violet-9) 20%, transparent);
+  color: var(--bonobo-color-violet-4);
+  background: color-mix(in srgb, var(--bonobo-color-violet-9) 20%, transparent);
 }
 
 /* ── Compare delta indicators ─────────────────────────────── */
@@ -223,15 +223,15 @@
 }
 
 .deltaPositive {
-  color: var(--mantine-color-teal-5);
+  color: var(--bonobo-color-teal-5);
 }
 
 .deltaNegative {
-  color: var(--mantine-color-red-5);
+  color: var(--bonobo-color-red-5);
 }
 
 .deltaNeutral {
-  color: var(--mantine-color-gray-6);
+  color: var(--bonobo-color-dark-6);
 }
 
 /* ── Compare section header ───────────────────────────────── */
@@ -241,19 +241,19 @@
   align-items: center;
   gap: 8px;
   padding: 4px 12px;
-  border-bottom: 1px solid var(--mantine-color-default-border);
+  border-bottom: 1px solid var(--bonobo-color-border);
   font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.5px;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
 }
 
 .compareRow {
   animation: resultFadeIn 150ms ease-out;
-  border-left: 2px solid var(--mantine-color-dark-4);
-  border-bottom: 1px solid var(--mantine-color-default-border);
+  border-left: 2px solid var(--bonobo-color-dark-4);
+  border-bottom: 1px solid var(--bonobo-color-border);
   padding: 4px 12px 4px 10px;
 
   &:last-child {
@@ -264,7 +264,7 @@
 .compareTestName {
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--mantine-color-text);
+  color: var(--bonobo-color-text);
   margin-bottom: 2px;
 }
 
@@ -286,11 +286,11 @@
   align-items: center;
   gap: 8px;
   padding: 5px 12px;
-  border-bottom: 1px solid var(--mantine-color-default-border);
+  border-bottom: 1px solid var(--bonobo-color-border);
   flex-shrink: 0;
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
 }
 
 .summaryLabel {
@@ -305,18 +305,18 @@
 .historySection {
   flex-shrink: 0;
   max-height: 180px;
-  border-top: 1px solid var(--mantine-color-default-border);
+  border-top: 1px solid var(--bonobo-color-border);
 }
 
 .historyHeader {
   padding: 4px 12px;
-  border-bottom: 1px solid var(--mantine-color-default-border);
+  border-bottom: 1px solid var(--bonobo-color-border);
   font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.5px;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
 }
 
 .historyItem {
@@ -324,14 +324,14 @@
   align-items: center;
   gap: 8px;
   padding: 4px 12px;
-  border-bottom: 1px solid var(--mantine-color-default-border);
+  border-bottom: 1px solid var(--bonobo-color-border);
   cursor: default;
   transition: background 40ms ease;
 
   &:hover {
     background: light-dark(
-      var(--mantine-color-gray-0),
-      var(--mantine-color-dark-5)
+      var(--bonobo-color-dark-0),
+      var(--bonobo-color-dark-5)
     );
   }
 
@@ -343,7 +343,7 @@
 .historyModel {
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--mantine-color-text);
+  color: var(--bonobo-color-text);
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -354,7 +354,7 @@
 .historyMeta {
   font-family: var(--font-mono);
   font-size: 10px;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   flex-shrink: 0;
 }
 
@@ -367,7 +367,7 @@
   border: none;
   border-radius: 2px;
   background: transparent;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   cursor: pointer;
   opacity: 0;
   transition: opacity 40ms ease, color 40ms ease;
@@ -380,7 +380,7 @@
 
 .historyDelete:hover {
   opacity: 1 !important;
-  color: var(--mantine-color-red-5);
+  color: var(--bonobo-color-red-5);
 }
 
 /* ── Empty state ──────────────────────────────────────────── */
@@ -397,11 +397,11 @@
 /* ── Error block ──────────────────────────────────────────── */
 
 .errorBar {
-  border-left: 2px solid var(--mantine-color-red-5);
-  background: color-mix(in srgb, var(--mantine-color-dark-6) 90%, var(--mantine-color-red-9));
+  border-left: 2px solid var(--bonobo-color-red-5);
+  background: color-mix(in srgb, var(--bonobo-color-dark-6) 90%, var(--bonobo-color-red-9));
   padding: 4px 12px 4px 10px;
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--mantine-color-red-4);
+  color: var(--bonobo-color-red-4);
   flex-shrink: 0;
 }

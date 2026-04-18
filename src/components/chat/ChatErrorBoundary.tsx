@@ -1,5 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
-import { Stack, Text } from "@mantine/core";
+import { Stack, Text } from "@bonobo/ui";
 
 interface Props {
   children: ReactNode;

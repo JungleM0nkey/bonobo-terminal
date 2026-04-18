@@ -1,4 +1,4 @@
-import { useState, type ReactNode, type CSSProperties } from "react";
+import { useId, useState, type KeyboardEvent, type ReactNode, type CSSProperties } from "react";
 import { IconChevronRight } from "@tabler/icons-react";
 import classes from "./SettingSection.module.css";
 
@@ -24,8 +24,17 @@ export function SettingSection({
 }: SettingSectionProps) {
   const [open, setOpen] = useState(defaultOpen);
   const isOpen = !collapsible || open;
+  const bodyId = useId();
 
-  const headerContent = (
+  const toggle = () => setOpen((o) => !o);
+  const onHeaderKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      toggle();
+    }
+  };
+
+  const headerInner = (
     <>
       {collapsible && (
         <IconChevronRight size={10} className={classes.headerChevron} data-open={open || undefined} />
@@ -43,18 +52,22 @@ export function SettingSection({
   return (
     <div className={classes.section}>
       {collapsible ? (
-        <button
-          type="button"
+        <div
           className={classes.header}
           data-collapsible
-          onClick={() => setOpen((o) => !o)}
+          role="button"
+          tabIndex={0}
+          aria-expanded={open}
+          aria-controls={bodyId}
+          onClick={toggle}
+          onKeyDown={onHeaderKeyDown}
         >
-          {headerContent}
-        </button>
+          {headerInner}
+        </div>
       ) : (
-        <div className={classes.header}>{headerContent}</div>
+        <div className={classes.header}>{headerInner}</div>
       )}
-      {isOpen && children}
+      {isOpen && <div id={bodyId}>{children}</div>}
     </div>
   );
 }
@@ -62,7 +75,7 @@ export function SettingSection({
 /* ── Row primitives ──────────────────────────────────────── */
 
 interface SettingRowProps {
-  label: string;
+  label: ReactNode;
   description?: string;
   children?: ReactNode;
   onClick?: () => void;

@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { Drawer } from "@bonobo/ui";
 import {
   IconCpu,
@@ -22,9 +23,16 @@ import { AgentsPanel } from "./AgentsPanel";
 import { GeneralSettingsTab } from "./GeneralSettingsTab";
 import { KbPanel } from "./KbPanel";
 import { SettingSection, SettingSectionAddBtn } from "./SettingSection";
+import { ProfilesFooter } from "./ProfilesFooter.js";
+import { ProfilesModal } from "./ProfilesModal.js";
 import { useUIStore } from "../../stores/uiStore.js";
+import { useSettingsStore } from "../../stores/settingsStore.js";
 import { onAuthRequired } from "../../utils/events.js";
+import { HuggingFaceModelsPanel } from "./HuggingFaceModels.js";
+import { apiFetch } from "../../services/api.js";
+import { useProfileSnapshot } from "../../hooks/useProfileSnapshot.js";
 import classes from "./SettingsDrawer.module.css";
+import hfClasses from "./HuggingFaceModels.module.css";
 
 type SettingsTab = "local" | "remote" | "toolbox" | "agents" | "kb" | "general";
 
@@ -48,7 +56,6 @@ export function SettingsDrawer() {
   const [activeTab, setActiveTab] = useState<SettingsTab>("local");
   const settingsRequestedTab = useUIStore((s) => s.settingsRequestedTab);
 
-  // Apply requested tab when settings opens with a specific tab target
   useEffect(() => {
     if (settingsOpen && settingsRequestedTab) {
       const valid: SettingsTab[] = ["local", "remote", "toolbox", "agents", "kb", "general"];
@@ -64,11 +71,137 @@ export function SettingsDrawer() {
   const [sourceModalOpen, setSourceModalOpen] = useState(false);
   const [infraModalOpen, setInfraModalOpen] = useState(false);
   const [activeTriggers, setActiveTriggers] = useState<string[]>([]);
+  const [hfModelsPanelOpen, setHfModelsPanelOpen] = useState(false);
+  const hfPanelPortalRef = useRef<HTMLDivElement>(null);
+
+  // ── Config Profiles (Phase 4) ──────────────────────────────
+  const [profilesModalOpened, setProfilesModalOpened] = useState(false);
+  const [profiles, setProfiles] = useState<Array<{ id: string; name: string; description?: string; createdAt: string; updatedAt: string }>>([]);
+  const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
+  const [defaultProfileId] = useState<string | null>(null);
+  const { gatherSnapshot } = useProfileSnapshot();
+  const settings = useSettingsStore();
+
+  const loadProfiles = useCallback(async () => {
+    const data = await apiFetch("/api/profiles", { method: "GET" });
+    if (data?.ok) {
+      const body = await data.json();
+      setProfiles(body);
+    }
+    const currentResp = await apiFetch("/api/profiles/current", { method: "GET" });
+    if (currentResp?.ok) {
+      const currentBody = await currentResp.json();
+      setActiveProfileId(currentBody.activeProfileId ?? null);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (settingsOpen) {
+      loadProfiles();
+    }
+  }, [settingsOpen, loadProfiles]);
+
+  const applyProfileToFrontend = useCallback(async (result: {
+    frontend?: { terminalTheme?: string; terminalFontSize?: number; codeWordWrap?: boolean; hiddenTabs?: string[] };
+    builtinTools?: string[];
+    externalSources?: Array<{ id: string; type: string; url: string }>;
+    infrastructure?: Array<{ id: string; type: string; host: string }>;
+  }) => {
+    if (result.frontend) {
+      if (result.frontend.terminalTheme !== undefined) {
+        settings.setTerminalTheme(result.frontend.terminalTheme);
+      }
+      if (result.frontend.terminalFontSize !== undefined) {
+        settings.setTerminalFontSize(result.frontend.terminalFontSize);
+      }
+      if (result.frontend.codeWordWrap !== undefined) {
+        settings.setCodeWordWrap(result.frontend.codeWordWrap);
+      }
+    }
+    if (result.builtinTools) {
+      await apiFetch("/api/toolbox/builtin-tools", {
+        method: "PUT",
+        body: JSON.stringify({ builtinTools: result.builtinTools }),
+      });
+    }
+    if (result.externalSources) {
+      await apiFetch("/api/mcp/sources", {
+        method: "PUT",
+        body: JSON.stringify({ externalSources: result.externalSources }),
+      });
+    }
+    if (result.infrastructure) {
+      await apiFetch("/api/infrastructure", {
+        method: "PUT",
+        body: JSON.stringify({ infrastructure: result.infrastructure }),
+      });
+    }
+  }, [settings]);
+
+  const handleLoadProfile = useCallback(async (id: string) => {
+    const resp = await apiFetch(`/api/profiles/${id}/restore`, { method: "POST" });
+    if (resp?.ok) {
+      const result = await resp.json();
+      await applyProfileToFrontend(result);
+    }
+  }, [applyProfileToFrontend]);
+
+  const handleSaveProfile = useCallback(async (id: string, name: string) => {
+    const snapshot = await gatherSnapshot();
+    const resp = await apiFetch("/api/profiles", {
+      method: "POST",
+      body: JSON.stringify({ id, name, ...snapshot }),
+    });
+    if (resp?.ok) {
+      await loadProfiles();
+    }
+  }, [gatherSnapshot, loadProfiles]);
+
+  const stubOnRestore = useCallback((id: string) => {
+    handleLoadProfile(id);
+  }, [handleLoadProfile]);
+
+  const stubOnRename = useCallback(async (id: string, name: string) => {
+    await apiFetch(`/api/profiles/${id}`, {
+      method: "PUT",
+      body: JSON.stringify({ name }),
+    });
+    await loadProfiles();
+  }, [loadProfiles]);
+
+  const stubOnDuplicate = useCallback(async (id: string) => {
+    const resp = await apiFetch(`/api/profiles/${id}`, { method: "GET" });
+    if (!resp?.ok) return;
+    const profile = await resp.json();
+    const newId = `${id}-copy-${Date.now()}`;
+    await apiFetch("/api/profiles", {
+      method: "POST",
+      body: JSON.stringify({ ...profile, id: newId, name: `${profile.name} (Copy)` }),
+    });
+    await loadProfiles();
+  }, [loadProfiles]);
+
+  const stubOnDelete = useCallback(async (id: string) => {
+    await apiFetch(`/api/profiles/${id}`, { method: "DELETE" });
+    await loadProfiles();
+  }, [loadProfiles]);
+
+  const stubOnSetDefault = useCallback(async (id: string) => {
+    await apiFetch("/api/profiles/current", {
+      method: "PUT",
+      body: JSON.stringify({ id }),
+    });
+    await loadProfiles();
+  }, [loadProfiles]);
+
+  const stubOnCreate = useCallback(async (name: string) => {
+    setProfilesModalOpened(false);
+    await handleSaveProfile(name, name);
+  }, [handleSaveProfile]);
 
   const isInferenceTab = activeTab === "local" || activeTab === "remote";
   const activeInferenceTab = INFERENCE_TABS.find((t) => t.id === activeTab) ?? INFERENCE_TABS[0];
 
-  // Close dropdown on outside click
   useEffect(() => {
     if (!inferenceDropdownOpen) return;
     const handler = (e: MouseEvent) => {
@@ -89,7 +222,6 @@ export function SettingsDrawer() {
     setActiveTriggers(triggers);
   }, []);
 
-  // Open settings drawer on General tab when auth is required (401 from any API call)
   useEffect(() => {
     return onAuthRequired(() => {
       useUIStore.setState({ settingsRequestedTab: "general" });
@@ -99,8 +231,23 @@ export function SettingsDrawer() {
     });
   }, [toggleSettings]);
 
+   const hfPanel = hfPanelPortalRef.current
+    ? createPortal(
+        <div className={hfClasses.panel} style={{ display: hfModelsPanelOpen ? "flex" : "none" }}>
+          <HuggingFaceModelsPanel
+            panelOpen={hfModelsPanelOpen}
+            onPanelOpenChange={setHfModelsPanelOpen}
+          />
+        </div>,
+        hfPanelPortalRef.current
+      )
+    : null;
+
   return (
-    <Drawer
+    <>
+      <div ref={hfPanelPortalRef} />
+      {hfPanel}
+      <Drawer
       opened={settingsOpen}
       onClose={toggleSettings}
       withCloseButton={false}
@@ -116,12 +263,12 @@ export function SettingsDrawer() {
           flex: 1,
           minHeight: 0,
           padding: 0,
+          position: "relative",
         },
       }}
     >
       {/* ── Tab bar ──────────────────────────────────────── */}
       <div className={classes.tabBar}>
-        {/* Inference dropdown tab */}
         <div className={classes.tabDropdownWrap} ref={inferenceRef}>
           <button
             type="button"
@@ -172,9 +319,9 @@ export function SettingsDrawer() {
       </div>
 
       {/* ── Tab content ──────────────────────────────────── */}
-      <div className={`${classes.content} bonobo-scrollbar-thin`}>
-        {activeTab === "local" && <ModelPanel mode="local" />}
-        {activeTab === "remote" && <ModelPanel mode="remote" />}
+      <div className={`${classes.content} bonobo-scrollbar-thin`} style={{ position: "relative" }}>
+        {activeTab === "local" && <ModelPanel mode="local" onHfModelsPanelOpenChange={setHfModelsPanelOpen} />}
+        {activeTab === "remote" && <ModelPanel mode="remote" onHfModelsPanelOpenChange={setHfModelsPanelOpen} />}
 
         {activeTab === "toolbox" && (
           <>
@@ -228,6 +375,30 @@ export function SettingsDrawer() {
 
         {activeTab === "general" && <GeneralSettingsTab />}
       </div>
+
+      {/* ── Profiles footer (always visible) ──────────────── */}
+      <ProfilesFooter
+        activeProfileId={activeProfileId}
+        profiles={profiles.map((p) => ({ id: p.id, name: p.name }))}
+        onLoadProfile={handleLoadProfile}
+        onOpenModal={() => setProfilesModalOpened(true)}
+      />
+
+      {/* ── Profiles modal ─────────────────────────────────── */}
+      <ProfilesModal
+        opened={profilesModalOpened}
+        onClose={() => setProfilesModalOpened(false)}
+        profiles={profiles}
+        activeProfileId={activeProfileId}
+        defaultProfileId={defaultProfileId}
+        onRestore={stubOnRestore}
+        onRename={stubOnRename}
+        onDuplicate={stubOnDuplicate}
+        onDelete={stubOnDelete}
+        onSetDefault={stubOnSetDefault}
+        onCreate={stubOnCreate}
+      />
     </Drawer>
+    </>
   );
 }

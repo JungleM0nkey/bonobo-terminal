@@ -11,7 +11,7 @@ export type { ScreenshotEntry } from "@bonobo/ui";
 function getScreenshotOptions() {
   const computedStyle = getComputedStyle(document.documentElement);
   const backgroundColor =
-    computedStyle.getPropertyValue("--mantine-color-body").trim() || "#1a1b1e";
+    computedStyle.getPropertyValue("--bonobo-color-body").trim() || "#1a1b1e";
 
   const filter = (node: HTMLElement) => {
     if (node.dataset?.screenshotHide !== undefined) return false;

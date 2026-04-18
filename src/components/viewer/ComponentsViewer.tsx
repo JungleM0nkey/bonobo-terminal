@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { Skeleton, Stack } from "@mantine/core";
+import { Skeleton, Stack } from "@bonobo/ui";
 import { PageHeader, SplitPaneShell, ErrorBlock } from "@bonobo/ui";
 import { ViewerSidebar } from "./ViewerSidebar";
 import { ComponentPage } from "./ComponentPage";

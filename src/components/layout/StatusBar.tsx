@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo } from "react";
-import { ActionIcon, Group, Tooltip } from "@mantine/core";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ActionIcon, Group, Tooltip } from "@bonobo/ui";
 import {
   IconBook2,
   IconDownload,
@@ -78,20 +78,42 @@ export function StatusBar() {
   const toggleSettings = useUIStore((s) => s.toggleSettings);
   const { proxyActive } = useVpnGateway();
 
+  const [recordingElapsed, setRecordingElapsed] = useState(0);
+
+  useEffect(() => {
+    if (!recording) {
+      setRecordingElapsed(0);
+      return;
+    }
+    const start = Date.now();
+    const tick = () => setRecordingElapsed(Math.floor((Date.now() - start) / 1000));
+    tick();
+    const interval = setInterval(tick, 1000);
+    return () => clearInterval(interval);
+  }, [recording]);
+
+  const formatDuration = (seconds: number) => {
+    const h = Math.floor(seconds / 3600);
+    const m = Math.floor((seconds % 3600) / 60);
+    const s = seconds % 60;
+    if (h > 0) return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+    return `${m}:${String(s).padStart(2, "0")}`;
+  };
+
   const handleToggleRecording = useCallback(async () => {
     if (recording) {
       try {
         await stopRecording();
-      } finally {
+      } catch {
         useUIStore.getState().setRecording(false);
       }
       return;
     }
     try {
-      await startRecording(() => useUIStore.getState().setRecording(false));
+      await startRecording();
       useUIStore.getState().setRecording(true);
-    } catch {
-      // User cancelled the permission prompt or error
+    } catch (err) {
+      useUIStore.getState().setRecording(false);
     }
   }, [recording]);
 
@@ -110,7 +132,9 @@ export function StatusBar() {
     ? `remote: ${presetProvider ?? "api"}`
     : llamaStatus === "running"
       ? "local: ik_llama.cpp"
-      : statusLabel;
+      : llamaStatus === "stopped"
+        ? null
+        : statusLabel;
   const statusTooltip = presetIsRemote
     ? `Remote API: ${presetLabel}`
     : llamaError
@@ -118,13 +142,15 @@ export function StatusBar() {
       : `${statusLabel}${presetLabel ? ` (${presetLabel})` : ""}`;
 
   return (
-    <Group gap="md" className={classes.root}>
-      <Tooltip label={statusTooltip} withArrow>
-        <span className={classes.tag}>
-          <span className={classes.dot} data-color={statusColor} />
-          {displayLabel}
-        </span>
-      </Tooltip>
+    <Group gap="md" align="center" className={classes.root}>
+      {displayLabel && (
+        <Tooltip label={statusTooltip} withArrow>
+          <span className={classes.tag}>
+            <span className={classes.dot} data-color={statusColor} />
+            {displayLabel}
+          </span>
+        </Tooltip>
+      )}
       {isStreaming && (
         <span className={classes.tag}>
           <span className={classes.dot} data-color="green" />
@@ -193,6 +219,7 @@ export function StatusBar() {
             {recording ? <IconPlayerStop size={14} stroke={1.5} /> : <IconScreenShare size={14} stroke={1.5} />}
           </ActionIcon>
         </Tooltip>
+        {recording && <span className={classes.label}>{formatDuration(recordingElapsed)}</span>}
         <Tooltip label={proxyActive ? "VPN proxy: ON" : "VPN proxy: OFF"} withArrow>
           <ActionIcon
             variant="subtle"

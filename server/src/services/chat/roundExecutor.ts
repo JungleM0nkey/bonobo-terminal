@@ -183,6 +183,49 @@ export async function executeRound(
     return { hasToolCalls: false, assistantContent: "", roundUsage: null, streamDone: true, finishReason: "error" };
   }
 
+  // --- Throttled tool_call_delta emission (~80ms, mirrors content flush cadence) ---
+  // Buffers the latest partial value per tool call id (full accumulated value).
+  // Cancelled when tool_calls completes — that event carries the final args
+  // and supersedes any in-flight delta. The `cancelled` flag also short-
+  // circuits an in-flight async flush, so a delta can't arrive after tool_calls.
+  const argDeltaBuffer = new Map<
+    string,
+    { name: string; argName: "content" | "script" | "code"; partial: string }
+  >();
+  let argDeltaTimer: ReturnType<typeof setTimeout> | null = null;
+  let argDeltaCancelled = false;
+  const flushArgDeltas = async () => {
+    argDeltaTimer = null;
+    if (argDeltaCancelled || argDeltaBuffer.size === 0) return;
+    const snapshot = Array.from(argDeltaBuffer.entries());
+    for (const [id, p] of snapshot) {
+      if (argDeltaCancelled) return;
+      await writeSSE(
+        JSON.stringify({
+          type: "tool_call_delta",
+          tool_call_id: id,
+          name: p.name,
+          arg: p.argName,
+          partial: p.partial,
+        }),
+      );
+    }
+  };
+  const scheduleArgDeltaFlush = () => {
+    if (argDeltaTimer !== null || argDeltaCancelled) return;
+    argDeltaTimer = setTimeout(() => {
+      void flushArgDeltas();
+    }, 80);
+  };
+  const cancelArgDeltaFlush = () => {
+    argDeltaCancelled = true;
+    if (argDeltaTimer !== null) {
+      clearTimeout(argDeltaTimer);
+      argDeltaTimer = null;
+    }
+    argDeltaBuffer.clear();
+  };
+
   // --- Read the SSE stream via the extracted reader ---
   let streamResult;
   try {
@@ -203,7 +246,17 @@ export async function executeRound(
             JSON.stringify({ type: "thinking", content: delta }),
           );
         },
+        onToolCallArgDelta: async (deltas) => {
+          for (const d of deltas) {
+            argDeltaBuffer.set(d.id, { name: d.name, argName: d.argName, partial: d.partial });
+          }
+          scheduleArgDeltaFlush();
+        },
         onToolCallsComplete: async (toolCalls, _interceptor, contentSoFar) => {
+          // Cancel any pending streaming-arg flush — the final tool_calls
+          // event below carries the complete arguments and supersedes deltas.
+          cancelArgDeltaFlush();
+
           // Roll back content from this tool-call round.  The content was
           // streamed live to the client (for real-time display) but should
           // NOT persist in the final message — it often contains leaked tool
@@ -312,6 +365,7 @@ export async function executeRound(
       { startInThinking: context.thinkInTemplate },
     );
   } catch (readErr) {
+    cancelArgDeltaFlush(); // ensure no orphan timer survives an error
     roundAbortCtrl.abort(readErr); // Actively close the fetch connection on any error
     const errorResult = await classifyAndReportStreamError(
       readErr, state, null, "", isRemote,
