@@ -4,7 +4,7 @@
  */
 
 import { type MutableRefObject, useCallback, useEffect, useState } from "react";
-import { ActionIcon, Text, TextInput, Tooltip, notify } from "@bonobo/ui";
+import { ActionIcon, Button, Modal, Text, TextInput, Tooltip, notify } from "@bonobo/ui";
 import {
   IconFolderCode,
   IconFolder,
@@ -14,12 +14,12 @@ import {
   IconX,
   IconSearch,
 } from "@tabler/icons-react";
-import { ModalPortal } from "@bonobo/ui";
 import { useProjects } from "../../hooks/useProjects";
 import { ProjectDetail } from "./ProjectDetail";
 import { CreateProjectModal } from "./CreateProjectModal";
 import type { ProjectSummary } from "../../services/projectApi";
 import classes from "./ProjectsView.module.css";
+import actions from "../../styles/modalActions.module.css";
 
 interface Props {
   onCreateRef?: MutableRefObject<(() => void) | null>;
@@ -219,29 +219,22 @@ export function ProjectsView({ onCreateRef }: Props) {
       />
 
       {/* Delete confirmation modal */}
-      <ModalPortal open={deleteTarget !== null} onClose={() => setDeleteTarget(null)}>
-        <div className={classes.modal}>
-          <div className={classes.modalHeader}>
-            <span className={classes.modalTitle}>Delete project</span>
-            <button type="button" className={classes.modalClose} onClick={() => setDeleteTarget(null)}>
-              <IconX size={12} />
-            </button>
-          </div>
-          <div className={classes.modalBody}>
-            <div className={classes.modalWarning}>
-              Delete "{projects.find((p) => p.id === deleteTarget)?.name || "Untitled"}"? All tracked files and scripts will be unlinked. This cannot be undone.
-            </div>
-          </div>
-          <div className={classes.modalActions}>
-            <button type="button" className={classes.modalBtnCancel} onClick={() => setDeleteTarget(null)}>
-              Cancel
-            </button>
-            <button type="button" className={classes.modalBtnDanger} onClick={handleConfirmDelete}>
-              Delete
-            </button>
+      <Modal
+        opened={deleteTarget !== null}
+        onClose={() => setDeleteTarget(null)}
+        title="Delete project"
+        size="sm"
+      >
+        <div className={classes.modalBody}>
+          <div className={classes.modalWarning}>
+            Delete "{projects.find((p) => p.id === deleteTarget)?.name || "Untitled"}"? All tracked files and scripts will be unlinked. This cannot be undone.
           </div>
         </div>
-      </ModalPortal>
+        <div className={actions.actions}>
+          <Button variant="subtle" onClick={() => setDeleteTarget(null)}>Cancel</Button>
+          <Button variant="filled" className={actions.dangerButton} onClick={handleConfirmDelete}>Delete</Button>
+        </div>
+      </Modal>
     </div>
   );
 }
