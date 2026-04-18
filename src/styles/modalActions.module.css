@@ -1,0 +1,10 @@
+/* Modal footer button row layout. Use with <Modal> + <Button> from @bonobo/ui.
+   Buttons themselves are <Button>, not styled here.
+   Extracted from per-site .modalActions blocks (10 sites, identical layout). */
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 0 14px 14px;
+}
