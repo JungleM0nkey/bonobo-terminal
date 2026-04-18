@@ -14,6 +14,29 @@ export type ChainBindings = Record<string, (...args: unknown[]) => unknown> & {
   listTools: () => string;
 };
 
+export interface ChainState {
+  chainId: string;
+  approveAllRemaining: boolean;
+  rejected: boolean;
+  rejectedTool?: string;
+  workerRef?: Worker;
+}
+
+export function createChainState(): ChainState {
+  return {
+    chainId: crypto.randomUUID(),
+    approveAllRemaining: false,
+    rejected: false,
+  };
+}
+
+export class ApprovalRejectedError extends Error {
+  constructor(public readonly toolName: string) {
+    super(`User rejected inner call to ${toolName}`);
+    this.name = "ApprovalRejectedError";
+  }
+}
+
 /**
  * Build async proxy closures for every registered built-in tool and every
  * connected MCP tool, plus a listTools() discovery helper.
@@ -23,8 +46,10 @@ export type ChainBindings = Record<string, (...args: unknown[]) => unknown> & {
  */
 export function buildToolBindings(
   convId: string,
+  state: ChainState,
   onProgress?: (msg: string) => void,
 ): ChainBindings {
+  void state;
   const bindings: ChainBindings = {} as ChainBindings;
 
   // Built-in tool proxies (exclude exec_tool_chain itself — a chain cannot nest
@@ -100,10 +125,11 @@ export async function runChain(
   code: string,
   bindings: ChainBindings,
   timeoutMs: number,
+  state: ChainState,
 ): Promise<string> {
   if (USE_WORKER) {
     try {
-      return await runChainWithWorker(convId, code, bindings, timeoutMs);
+      return await runChainWithWorker(convId, code, bindings, timeoutMs, state);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       if (
@@ -112,12 +138,12 @@ export async function runChain(
         msg.includes("Worker error") ||
         msg.includes("Worker exited with code")
       ) {
-        return runChainMainThread(code, bindings, timeoutMs);
+        return runChainMainThread(code, bindings, timeoutMs, state);
       }
       throw err;
     }
   }
-  return runChainMainThread(code, bindings, timeoutMs);
+  return runChainMainThread(code, bindings, timeoutMs, state);
 }
 
 async function runChainWithWorker(
@@ -125,6 +151,7 @@ async function runChainWithWorker(
   code: string,
   bindings: ChainBindings,
   timeoutMs: number,
+  state: ChainState,
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     let worker: Worker;
@@ -140,6 +167,7 @@ async function runChainWithWorker(
         type: "module",
         workerData: { code, timeoutMs },
       } as any);
+      state.workerRef = worker;
     } catch (err) {
       throw new Error(`Failed to create worker: ${getErrorMessage(err)}`);
     }
@@ -216,7 +244,9 @@ function runChainMainThread(
   code: string,
   bindings: ChainBindings,
   timeoutMs: number,
+  state: ChainState,
 ): Promise<string> {
+  void state;
   const paramNames = Object.keys(bindings);
   const paramValues = Object.values(bindings);
 

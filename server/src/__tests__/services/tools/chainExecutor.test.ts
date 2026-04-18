@@ -1,9 +1,13 @@
 import { describe, it, expect } from "bun:test";
-import { runChain, buildToolBindings } from "../../../services/tools/chainExecutor.js";
+import { runChain, buildToolBindings, createChainState } from "../../../services/tools/chainExecutor.js";
 import { getRiskTier } from "../../../services/tools/commandRisk.js";
 import type { ChainBindings } from "../../../services/tools/chainExecutor.js";
 
 const TEST_CONV_ID = "test-conv-id";
+
+function makeState() {
+  return createChainState();
+}
 
 function makeFakeBindings(overrides: Partial<ChainBindings> = {}): ChainBindings {
   return {
@@ -16,17 +20,17 @@ function makeFakeBindings(overrides: Partial<ChainBindings> = {}): ChainBindings
 
 describe("runChain", () => {
   it("returns the string value passed to return", async () => {
-    const result = await runChain(TEST_CONV_ID, 'return "hello world";', makeFakeBindings(), 5000);
+    const result = await runChain(TEST_CONV_ID, 'return "hello world";', makeFakeBindings(), 5000, makeState());
     expect(result).toBe("hello world");
   });
 
   it("coerces non-string return value to string", async () => {
-    const result = await runChain(TEST_CONV_ID, "return 42;", makeFakeBindings(), 5000);
+    const result = await runChain(TEST_CONV_ID, "return 42;", makeFakeBindings(), 5000, makeState());
     expect(result).toBe("42");
   });
 
   it("returns empty string for null/undefined return", async () => {
-    const result = await runChain(TEST_CONV_ID, "return null;", makeFakeBindings(), 5000);
+    const result = await runChain(TEST_CONV_ID, "return null;", makeFakeBindings(), 5000, makeState());
     expect(result).toBe("");
   });
 
@@ -35,7 +39,7 @@ describe("runChain", () => {
     const bindings = makeFakeBindings({
       read_file: async () => { called = true; return "data"; },
     });
-    await runChain(TEST_CONV_ID, 'await read_file({}); return "done";', bindings, 5000);
+    await runChain(TEST_CONV_ID, 'await read_file({}); return "done";', bindings, 5000, makeState());
     expect(called).toBe(true);
   });
 
@@ -45,6 +49,7 @@ describe("runChain", () => {
       'const r = await read_file({}); return r;',
       makeFakeBindings(),
       5000,
+      makeState(),
     );
     expect(result).toBe("file content");
   });
@@ -56,6 +61,7 @@ describe("runChain", () => {
        return a + "|" + b;`,
       makeFakeBindings(),
       5000,
+      makeState(),
     );
     expect(result).toBe("file content|command output");
   });
@@ -67,6 +73,7 @@ describe("runChain", () => {
         "await new Promise(r => setTimeout(r, 2000)); return 'done';",
         makeFakeBindings(),
         50,
+        makeState(),
       )
     ).rejects.toThrow("timed out");
   });
@@ -75,7 +82,7 @@ describe("runChain", () => {
     it("forcibly terminates a synchronous while(true) loop via worker.terminate()", async () => {
       const start = Date.now();
       await expect(
-        runChain(TEST_CONV_ID, "while(true){}", makeFakeBindings(), 100)
+        runChain(TEST_CONV_ID, "while(true){}", makeFakeBindings(), 100, makeState())
       ).rejects.toThrow("timed out");
       const elapsed = Date.now() - start;
       expect(elapsed).toBeLessThan(500);
@@ -84,7 +91,7 @@ describe("runChain", () => {
 
   it("propagates errors thrown inside the chain", async () => {
     await expect(
-      runChain(TEST_CONV_ID, 'throw new Error("boom");', makeFakeBindings(), 5000)
+      runChain(TEST_CONV_ID, 'throw new Error("boom");', makeFakeBindings(), 5000, makeState())
     ).rejects.toThrow("boom");
   });
 
@@ -93,7 +100,7 @@ describe("runChain", () => {
       read_file: async () => { throw new Error("tool failed"); },
     });
     await expect(
-      runChain(TEST_CONV_ID, 'await read_file({}); return "ok";', bindings, 5000)
+      runChain(TEST_CONV_ID, 'await read_file({}); return "ok";', bindings, 5000, makeState())
     ).rejects.toThrow("tool failed");
   });
 
@@ -103,6 +110,7 @@ describe("runChain", () => {
       "return listTools();",
       makeFakeBindings(),
       5000,
+      makeState(),
     );
     expect(typeof result).toBe("string");
     expect(result.length).toBeGreaterThan(0);
@@ -220,6 +228,7 @@ describe("Phase 4: MCP tool routing through tryMcpTool", () => {
       "return await mcp_fake_tool({ url: 'test' });",
       fakeBindings,
       5000,
+      makeState(),
     );
 
     expect(tryMcpToolCalled).toBe(true);
@@ -260,6 +269,7 @@ describe("Phase 4: MCP tool routing through tryMcpTool", () => {
       "return await mcp_uncached_tool({ query: 'test' });",
       fakeBindings,
       5000,
+      makeState(),
     );
 
     expect(fallbackCalled).toBe(true);
@@ -283,6 +293,7 @@ describe("Phase 4: MCP tool routing through tryMcpTool", () => {
       "return await mcp_dispatch_tool({});",
       fakeBindings,
       5000,
+      makeState(),
     );
 
     expect(typeof result).toBe("string");

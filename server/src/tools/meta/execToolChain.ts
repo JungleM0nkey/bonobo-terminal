@@ -1,6 +1,6 @@
 import { registerTool } from "../../services/tools/toolExecutor.js";
 import { scanCode } from "../../services/tools/chainScanner.js";
-import { buildToolBindings, runChain } from "../../services/tools/chainExecutor.js";
+import { buildToolBindings, runChain, createChainState } from "../../services/tools/chainExecutor.js";
 import { CHAIN_TIMEOUT_MS, MAX_CHAIN_CODE_BYTES } from "../../config/limits.js";
 import { getErrorMessage } from "../../utils/errorMessage.js";
 
@@ -26,13 +26,15 @@ registerTool("exec_tool_chain", async (args, context) => {
     );
   }
 
+  const state = createChainState();
   const bindings = buildToolBindings(
     context.convId,
+    state,
     context.onProgress,
   );
 
   try {
-    return await runChain(context.convId, code, bindings, CHAIN_TIMEOUT_MS);
+    return await runChain(context.convId, code, bindings, CHAIN_TIMEOUT_MS, state);
   } catch (err) {
     return `Error: Chain execution failed: ${getErrorMessage(err)}`;
   }
