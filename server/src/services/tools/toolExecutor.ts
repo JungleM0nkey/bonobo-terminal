@@ -9,6 +9,7 @@ import { DIM, CYAN, YELLOW, RED, RESET } from "../../utils/ansi.js";
 import { llamaManager } from "../llama/llamaManager.js";
 import { tryMcpTool } from "../mcp/mcpToolDispatch.js";
 import { onToolExecuted } from "../stores/projectTracker.js";
+import { extractChainPlan } from "./chainPlanExtractor.js";
 
 // Tool implementation registry
 type ToolHandler = (
@@ -87,6 +88,17 @@ export async function executeTool(
       ptyManager.writeOutput(convId, preview);
     }
 
+    // Inject pre-flight plan onto toolCall.arguments for exec_tool_chain so
+    // requestApprovalBoolean (via requestApproval in Task 6) can forward _plan
+    // and _dynamicWarning as top-level fields on the WS approval payload.
+    if (toolCall.name === "exec_tool_chain" && typeof toolCall.arguments.code === "string") {
+      const plan = extractChainPlan(toolCall.arguments.code);
+      (toolCall.arguments as Record<string, unknown>)._plan = plan.calls;
+      if (plan.dynamicWarning) {
+        (toolCall.arguments as Record<string, unknown>)._dynamicWarning = plan.dynamicWarning;
+      }
+    }
+
     // Send health monitor heartbeats during the approval wait to prevent
     // false-positive "inference stuck" restarts. The stall detector fires
     // after 30s of silence; approval timeout is 60s.
@@ -126,6 +138,14 @@ export async function executeTool(
     if (useMatch) {
       setActiveProfile(useMatch[1]);
     }
+  }
+
+  // Strip plan fields before the handler runs so exec_tool_chain sees only
+  // the original {code, description} args. These fields were injected above
+  // for the approval WS payload; the chain handler must not receive them.
+  if (toolCall.name === "exec_tool_chain") {
+    delete (toolCall.arguments as Record<string, unknown>)._plan;
+    delete (toolCall.arguments as Record<string, unknown>)._dynamicWarning;
   }
 
   // Execute the tool

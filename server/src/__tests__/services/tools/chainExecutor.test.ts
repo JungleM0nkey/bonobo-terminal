@@ -471,3 +471,31 @@ describe("Phase 4: MCP tool routing through tryMcpTool", () => {
     expect(typeof result).toBe("string");
   });
 });
+
+// ---------------------------------------------------------------------------
+// Task 12 smoke: extractor end-to-end (no WebSocket wiring needed)
+// ---------------------------------------------------------------------------
+
+describe("chain plan injection (smoke)", () => {
+  it("extractor produces a plan for a typical chain body", async () => {
+    const { extractChainPlan } = await import("../../../services/tools/chainPlanExtractor.js");
+    const plan = extractChainPlan(`
+      await read_file({ path: "/tmp/x" });
+      await exec_command({ command: "echo hi" });
+    `);
+    expect(plan.calls).toHaveLength(2);
+    expect(plan.calls[0].tool).toBe("read_file");
+    expect(plan.calls[1].tool).toBe("exec_command");
+  });
+
+  it("extractor sets dynamicWarning when args are computed", async () => {
+    const { extractChainPlan } = await import("../../../services/tools/chainPlanExtractor.js");
+    const plan = extractChainPlan(`
+      const p = "/tmp/" + name;
+      await read_file({ path: p });
+    `);
+    expect(plan.calls).toHaveLength(1);
+    expect(plan.calls[0].argsStatic).toBe(false);
+    expect(plan.dynamicWarning).toBeDefined();
+  });
+});
