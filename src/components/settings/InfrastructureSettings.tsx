@@ -1,9 +1,9 @@
 import { useState, useEffect, useCallback } from "react";
-import { TextInput } from "@mantine/core";
-import { IconPlugOff, IconX } from "@tabler/icons-react";
+import { Button, Modal, TextInput } from "@bonobo/ui";
+import { IconPlugOff } from "@tabler/icons-react";
 import { apiFetch } from "../../services/api";
-import { ModalPortal } from "@bonobo/ui";
 import classes from "./InfrastructureSettings.module.css";
+import actions from "../../styles/modalActions.module.css";
 
 interface EnvironmentHost {
   host: string;
@@ -205,71 +205,53 @@ function AddHostModal({
   };
 
   return (
-    <ModalPortal open onClose={onClose}>
-      <div className={classes.modal}>
-        <div className={classes.modalHeader}>
-          <span className={classes.modalTitle}>Add Server</span>
-          <button
-            type="button"
-            className={classes.modalClose}
-            onClick={onClose}
-          >
-            <IconX size={12} />
-          </button>
-        </div>
-        <div className={classes.modalBody}>
-          {error && <div className={classes.modalError}>{error}</div>}
-          <TextInput
-            label="Alias"
-            placeholder="my-server"
-            size="xs"
-            value={alias}
-            onChange={(e) => setAlias(e.currentTarget.value)}
-            styles={inputStyles}
-          />
-          <TextInput
-            label="Hostname / IP"
-            placeholder="192.168.1.100"
-            size="xs"
-            value={hostname}
-            onChange={(e) => setHostname(e.currentTarget.value)}
-            styles={inputStyles}
-          />
-          <TextInput
-            label="Port"
-            placeholder="22"
-            size="xs"
-            value={port}
-            onChange={(e) => setPort(e.currentTarget.value)}
-            styles={inputStyles}
-          />
-          <TextInput
-            label="User"
-            placeholder="root"
-            size="xs"
-            value={user}
-            onChange={(e) => setUser(e.currentTarget.value)}
-            styles={inputStyles}
-          />
-        </div>
-        <div className={classes.modalActions}>
-          <button
-            type="button"
-            className={classes.modalBtnCancel}
-            onClick={onClose}
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            className={classes.modalBtnPrimary}
-            disabled={!canSubmit || checking}
-            onClick={handleSubmit}
-          >
-            {checking ? "Checking..." : "Add"}
-          </button>
-        </div>
+    <Modal opened onClose={onClose} title="Add Server" size="md">
+      <div className={classes.modalBody}>
+        {error && <div className={classes.modalError}>{error}</div>}
+        <TextInput
+          label="Alias"
+          placeholder="my-server"
+          size="xs"
+          value={alias}
+          onChange={(e) => setAlias(e.currentTarget.value)}
+          styles={inputStyles}
+        />
+        <TextInput
+          label="Hostname / IP"
+          placeholder="192.168.1.100"
+          size="xs"
+          value={hostname}
+          onChange={(e) => setHostname(e.currentTarget.value)}
+          styles={inputStyles}
+        />
+        <TextInput
+          label="Port"
+          placeholder="22"
+          size="xs"
+          value={port}
+          onChange={(e) => setPort(e.currentTarget.value)}
+          styles={inputStyles}
+        />
+        <TextInput
+          label="User"
+          placeholder="root"
+          size="xs"
+          value={user}
+          onChange={(e) => setUser(e.currentTarget.value)}
+          styles={inputStyles}
+        />
       </div>
-    </ModalPortal>
+      <div className={actions.actions}>
+        <Button variant="subtle" onClick={onClose}>Cancel</Button>
+        <Button
+          variant="filled"
+          loading={checking}
+          disabled={!canSubmit || checking}
+          onClick={handleSubmit}
+        >
+          Add
+        </Button>
+      </div>
+    </Modal>
   );
 }
