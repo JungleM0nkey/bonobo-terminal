@@ -7,7 +7,6 @@ import {
 } from "@tabler/icons-react";
 import { apiFetch } from "../../services/api";
 import classes from "./McpServerSettings.module.css";
-import actions from "../../styles/modalActions.module.css";
 
 interface McpServerInfo {
   name: string;
@@ -251,12 +250,12 @@ function AddServerModal({
           </>
         )}
       </div>
-      <div className={actions.actions}>
+      <Modal.Footer>
         <Button variant="subtle" onClick={onClose}>Cancel</Button>
         <Button variant="filled" loading={adding} disabled={!canSubmit} onClick={handleSubmit}>
           Connect
         </Button>
-      </div>
+      </Modal.Footer>
     </Modal>
   );
 }

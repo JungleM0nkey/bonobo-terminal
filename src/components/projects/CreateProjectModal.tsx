@@ -6,7 +6,6 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "re
 import { Button, Modal } from "@bonobo/ui";
 import { DirectoryPicker } from "../shared/DirectoryPicker";
 import classes from "./CreateProjectModal.module.css";
-import actions from "../../styles/modalActions.module.css";
 
 interface Props {
   opened: boolean;
@@ -205,7 +204,7 @@ export function CreateProjectModal({ opened, onClose, onCreate, linkedChatTitle 
       </div>
 
       {/* Actions */}
-      <div className={actions.actions}>
+      <Modal.Footer>
         <Button variant="subtle" onClick={handleClose}>Cancel</Button>
         <Button
           variant="filled"
@@ -215,7 +214,7 @@ export function CreateProjectModal({ opened, onClose, onCreate, linkedChatTitle 
         >
           Create
         </Button>
-      </div>
+      </Modal.Footer>
     </Modal>
   );
 }

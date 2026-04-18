@@ -20,7 +20,6 @@ import { exportAsJSON, exportAsMarkdown } from "../../services/exportService";
 import { AddToProjectMenu } from "./AddToProjectMenu";
 import type { Conversation } from "../../types/chat";
 import classes from "./ChatTabBar.module.css";
-import actions from "../../styles/modalActions.module.css";
 
 /** Vertical pixel threshold before a tab drag becomes a tear-off. */
 const TEAR_OFF_THRESHOLD_Y = 40;
@@ -659,7 +658,7 @@ export function ChatTabBar({
             ))}
           </Scrollbar>
         </div>
-        <div className={actions.actions}>
+        <Modal.Footer>
           <Button variant="subtle" onClick={() => setClearModalOpen(false)}>
             Cancel
           </Button>
@@ -673,7 +672,7 @@ export function ChatTabBar({
           >
             Delete all
           </Button>
-        </div>
+        </Modal.Footer>
       </Modal>
 
       <Modal
@@ -687,7 +686,7 @@ export function ChatTabBar({
             Delete "{conversations.find((c) => c.id === deleteTarget)?.title || "Untitled"}"? This action cannot be undone.
           </div>
         </div>
-        <div className={actions.actions}>
+        <Modal.Footer>
           <Button variant="subtle" onClick={() => setDeleteTarget(null)}>
             Cancel
           </Button>
@@ -698,7 +697,7 @@ export function ChatTabBar({
           >
             Delete
           </Button>
-        </div>
+        </Modal.Footer>
       </Modal>
     </div>
   );

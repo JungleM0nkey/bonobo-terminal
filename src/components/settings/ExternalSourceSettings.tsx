@@ -9,7 +9,6 @@ import {
 import { apiFetch, fetchJson } from "../../services/api";
 import type { McpServerInfo, OcliProfile, Mcp2cliSource, CliToolLayerStatus } from "../../types/api.js";
 import classes from "./ExternalSourceSettings.module.css";
-import actions from "../../styles/modalActions.module.css";
 
 type AccessLevels = Record<string, "read-only" | "read-write">;
 
@@ -528,7 +527,7 @@ function AddSourceModal({
           </>
         )}
       </div>
-      <div className={actions.actions}>
+      <Modal.Footer>
         <Button variant="subtle" onClick={onClose}>Cancel</Button>
         <Button
           variant="filled"
@@ -538,7 +537,7 @@ function AddSourceModal({
         >
           {addType === "mcp" ? "Connect" : "Add"}
         </Button>
-      </div>
+      </Modal.Footer>
     </Modal>
   );
 }

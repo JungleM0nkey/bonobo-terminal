@@ -23,7 +23,6 @@ import { apiFetch } from "../../services/api.js";
 import { AddToProjectMenu } from "./AddToProjectMenu.js";
 import { ChatMessages } from "./ChatMessages.js";
 import classes from "./FloatingChatWindow.module.css";
-import actions from "../../styles/modalActions.module.css";
 
 /** Vertical tolerance around the tab bar rect for the dock drop zone. */
 const DOCK_PAD_TOP = 10;
@@ -398,7 +397,7 @@ export function FloatingChatWindow({
             Delete "{conv.title || "Untitled"}"? This action cannot be undone.
           </div>
         </div>
-        <div className={actions.actions}>
+        <Modal.Footer>
           <Button variant="subtle" onClick={() => setDeleteOpen(false)}>
             Cancel
           </Button>
@@ -409,7 +408,7 @@ export function FloatingChatWindow({
           >
             Delete
           </Button>
-        </div>
+        </Modal.Footer>
       </Modal>
     </>
   );

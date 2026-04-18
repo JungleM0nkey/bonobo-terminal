@@ -6,7 +6,6 @@ import {
   IconTrash,
 } from "@tabler/icons-react";
 import { apiFetch } from "../../services/api";
-import actions from "../../styles/modalActions.module.css";
 import classes from "./CliToolSettings.module.css";
 
 /* ── Types ────────────────────────────────────────────────────── */
@@ -327,7 +326,7 @@ function AddCliToolModal({
           styles={inputStyles}
         />
       </div>
-      <div className={actions.actions}>
+      <Modal.Footer>
         <Button variant="subtle" onClick={onClose}>Cancel</Button>
         <Button
           variant="filled"
@@ -337,7 +336,7 @@ function AddCliToolModal({
         >
           Add
         </Button>
-      </div>
+      </Modal.Footer>
     </Modal>
   );
 }

@@ -3,7 +3,6 @@ import { Button, Modal, TextInput } from "@bonobo/ui";
 import { IconPlugOff } from "@tabler/icons-react";
 import { apiFetch } from "../../services/api";
 import classes from "./InfrastructureSettings.module.css";
-import actions from "../../styles/modalActions.module.css";
 
 interface EnvironmentHost {
   host: string;
@@ -241,7 +240,7 @@ function AddHostModal({
           styles={inputStyles}
         />
       </div>
-      <div className={actions.actions}>
+      <Modal.Footer>
         <Button variant="subtle" onClick={onClose}>Cancel</Button>
         <Button
           variant="filled"
@@ -251,7 +250,7 @@ function AddHostModal({
         >
           Add
         </Button>
-      </div>
+      </Modal.Footer>
     </Modal>
   );
 }

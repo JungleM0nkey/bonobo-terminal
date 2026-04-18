@@ -23,7 +23,6 @@ import {
 import { CreateProjectModal } from "../projects/CreateProjectModal";
 import type { Conversation } from "../../types/chat";
 import classes from "./AddToProjectMenu.module.css";
-import actions from "../../styles/modalActions.module.css";
 
 // ---------------------------------------------------------------------------
 // Artifact extraction
@@ -413,7 +412,7 @@ function ArtifactReviewModal({
         )}
       </Scrollbar>
 
-      <div className={actions.actions}>
+      <Modal.Footer>
         <Button variant="subtle" onClick={onClose}>Cancel</Button>
         <Button
           variant="filled"
@@ -422,7 +421,7 @@ function ArtifactReviewModal({
         >
           {hasArtifacts ? `Add${checkedCount > 0 ? ` (${checkedCount})` : ""}` : "Link"}
         </Button>
-      </div>
+      </Modal.Footer>
     </Modal>
   );
 }
