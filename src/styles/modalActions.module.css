@@ -27,3 +27,15 @@
   background: var(--bonobo-color-red-7);
   border-color: var(--bonobo-color-red-7);
 }
+
+/* Disabled state — async deletes (e.g. while a request is in flight) must
+   stop reacting to hover/active and visually read as inert. */
+.dangerButton:disabled,
+.dangerButton:disabled:hover,
+.dangerButton:disabled:active {
+  background: var(--bonobo-color-red-9);
+  border-color: var(--bonobo-color-red-9);
+  color: #fff;
+  opacity: 0.5;
+  cursor: not-allowed;
+}
