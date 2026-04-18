@@ -8,3 +8,22 @@
   gap: 6px;
   padding: 0 14px 14px;
 }
+
+/* Danger variant for destructive confirm actions (Delete, Discard, etc.).
+   Use with <Button variant="filled" className={actions.dangerButton}>.
+   The library Button has no native color/danger prop. */
+.dangerButton {
+  background: var(--bonobo-color-red-9);
+  border-color: var(--bonobo-color-red-9);
+  color: #fff;
+}
+
+.dangerButton:hover {
+  background: var(--bonobo-color-red-8);
+  border-color: var(--bonobo-color-red-8);
+}
+
+.dangerButton:active {
+  background: var(--bonobo-color-red-7);
+  border-color: var(--bonobo-color-red-7);
+}
