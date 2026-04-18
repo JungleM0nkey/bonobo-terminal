@@ -1,12 +1,29 @@
-/* Canonical animations shared across components. Use these instead of
-   redeclaring @keyframes per file. */
+/* Canonical animations shared across components. Use these helper classes
+   instead of redeclaring @keyframes per file.
+
+   Fold-in mapping (kill the duplicates when consumer files are clean):
+     rowFadeIn       → use .slideIn        (4 sites)
+     vpnGlow         → use .pulse          (2 sites, alpha diff is invisible)
+     recordPulse     → use .pulse          (2 sites)
+     spinnerRotate   → use .spin           (3 sites)
+     legendExpand    → use .slideIn        (2 sites, -4px vs -8px is invisible)
+     modalSlideIn    → handled by <Modal>  (orphan, delete on next sweep)
+     modalFadeIn     → handled by <Modal>  (orphan, delete on next sweep)
+
+   Truly unique animations that earn their own canonical entry:
+     loadingSlide   — marquee for loading bars
+     panelSlideIn   — horizontal slide-in (panels, drawers)
+     rowDeleteOut   — collapse-and-fade (height-aware, parameterize via
+                      --row-collapse-height if you need a non-80px row)
+
+   Tokens (--duration-*, --ease-*) live in modalActions.module.css. */
 
 .slideIn {
-  animation: slideIn 120ms ease-out;
+  animation: slideIn var(--duration-slow, 120ms) var(--ease-out, ease-out);
 }
 
 .fadeIn {
-  animation: fadeIn 120ms ease-out;
+  animation: fadeIn var(--duration-slow, 120ms) var(--ease-out, ease-out);
 }
 
 .pulse {
@@ -15,6 +32,18 @@
 
 .spin {
   animation: spin 1s linear infinite;
+}
+
+.loadingSlide {
+  animation: loadingSlide 1.4s ease-in-out infinite;
+}
+
+.panelSlideIn {
+  animation: panelSlideIn var(--duration-modal, 300ms) var(--ease-out, ease-out);
+}
+
+.rowDeleteOut {
+  animation: rowDeleteOut 240ms ease forwards;
 }
 
 @keyframes slideIn {
@@ -35,4 +64,31 @@
 @keyframes spin {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
+}
+
+@keyframes loadingSlide {
+  0%   { left: -40%; }
+  100% { left: 100%; }
+}
+
+@keyframes panelSlideIn {
+  from { opacity: 0; transform: translateX(8px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes rowDeleteOut {
+  0% {
+    opacity: 1;
+    transform: translateX(0);
+    max-height: var(--row-collapse-height, 80px);
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-8px);
+    max-height: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+  }
 }
