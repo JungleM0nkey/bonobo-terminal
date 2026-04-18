@@ -8,7 +8,8 @@ Shared CSS modules for cross-component patterns. Files here are imported by mult
 |---|---|
 | `animations.module.css` | You need a slide-in, fade-in, pulse, spin, loading marquee, panel slide-in, or row delete-out animation. Hosts the global `--duration-*` / `--ease-*` tokens. Don't define new local `@keyframes` for these. |
 | `utilities.module.css` | You need an empty-state placeholder or consistent scrollbar styling. |
-| `modalActions.module.css` | **DEPRECATED** — migrated to `<Modal.Footer>` from `@bonobo/ui@0.7.9`. Safe to delete once any straggler imports are confirmed gone. |
+
+For modal footer button rows, use `<Modal.Footer>` from `@bonobo/ui@0.7.9+`. The legacy `modalActions.module.css` was deleted after all consumers migrated.
 
 ## Animation tokens
 
