@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ActionIcon, Tooltip } from "@mantine/core";
+import { ActionIcon, Button, FloatingWindow, Modal, Tooltip } from "@bonobo/ui";
 import {
   IconBug,
   IconCamera,
@@ -12,7 +12,6 @@ import {
   IconTrash,
   IconX,
 } from "@tabler/icons-react";
-import { FloatingWindow, ModalPortal } from "@bonobo/ui";
 import { useConversationStore } from "../../stores/conversationStore.js";
 import { useUIStore } from "../../stores/uiStore.js";
 import { useDownloadStore } from "../../stores/downloadStore.js";
@@ -24,6 +23,7 @@ import { apiFetch } from "../../services/api.js";
 import { AddToProjectMenu } from "./AddToProjectMenu.js";
 import { ChatMessages } from "./ChatMessages.js";
 import classes from "./FloatingChatWindow.module.css";
+import actions from "../../styles/modalActions.module.css";
 
 /** Vertical tolerance around the tab bar rect for the dock drop zone. */
 const DOCK_PAD_TOP = 10;
@@ -338,7 +338,7 @@ export function FloatingChatWindow({
           <IconMessage
             size={13}
             stroke={1.5}
-            color={isStreaming ? "var(--mantine-color-green-5)" : "var(--mantine-color-blue-5)"}
+            color={isStreaming ? "var(--bonobo-color-green-5)" : "var(--bonobo-color-blue-5)"}
           />
         }
         headerExtras={headerExtras}
@@ -387,29 +387,30 @@ export function FloatingChatWindow({
         document.body,
       )}
 
-      <ModalPortal open={deleteOpen} onClose={() => setDeleteOpen(false)}>
-        <div className={classes.modal}>
-          <div className={classes.modalHeader}>
-            <span className={classes.modalTitle}>Delete chat</span>
-            <button type="button" className={classes.modalClose} onClick={() => setDeleteOpen(false)}>
-              <IconX size={12} />
-            </button>
-          </div>
-          <div className={classes.modalBody}>
-            <div className={classes.modalWarning}>
-              Delete "{conv.title || "Untitled"}"? This action cannot be undone.
-            </div>
-          </div>
-          <div className={classes.modalActions}>
-            <button type="button" className={classes.modalBtnCancel} onClick={() => setDeleteOpen(false)}>
-              Cancel
-            </button>
-            <button type="button" className={classes.modalBtnDanger} onClick={handleDeleteConfirm}>
-              Delete
-            </button>
+      <Modal
+        opened={deleteOpen}
+        onClose={() => setDeleteOpen(false)}
+        title="Delete chat"
+        size="md"
+      >
+        <div className={classes.modalBody}>
+          <div className={classes.modalWarning}>
+            Delete "{conv.title || "Untitled"}"? This action cannot be undone.
           </div>
         </div>
-      </ModalPortal>
+        <div className={actions.actions}>
+          <Button variant="subtle" onClick={() => setDeleteOpen(false)}>
+            Cancel
+          </Button>
+          <Button
+            variant="filled"
+            className={actions.dangerButton}
+            onClick={handleDeleteConfirm}
+          >
+            Delete
+          </Button>
+        </div>
+      </Modal>
     </>
   );
 }
