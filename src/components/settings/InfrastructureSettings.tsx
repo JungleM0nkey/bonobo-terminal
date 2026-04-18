@@ -246,7 +246,7 @@ function AddHostModal({
         <Button
           variant="filled"
           loading={checking}
-          disabled={!canSubmit || checking}
+          disabled={!canSubmit}
           onClick={handleSubmit}
         >
           Add

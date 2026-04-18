@@ -332,7 +332,7 @@ function AddCliToolModal({
         <Button
           variant="filled"
           loading={adding}
-          disabled={!canSubmit || adding}
+          disabled={!canSubmit}
           onClick={handleSubmit}
         >
           Add

@@ -533,7 +533,7 @@ function AddSourceModal({
         <Button
           variant="filled"
           loading={adding}
-          disabled={!canSubmit || adding}
+          disabled={!canSubmit}
           onClick={handleSubmit}
         >
           {addType === "mcp" ? "Connect" : "Add"}
