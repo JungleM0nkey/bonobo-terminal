@@ -2,6 +2,18 @@
 
 All notable changes to this project are recorded here. Entries are grouped by bundle/date.
 
+## 2026-04-17 — B5: Download & exec merges
+
+### Removed
+
+- `download_youtube` tool. Absorbed into `download_media(url, site?, options?)` with URL-based site auto-detection and explicit override.
+- `download_deviantart` tool. Same — absorbed into `download_media`.
+- `batch_commands` tool. Absorbed into `exec_script` commands-mode; `exec_script` now accepts either `script: string` (pipefail-gated, unified output) or `commands: string[]` (per-command structured output, MAX_COMMANDS=10, `stop_on_error` default true). Validation requires exactly one mode.
+
+### Added
+
+- `download_media` tool — dispatches to site-specific implementations (`youtubeDispatch.ts` / `deviantartDispatch.ts`) based on URL host, with explicit `site` parameter override for proxied frontends.
+
 ## 2026-04-17 — B1: Removals & exec_tool_chain hardening
 
 ### Removed

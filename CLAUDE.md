@@ -173,7 +173,7 @@ Tool groups and keyword triggers:
 
 | Group | Trigger keywords | Tools |
 |-------|-----------------|-------|
-| Core (always on) | — | `exec_command`, `exec_script`, `read_terminal`, `read_file`, `write_file`, `web_scrape`, `query_url`, `batch_commands`, `save_memory`, `search_memory`, `run_code` |
+| Core (always on) | — | `exec_command`, `exec_script`, `read_terminal`, `read_file`, `write_file`, `web_scrape`, `query_url`, `save_memory`, `search_memory`, `run_code` |
 | Meta (always on) | — | `find_tool`, `call_tool`, `exec_tool_chain` |
 | Code search | find, grep, class, function, definition... | `search_code`, `find_files`, `search_code_structural`, `list_symbols` |
 | Web | URL, browse, scrape, research... | `web_crawl`, `internet_search`, `search_web_index`, `delegate_research` (research trigger only) |
@@ -191,8 +191,7 @@ Tools not in the `<tools>` block — discovered on demand. Controlled by `DISCOV
 | Tool | Category |
 |------|----------|
 | `generate_video` | Video generation (LTX/ComfyUI) |
-| `download_youtube` | YouTube/media download |
-| `download_deviantart` | DeviantArt gallery download |
+| `download_media` | YouTube/DeviantArt/media download (URL-based site dispatch) |
 | `download_file` | General file download |
 | `get_system_info` | System diagnostics |
 | `check_llama_updates` | ik_llama.cpp updater |
@@ -206,9 +205,9 @@ Risk tiers (`tools/commandRisk.ts`): `read` (auto-approved), `write`/`execute`/`
 - `exec_command`: 5min timeout, sudo detection with password prompt (10min TTL cache)
 - `exec_script`: 2min default / 10min max timeout, `set -euo pipefail` by default, no sudo — use for multi-step local operations with single approval
 - `exec_tool_chain`: 5min timeout (`CHAIN_TIMEOUT_MS` env var), runs model-generated JS in-process via AsyncFunction constructor or worker (`CHAIN_USE_WORKER`). Pre-flight: static banned-globals scan (`chainScanner.ts`) + static plan extraction (`chainPlanExtractor.ts`) — the upfront approval shows both the code and the list of inner tool calls with risk-tier badges, plus a warning line when the chain contains dynamic or in-loop calls. Runtime: inner calls at `write`/`execute` tier fire per-call approval prompts (with an "approve all remaining" shortcut); `destructive`-tier inner calls remain hard-blocked. MCP tools with unknown risk tier are gated as `execute` inside chains (stricter than the normal auto-approve path). Rejection is uncatchable: `state.rejected` short-circuits every subsequent binding at entry, the worker (when used) is terminated, and the post-check in `runChain` discards any return value the chain body tried to produce — even when the body wraps the rejected call in `try/catch`.
-- `batch_commands`: no sudo support — use `exec_command` instead
+- `exec_script` commands-mode: no sudo support (runs under `runAsUser`), MAX_COMMANDS=10, 30s per command, `stop_on_error` default true. Use `exec_command` for sudo.
 - `download_file`: 2GB pre-flight size check (`MAX_DOWNLOAD_SIZE_BYTES` env var)
-- `download_youtube`: `--no-playlist` default; playlist URLs require explicit confirmation
+- `download_media`: URL-based site dispatch (YouTube via yt-dlp + MeTube fallback; DeviantArt via gallery-dl). YouTube defaults to `--no-playlist` unless `options.playlist=true` is explicit. Explicit `site` param overrides for proxied frontends.
 - Read limits: `read_file` 2000 lines, `read_terminal` 500 lines, `search_code` 200 results, `find_files` 500 results
 - `web_crawl`: max 20 pages, max 3 depth
 - `web_scrape`: fallback to `curl -sL` on Crawl4AI errors; scrape failure warning after 3+ consecutive errors
