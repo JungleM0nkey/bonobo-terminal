@@ -5,13 +5,13 @@
   display: flex;
   flex-direction: column;
   gap: 1px;
-  background: var(--mantine-color-default-border);
+  background: var(--bonobo-color-border);
 }
 
 .sourceCard {
   background: light-dark(
-    var(--mantine-color-white),
-    var(--mantine-color-dark-7)
+    #ffffff,
+    var(--bonobo-color-dark-7)
   );
   padding: 8px 10px;
 }
@@ -25,7 +25,7 @@
 
 .sourceInfo {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   min-width: 0;
   flex: 1;
@@ -36,9 +36,10 @@
 .sourceChevron {
   display: flex;
   align-items: center;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   transition: transform 80ms ease;
   flex-shrink: 0;
+  margin-top: 2px;
 
   &[data-open] {
     transform: rotate(90deg);
@@ -49,10 +50,23 @@
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 600;
-  color: var(--mantine-color-text);
+  color: var(--bonobo-color-text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.sourceNameRow {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sourceNameLine {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .statusDot {
@@ -63,18 +77,18 @@
 }
 
 .statusDot[data-connected] {
-  background: var(--mantine-color-green-5);
-  box-shadow: 0 0 4px var(--mantine-color-green-5);
+  background: var(--bonobo-color-green-5);
+  box-shadow: 0 0 4px var(--bonobo-color-green-5);
 }
 
 .statusDot[data-disconnected] {
-  background: var(--mantine-color-red-5);
+  background: var(--bonobo-color-red-5);
 }
 
 .sourceToolCount {
   font-family: var(--font-mono);
   font-size: 9px;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -98,13 +112,13 @@
 }
 
 .typeBadge[data-type="mcp"] {
-  color: var(--mantine-color-grape-4);
-  background: color-mix(in srgb, var(--mantine-color-grape-9) 15%, transparent);
+  color: var(--bonobo-color-violet-4);
+  background: color-mix(in srgb, var(--bonobo-color-violet-9) 15%, transparent);
 }
 
 .typeBadge[data-type="cli"] {
-  color: var(--mantine-color-blue-4);
-  background: color-mix(in srgb, var(--mantine-color-blue-9) 15%, transparent);
+  color: var(--bonobo-color-blue-4);
+  background: color-mix(in srgb, var(--bonobo-color-blue-9) 15%, transparent);
 }
 
 .accessBadge {
@@ -118,13 +132,13 @@
 }
 
 .accessBadge[data-level="read-only"] {
-  color: var(--mantine-color-green-4);
-  background: color-mix(in srgb, var(--mantine-color-green-9) 15%, transparent);
+  color: var(--bonobo-color-green-4);
+  background: color-mix(in srgb, var(--bonobo-color-green-9) 15%, transparent);
 }
 
 .accessBadge[data-level="read-write"] {
-  color: var(--mantine-color-cyan-4);
-  background: color-mix(in srgb, var(--mantine-color-cyan-9) 15%, transparent);
+  color: var(--bonobo-color-cyan-4);
+  background: color-mix(in srgb, var(--bonobo-color-cyan-9) 15%, transparent);
 }
 
 /* ── Action buttons ──────────────────────────────────────── */
@@ -146,19 +160,19 @@
   border-radius: 0;
   background: none;
   cursor: pointer;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   transition: background 40ms ease, color 40ms ease;
 
   &:hover {
     background: light-dark(
-      var(--mantine-color-gray-2),
+      var(--bonobo-color-dark-2),
       rgba(255, 255, 255, 0.06)
     );
-    color: var(--mantine-color-text);
+    color: var(--bonobo-color-text);
   }
 
   &[data-danger]:hover {
-    color: var(--mantine-color-red-6);
+    color: var(--bonobo-color-red-6);
   }
 }
 
@@ -169,7 +183,7 @@
   flex-direction: column;
   gap: 1px;
   margin-top: 8px;
-  background: var(--mantine-color-default-border);
+  background: var(--bonobo-color-border);
   border: var(--border-default);
 }
 
@@ -179,8 +193,8 @@
   gap: 2px;
   padding: 5px 8px;
   background: light-dark(
-    var(--mantine-color-gray-0),
-    color-mix(in srgb, var(--mantine-color-dark-7) 70%, var(--mantine-color-dark-8))
+    var(--bonobo-color-dark-0),
+    color-mix(in srgb, var(--bonobo-color-dark-7) 70%, var(--bonobo-color-dark-8))
   );
 }
 
@@ -188,7 +202,7 @@
   font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 600;
-  color: var(--mantine-color-text);
+  color: var(--bonobo-color-text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -197,7 +211,7 @@
 .toolDesc {
   font-family: var(--font-mono);
   font-size: 9px;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   line-height: 1.3;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -208,11 +222,11 @@
 .emptyTools {
   font-family: var(--font-mono);
   font-size: 9px;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   padding: 6px 8px;
   background: light-dark(
-    var(--mantine-color-gray-0),
-    var(--mantine-color-dark-7)
+    var(--bonobo-color-dark-0),
+    var(--bonobo-color-dark-7)
   );
 }
 
@@ -231,7 +245,7 @@
 .detailKey {
   font-family: var(--font-mono);
   font-size: 9px;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   flex-shrink: 0;
   min-width: 60px;
 }
@@ -239,7 +253,7 @@
 .detailVal {
   font-family: var(--font-mono);
   font-size: 9px;
-  color: var(--mantine-color-text);
+  color: var(--bonobo-color-text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -250,84 +264,9 @@
 .empty {
   font-family: var(--font-mono);
   font-size: 10px;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   text-align: center;
   padding: 8px 0;
-}
-
-/* ── Modal ───────────────────────────────────────────────── */
-
-.modalOverlay {
-  position: fixed;
-  inset: 0;
-  z-index: 400;
-  background: rgba(0, 0, 0, 0.55);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  animation: modalFadeIn 120ms ease-out;
-}
-
-@keyframes modalFadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-.modal {
-  background: light-dark(
-    var(--mantine-color-gray-0),
-    var(--mantine-color-dark-7)
-  );
-  border: var(--border-default);
-  border-radius: 0;
-  min-width: 380px;
-  max-width: 440px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
-  animation: modalSlideIn 120ms ease-out;
-}
-
-@keyframes modalSlideIn {
-  from { opacity: 0; transform: translateY(-8px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-.modalHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--mantine-color-default-border);
-}
-
-.modalTitle {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--mantine-color-text);
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-}
-
-.modalClose {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border: none;
-  border-radius: 0;
-  background: none;
-  cursor: pointer;
-  color: var(--mantine-color-dimmed);
-  transition: background 40ms ease, color 40ms ease;
-
-  &:hover {
-    background: light-dark(
-      var(--mantine-color-gray-3),
-      rgba(255, 255, 255, 0.08)
-    );
-    color: var(--mantine-color-text);
-  }
 }
 
 /* ── Type toggle ─────────────────────────────────────────── */
@@ -353,20 +292,20 @@
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   transition: color 40ms ease, border-color 40ms ease, background 40ms ease;
 
   &:hover {
-    color: var(--mantine-color-text);
+    color: var(--bonobo-color-text);
     background: light-dark(
-      var(--mantine-color-gray-1),
+      var(--bonobo-color-dark-1),
       rgba(255, 255, 255, 0.03)
     );
   }
 
   &[data-active] {
-    color: var(--mantine-color-text);
-    border-bottom-color: var(--mantine-primary-color-filled);
+    color: var(--bonobo-color-text);
+    border-bottom-color: var(--bonobo-color-blue-6);
   }
 }
 
@@ -380,58 +319,9 @@
 .modalError {
   font-family: var(--font-mono);
   font-size: 10px;
-  color: var(--mantine-color-red-6);
+  color: var(--bonobo-color-red-6);
   padding: 6px 8px;
-  border: 1px solid light-dark(var(--mantine-color-red-2), rgba(239, 68, 68, 0.2));
-  background: light-dark(var(--mantine-color-red-0), rgba(239, 68, 68, 0.05));
+  border: 1px solid light-dark(var(--bonobo-color-red-2), rgba(239, 68, 68, 0.2));
+  background: light-dark(var(--bonobo-color-red-0), rgba(239, 68, 68, 0.05));
 }
 
-.modalActions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 6px;
-  padding: 0 14px 14px;
-}
-
-.modalBtn {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 500;
-  padding: 6px 14px;
-  border: var(--border-default);
-  border-radius: 0;
-  cursor: pointer;
-  transition: background 40ms ease, color 40ms ease, border-color 40ms ease;
-  letter-spacing: 0.01em;
-}
-
-.modalBtnCancel {
-  composes: modalBtn;
-  background: none;
-  color: var(--mantine-color-dimmed);
-
-  &:hover {
-    background: light-dark(
-      var(--mantine-color-gray-2),
-      rgba(255, 255, 255, 0.05)
-    );
-    color: var(--mantine-color-text);
-  }
-}
-
-.modalBtnPrimary {
-  composes: modalBtn;
-  background: var(--mantine-primary-color-filled);
-  border-color: var(--mantine-primary-color-filled);
-  color: #fff;
-
-  &:hover {
-    background: var(--mantine-color-blue-7);
-    border-color: var(--mantine-color-blue-7);
-  }
-
-  &:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
-  }
-}

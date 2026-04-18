@@ -1,16 +1,15 @@
 import { useState, useEffect, useCallback } from "react";
-import { TextInput, Select } from "@bonobo/ui";
+import { Button, Modal, Select, TextInput } from "@bonobo/ui";
 import {
   IconPlugOff,
   IconRefresh,
   IconChevronRight,
   IconTrash,
-  IconX,
 } from "@tabler/icons-react";
 import { apiFetch, fetchJson } from "../../services/api";
 import type { McpServerInfo, OcliProfile, Mcp2cliSource, CliToolLayerStatus } from "../../types/api.js";
-import { ModalPortal } from "@bonobo/ui";
 import classes from "./ExternalSourceSettings.module.css";
+import actions from "../../styles/modalActions.module.css";
 
 type AccessLevels = Record<string, "read-only" | "read-write">;
 
@@ -160,20 +159,24 @@ export function ExternalSourceSettings({ addModalOpen, onCloseAddModal }: Extern
                     >
                       <IconChevronRight size={11} />
                     </span>
-                    <span className={classes.sourceName}>{item.name}</span>
-                    {item.kind === "mcp" && (
-                      <>
-                        <span
-                          className={classes.statusDot}
-                          data-connected={item.connected || undefined}
-                          data-disconnected={!item.connected || undefined}
-                          title={item.connected ? "Connected" : "Disconnected"}
-                        />
+                    <div className={classes.sourceNameRow}>
+                      <div className={classes.sourceNameLine}>
+                        <span className={classes.sourceName}>{item.name}</span>
+                        {item.kind === "mcp" && (
+                          <span
+                            className={classes.statusDot}
+                            data-connected={item.connected || undefined}
+                            data-disconnected={!item.connected || undefined}
+                            title={item.connected ? "Connected" : "Disconnected"}
+                          />
+                        )}
+                      </div>
+                      {item.kind === "mcp" && (
                         <span className={classes.sourceToolCount}>
                           {item.tools.length} tool{item.tools.length !== 1 ? "s" : ""}
                         </span>
-                      </>
-                    )}
+                      )}
+                    </div>
                   </div>
                   <div className={classes.sourceBadges}>
                     {(item.kind === "cli-api" || item.kind === "cli-mcp") && accessLevels[item.name] && (
@@ -405,157 +408,137 @@ function AddSourceModal({
   };
 
   return (
-    <ModalPortal open onClose={onClose}>
-      <div className={classes.modal}>
-        <div className={classes.modalHeader}>
-          <span className={classes.modalTitle}>Add Source</span>
+    <Modal opened onClose={onClose} title="Add Source" size="md">
+      <div className={classes.modalBody}>
+        {/* Type toggle */}
+        <div className={classes.typeToggle}>
           <button
             type="button"
-            className={classes.modalClose}
-            onClick={onClose}
+            className={classes.typeToggleBtn}
+            data-active={addType === "mcp" || undefined}
+            onClick={() => switchType("mcp")}
           >
-            <IconX size={12} />
+            MCP Server
+          </button>
+          <button
+            type="button"
+            className={classes.typeToggleBtn}
+            data-active={addType === "cli" || undefined}
+            onClick={() => switchType("cli")}
+          >
+            CLI Source
           </button>
         </div>
-        <div className={classes.modalBody}>
-          {/* Type toggle */}
-          <div className={classes.typeToggle}>
-            <button
-              type="button"
-              className={classes.typeToggleBtn}
-              data-active={addType === "mcp" || undefined}
-              onClick={() => switchType("mcp")}
-            >
-              MCP Server
-            </button>
-            <button
-              type="button"
-              className={classes.typeToggleBtn}
-              data-active={addType === "cli" || undefined}
-              onClick={() => switchType("cli")}
-            >
-              CLI Source
-            </button>
-          </div>
 
-          {error && <div className={classes.modalError}>{error}</div>}
+        {error && <div className={classes.modalError}>{error}</div>}
 
-          {/* MCP fields */}
-          {addType === "mcp" && (
-            <>
-              <TextInput
-                label="Name"
-                placeholder="my-server"
-                size="xs"
-                value={mcpName}
-                onChange={(e) => setMcpName(e.currentTarget.value)}
-                styles={inputStyles}
-              />
-              <Select
-                label="Transport"
-                size="xs"
-                data={[
-                  { value: "sse", label: "SSE (HTTP)" },
-                  { value: "stdio", label: "Stdio (subprocess)" },
-                ]}
-                value={mcpTransport}
-                onChange={setMcpTransport}
-                styles={inputStyles}
-              />
-              {mcpTransport === "sse" ? (
-                <TextInput
-                  label="URL"
-                  placeholder="http://localhost:11235/mcp/sse"
-                  size="xs"
-                  value={mcpUrl}
-                  onChange={(e) => setMcpUrl(e.currentTarget.value)}
-                  styles={inputStyles}
-                />
-              ) : (
-                <>
-                  <TextInput
-                    label="Command"
-                    placeholder="/usr/bin/my-mcp-server"
-                    size="xs"
-                    value={mcpCommand}
-                    onChange={(e) => setMcpCommand(e.currentTarget.value)}
-                    styles={inputStyles}
-                  />
-                  <TextInput
-                    label="Arguments"
-                    placeholder="--flag value (space-separated)"
-                    size="xs"
-                    value={mcpArgs}
-                    onChange={(e) => setMcpArgs(e.currentTarget.value)}
-                    styles={inputStyles}
-                  />
-                </>
-              )}
-            </>
-          )}
-
-          {/* CLI fields */}
-          {addType === "cli" && (
-            <>
-              <TextInput
-                label="Name"
-                placeholder="my-api"
-                size="xs"
-                value={cliName}
-                onChange={(e) => setCliName(e.currentTarget.value)}
-                styles={inputStyles}
-              />
+        {/* MCP fields */}
+        {addType === "mcp" && (
+          <>
+            <TextInput
+              label="Name"
+              placeholder="my-server"
+              size="xs"
+              value={mcpName}
+              onChange={(e) => setMcpName(e.currentTarget.value)}
+              styles={inputStyles}
+            />
+            <Select
+              label="Transport"
+              size="xs"
+              data={[
+                { value: "sse", label: "SSE (HTTP)" },
+                { value: "stdio", label: "Stdio (subprocess)" },
+              ]}
+              value={mcpTransport}
+              onChange={setMcpTransport}
+              styles={inputStyles}
+            />
+            {mcpTransport === "sse" ? (
               <TextInput
                 label="URL"
-                placeholder="http://localhost:8080/mcp/sse"
+                placeholder="http://localhost:11235/mcp/sse"
                 size="xs"
-                value={cliUrl}
-                onChange={(e) => setCliUrl(e.currentTarget.value)}
+                value={mcpUrl}
+                onChange={(e) => setMcpUrl(e.currentTarget.value)}
                 styles={inputStyles}
               />
-              <Select
-                label="Transport"
-                size="xs"
-                data={[
-                  { value: "auto", label: "Auto" },
-                  { value: "sse", label: "SSE" },
-                  { value: "streamable", label: "Streamable HTTP" },
-                ]}
-                value={cliTransport}
-                onChange={setCliTransport}
-                styles={inputStyles}
-              />
-              <TextInput
-                label="Auth Header (optional)"
-                placeholder="Bearer <token>"
-                size="xs"
-                value={cliAuthHeader}
-                onChange={(e) => setCliAuthHeader(e.currentTarget.value)}
-                styles={inputStyles}
-              />
-            </>
-          )}
-        </div>
-        <div className={classes.modalActions}>
-          <button
-            type="button"
-            className={classes.modalBtnCancel}
-            onClick={onClose}
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            className={classes.modalBtnPrimary}
-            disabled={!canSubmit || adding}
-            onClick={handleSubmit}
-          >
-            {adding
-              ? (addType === "mcp" ? "Connecting..." : "Adding...")
-              : (addType === "mcp" ? "Connect" : "Add")}
-          </button>
-        </div>
+            ) : (
+              <>
+                <TextInput
+                  label="Command"
+                  placeholder="/usr/bin/my-mcp-server"
+                  size="xs"
+                  value={mcpCommand}
+                  onChange={(e) => setMcpCommand(e.currentTarget.value)}
+                  styles={inputStyles}
+                />
+                <TextInput
+                  label="Arguments"
+                  placeholder="--flag value (space-separated)"
+                  size="xs"
+                  value={mcpArgs}
+                  onChange={(e) => setMcpArgs(e.currentTarget.value)}
+                  styles={inputStyles}
+                />
+              </>
+            )}
+          </>
+        )}
+
+        {/* CLI fields */}
+        {addType === "cli" && (
+          <>
+            <TextInput
+              label="Name"
+              placeholder="my-api"
+              size="xs"
+              value={cliName}
+              onChange={(e) => setCliName(e.currentTarget.value)}
+              styles={inputStyles}
+            />
+            <TextInput
+              label="URL"
+              placeholder="http://localhost:8080/mcp/sse"
+              size="xs"
+              value={cliUrl}
+              onChange={(e) => setCliUrl(e.currentTarget.value)}
+              styles={inputStyles}
+            />
+            <Select
+              label="Transport"
+              size="xs"
+              data={[
+                { value: "auto", label: "Auto" },
+                { value: "sse", label: "SSE" },
+                { value: "streamable", label: "Streamable HTTP" },
+              ]}
+              value={cliTransport}
+              onChange={setCliTransport}
+              styles={inputStyles}
+            />
+            <TextInput
+              label="Auth Header (optional)"
+              placeholder="Bearer <token>"
+              size="xs"
+              value={cliAuthHeader}
+              onChange={(e) => setCliAuthHeader(e.currentTarget.value)}
+              styles={inputStyles}
+            />
+          </>
+        )}
       </div>
-    </ModalPortal>
+      <div className={actions.actions}>
+        <Button variant="subtle" onClick={onClose}>Cancel</Button>
+        <Button
+          variant="filled"
+          loading={adding}
+          disabled={!canSubmit || adding}
+          onClick={handleSubmit}
+        >
+          {addType === "mcp" ? "Connect" : "Add"}
+        </Button>
+      </div>
+    </Modal>
   );
 }
