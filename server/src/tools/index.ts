@@ -4,7 +4,6 @@
 // Core: shell, file I/O, sandboxed execution
 import "./core/execCommand.js";
 import "./core/execScript.js";
-import "./core/batchCommands.js";
 import "./core/readTerminal.js";
 import "./core/readFile.js";
 import "./core/writeFile.js";

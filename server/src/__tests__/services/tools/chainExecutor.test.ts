@@ -27,7 +27,7 @@ mock.module("../../../services/tools/toolExecutor.js", () => ({
   getRegisteredToolNames: () => [
     "read_file", "write_file", "exec_command", "exec_script",
     "web_scrape", "save_memory", "search_memory", "run_code",
-    "batch_commands", "read_terminal", "query_url",
+    "read_terminal", "query_url",
   ],
 }));
 

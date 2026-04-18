@@ -16,13 +16,12 @@ describe("selectTools", () => {
     expect(names).toContain("write_file");
     expect(names).toContain("web_scrape");
     expect(names).toContain("query_url");
-    expect(names).toContain("batch_commands");
     expect(names).toContain("save_memory");
     expect(names).toContain("search_memory");
     expect(names).toContain("run_code");
     expect(names).toContain("find_tool");
     expect(names).toContain("call_tool");
-    expect(tools.length).toBe(15); // 9 core + 2 memory + 1 run_code + 3 meta
+    expect(tools.length).toBe(14); // 8 core + 2 memory + 1 run_code + 3 meta
   });
 
   it("loads code search tools for search-related messages", () => {
@@ -31,7 +30,7 @@ describe("selectTools", () => {
     expect(names).toContain("search_code");
     expect(names).toContain("find_files");
     expect(names).toContain("search_code_structural");
-    // list_symbols may be capped out at 16-tool limit (13 always-on + 3 code search = 16)
+    // capped at 16-tool limit (14 always-on + 2 of 4 code search = 16)
     expect(tools.length).toBe(16); // capped at 16
   });
 

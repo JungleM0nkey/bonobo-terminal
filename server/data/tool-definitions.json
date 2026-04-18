@@ -114,29 +114,6 @@
       "riskTier": "read"
     },
     {
-      "name": "batch_commands",
-      "description": "Execute multiple independent shell commands in one call. Max 10. Note: sudo is not supported in batch mode -- use exec_command for commands requiring sudo.",
-      "parameters": {
-        "type": "object",
-        "properties": {
-          "commands": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "stop_on_error": {
-            "type": "boolean",
-            "description": "Default: false"
-          }
-        },
-        "required": [
-          "commands"
-        ]
-      },
-      "riskTier": "execute"
-    },
-    {
       "name": "exec_script",
       "description": "Run bash in one of two modes. Script mode: pass a multi-line string via `script`; runs under `set -euo pipefail` with unified stdout/stderr. Commands mode: pass an array via `commands`; each runs sequentially with per-command output. Provide exactly one of `script` or `commands`. No sudo support -- use exec_command for sudo.",
       "parameters": {

@@ -2,7 +2,6 @@
 
 export const CORE_TOOLS = new Set([
   "exec_command", "read_terminal", "read_file", "write_file",
-  "batch_commands",
 ]);
 
 export const TOOL_GROUPS: Record<string, { label: string; color: string; tools: string[] }> = {

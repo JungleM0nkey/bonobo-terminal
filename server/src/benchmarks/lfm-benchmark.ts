@@ -352,7 +352,7 @@ const TOOL_INDEX = `Available tool groups and when to use them:
 - discover: Find available tools, ask about capabilities (tools: discover_tools, connect_mcp_server)
 - research: Investigate topics, learn about things (tools: internet_search)
 
-Core tools (always available, don't list): exec_command, read_file, write_file, web_scrape, query_url, batch_commands, save_memory, search_memory, run_code, find_tool, call_tool`;
+Core tools (always available, don't list): exec_command, read_file, write_file, web_scrape, query_url, save_memory, search_memory, run_code, find_tool, call_tool`;
 
 const TOOL_ROUTING_PROMPT = `You are a tool routing classifier. Given a user message, determine which tool groups should be activated.
 
