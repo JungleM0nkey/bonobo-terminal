@@ -189,7 +189,7 @@ const TOOL_RECOVERERS: Record<
   string,
   (raw: string) => Record<string, unknown> | null
 > = {
-  download_youtube: recoverDownloadYoutube,
+  download_media: recoverDownloadYoutube,
   exec_command: recoverExecCommand,
   bash: recoverExecCommand,
   execute_command: recoverExecCommand,
@@ -251,9 +251,9 @@ export function recoverArgs(
     }
 
     // For URL-based tools, scan all values for a URL if "url" key is missing
-    if (!cleaned.url && (toolName === "download_youtube" || toolName === "web_scrape" || toolName === "web_crawl")) {
+    if (!cleaned.url && (toolName === "download_media" || toolName === "web_scrape" || toolName === "web_crawl")) {
       const allValues = Object.values(cleaned).filter((v): v is string => typeof v === "string").join(" ");
-      const urlRe = toolName === "download_youtube" ? YOUTUBE_URL_RE : GENERIC_URL_RE;
+      const urlRe = toolName === "download_media" ? YOUTUBE_URL_RE : GENERIC_URL_RE;
       const urlMatch = allValues.match(urlRe);
       if (urlMatch) {
         cleaned.url = urlMatch[0];

@@ -24,7 +24,7 @@ export const TOOL_GROUPS: Record<string, { label: string; color: string; tools: 
   download: {
     label: "download",
     color: "yellow",
-    tools: ["download_file", "download_youtube", "download_deviantart"],
+    tools: ["download_file", "download_media"],
   },
   mcp: {
     label: "mcp",

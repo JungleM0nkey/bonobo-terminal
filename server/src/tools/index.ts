@@ -30,10 +30,9 @@ import "./web/browseWeb.js";
 import "./web/internetSearch.js";
 import "./web/searchWebIndex.js";
 
-// Download: files, YouTube, DeviantArt
+// Download: generic file + media (YouTube, DeviantArt)
 import "./download/downloadFile.js";
-import "./download/downloadYoutube.js";
-import "./download/downloadDeviantart.js";
+import "./download/downloadMedia.js";
 
 // SSH: remote operations
 import "./ssh/sshConnect.js";

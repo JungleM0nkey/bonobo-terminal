@@ -478,12 +478,12 @@ export function buildGraph(data: KnowledgeMapResponse): {
     description: "File download with chunked resume support to ~/Downloads",
     items: ["download_file"],
   });
-  add("youtube", "YouTube", "idle", {
+  add("download-media", "Media Download", "idle", {
     icon: "world",
     category: "tools",
-    detail: "yt-dlp",
-    description: "Video and audio download via yt-dlp for YouTube and other sites",
-    items: ["download_youtube"],
+    detail: "yt-dlp / gallery-dl",
+    description: "Media download from YouTube and DeviantArt via URL-based site detection",
+    items: ["download_media"],
   });
   add("sysinfo", "System Info", "idle", {
     icon: "terminal-2",

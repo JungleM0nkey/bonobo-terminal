@@ -362,39 +362,17 @@
         "required": ["url"]
       },
       "riskTier": "execute"
-    }
-  ],
-  "deviantart": [
+    },
     {
-      "name": "download_deviantart",
-      "description": "Download artwork from DeviantArt galleries, collections, favourites, or search results to ~/Downloads/deviantart. Supports full galleries, specific folders, favourites, tags, search queries, and single deviations. Always use this instead of exec_command with gallery-dl/wget/curl for DeviantArt URLs.",
+      "name": "download_media",
+      "description": "Download media from a supported site (YouTube, DeviantArt). URL-based auto-detection; explicit site override for proxied/alternate frontends. Pass site-specific options via options (e.g., { format: \"best\", range: \"1-10\" }).",
       "parameters": {
         "type": "object",
         "properties": {
-          "url": {
-            "type": "string",
-            "description": "DeviantArt URL — gallery (deviantart.com/USER/gallery/), folder (deviantart.com/USER/gallery/12345/NAME), favourites (deviantart.com/USER/favourites/), single art (deviantart.com/USER/art/TITLE-12345), search (deviantart.com/search?q=QUERY), tag (deviantart.com/tag/TAG), or user profile (deviantart.com/USER)"
-          },
-          "limit": {
-            "type": "integer",
-            "description": "Max number of images to download. Default: 50. IMPORTANT: Always specify this parameter. If the user explicitly asks for all images, set a high number (e.g. 9999)."
-          }
-        },
-        "required": ["url"]
-      },
-      "riskTier": "execute"
-    }
-  ],
-  "youtube": [
-    {
-      "name": "download_youtube",
-      "description": "Download YouTube video or audio to ~/Downloads. Always use this for YouTube links instead of yt-dlp/exec_command. IMPORTANT: If the URL contains a playlist (has 'list=' or '/playlist?'), the tool will ask you to confirm before downloading. Ask the user whether they want just the single linked video or the full playlist, then set the playlist parameter accordingly.",
-      "parameters": {
-        "type": "object",
-        "properties": {
-          "url": { "type": "string", "description": "YouTube URL (video or playlist)" },
-          "format": { "type": "string", "enum": ["video", "audio"], "description": "Default: video" },
-          "playlist": { "type": "boolean", "description": "Set to true to download the full playlist, false (default) for single video only" }
+          "url":     { "type": "string", "description": "URL to download from" },
+          "site":    { "type": "string", "enum": ["youtube", "deviantart"], "description": "Optional override; auto-detected from URL hostname if omitted" },
+          "limit":   { "type": "integer", "description": "Optional cap on items for albums/playlists" },
+          "options": { "type": "object", "additionalProperties": true, "description": "Site-specific options (e.g., { format: \"best\", range: \"1-10\" })" }
         },
         "required": ["url"]
       },

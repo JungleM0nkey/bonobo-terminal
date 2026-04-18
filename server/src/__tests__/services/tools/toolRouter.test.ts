@@ -179,8 +179,7 @@ describe("discoverable tools", () => {
   it("does not include discoverable tools for remote models either", () => {
     const result = selectToolsWithMeta("download this youtube video", { remote: true });
     const names = result.tools.map((t) => t.name);
-    expect(names).not.toContain("download_youtube");
-    expect(names).not.toContain("download_deviantart");
+    expect(names).not.toContain("download_media");
     expect(names).not.toContain("download_file");
   });
 

@@ -1,8 +1,7 @@
 /**
- * deviantartDispatch — Pure download logic extracted from download_deviantart tool.
+ * deviantartDispatch — Pure download logic for DeviantArt, dispatched by download_media.
  *
  * dispatchDeviantart(url, options, ctx) is the callable entry point.
- * downloadDeviantart.ts still owns tool registration; Task 5 removes it.
  */
 import { runAsUser } from "../../services/tools/sandbox.js";
 import { getErrorMessage } from "../../utils/errorMessage.js";
@@ -51,7 +50,7 @@ export async function dispatchDeviantart(
     return (
       "No limit was specified. DeviantArt galleries can contain thousands of images. " +
       "Please ask the user how many images they would like to download, then call " +
-      "download_deviantart again with an explicit limit parameter. " +
+      "download_media again with an explicit limit parameter. " +
       "Suggest a default of 50 if the user has no preference."
     );
   }

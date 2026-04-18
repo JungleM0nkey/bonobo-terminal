@@ -1,8 +1,7 @@
 /**
- * youtubeDispatch — Pure download logic extracted from download_youtube tool.
+ * youtubeDispatch — Pure download logic for YouTube, dispatched by download_media.
  *
  * dispatchYoutube(url, options, ctx) is the callable entry point.
- * downloadYoutube.ts still owns tool registration; Task 5 removes it.
  */
 import { mcpClient } from "../../services/mcp/mcpClient.js";
 import { runAsUser } from "../../services/tools/sandbox.js";

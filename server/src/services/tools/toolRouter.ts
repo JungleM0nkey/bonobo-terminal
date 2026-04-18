@@ -34,8 +34,7 @@ export const ALWAYS_ON_TOOL_NAMES = new Set(ALWAYS_ON_TOOLS.map((t) => t.name));
  *  Removing a name from this set instantly restores keyword routing (rollback). */
 export const DISCOVERABLE_TOOL_NAMES = new Set([
   "generate_video",
-  "download_youtube",
-  "download_deviantart",
+  "download_media",
   "download_file",
   "get_system_info",
   "check_llama_updates",

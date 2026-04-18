@@ -73,7 +73,7 @@ const AIRIS_META_TOOLS = /^mcp_airis_(airis_find|airis_exec|airis_schema|airis_c
  * Other MCP tools (crawl4ai etc.) are only injected when web or
  * tool-discovery keywords are detected.
  *
- * Note: MeTube is handled by the built-in download_youtube tool,
+ * Note: MeTube is handled by the built-in download_media tool,
  * not via MCP tool injection.
  */
 export function getMcpTools(message: string): ToolDefinition[] {

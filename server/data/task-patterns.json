@@ -45,7 +45,7 @@
       "youtube",
       "deviantart"
     ],
-    "prompt": "## Download Guide\n\n- **YouTube URL** (youtube.com, youtu.be): Use `download_youtube`. Set `playlist: false` explicitly if the URL has a `list=` parameter and you only want one video.\n- **DeviantArt URL**: Use `download_deviantart`. Always set `limit` (default: 50).\n- **Any other URL**: Use `download_file`.\n- Never use exec_command with wget or curl — download_file has resume and progress tracking.",
+    "prompt": "## Download Guide\n\n- **YouTube URL** (youtube.com, youtu.be): Use `download_media`. Set `options.playlist: false` explicitly if the URL has a `list=` parameter and you only want one video.\n- **DeviantArt URL**: Use `download_media`. Always set `limit` (default: 50).\n- **Any other URL**: Use `download_file`.\n- Never use exec_command with wget or curl — download_file has resume and progress tracking.",
     "enabled": true
   },
   {

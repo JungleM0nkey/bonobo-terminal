@@ -2,9 +2,9 @@ import { describe, test, expect } from "bun:test";
 import { recoverArgs } from "../../utils/argRecovery.js";
 
 describe("recoverArgs", () => {
-  describe("download_youtube", () => {
+  describe("download_media", () => {
     test("extracts YouTube URL from _raw with mixed JSON+XML", () => {
-      const result = recoverArgs("download_youtube", {
+      const result = recoverArgs("download_media", {
         _raw: '{"url":"https://youtu.be/VSUDDMN7qCQ?list=RDMM\n<parameter=url>\nhttps://youtu.be/VSUDDMN7qCQ?list=RDMM"',
       });
       expect(result.url).toBe("https://youtu.be/VSUDDMN7qCQ?list=RDMM");
@@ -12,14 +12,14 @@ describe("recoverArgs", () => {
     });
 
     test("extracts YouTube URL from _raw with youtube.com format", () => {
-      const result = recoverArgs("download_youtube", {
+      const result = recoverArgs("download_media", {
         _raw: '{"url":"https://www.youtube.com/watch?v=dQw4w9WgXcQ"',
       });
       expect(result.url).toBe("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
     });
 
     test("detects audio format from _raw content", () => {
-      const result = recoverArgs("download_youtube", {
+      const result = recoverArgs("download_media", {
         _raw: '{"url":"https://youtu.be/abc123","format":"audio"}',
       });
       expect(result.url).toBe("https://youtu.be/abc123");
@@ -27,17 +27,17 @@ describe("recoverArgs", () => {
     });
 
     test("cleans corrupted key (url with newline)", () => {
-      const result = recoverArgs("download_youtube", { "url\n": "https://youtu.be/abc" });
+      const result = recoverArgs("download_media", { "url\n": "https://youtu.be/abc" });
       expect(result.url).toBe("https://youtu.be/abc");
     });
 
     test("passes through clean args unchanged", () => {
       const args = { url: "https://youtu.be/abc123", format: "video" };
-      expect(recoverArgs("download_youtube", args)).toEqual(args);
+      expect(recoverArgs("download_media", args)).toEqual(args);
     });
 
     test("returns _raw when no URL can be extracted", () => {
-      const result = recoverArgs("download_youtube", { _raw: '{"url":' });
+      const result = recoverArgs("download_media", { _raw: '{"url":' });
       expect(result._raw).toBeDefined();
     });
   });
@@ -88,7 +88,7 @@ describe("recoverArgs", () => {
   describe("XML fragment cleaning (llama-server auto-parser garbling)", () => {
     test("recovers from dump-2f3d6540 garbled args: format:mp4</parameter key", () => {
       // Exact args from dump-2f3d6540: llama-server auto-parser embedded value in key
-      const result = recoverArgs("download_youtube", {
+      const result = recoverArgs("download_media", {
         "format:mp4</parameter": "<parameter=format>\nvideo",
       });
       // Should extract format=mp4 from the garbled key
@@ -98,7 +98,7 @@ describe("recoverArgs", () => {
     });
 
     test("strips XML tags from string values", () => {
-      const result = recoverArgs("download_youtube", {
+      const result = recoverArgs("download_media", {
         url: "<parameter=url>https://youtu.be/abc</parameter>",
         format: "video",
       });

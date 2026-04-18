@@ -39,7 +39,7 @@ export const RISK_TIERS: Record<string, RiskTier> = {
   ssh_script: "execute",
   ssh_tunnel: "execute",
   download_file: "execute",
-  download_deviantart: "execute",
+  download_media: "execute",
   batch_commands: "execute",
   generate_video: "read",
   run_code: "execute",
