@@ -11,8 +11,13 @@
   display: flex;
   flex: 1;
   min-width: 0;
-  overflow-x: clip;
-  overflow-y: visible;
+  /* Horizontal scroll for many-tab overflow; scrollbar hidden via
+     `bonobo-scrollbar-hidden` utility class on the element.
+     Note: setting overflow-x: auto coerces overflow-y to auto too (spec rule
+     when one axis is non-visible). Context menus and tear-off ghosts are
+     rendered via createPortal to document.body, so they are unaffected. */
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 
 /* ── Tab wrapper (positions context menu + drop indicator) ── */
