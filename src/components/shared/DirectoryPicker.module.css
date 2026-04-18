@@ -9,10 +9,10 @@
 .input {
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--mantine-color-text);
+  color: var(--bonobo-color-text);
   background: light-dark(
-    var(--mantine-color-white),
-    var(--mantine-color-dark-6)
+    white,
+    var(--bonobo-color-dark-6)
   );
   border: var(--border-default);
   border-radius: 0;
@@ -22,12 +22,12 @@
   transition: border-color 40ms ease;
 
   &::placeholder {
-    color: var(--mantine-color-dimmed);
+    color: var(--bonobo-color-dimmed);
     opacity: 0.6;
   }
 
   &:focus {
-    border-color: var(--mantine-primary-color-filled);
+    border-color: var(--bonobo-color-blue-6);
   }
 }
 
@@ -42,13 +42,13 @@
   max-height: 200px;
   overflow-y: auto;
   background: light-dark(
-    var(--mantine-color-white),
-    var(--mantine-color-dark-7)
+    white,
+    var(--bonobo-color-dark-7)
   );
   border: var(--border-default);
   border-top: none;
   border-radius: 0;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 4px 16px color-mix(in srgb, black 20%, transparent);
   animation: dropdownSlideIn 80ms ease-out;
 }
 
@@ -66,7 +66,7 @@
   padding: 4px 8px;
   cursor: pointer;
   transition: background 40ms ease;
-  border-bottom: 1px solid color-mix(in srgb, var(--mantine-color-default-border) 40%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--bonobo-color-border) 40%, transparent);
 
   &:last-child {
     border-bottom: none;
@@ -75,8 +75,8 @@
   &:hover,
   &[data-highlighted] {
     background: light-dark(
-      var(--mantine-color-gray-1),
-      var(--mantine-color-dark-5)
+      var(--bonobo-color-dark-1),
+      var(--bonobo-color-dark-5)
     );
   }
 }
@@ -84,14 +84,14 @@
 .optionIcon {
   display: flex;
   align-items: center;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   flex-shrink: 0;
 }
 
 .optionLabel {
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--mantine-color-text);
+  color: var(--bonobo-color-text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -101,11 +101,11 @@
 
 .parentOption {
   composes: option;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
 }
 
 .parentOption .optionLabel {
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   font-style: italic;
 }
 
@@ -114,7 +114,7 @@
 .status {
   font-family: var(--font-mono);
   font-size: 10px;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   padding: 6px 8px;
   text-align: center;
 }
@@ -125,8 +125,8 @@
   display: inline-block;
   width: 10px;
   height: 10px;
-  border: 1.5px solid var(--mantine-color-default-border);
-  border-top-color: var(--mantine-primary-color-filled);
+  border: 1.5px solid var(--bonobo-color-border);
+  border-top-color: var(--bonobo-color-blue-6);
   border-radius: 0;
   animation: spinnerRotate 0.8s linear infinite;
   margin-right: 6px;

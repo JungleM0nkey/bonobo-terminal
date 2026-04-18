@@ -1,5 +1,81 @@
 /* ── Create Project Modal ─────────────────────────────────── */
 
+.modalOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 400;
+  background: color-mix(in srgb, black 55%, transparent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: modalFadeIn 120ms ease-out;
+}
+
+@keyframes modalFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.modal {
+  background: light-dark(
+    var(--bonobo-color-dark-0),
+    var(--bonobo-color-dark-7)
+  );
+  border: var(--border-default);
+  border-radius: 0;
+  min-width: 360px;
+  max-width: 420px;
+  width: 100%;
+  box-shadow: 0 8px 32px color-mix(in srgb, black 30%, transparent);
+  animation: modalSlideIn 120ms ease-out;
+}
+
+@keyframes modalSlideIn {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ── Header ──────────────────────────────────────────────── */
+
+.modalHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--bonobo-color-border);
+}
+
+.modalTitle {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--bonobo-color-text);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.modalClose {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 0;
+  background: none;
+  cursor: pointer;
+  color: var(--bonobo-color-dimmed);
+  transition: background 40ms ease, color 40ms ease;
+
+  &:hover {
+    background: light-dark(
+      var(--bonobo-color-dark-3),
+      color-mix(in srgb, white 8%, transparent)
+    );
+    color: var(--bonobo-color-text);
+  }
+}
+
 /* ── Body ────────────────────────────────────────────────── */
 
 .modalBody {
@@ -14,16 +90,16 @@
 .linkedChat {
   font-family: var(--font-mono);
   font-size: 10px;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   padding: 6px 8px;
-  border: 1px solid var(--mantine-color-default-border);
+  border: 1px solid var(--bonobo-color-border);
   background: light-dark(
-    var(--mantine-color-gray-1),
-    var(--mantine-color-dark-6)
+    var(--bonobo-color-dark-1),
+    var(--bonobo-color-dark-6)
   );
 
   & strong {
-    color: var(--mantine-color-text);
+    color: var(--bonobo-color-text);
     font-weight: 600;
   }
 }
@@ -42,22 +118,22 @@
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   user-select: none;
 }
 
 .fieldLabel[data-required]::after {
   content: " *";
-  color: var(--mantine-color-red-5);
+  color: var(--bonobo-color-red-5);
 }
 
 .fieldInput {
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--mantine-color-text);
+  color: var(--bonobo-color-text);
   background: light-dark(
-    var(--mantine-color-white),
-    var(--mantine-color-dark-6)
+    white,
+    var(--bonobo-color-dark-6)
   );
   border: var(--border-default);
   border-radius: 0;
@@ -67,12 +143,12 @@
   transition: border-color 40ms ease;
 
   &::placeholder {
-    color: var(--mantine-color-dimmed);
+    color: var(--bonobo-color-dimmed);
     opacity: 0.6;
   }
 
   &:focus {
-    border-color: var(--mantine-primary-color-filled);
+    border-color: var(--bonobo-color-blue-6);
   }
 }
 
@@ -93,8 +169,8 @@
   min-height: 32px;
   align-items: center;
   background: light-dark(
-    var(--mantine-color-white),
-    var(--mantine-color-dark-6)
+    white,
+    var(--bonobo-color-dark-6)
   );
   border: var(--border-default);
   border-radius: 0;
@@ -102,7 +178,7 @@
   cursor: text;
 
   &:focus-within {
-    border-color: var(--mantine-primary-color-filled);
+    border-color: var(--bonobo-color-blue-6);
   }
 }
 
@@ -116,8 +192,8 @@
   letter-spacing: 0.03em;
   padding: 1px 6px;
   border-radius: 0;
-  color: var(--mantine-color-cyan-4);
-  background: color-mix(in srgb, var(--mantine-color-cyan-9) 15%, transparent);
+  color: var(--bonobo-color-cyan-4);
+  background: color-mix(in srgb, var(--bonobo-color-cyan-9) 15%, transparent);
   white-space: nowrap;
   line-height: 18px;
 }
@@ -132,7 +208,7 @@
   border-radius: 0;
   background: none;
   cursor: pointer;
-  color: var(--mantine-color-cyan-4);
+  color: var(--bonobo-color-cyan-4);
   padding: 0;
   font-size: 10px;
   line-height: 1;
@@ -147,7 +223,7 @@
 .tagInput {
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--mantine-color-text);
+  color: var(--bonobo-color-text);
   background: none;
   border: none;
   outline: none;
@@ -156,8 +232,60 @@
   padding: 2px 0;
 
   &::placeholder {
-    color: var(--mantine-color-dimmed);
+    color: var(--bonobo-color-dimmed);
     opacity: 0.6;
+  }
+}
+
+/* ── Actions ─────────────────────────────────────────────── */
+
+.modalActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 0 14px 14px;
+}
+
+.modalBtn {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  padding: 6px 14px;
+  border: var(--border-default);
+  border-radius: 0;
+  cursor: pointer;
+  transition: background 40ms ease, color 40ms ease, border-color 40ms ease;
+  letter-spacing: 0.01em;
+}
+
+.modalBtnCancel {
+  composes: modalBtn;
+  background: none;
+  color: var(--bonobo-color-dimmed);
+
+  &:hover {
+    background: light-dark(
+      var(--bonobo-color-dark-2),
+      color-mix(in srgb, white 5%, transparent)
+    );
+    color: var(--bonobo-color-text);
+  }
+}
+
+.modalBtnPrimary {
+  composes: modalBtn;
+  background: var(--bonobo-color-blue-6);
+  border-color: var(--bonobo-color-blue-6);
+  color: white;
+
+  &:hover:not(:disabled) {
+    background: var(--bonobo-color-blue-7);
+    border-color: var(--bonobo-color-blue-7);
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
   }
 }
 
@@ -166,8 +294,8 @@
 .modalError {
   font-family: var(--font-mono);
   font-size: 10px;
-  color: var(--mantine-color-red-6);
+  color: var(--bonobo-color-red-6);
   padding: 6px 8px;
-  border: 1px solid light-dark(var(--mantine-color-red-2), rgba(239, 68, 68, 0.2));
-  background: light-dark(var(--mantine-color-red-0), rgba(239, 68, 68, 0.05));
+  border: 1px solid light-dark(var(--bonobo-color-red-2), color-mix(in srgb, var(--bonobo-color-red-5) 20%, transparent));
+  background: light-dark(var(--bonobo-color-red-0), color-mix(in srgb, var(--bonobo-color-red-5) 5%, transparent));
 }

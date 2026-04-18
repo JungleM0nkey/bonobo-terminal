@@ -37,7 +37,7 @@
   left: 10px;
   top: 42px;
   z-index: 10;
-  background: var(--mantine-color-dark-7);
+  background: var(--bonobo-color-dark-7);
   border: var(--border-default);
   border-radius: 0;
   display: flex;
@@ -64,7 +64,7 @@
 }
 
 .legendTitle {
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   font-family: var(--font-mono);
   font-size: 9px;
   font-weight: 600;
@@ -88,7 +88,7 @@
 
 .legendDotOnline {
   background: #14b8a6;
-  box-shadow: 0 0 6px rgba(20, 184, 166, 0.6);
+  box-shadow: 0 0 6px color-mix(in srgb, #14b8a6 60%, transparent);
 }
 
 .legendDotIdle {
@@ -100,14 +100,14 @@
 }
 
 .legendLabel {
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   font-family: var(--font-mono);
   font-size: 10px;
 }
 
 .legendDivider {
   height: 1px;
-  background: var(--mantine-color-default-border);
+  background: var(--bonobo-color-border);
   margin: 2px 0;
 }
 
@@ -133,7 +133,7 @@
   width: 260px;
   max-height: calc(100% - 24px);
   overflow-y: auto;
-  background: var(--mantine-color-dark-7);
+  background: var(--bonobo-color-dark-7);
   border: var(--border-default);
   border-radius: 0;
   padding: 16px;
@@ -176,7 +176,7 @@
 }
 
 .detailTitle {
-  color: var(--mantine-color-gray-2);
+  color: var(--bonobo-color-dark-2);
   font-family: var(--font-mono);
   font-size: 13px;
   font-weight: 600;
@@ -192,7 +192,7 @@
   font-weight: 700;
   letter-spacing: 0.5px;
   text-transform: uppercase;
-  color: rgba(0, 0, 0, 0.85);
+  color: color-mix(in srgb, black 85%, transparent);
   border-radius: 0;
   vertical-align: middle;
   line-height: 1.4;
@@ -215,7 +215,7 @@
 }
 
 .detailStatusDetail {
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   margin-left: 4px;
 }
 
@@ -225,7 +225,7 @@
   right: 30px;
   background: none;
   border: none;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   cursor: pointer;
   padding: 2px;
   line-height: 1;
@@ -235,8 +235,8 @@
 }
 
 .detailRefresh:hover {
-  color: var(--mantine-color-text);
-  background: rgba(255, 255, 255, 0.06);
+  color: var(--bonobo-color-text);
+  background: color-mix(in srgb, white 6%, transparent);
 }
 
 .detailClose {
@@ -245,7 +245,7 @@
   right: 10px;
   background: none;
   border: none;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   cursor: pointer;
   padding: 2px;
   line-height: 1;
@@ -255,19 +255,19 @@
 }
 
 .detailClose:hover {
-  color: var(--mantine-color-text);
-  background: rgba(255, 255, 255, 0.06);
+  color: var(--bonobo-color-text);
+  background: color-mix(in srgb, white 6%, transparent);
 }
 
 .detailDescription {
-  color: var(--mantine-color-gray-5);
+  color: var(--bonobo-color-dark-5);
   font-family: var(--font-mono);
   font-size: 11px;
   line-height: 1.5;
 }
 
 .detailItemsLabel {
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 600;
@@ -285,11 +285,11 @@
 }
 
 .detailItem {
-  color: var(--mantine-color-gray-5);
+  color: var(--bonobo-color-dark-5);
   font-size: 11px;
   padding: 3px 8px;
-  background: var(--mantine-color-dark-6);
-  border-left: 2px solid color-mix(in srgb, var(--panel-cat-color, var(--mantine-color-dark-4)) 40%, transparent);
+  background: var(--bonobo-color-dark-6);
+  border-left: 2px solid color-mix(in srgb, var(--panel-cat-color, var(--bonobo-color-dark-4)) 40%, transparent);
   border-radius: 0 2px 2px 0;
   font-family: var(--font-mono);
 }
@@ -304,11 +304,11 @@
 .detailTable td {
   padding: 2px 0;
   vertical-align: top;
-  color: var(--mantine-color-gray-5);
+  color: var(--bonobo-color-dark-5);
 }
 
 .detailTable td:first-child {
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   white-space: nowrap;
   padding-right: 12px;
   opacity: 0.7;
@@ -317,5 +317,5 @@
 
 .detailSeparator {
   height: 1px;
-  background: var(--mantine-color-default-border);
+  background: var(--bonobo-color-border);
 }

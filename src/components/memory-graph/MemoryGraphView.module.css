@@ -3,7 +3,7 @@
   height: 100%;
   width: 100%;
   overflow: hidden;
-  background: var(--mantine-color-body);
+  background: var(--bonobo-color-body);
 }
 
 .placeholder {
@@ -11,7 +11,7 @@
   align-items: center;
   justify-content: center;
   height: 100%;
-  background: var(--mantine-color-body);
+  background: var(--bonobo-color-body);
 }
 
 /* ── Legend ── */
@@ -21,7 +21,7 @@
   left: 10px;
   top: 44px;
   z-index: 10;
-  background: var(--mantine-color-dark-7);
+  background: var(--bonobo-color-dark-7);
   border: var(--border-default);
   border-radius: 0;
   padding: 0;
@@ -46,7 +46,7 @@
   padding: 6px 10px;
   background: none;
   border: none;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   cursor: pointer;
   font-family: var(--font-mono);
   font-size: 10px;
@@ -57,7 +57,7 @@
 }
 
 .legendToggle:hover {
-  color: var(--mantine-color-text);
+  color: var(--bonobo-color-text);
 }
 
 .legendToggleLabel {
@@ -85,7 +85,7 @@
 }
 
 .legendTitle {
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   font-family: var(--font-mono);
   font-size: 9px;
   font-weight: 600;
@@ -116,14 +116,14 @@
 }
 
 .legendLabel {
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   font-family: var(--font-mono);
   font-size: 10px;
 }
 
 .legendDivider {
   height: 1px;
-  background: var(--mantine-color-default-border);
+  background: var(--bonobo-color-border);
   margin: 2px 0;
 }
 
@@ -132,7 +132,7 @@
   height: 5px;
   border-radius: 50%;
   flex-shrink: 0;
-  border: 1px dashed rgba(148, 163, 184, 0.4);
+  border: 1px dashed color-mix(in srgb, #94a3b8 40%, transparent);
   background: transparent;
 }
 
@@ -148,7 +148,7 @@
   left: 10px;
   bottom: 10px;
   z-index: 10;
-  background: var(--mantine-color-dark-7);
+  background: var(--bonobo-color-dark-7);
   border: var(--border-default);
   border-radius: 0;
   padding: 8px 12px;
@@ -169,11 +169,11 @@
   gap: 6px;
   font-family: var(--font-mono);
   font-size: 10px;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
 }
 
 .statsValue {
-  color: var(--mantine-color-text);
+  color: var(--bonobo-color-text);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -187,7 +187,7 @@
 
 .statsOnline {
   background: #14b8a6;
-  box-shadow: 0 0 4px rgba(20, 184, 166, 0.6);
+  box-shadow: 0 0 4px color-mix(in srgb, #14b8a6 60%, transparent);
 }
 
 .statsOffline {
@@ -196,14 +196,14 @@
 
 .statsSep {
   margin: 0 4px;
-  color: rgba(100, 116, 139, 0.4);
+  color: color-mix(in srgb, #64748b 40%, transparent);
 }
 
 /* ── Context bar ── */
 .contextBar {
   width: 100%;
   height: 3px;
-  background: var(--mantine-color-dark-5);
+  background: var(--bonobo-color-dark-5);
   margin-top: 2px;
 }
 
@@ -222,7 +222,7 @@
   width: 280px;
   max-height: calc(100% - 24px);
   overflow-y: auto;
-  background: var(--mantine-color-dark-7);
+  background: var(--bonobo-color-dark-7);
   border: var(--border-default);
   border-radius: 0;
   padding: 14px;
@@ -264,7 +264,7 @@
 }
 
 .detailTitle {
-  color: var(--mantine-color-gray-2);
+  color: var(--bonobo-color-dark-2);
   font-family: var(--font-mono);
   font-size: 13px;
   font-weight: 600;
@@ -280,7 +280,7 @@
   font-weight: 700;
   letter-spacing: 0.5px;
   text-transform: uppercase;
-  color: rgba(0, 0, 0, 0.85);
+  color: color-mix(in srgb, black 85%, transparent);
   border-radius: 0;
   vertical-align: middle;
   line-height: 1.4;
@@ -292,7 +292,7 @@
   gap: 6px;
   font-family: var(--font-mono);
   font-size: 10px;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
 }
 
 .detailMetaItem {
@@ -303,11 +303,11 @@
 
 .detailSeparator {
   height: 1px;
-  background: var(--mantine-color-default-border);
+  background: var(--bonobo-color-border);
 }
 
 .detailContent {
-  color: var(--mantine-color-gray-5);
+  color: var(--bonobo-color-dark-5);
   font-size: 11px;
   line-height: 1.5;
   white-space: pre-wrap;
@@ -316,14 +316,14 @@
   overflow-y: auto;
   font-family: var(--font-mono);
   padding: 8px;
-  background: var(--mantine-color-dark-6);
+  background: var(--bonobo-color-dark-6);
   border-radius: 0;
 }
 
 .detailRelevanceBar {
   width: 100%;
   height: 3px;
-  background: var(--mantine-color-dark-5);
+  background: var(--bonobo-color-dark-5);
 }
 
 .detailRelevanceFill {
@@ -338,7 +338,7 @@
   right: 10px;
   background: none;
   border: none;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   cursor: pointer;
   padding: 2px;
   line-height: 1;
@@ -348,6 +348,6 @@
 }
 
 .detailClose:hover {
-  color: var(--mantine-color-text);
-  background: rgba(255, 255, 255, 0.06);
+  color: var(--bonobo-color-text);
+  background: color-mix(in srgb, white 6%, transparent);
 }
