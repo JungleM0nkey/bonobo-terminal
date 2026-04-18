@@ -224,7 +224,7 @@ When a remote preset (Synthetic API) returns a rate limit (429) or server error 
 
 | Category | Tools | Trigger Keywords | Always Loaded? |
 |----------|-------|-----------------|----------------|
-| **Core** | exec_command, read_terminal, read_file, write_file, get_working_directory, web_scrape, web_search, batch_commands | — | Yes (8 tools) |
+| **Core** | exec_command, read_terminal, read_file, write_file, web_scrape, web_search, batch_commands | — | Yes (7 tools) |
 | **Code Search** | search_code, find_files, search_code_structural, list_symbols | search, find, grep, code, symbol, ast | No |
 | **Memory** | save_memory, search_memory, search_web_index | remember, recall, history, memory, previous | No |
 | **Web** | web_crawl, discover_tools, internet_search, search_tool_results | url, browse, scrape, crawl, research, mcp, search | No |
@@ -236,7 +236,7 @@ When a remote preset (Synthetic API) returns a rate limit (429) or server error 
 
 1. User sends a message
 2. `toolRouter.selectTools(message)` scans the message for category keywords
-3. Core tools are always included (8 tools)
+3. Core tools are always included (7 tools)
 4. Matching categories are appended
 5. Total is capped at 16 tools (to keep prompt size manageable)
 6. Selected tools are passed to the system prompt builder

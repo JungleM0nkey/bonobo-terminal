@@ -106,7 +106,7 @@ User Message
 selectTools(message)  [toolRouter.ts:802]
     |
     +--> CORE_TOOL_DEFINITIONS (always)
-    |     exec_command, read_terminal, read_file, write_file, get_working_directory
+    |     exec_command, read_terminal, read_file, write_file
     |
     +--> TOOL_TRIGGERS (keyword match)
     |     CODE_SEARCH_TOOLS  <- "find|search|grep|code..."
