@@ -1,0 +1,34 @@
+/* Reusable utility classes shared across components. */
+
+/* Empty-state placeholder (replaces 12 per-file copies of .empty / .emptyNote etc.) */
+.empty {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--bonobo-color-dimmed);
+  padding: 8px 0;
+  text-align: center;
+}
+
+/* Consistent webkit/firefox scrollbar styling. Apply to overflow containers. */
+.scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: var(--bonobo-color-dark-4) transparent;
+}
+
+.scrollbar::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.scrollbar::-webkit-scrollbar-thumb {
+  background: var(--bonobo-color-dark-4);
+  border-radius: 0;
+}
+
+.scrollbar::-webkit-scrollbar-thumb:hover {
+  background: var(--bonobo-color-dark-3);
+}
