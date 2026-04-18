@@ -11,7 +11,7 @@
   font-size: 11px;
   color: var(--bonobo-color-text);
   background: light-dark(
-    #ffffff,
+    white,
     color-mix(in srgb, white 6%, transparent)
   );
   border: 1px solid var(--bonobo-color-blue-6);

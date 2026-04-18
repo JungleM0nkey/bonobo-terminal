@@ -7,9 +7,10 @@
 
 /* ── Right-panel tab overflow handling ──────────────────────
    The @bonobo/ui PanelTabs header sets the tab scroller to
-   `overflow-x: auto`. We suppress the scrollbar and, when the
-   JS-driven compact mode is active (see RightPanel.tsx), hide
-   the tab labels so only icons show. */
+   `overflow-x: auto`. We suppress both axes (sub-pixel height
+   rounding otherwise produces a 1px vertical scrollbar) and,
+   when the JS-driven compact mode is active (see
+   RightPanel.tsx), hide the tab labels so only icons show. */
 
 .tabsWrapper {
   display: flex;
@@ -20,15 +21,14 @@
 }
 
 .tabsWrapper [class*="_tabs_"] {
-  overflow-x: hidden !important;
+  overflow: hidden !important;
 }
 
-.tabsWrapper[data-compact="true"] :global(.mantine-Tabs-tabLabel) {
-  display: none;
-}
-
-.tabsWrapper[data-compact="true"] :global(.mantine-Tabs-tabSection[data-position="left"]) {
-  margin-right: 0;
+/* Add breathing room between the tab icon and its label. The library's
+   inline-flex tab has no gap and the icon span has no margin, so the
+   two render flush together. */
+.tabsWrapper [class*="_icon_1m3h6_"] {
+  margin-right: 6px;
 }
 
 /* ── Knowledge + Memory combined panel ──────────────────────── */
@@ -66,8 +66,8 @@
   padding: 6px 10px;
   border: var(--border-default);
   border-radius: 0;
-  background: var(--mantine-color-dark-7);
-  color: var(--mantine-color-dimmed);
+  background: var(--bonobo-color-dark-7);
+  color: var(--bonobo-color-dimmed);
   cursor: pointer;
   font-family: var(--font-mono);
   font-size: 10px;
@@ -78,14 +78,14 @@
 }
 
 .knowledgeBtn:hover {
-  color: var(--mantine-color-text);
-  background: var(--mantine-color-dark-6);
+  color: var(--bonobo-color-text);
+  background: var(--bonobo-color-dark-6);
 }
 
 .knowledgeBtnActive {
-  color: var(--mantine-color-text);
-  background: var(--mantine-color-dark-5);
-  border-color: color-mix(in srgb, var(--mantine-primary-color-filled) 40%, var(--mantine-color-default-border));
+  color: var(--bonobo-color-text);
+  background: var(--bonobo-color-dark-5);
+  border-color: color-mix(in srgb, var(--bonobo-color-blue-6) 40%, var(--bonobo-color-border));
 }
 
 .knowledgeBtnDisabled {
@@ -129,8 +129,8 @@
   max-width: 320px;
   border: var(--border-default);
   border-radius: 0;
-  background: var(--mantine-color-dark-7);
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.3);
+  background: var(--bonobo-color-dark-7);
+  box-shadow: 0 2px 12px color-mix(in srgb, black 30%, transparent);
   animation: toastSlideIn 200ms ease-out;
   overflow: hidden;
 }
@@ -152,7 +152,7 @@
 .updateToastAccent {
   width: 3px;
   flex-shrink: 0;
-  background: var(--mantine-color-teal-5);
+  background: var(--bonobo-color-teal-5);
 }
 
 .updateToastContent {
@@ -164,21 +164,21 @@
 }
 
 .updateToastContent:hover {
-  background: var(--mantine-color-dark-6);
+  background: var(--bonobo-color-dark-6);
 }
 
 .updateToastTitle {
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 600;
-  color: var(--mantine-color-text);
+  color: var(--bonobo-color-text);
   letter-spacing: 0.02em;
 }
 
 .updateToastMeta {
   font-family: var(--font-mono);
   font-size: 10px;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   margin-top: 2px;
 }
 
@@ -189,14 +189,14 @@
   width: 28px;
   flex-shrink: 0;
   border: none;
-  border-left: 1px solid var(--mantine-color-default-border);
+  border-left: 1px solid var(--bonobo-color-border);
   background: transparent;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   cursor: pointer;
   transition: background 80ms ease, color 80ms ease;
 }
 
 .updateToastClose:hover {
-  background: var(--mantine-color-dark-6);
-  color: var(--mantine-color-text);
+  background: var(--bonobo-color-dark-6);
+  color: var(--bonobo-color-text);
 }

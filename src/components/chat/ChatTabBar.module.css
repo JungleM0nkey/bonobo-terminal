@@ -25,6 +25,10 @@
 .tabWrapper {
   position: relative;
   flex-shrink: 0;
+  /* display: flex so the inner .tab stretches to the bar's full height;
+     otherwise the tab sits at its intrinsic ~31px inside a 35px bar and
+     the active blue underline floats 4px above the bar's bottom border. */
+  display: flex;
 }
 
 /* Hairline separator between adjacent tabs (only when not showing drop indicator) */
@@ -50,8 +54,8 @@
   border-bottom: 2px solid transparent;
   margin-bottom: -2px;
   background: light-dark(
-    rgba(0, 0, 0, 0.03),
-    rgba(255, 255, 255, 0.02)
+    color-mix(in srgb, black 3%, transparent),
+    color-mix(in srgb, white 2%, transparent)
   );
   cursor: pointer;
   white-space: nowrap;
@@ -69,7 +73,7 @@
     color: var(--bonobo-color-text);
     background: light-dark(
       var(--bonobo-color-dark-1),
-      rgba(255, 255, 255, 0.04)
+      color-mix(in srgb, white 4%, transparent)
     );
   }
 
@@ -168,7 +172,7 @@
   font-size: 11px;
   color: var(--bonobo-color-text);
   white-space: nowrap;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 4px 12px color-mix(in srgb, black 30%, transparent);
   pointer-events: none;
   opacity: 0.9;
 }
@@ -178,7 +182,7 @@
   color: var(--bonobo-color-text);
   background: light-dark(
     var(--bonobo-color-dark-1),
-    rgba(255, 255, 255, 0.04)
+    color-mix(in srgb, white 4%, transparent)
   );
 }
 
@@ -204,7 +208,7 @@
   &:hover {
     background: light-dark(
       var(--bonobo-color-dark-3),
-      rgba(255, 255, 255, 0.1)
+      color-mix(in srgb, white 10%, transparent)
     );
     color: var(--bonobo-color-red-6);
   }
@@ -217,8 +221,8 @@
   font-size: 11px;
   color: var(--bonobo-color-text);
   background: light-dark(
-    #ffffff,
-    rgba(255, 255, 255, 0.06)
+    white,
+    color-mix(in srgb, white 6%, transparent)
   );
   border: 1px solid var(--bonobo-color-blue-6);
   border-radius: 0;
@@ -270,7 +274,7 @@
   );
   border: var(--border-default);
   border-radius: 0;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  box-shadow: 0 4px 12px color-mix(in srgb, black 15%, transparent);
   animation: menuSlideIn 120ms ease-out;
 }
 
@@ -299,21 +303,21 @@
   &:hover {
     background: light-dark(
       var(--bonobo-color-dark-2),
-      rgba(255, 255, 255, 0.06)
+      color-mix(in srgb, white 6%, transparent)
     );
   }
 
   &:active {
     background: light-dark(
       var(--bonobo-color-dark-3),
-      rgba(255, 255, 255, 0.1)
+      color-mix(in srgb, white 10%, transparent)
     );
   }
 }
 
 /* Flash feedback on action click */
 @keyframes actionFlash {
-  0% { background: light-dark(var(--bonobo-color-blue-1), rgba(59, 130, 246, 0.15)); }
+  0% { background: light-dark(var(--bonobo-color-blue-1), color-mix(in srgb, var(--bonobo-color-blue-5) 15%, transparent)); }
   100% { background: transparent; }
 }
 
@@ -362,7 +366,7 @@
   gap: 8px;
   padding: 6px 10px;
   background: light-dark(
-    #ffffff,
+    white,
     var(--bonobo-color-dark-7)
   );
 }

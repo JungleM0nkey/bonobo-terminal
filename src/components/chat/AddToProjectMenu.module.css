@@ -117,7 +117,7 @@
   gap: 8px;
   padding: 6px 10px;
   background: light-dark(
-    #ffffff,
+    white,
     var(--bonobo-color-dark-7)
   );
   cursor: pointer;
@@ -152,7 +152,7 @@
 .artifactCheck[data-checked] {
   background: var(--bonobo-color-blue-6);
   border-color: var(--bonobo-color-blue-6);
-  color: #fff;
+  color: white;
 }
 
 .artifactName {

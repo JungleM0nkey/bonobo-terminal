@@ -16,12 +16,12 @@
   border: none;
   border-radius: 2px;
   background: transparent;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   cursor: pointer;
   transition: color 60ms ease, background 60ms ease;
 }
 
 .previewBtn:hover {
-  color: var(--mantine-color-text);
-  background: light-dark(rgba(0, 0, 0, 0.04), rgba(255, 255, 255, 0.06));
+  color: var(--bonobo-color-text);
+  background: light-dark(color-mix(in srgb, black 4%, transparent), color-mix(in srgb, white 6%, transparent));
 }

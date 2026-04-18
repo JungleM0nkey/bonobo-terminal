@@ -9,7 +9,7 @@
 .pickerTabs {
   display: flex;
   gap: 0;
-  border-bottom: 1px solid var(--mantine-color-default-border);
+  border-bottom: 1px solid var(--bonobo-color-border);
 }
 
 .pickerTab {
@@ -22,7 +22,7 @@
   font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 500;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   background: none;
   border: none;
   border-radius: 0;
@@ -31,16 +31,16 @@
   transition: color 80ms ease, background 80ms ease;
 
   &:hover {
-    color: var(--mantine-color-text);
+    color: var(--bonobo-color-text);
     background: light-dark(
-      var(--mantine-color-gray-1),
-      rgba(255, 255, 255, 0.04)
+      var(--bonobo-color-dark-1),
+      color-mix(in srgb, white 4%, transparent)
     );
   }
 
   &[data-active] {
-    color: var(--mantine-color-text);
-    box-shadow: inset 0 -2px 0 var(--mantine-primary-color-filled);
+    color: var(--bonobo-color-text);
+    box-shadow: inset 0 -2px 0 var(--bonobo-color-blue-6);
   }
 }
 
@@ -58,7 +58,7 @@
   padding: 6px 10px;
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--mantine-color-text);
+  color: var(--bonobo-color-text);
   background: none;
   border: none;
   border-left: 2px solid transparent;
@@ -70,17 +70,17 @@
 
   &:hover:not(:disabled) {
     background: light-dark(
-      var(--mantine-color-gray-1),
-      rgba(255, 255, 255, 0.06)
+      var(--bonobo-color-dark-1),
+      color-mix(in srgb, white 6%, transparent)
     );
   }
 
   &[data-active] {
     background: light-dark(
-      var(--mantine-color-gray-1),
-      rgba(255, 255, 255, 0.06)
+      var(--bonobo-color-dark-1),
+      color-mix(in srgb, white 6%, transparent)
     );
-    border-left-color: var(--mantine-primary-color-filled);
+    border-left-color: var(--bonobo-color-blue-6);
   }
 
   &[data-loading] {
@@ -109,7 +109,7 @@
 
 .pickerItemMeta {
   font-size: 9px;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -119,7 +119,7 @@
   padding: 16px 10px;
   font-family: var(--font-mono);
   font-size: 10px;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   text-align: center;
 }
 
@@ -128,7 +128,7 @@
   font-family: var(--font-mono);
   font-size: 9px;
   font-weight: 600;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   text-transform: uppercase;
   letter-spacing: 0.5px;
 }

@@ -14,7 +14,7 @@
 .emptyLabel {
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   text-transform: uppercase;
   letter-spacing: 1.5px;
 }
@@ -28,7 +28,7 @@
 /* ── Visible track background + room for nav buttons ─── */
 
 .chatScroll::-webkit-scrollbar-track {
-  background: light-dark(rgba(0, 0, 0, 0.08), rgba(255, 255, 255, 0.06));
+  background: light-dark(color-mix(in srgb, black 8%, transparent), color-mix(in srgb, white 6%, transparent));
   margin-top: 16px;
   margin-bottom: 16px;
 }
@@ -46,15 +46,15 @@
   justify-content: center;
   border: none;
   padding: 0;
-  background: light-dark(var(--mantine-color-gray-3), var(--mantine-color-dark-7));
-  color: var(--mantine-color-dimmed);
+  background: light-dark(var(--bonobo-color-dark-3), var(--bonobo-color-dark-7));
+  color: var(--bonobo-color-dimmed);
   cursor: pointer;
   transition: color 80ms ease, background 80ms ease;
 }
 
 .scrollBtn:hover {
-  color: var(--mantine-color-text);
-  background: light-dark(var(--mantine-color-gray-2), var(--mantine-color-dark-8));
+  color: var(--bonobo-color-text);
+  background: light-dark(var(--bonobo-color-dark-2), var(--bonobo-color-dark-8));
 }
 
 .scrollBtnTop {

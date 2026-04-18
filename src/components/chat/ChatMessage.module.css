@@ -1,20 +1,20 @@
 .root {
   border-bottom: 1px solid light-dark(
-    var(--mantine-color-gray-2),
-    var(--mantine-color-dark-5)
+    var(--bonobo-color-dark-2),
+    var(--bonobo-color-dark-5)
   );
 
   &[data-role="user"] {
     background: light-dark(
-      var(--mantine-color-gray-0),
-      var(--mantine-color-dark-6)
+      var(--bonobo-color-dark-0),
+      var(--bonobo-color-dark-6)
     );
   }
 
   &[data-role="assistant"] {
     background: light-dark(
-      var(--mantine-color-body),
-      color-mix(in srgb, var(--mantine-color-dark-7) 94%, var(--mantine-color-teal-9))
+      var(--bonobo-color-body),
+      color-mix(in srgb, var(--bonobo-color-dark-7) 94%, var(--bonobo-color-teal-9))
     );
   }
 
@@ -27,20 +27,20 @@
 .header {
   flex-wrap: nowrap;
   align-items: center;
-  padding: 6px var(--mantine-spacing-md);
+  padding: 6px var(--space-6);
   background: light-dark(
-    rgba(0, 0, 0, 0.025),
-    rgba(0, 0, 0, 0.18)
+    color-mix(in srgb, black 2.5%, transparent),
+    color-mix(in srgb, black 18%, transparent)
   );
   border-bottom: 1px solid light-dark(
-    var(--mantine-color-gray-2),
-    var(--mantine-color-dark-5)
+    var(--bonobo-color-dark-2),
+    var(--bonobo-color-dark-5)
   );
 }
 
 .content {
   min-width: 0;
-  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md) var(--mantine-spacing-md);
+  padding: var(--space-4) var(--space-6) var(--space-6);
 }
 
 /* ── Indeterminate streaming bar (assistant responding) ── */
@@ -51,7 +51,7 @@
   left: 0;
   right: 0;
   height: 2px;
-  background: color-mix(in srgb, var(--mantine-color-teal-5) 20%, transparent);
+  background: color-mix(in srgb, var(--bonobo-color-teal-5) 20%, transparent);
   overflow: hidden;
 }
 
@@ -60,7 +60,7 @@
   position: absolute;
   inset: 0;
   width: 35%;
-  background: var(--mantine-color-teal-5);
+  background: var(--bonobo-color-teal-5);
   animation: streamSlide 1.4s ease-in-out infinite;
 }
 
@@ -72,7 +72,7 @@
 .systemContent {
   font-family: var(--font-mono);
   font-size: 12px;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
 }
 
 /* ── Typing indicator (waiting for first token) ── */
@@ -88,7 +88,7 @@
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: var(--mantine-color-teal-5);
+  background: var(--bonobo-color-teal-5);
   opacity: 0.4;
   animation: typingPulse 1.2s ease-in-out infinite;
 }
