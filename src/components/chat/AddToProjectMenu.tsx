@@ -358,7 +358,17 @@ function ArtifactReviewModal({
                 <div
                   key={f.path}
                   className={classes.artifactRow}
+                  role="checkbox"
+                  aria-checked={f.checked}
+                  aria-label={f.path}
+                  tabIndex={0}
                   onClick={() => toggleFile(i)}
+                  onKeyDown={(e) => {
+                    if (e.key === " " || e.key === "Enter") {
+                      e.preventDefault();
+                      toggleFile(i);
+                    }
+                  }}
                 >
                   <span className={classes.artifactCheck} data-checked={f.checked || undefined}>
                     {f.checked && <IconCheck size={10} />}
@@ -379,7 +389,17 @@ function ArtifactReviewModal({
                 <div
                   key={`${s.sourceTool}-${i}`}
                   className={classes.artifactRow}
+                  role="checkbox"
+                  aria-checked={s.checked}
+                  aria-label={s.name}
+                  tabIndex={0}
                   onClick={() => toggleScript(i)}
+                  onKeyDown={(e) => {
+                    if (e.key === " " || e.key === "Enter") {
+                      e.preventDefault();
+                      toggleScript(i);
+                    }
+                  }}
                 >
                   <span className={classes.artifactCheck} data-checked={s.checked || undefined}>
                     {s.checked && <IconCheck size={10} />}

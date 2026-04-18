@@ -129,6 +129,11 @@
       rgba(255, 255, 255, 0.03)
     );
   }
+
+  &:focus-visible {
+    outline: 1px solid var(--bonobo-color-text);
+    outline-offset: -1px;
+  }
 }
 
 .artifactCheck {
