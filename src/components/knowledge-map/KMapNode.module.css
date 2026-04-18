@@ -1,13 +1,13 @@
 /* ── Pulse animation for online status dot ── */
 @keyframes pulse-ring {
   0% {
-    box-shadow: 0 0 0 0 rgba(20, 184, 166, 0.5);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--bonobo-color-teal-6) 50%, transparent);
   }
   70% {
-    box-shadow: 0 0 0 5px rgba(20, 184, 166, 0);
+    box-shadow: 0 0 0 5px transparent;
   }
   100% {
-    box-shadow: 0 0 0 0 rgba(20, 184, 166, 0);
+    box-shadow: 0 0 0 0 transparent;
   }
 }
 

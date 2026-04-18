@@ -13,7 +13,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--mantine-color-orange-5);
+  background: var(--bonobo-color-orange-5);
   flex-shrink: 0;
 }
 
@@ -41,14 +41,14 @@
 .outputDivider {
   flex: 0 0 4px;
   cursor: ew-resize;
-  background: var(--mantine-color-default-border);
+  background: var(--bonobo-color-border);
   position: relative;
   transition: background 80ms ease;
 }
 
 .outputDivider:hover,
 .outputDivider:active {
-  background: var(--mantine-primary-color-filled);
+  background: var(--bonobo-color-blue-6);
 }
 
 /* Widen the hit target without visually changing the line */
@@ -70,8 +70,8 @@
   display: flex;
   flex-direction: column;
   background: light-dark(
-    var(--mantine-color-gray-0),
-    var(--mantine-color-dark-8)
+    var(--bonobo-color-dark-0),
+    var(--bonobo-color-dark-8)
   );
   animation: outputSlideIn 140ms ease-out;
 }
@@ -86,17 +86,17 @@
   align-items: center;
   gap: 6px;
   padding: 5px 6px 5px 8px;
-  border-top: 1px solid var(--mantine-color-default-border);
+  border-top: 1px solid var(--bonobo-color-border);
   background: light-dark(
-    var(--mantine-color-gray-1),
-    var(--mantine-color-dark-8)
+    var(--bonobo-color-dark-1),
+    var(--bonobo-color-dark-8)
   );
   font-family: var(--font-mono);
   font-size: 9px;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--mantine-color-dimmed);
+  color: var(--bonobo-color-dimmed);
   flex-shrink: 0;
 }
 
@@ -110,14 +110,14 @@
   font-weight: 600;
   letter-spacing: 0;
   text-transform: none;
-  color: var(--mantine-color-teal-5);
+  color: var(--bonobo-color-teal-5);
   padding: 1px 5px;
-  background: color-mix(in srgb, var(--mantine-color-teal-9) 15%, transparent);
+  background: color-mix(in srgb, var(--bonobo-color-teal-9) 15%, transparent);
 }
 
 .outputExit[data-nonzero] {
-  color: var(--mantine-color-red-5);
-  background: color-mix(in srgb, var(--mantine-color-red-9) 15%, transparent);
+  color: var(--bonobo-color-red-5);
+  background: color-mix(in srgb, var(--bonobo-color-red-9) 15%, transparent);
 }
 
 /* Monochrome close button — bordered so it stays visible against the footer. */
@@ -128,12 +128,12 @@
   width: 16px;
   height: 16px;
   padding: 0;
-  border: 1px solid var(--mantine-color-default-border);
+  border: 1px solid var(--bonobo-color-border);
   background: light-dark(
-    var(--mantine-color-gray-2),
-    rgba(255, 255, 255, 0.08)
+    var(--bonobo-color-dark-2),
+    color-mix(in srgb, white 8%, transparent)
   );
-  color: var(--mantine-color-text);
+  color: var(--bonobo-color-text);
   cursor: pointer;
   flex-shrink: 0;
   transition: background 80ms ease, border-color 80ms ease, transform 80ms ease;
@@ -141,10 +141,10 @@
 
 .outputClose:hover {
   background: light-dark(
-    var(--mantine-color-gray-3),
-    rgba(255, 255, 255, 0.16)
+    var(--bonobo-color-dark-3),
+    color-mix(in srgb, white 16%, transparent)
   );
-  border-color: var(--mantine-color-text);
+  border-color: var(--bonobo-color-text);
 }
 
 .outputClose:active {
@@ -160,7 +160,7 @@
   font-family: var(--font-mono);
   font-size: 10px;
   line-height: 1.45;
-  color: var(--mantine-color-text);
+  color: var(--bonobo-color-text);
   white-space: pre-wrap;
   word-break: break-all;
 }

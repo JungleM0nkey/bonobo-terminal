@@ -52,28 +52,14 @@
       {
         "ignoreProperties": ["composes"]
       }
+    ],
+    "function-disallowed-list": [
+      ["rgb", "rgba"],
+      {
+        "message": "Use color-mix(in srgb, <token|keyword> X%, transparent) instead of raw rgb/rgba. Phase 3b lockdown — see src/styles/README."
+      }
     ]
   },
-  "overrides": [
-    {
-      "files": [
-        "components/chat/AddToProjectMenu.module.css",
-        "components/chat/FloatingChatWindow.module.css",
-        "components/settings/CliToolSettings.module.css",
-        "components/settings/ExternalSourceSettings.module.css",
-        "components/settings/InfrastructureSettings.module.css",
-        "components/settings/McpServerSettings.module.css"
-      ],
-      "rules": {
-        "function-disallowed-list": [
-          ["rgb", "rgba"],
-          {
-            "message": "Phase 3b lockdown: use color-mix(in srgb, <token> X%, transparent) instead of raw rgb/rgba on this file"
-          }
-        ]
-      }
-    }
-  ],
   "ignoreFiles": [
     "dist/**",
     "node_modules/**",
