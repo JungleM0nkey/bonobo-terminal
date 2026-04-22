@@ -6,6 +6,29 @@ import { getUsage, recordUsage, setBudget } from "../services/providerUsageServi
 
 const syntheticRoutes = new Hono();
 
+/** Run a provider's connectivity probe. Returns whether the probe reached an
+ *  authenticated endpoint plus the raw HTTP status for caller-specific copy. */
+async function runProviderProbe(
+  meta: (typeof PROVIDERS)[string],
+  cfg: { baseUrl: string; apiKey: string },
+  timeoutMs: number,
+): Promise<{ ok: boolean; status: number }> {
+  const p = meta.probe(cfg.baseUrl);
+  const proxy = getProxyForUrl(p.url, "llm");
+  const res = await fetch(p.url, {
+    method: p.method,
+    headers: {
+      Authorization: `Bearer ${cfg.apiKey}`,
+      ...(p.body ? { "Content-Type": "application/json" } : {}),
+    },
+    body: p.body,
+    signal: AbortSignal.timeout(timeoutMs),
+    ...(proxy ? { proxy } : {}),
+  } as RequestInit);
+  const ok = res.ok || (p.okStatuses?.includes(res.status) ?? false);
+  return { ok, status: res.status };
+}
+
 // ---------------------------------------------------------------------------
 // GET /api/synthetic/status — Synthetic API connectivity + quota
 // ---------------------------------------------------------------------------
@@ -16,7 +39,7 @@ syntheticRoutes.get("/synthetic/status", async (c) => {
   }
 
   try {
-    const modelsUrl = PROVIDERS.Synthetic.healthUrl(cfg.baseUrl);
+    const modelsUrl = `${cfg.baseUrl}/models`;
     const modelsProxy = getProxyForUrl(modelsUrl, "llm");
     const modelsRes = await fetch(modelsUrl, {
       headers: { Authorization: `Bearer ${cfg.apiKey}` },
@@ -83,16 +106,8 @@ syntheticRoutes.get("/synthetic/provider-status/:provider", async (c) => {
   }
 
   try {
-    const healthUrl = meta.healthUrl(cfg.baseUrl);
-    const healthProxy = getProxyForUrl(healthUrl, "llm");
-    const res = await fetch(healthUrl, {
-      headers: { Authorization: `Bearer ${cfg.apiKey}` },
-      signal: AbortSignal.timeout(10_000),
-      ...(healthProxy ? { proxy: healthProxy } : {}),
-    } as RequestInit);
-
-    if (!res.ok) {
-      const status = res.status;
+    const { ok, status } = await runProviderProbe(meta, cfg, 10_000);
+    if (!ok) {
       return c.json({
         connected: false,
         error: status === 401 ? "Invalid API key" : `API returned ${status}`,
@@ -139,16 +154,8 @@ syntheticRoutes.put("/synthetic/api-key", async (c) => {
   }
 
   try {
-    const verifyUrl = meta.healthUrl(cfg.baseUrl);
-    const verifyProxy = getProxyForUrl(verifyUrl, "llm");
-    const res = await fetch(verifyUrl, {
-      headers: { Authorization: `Bearer ${cfg.apiKey}` },
-      signal: AbortSignal.timeout(10_000),
-      ...(verifyProxy ? { proxy: verifyProxy } : {}),
-    } as RequestInit);
-
-    if (!res.ok) {
-      const status = res.status;
+    const { ok, status } = await runProviderProbe(meta, cfg, 10_000);
+    if (!ok) {
       return c.json({
         set: true,
         connected: false,

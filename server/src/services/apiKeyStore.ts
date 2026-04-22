@@ -21,19 +21,38 @@ const log = createLogger("providers");
 // Provider registry
 // ---------------------------------------------------------------------------
 
-/** Known remote providers with their API key env var and health-check URL. */
-export const PROVIDERS: Record<string, { apiKeyEnv: string; healthUrl: (baseUrl: string) => string }> = {
+/** Shape of a provider connectivity probe. Each provider defines its own,
+ *  since not every OpenAI-ish API exposes a cheap GET endpoint. */
+export interface ProviderProbe {
+  method: "GET" | "POST";
+  url: string;
+  body?: string;
+  /** Non-2xx statuses that still indicate "reachable + authenticated". */
+  okStatuses?: number[];
+}
+
+/** Known remote providers with their API key env var and connectivity probe. */
+export const PROVIDERS: Record<string, { apiKeyEnv: string; probe: (baseUrl: string) => ProviderProbe }> = {
   Synthetic: {
     apiKeyEnv: "SYNTHETIC_API_KEY",
-    healthUrl: (base) => `${base}/models`,
+    probe: (base) => ({ method: "GET", url: `${base}/models` }),
   },
   DeepInfra: {
     apiKeyEnv: "DEEPINFRA_API_KEY",
-    healthUrl: (base) => `${base}/models`,
+    probe: (base) => ({ method: "GET", url: `${base}/models` }),
   },
   MiniMax: {
     apiKeyEnv: "MINIMAX_API_KEY",
-    healthUrl: (base) => `${base}/models`,
+    // MiniMax has no GET /models endpoint. Probe POST /chat/completions with
+    // an empty body: auth fires before body validation, so 401 = bad key and
+    // 400 = reachable + authenticated (empty payload rejected post-auth).
+    // No tokens are consumed — the request never reaches inference.
+    probe: (base) => ({
+      method: "POST",
+      url: `${base}/chat/completions`,
+      body: "{}",
+      okStatuses: [400],
+    }),
   },
 };
 
