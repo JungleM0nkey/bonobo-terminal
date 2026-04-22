@@ -50,7 +50,7 @@ bun run build
 - `server/` — Backend (Bun + Hono + TypeScript). Entry: `server/src/index.ts`
 - `src/` — Frontend (React 19 + Mantine 8 + Vite 6). Entry: `src/main.tsx`
 
-The `@bonobo/ui` component library lives in its own repo at `http://192.168.20.2:3032/m0nkey/bonobo-ui` (Gitea). The host resolves it from Verdaccio (`@bonobo/ui@^0.7.12`) for build-time imports, and from Gitea release assets via `/api/bonobo-ui/*` proxy for the runtime `/components` federation viewer. See Component Library section.
+The `@bonobo/ui` component library lives in its own repo at `http://192.168.20.2:3032/m0nkey/bonobo-ui` (Gitea). The host resolves it from Verdaccio (`@bonobo/ui@^0.7.14`) for build-time imports, and from Gitea release assets via `/api/bonobo-ui/*` proxy for the runtime `/components` federation viewer. See Component Library section.
 
 The frontend is a SPA that communicates with the backend via:
 - **HTTP** `/api/*` — REST endpoints (Hono routes)
@@ -282,11 +282,11 @@ Cross-component patterns extracted out of co-located component CSS. Files here a
 Reusable React components live in **its own repo** at `http://192.168.20.2:3032/m0nkey/bonobo-ui` (Gitea). No workspace mirror exists — the host installs from Verdaccio like any other npm package.
 
 **Two consumption paths:**
-- **Build-time (app UI):** npm install from Verdaccio (`@bonobo:registry=http://192.168.100.133:4873/`). Pinned to `@bonobo/ui@^0.7.12` in `src/package.json`. 44+ `import … from "@bonobo/ui"` sites in the frontend.
+- **Build-time (app UI):** npm install from Verdaccio (`@bonobo:registry=http://192.168.100.133:4873/`). Pinned to `@bonobo/ui@^0.7.14` in `src/package.json`. 44+ `import … from "@bonobo/ui"` sites in the frontend.
 - **Runtime (`/components` viewer):** Module Federation bundle fetched from Gitea release assets through a backend proxy. See `docs/component-viewer.md`.
 
-**Primitive surface highlights (0.7.12+):**
-- **`<Modal>`** — props: `opened`, `onClose`, `title`, `size` (`sm`/`md`/`lg`/`xl`/`full`), `withCloseButton`, `radius`, `centered`, `classNames.body`, `describedBy` (id of in-body description for SR users), `ariaLabel` (for title-less modals). Built-in: ESC close, click-outside, `role="dialog"`, `aria-modal`, `aria-labelledby` (auto from title), focus management (focus into dialog on open, restore previous on close), body scroll lock.
+**Primitive surface highlights (0.7.14+):**
+- **`<Modal>`** — props: `opened`, `onClose`, `title`, `size` (`sm`/`md`/`lg`/`xl`/`full`), `withCloseButton`, `radius`, `centered` (no-op since 0.7.13 — overlay always flex-centers; prop retained for backward compat), `classNames.body`, `describedBy` (id of in-body description for SR users), `ariaLabel` (for title-less modals). Built-in: ESC close, click-outside, `role="dialog"`, `aria-modal`, `aria-labelledby` (auto from title), focus management (focus into dialog on open, restore previous on close), body scroll lock.
 - **`<Modal.Footer>`** — compound subcomponent for the right-aligned button row. Use this instead of a hand-rolled `<div className="actions">`. Replaces the deprecated `src/styles/modalActions.module.css`.
 - **`<Button>`** — `variant`: `filled`/`outline`/`ghost`/`subtle`/`light`/`default`. `color`: `default`/`danger` (other legacy values like `red`/`yellow`/`gray` accepted as no-op compat shim — migrate `red` → `danger`). `loading` and `disabled` props; library merges `disabled || loading` internally so don't double-gate.
 - **`<TextInput>`** — `variant="terminal"` (sharp corners + 12px monospace) for terminal/CLI surfaces. Replaces inline `styles={{ input: { borderRadius: 0, fontFamily: ... } }}` blocks.

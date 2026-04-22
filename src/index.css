@@ -1,25 +1,30 @@
 /*
- * Consumer-level base styles. @bonobo/ui owns theme tokens and resets;
- * this file only covers app-specific body typography and the root
- * color-scheme. Historical override clusters (Mantine-token compat
- * shim, streamdown code-block !important rules, modal-overlay
- * !important rules) were removed once the upstream bugs they masked
- * were fixed in @bonobo/ui@0.7.13 — see ~/bonobo-ui CHANGELOG.md.
+ * Consumer-level base styles. @bonobo/ui owns theme tokens, html/body
+ * background/color, and font-family (default: JetBrains Mono).
+ *
+ * This file overrides only what is app-specific:
+ *   - `--font-body`: app-wide Inter sans-serif (library reads this as
+ *     `font-family: var(--font-body, var(--font-mono))` since 0.7.14).
+ *   - `color-scheme: dark` to force `light-dark()` to resolve dark
+ *     branch. Hardcoded today because the app is dark-only; move into
+ *     BonoboProvider if a runtime light-mode toggle ever lands.
+ *
+ * Historical override clusters (Mantine-token compat shim, streamdown
+ * code-block !important rules, modal-overlay !important rules) were
+ * removed once the upstream bugs they masked were fixed in 0.7.13.
  */
 
-html,
-body {
-  font-family:
+:root {
+  --font-body:
     "Inter", system-ui, -apple-system, "Segoe UI", Roboto,
     "Helvetica Neue", Arial, sans-serif;
-  background: var(--bonobo-color-body);
-  color: var(--bonobo-color-dark-0);
 }
 
 :root,
 .dark {
-  /* Force dark scheme so CSS light-dark() picks the dark branch.
-     Without this, color-scheme defaults to 'normal' → light-dark()
-     resolves to its first (light) argument. */
+  /* TODO: move color-scheme into @bonobo/ui BonoboProvider when a
+     runtime light-mode toggle lands. Hardcoded dark here because the
+     app is dark-only today, and `light-dark()` needs this set on an
+     ancestor to resolve the dark branch. */
   color-scheme: dark;
 }
