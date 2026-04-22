@@ -7,9 +7,9 @@ server/.env
 server/data/api-keys.json
 server/data/provider-usage.json
 server/data/preset-overrides.json
-server/data/preset-overrides.json.bak
 server/data/downloads.json
-server/data/downloads.json.bak
+server/data/*.bak
+server/src/data/
 server/node_modules/
 server/dist/
 server/downloads/
@@ -24,3 +24,8 @@ server/*.jpeg
 test-results/
 playwright-report/
 .playwright-mcp/
+
+# Tool scratch dirs
+claudedocs/
+.superpowers/
+src/.__mf__temp/
