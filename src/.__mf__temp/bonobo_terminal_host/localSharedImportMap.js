@@ -29,7 +29,7 @@
       
           "@bonobo/ui": {
             name: "@bonobo/ui",
-            version: "0.7.15",
+            version: "0.7.16",
             scope: ["default"],
             loaded: false,
             from: "bonobo_terminal_host",
@@ -54,7 +54,7 @@
             },
             shareConfig: {
               singleton: true,
-              requiredVersion: "^0.7.15",
+              requiredVersion: "^0.7.16",
               
             }
           }
