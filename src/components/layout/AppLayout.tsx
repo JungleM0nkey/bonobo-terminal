@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect } from "react";
 import { AppShell } from "@bonobo/ui";
 import { PanelGroup, Panel, PanelResizeHandle } from "react-resizable-panels";
+import { AuthRequiredBanner } from "./AuthRequiredBanner";
 import { ChatPanel } from "./ChatPanel";
 import { RightPanel } from "./RightPanel";
 import { StatusBar } from "./StatusBar";
@@ -52,6 +53,7 @@ export function AppLayout() {
       )}
 
       <AppShell.Main className={classes.main}>
+        <AuthRequiredBanner />
         <PanelGroup direction="horizontal" autoSaveId="main-layout">
           <Panel defaultSize={50} minSize={30}>
             <ChatPanel />
