@@ -1,6 +1,0 @@
-- generic [ref=e172]:
-  - generic [ref=e173]: Something went wrong
-  - generic [ref=e174]: Rendered fewer hooks than expected. This may be caused by an accidental early return statement.
-  - generic [ref=e175]:
-    - button "Try again" [ref=e176] [cursor=pointer]
-    - button "Reload page" [ref=e177] [cursor=pointer]
