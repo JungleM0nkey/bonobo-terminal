@@ -40,6 +40,11 @@ function authHeaders(): Record<string, string> {
   };
 }
 
+type FetchHandler = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+function mockFetch(handler: FetchHandler): typeof fetch {
+  return Object.assign(handler, { preconnect: (() => {}) as typeof fetch.preconnect }) as unknown as typeof fetch;
+}
+
 describe("HuggingFace routes: Auth enforcement", () => {
   it("rejects GET /api/huggingface/search without token", async () => {
     const res = await app.request("/api/huggingface/search");
@@ -64,10 +69,10 @@ describe("GET /api/huggingface/search", () => {
   });
 
   it("returns transformed models list", async () => {
-    globalThis.fetch = async () => new Response(JSON.stringify([
+    globalThis.fetch = mockFetch(async () => new Response(JSON.stringify([
       { id: "unsloth/Qwen3.5-9B-GGUF", author: "unsloth", downloads: 916448, likes: 512, tags: ["gguf"], pipeline_tag: "text-generation", lastModified: "2026-04-16", gated: false },
       { id: "meta/Llama-3-8B-GGUF", author: "meta", downloads: 1500000, likes: 1024, tags: ["gguf"], pipeline_tag: "text-generation", lastModified: "2026-04-15", gated: true },
-    ]), { status: 200, headers: { "Content-Type": "application/json" } });
+    ]), { status: 200, headers: { "Content-Type": "application/json" } }));
 
     const res = await app.request("/api/huggingface/search", { headers: authHeaders() });
     expect(res.status).toBe(200);
@@ -80,9 +85,9 @@ describe("GET /api/huggingface/search", () => {
   });
 
   it.skip("uses default search term when none provided (cache issue)", async () => {
-    globalThis.fetch = async () => new Response(JSON.stringify([
+    globalThis.fetch = mockFetch(async () => new Response(JSON.stringify([
       { id: "test/model", author: "test", downloads: 100, likes: 10, tags: [], pipeline_tag: "text-generation", lastModified: "2026-01-01", gated: false },
-    ]), { status: 200, headers: { "Content-Type": "application/json" } });
+    ]), { status: 200, headers: { "Content-Type": "application/json" } }));
 
     const res = await app.request(`/api/huggingface/search?t=${Date.now()}`, { headers: authHeaders() });
     expect(res.status).toBe(200);
@@ -103,7 +108,7 @@ describe("GET /api/huggingface/models/:id", () => {
   });
 
   it.skip("returns model details with GGUF files (URL mock issue)", async () => {
-    globalThis.fetch = async (url) => {
+    globalThis.fetch = mockFetch(async (url) => {
       const urlStr = typeof url === "string" ? url : String(url);
       if (urlStr.includes("huggingface.co/api/models")) {
         return new Response(JSON.stringify({
@@ -123,7 +128,7 @@ describe("GET /api/huggingface/models/:id", () => {
         }), { status: 200, headers: { "Content-Type": "application/json" } });
       }
       return new Response("Not Found", { status: 404 });
-    };
+    });
 
     const res = await app.request("/api/huggingface/models/unsloth/Qwen3.5-9B-GGUF", { headers: authHeaders() });
     expect(res.status).toBe(200);
@@ -135,7 +140,7 @@ describe("GET /api/huggingface/models/:id", () => {
   });
 
   it("returns 404 for unknown model", async () => {
-    globalThis.fetch = async () => new Response("Not Found", { status: 404 });
+    globalThis.fetch = mockFetch(async () => new Response("Not Found", { status: 404 }));
 
     const res = await app.request("/api/huggingface/models/nonexistent/model", { headers: authHeaders() });
     expect(res.status).toBe(404);

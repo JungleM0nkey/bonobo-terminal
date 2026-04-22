@@ -584,7 +584,7 @@ describe("llamaManager", () => {
           return new Response("ok", { status: 200 });
         }
         return new Response("not found", { status: 404 });
-      }) as typeof fetch;
+      }) as unknown as typeof fetch;
 
       try {
         await llamaManager.probe();
@@ -599,7 +599,7 @@ describe("llamaManager", () => {
       const originalFetch = globalThis.fetch;
       globalThis.fetch = mock(async () => {
         throw new Error("Connection refused");
-      }) as typeof fetch;
+      }) as unknown as typeof fetch;
 
       try {
         await llamaManager.probe();
@@ -619,7 +619,7 @@ describe("llamaManager", () => {
           return new Response("ok", { status: 200 });
         }
         return new Response("not found", { status: 404 });
-      }) as typeof fetch;
+      }) as unknown as typeof fetch;
 
       try {
         await llamaManager.probe();

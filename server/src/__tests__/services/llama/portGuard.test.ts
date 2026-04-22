@@ -4,7 +4,7 @@
  * All external calls (Bun.spawn, fetch, process.kill) are mocked to keep tests
  * fast and deterministic.
  */
-import { describe, it, expect, beforeEach, afterEach, mock, spyOn } from "bun:test";
+import { describe, it, expect, beforeEach, afterEach, spyOn } from "bun:test";
 import {
   isLlamaPortActive,
   findPidsOnPort,
@@ -110,7 +110,7 @@ describe("findPidsOnPort", () => {
 
   it("falls back to fuser when lsof returns no PIDs", async () => {
     let callCount = 0;
-    spawnSpy = spyOn(Bun, "spawn").mockImplementation(((cmd: string[]) => {
+    spawnSpy = spyOn(Bun, "spawn").mockImplementation(((_cmd: string[]) => {
       callCount++;
       const text = callCount === 1 ? "" : "9999\n"; // lsof empty, fuser returns PID
       return {
@@ -222,7 +222,7 @@ describe("killByPort", () => {
 
   it("handles already-dead process gracefully (no throw)", async () => {
     killSpy.mockRestore();
-    killSpy = spyOn(process, "kill").mockImplementation(((pid: number, sig: any) => {
+    killSpy = spyOn(process, "kill").mockImplementation(((_pid: number, sig: any) => {
       if (sig === 0 || sig === "SIGKILL") throw new Error("ESRCH: no such process");
     }) as any);
 
@@ -313,7 +313,7 @@ describe("ensurePortFree", () => {
     }) as any);
 
     spawnSpy = mockSpawn("4321\n");
-    killSpy = spyOn(process, "kill").mockImplementation(((pid: number, sig: any) => {
+    killSpy = spyOn(process, "kill").mockImplementation(((_pid: number, sig: any) => {
       if (sig === 0) throw new Error("ESRCH");
     }) as any);
 
@@ -333,7 +333,7 @@ describe("ensurePortFree", () => {
     );
 
     spawnSpy = mockSpawn("9999\n");
-    killSpy = spyOn(process, "kill").mockImplementation(((pid: number, sig: any) => {
+    killSpy = spyOn(process, "kill").mockImplementation(((_pid: number, sig: any) => {
       if (sig === 0) throw new Error("ESRCH"); // dead after SIGKILL phase
     }) as any);
 

@@ -395,7 +395,7 @@ describe("Phase 4: MCP tool routing through tryMcpTool", () => {
       listTools: () => "mcp_fake_tool(...)",
     } as ChainBindings;
 
-    const result = await runChain(
+    await runChain(
       TEST_CONV_ID,
       "return await mcp_fake_tool({ url: 'test' });",
       fakeBindings,

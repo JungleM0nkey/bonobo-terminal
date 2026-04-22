@@ -54,6 +54,11 @@ export class StuckDetector {
     this.consecutiveErrors = 0;
   }
 
+  /** Shorthand for `isStuck().reason`. Empty string when not stuck. */
+  get reason(): string {
+    return this.isStuck().reason;
+  }
+
   /** Check whether the detector considers the model stuck. */
   isStuck(): StuckResult {
     if (this.consecutiveReadTerminal >= this.maxConsecutiveReadTerminal) {

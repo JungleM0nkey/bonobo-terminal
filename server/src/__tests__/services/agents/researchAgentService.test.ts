@@ -87,7 +87,6 @@ function mockFetch(url: string | URL | Request, init?: RequestInit): Promise<Res
 
   // Chat completions
   if (urlStr.includes("/v1/chat/completions")) {
-    const idx = fetchResponses.findIndex((r, i) => i >= 0 && r !== "unavailable");
     const response = fetchResponses.shift();
 
     if (response === "error" || response === "unavailable") {
@@ -256,7 +255,7 @@ describe("researchAgentService", () => {
         },
       ];
 
-      const result = await researchAgent.research("test", "quick", "conv-1", undefined, controller.signal);
+      await researchAgent.research("test", "quick", "conv-1", undefined, controller.signal);
       // Should complete (possibly with partial results) without hanging
       // The exact behavior depends on timing, but it should not throw
     });

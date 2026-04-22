@@ -1,5 +1,5 @@
-import { describe, it, expect, beforeEach, mock, spyOn } from "bun:test";
-import type { ToolCall, ToolResult } from "../../../types/index.js";
+import { describe, it, expect, beforeEach, mock } from "bun:test";
+import type { ToolCall } from "../../../types/index.js";
 
 // ---------------------------------------------------------------------------
 // Mocks — must be set up before importing the module under test.
@@ -18,7 +18,8 @@ mock.module("../../../services/tools/sandbox.js", () => ({ runAsUser: mockRunAsU
 
 // Mock mcpClient — used by tryMcpTool
 const mockGetCachedTools = mock(() => [] as any[]);
-const mockCallTool = mock(() => Promise.resolve({ content: [], isError: false }));
+type McpCallResult = { content: Array<{ type: string; text: string }>; isError: boolean };
+const mockCallTool = mock((): Promise<McpCallResult> => Promise.resolve({ content: [], isError: false }));
 mock.module("../../../services/mcp/mcpClient.js", () => ({
   mcpClient: {
     getCachedTools: mockGetCachedTools,

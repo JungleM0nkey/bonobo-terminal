@@ -8,7 +8,7 @@ const GITEA_TOKEN = process.env.BONOBO_UI_GITEA_TOKEN ?? "";
 
 const bonoboUiRoutes = new Hono();
 
-function giteaHeaders(extra: Record<string, string> = {}): HeadersInit {
+function giteaHeaders(extra: Record<string, string> = {}): Record<string, string> {
   const headers: Record<string, string> = { ...extra };
   if (GITEA_TOKEN) headers["Authorization"] = `token ${GITEA_TOKEN}`;
   return headers;

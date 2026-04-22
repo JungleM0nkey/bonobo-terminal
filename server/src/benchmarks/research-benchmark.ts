@@ -31,7 +31,6 @@ const log = createLogger("research-bench");
 // ---------------------------------------------------------------------------
 
 const LOCAL_OLLAMA = process.env.LOCAL_OLLAMA ?? "http://localhost:11434";
-const MELMBOX_OLLAMA = process.env.MELMBOX_OLLAMA ?? "http://192.168.30.50:11434";
 const SEARXNG_MCP = process.env.SEARXNG_MCP ?? "http://192.168.20.2:3000/mcp";
 const CRAWL4AI_URL = process.env.CRAWL4AI_URL ?? "http://192.168.30.50:11235";
 
@@ -418,7 +417,6 @@ async function runReactLoop(
     };
 
     const msg = data.choices[0]?.message;
-    const finish = data.choices[0]?.finish_reason;
     const usage = data.usage;
     if (usage) totalTokens += usage.total_tokens;
 

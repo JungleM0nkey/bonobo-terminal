@@ -2,13 +2,11 @@
  * Unit tests for system variant detection — parseVariantString, detectAvxLevel,
  * and detectVariant.
  */
-import { describe, it, expect, beforeEach, mock, spyOn } from "bun:test";
+import { describe, it, expect, beforeEach } from "bun:test";
 import {
   parseVariantString,
   detectAvxLevel,
   detectVariant,
-  runCmd,
-  type BinaryVariant,
 } from "../../utils/systemVariant.js";
 
 // ---------------------------------------------------------------------------

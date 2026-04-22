@@ -3,7 +3,6 @@
  */
 import { describe, it, expect, beforeEach } from "bun:test";
 import { StuckDetector } from "../../../services/chat/stuckDetector.js";
-import type { ToolCallRecord, StuckResult } from "../../../services/chat/stuckDetector.js";
 
 // ---------------------------------------------------------------------------
 // Default thresholds (maxReadTerminal=3, maxErrors=3)
@@ -164,7 +163,7 @@ describe("StuckDetector — custom thresholds", () => {
 
     detector.recordError();
     expect(detector.isStuck().stuck).toBe(true);
-    expect(detector.reason).toBeUndefined; // just checking isStuck().reason
+    expect(detector.reason).toContain("5"); // shorthand matches isStuck().reason
     const result = detector.isStuck();
     expect(result.reason).toContain("5");
   });

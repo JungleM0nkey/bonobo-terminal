@@ -2,7 +2,7 @@
  * Unit tests for fallbackRouter.ts — LLM request routing, remote-to-local
  * fallback, auto-restart retry, and per-round abort/timeout management.
  */
-import { describe, it, expect, mock, beforeEach, afterEach } from "bun:test";
+import { describe, it, expect, mock, beforeEach } from "bun:test";
 
 // ---------------------------------------------------------------------------
 // Module-level mocks — must be declared before importing the module under test.

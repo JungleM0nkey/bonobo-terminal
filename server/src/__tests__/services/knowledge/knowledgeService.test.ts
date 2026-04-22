@@ -75,7 +75,7 @@ mock.module("../../../services/knowledge/memoryService.js", () => ({
       ].slice(0, limit);
     },
     retrieveByIds: async (ids: string[]) => {
-      return ids.map((id, i) => ({ content: `chunk ${i}`, chunkIndex: i }));
+      return ids.map((_id, i) => ({ content: `chunk ${i}`, chunkIndex: i }));
     },
   },
 }));

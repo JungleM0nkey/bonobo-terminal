@@ -271,7 +271,7 @@ describe("executeRound", () => {
     mockReadLLMStream.mockImplementation(
       async (_body, _timeout, callbacks, _abortCtrl) => {
         // Simulate tool calls being detected
-        const shouldContinue = await callbacks.onToolCallsComplete(
+        await callbacks.onToolCallsComplete(
           toolCalls,
           { rescueXmlToolCalls: () => [] } as any,
           "",
@@ -366,7 +366,7 @@ describe("executeRound", () => {
     ];
     mockReadLLMStream.mockImplementation(
       async (_body, _timeout, callbacks, _abortCtrl) => {
-        const shouldContinue = await callbacks.onToolCallsComplete(
+        await callbacks.onToolCallsComplete(
           toolCalls,
           { rescueXmlToolCalls: () => [] } as any,
           "",
@@ -430,7 +430,7 @@ describe("executeRound", () => {
       throw err;
     });
 
-    const { fn, calls } = makeWriteSSE();
+    const { fn } = makeWriteSSE();
     const result = await executeRound(
       new Response("stream"),
       makeRoundState(),
