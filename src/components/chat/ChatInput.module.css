@@ -224,6 +224,46 @@
   z-index: 9;
 }
 
+.slashBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  background: color-mix(in srgb, var(--bonobo-color-dark-9) 45%, transparent);
+  animation: slashBackdropIn 120ms ease;
+}
+
+@keyframes slashBackdropIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+/* Temporary: apply thin scrollbar until vite picks up @bonobo/ui@0.7.20.
+   0.7.20 adds `bonobo-scrollbar-thin` to the menu root element itself;
+   safe to remove after a dev restart.
+
+   Do NOT set `scrollbar-width` on Chrome here — Chrome 121+ ignores
+   `::-webkit-scrollbar-*` selectors when `scrollbar-width` is non-auto,
+   which rounds the thumb. Firefox styling will kick in after the dev
+   restart via the library's @supports block. */
+.wrapper :global([data-slash-menu])::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.wrapper :global([data-slash-menu])::-webkit-scrollbar-track {
+  background: rgb(70, 70, 70);
+}
+
+.wrapper :global([data-slash-menu])::-webkit-scrollbar-thumb {
+  background: rgb(90, 90, 90);
+  border-radius: 0;
+  transition: background 150ms ease;
+}
+
+.wrapper :global([data-slash-menu])::-webkit-scrollbar-thumb:hover {
+  background: rgb(70, 70, 70);
+}
+
 .containerWrap {
   position: relative;
 }

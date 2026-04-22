@@ -776,6 +776,14 @@
   grid-template-rows: 1fr;
 }
 
+/* Required companion for the grid-rows collapse trick —
+   without this the child overflows the 0fr row and nothing
+   actually hides, making the header toggle appear broken. */
+.tuningBody {
+  overflow: hidden;
+  min-height: 0;
+}
+
 
 /* ── Config display inside tuning ── */
 

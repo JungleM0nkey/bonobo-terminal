@@ -221,6 +221,10 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
 
     return (
       <Box className={classes.wrapper} style={{ position: "relative" }}>
+        {/* Chat-area dimmer while slash menu is open — click-out also dismisses */}
+        {showSlashMenu && (
+          <div className={classes.slashBackdrop} onClick={() => setShowSlashMenu(false)} />
+        )}
         {/* Slash command autocomplete menu — outside container to avoid overflow:hidden clip */}
         <SlashCommandMenu
           ref={slashMenuRef}

@@ -283,7 +283,7 @@ export function SettingsDrawer() {
             }}
           >
             <span className={classes.tabIcon}>{activeInferenceTab.icon}</span>
-            {activeInferenceTab.label}
+            Providers
             <IconChevronDown size={10} className={classes.tabChevron} data-open={inferenceDropdownOpen || undefined} />
           </button>
           {inferenceDropdownOpen && (
