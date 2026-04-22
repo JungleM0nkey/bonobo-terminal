@@ -197,7 +197,13 @@ export function SettingsDrawer() {
   const stubOnCreate = useCallback(async (name: string) => {
     setProfilesModalOpened(false);
     await handleSaveProfile(name, name);
-  }, [handleSaveProfile]);
+    await apiFetch("/api/profiles/current", {
+      method: "PUT",
+      body: JSON.stringify({ id: name }),
+    });
+    await loadProfiles();
+    await handleLoadProfile(name);
+  }, [handleSaveProfile, loadProfiles, handleLoadProfile]);
 
   const isInferenceTab = activeTab === "local" || activeTab === "remote";
   const activeInferenceTab = INFERENCE_TABS.find((t) => t.id === activeTab) ?? INFERENCE_TABS[0];

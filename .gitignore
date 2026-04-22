@@ -8,6 +8,8 @@ server/data/api-keys.json
 server/data/provider-usage.json
 server/data/preset-overrides.json
 server/data/downloads.json
+server/data/config-profiles.json
+server/data/profile-access.json
 server/data/*.bak
 server/src/data/
 server/node_modules/

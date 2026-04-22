@@ -12,20 +12,11 @@
   flex-shrink: 0;
 }
 
-.currentRow {
+.actions {
   display: flex;
   align-items: center;
-  gap: 6px;
-}
-
-.label {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--bonobo-color-dimmed);
-  white-space: nowrap;
+  gap: 8px;
+  margin-left: auto;
 }
 
 .settingsBtn {
@@ -41,10 +32,33 @@
   color: var(--bonobo-color-dimmed);
   cursor: pointer;
   transition: background 40ms ease, color 40ms ease, border-color 40ms ease;
-  margin-left: auto;
 }
 
 .settingsBtn:hover {
+  background: light-dark(
+    var(--bonobo-color-dark-2),
+    color-mix(in srgb, white 8%, transparent)
+  );
+  color: var(--bonobo-color-text);
+  border-color: var(--bonobo-color-text);
+}
+
+.saveBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--bonobo-color-border);
+  border-radius: 0;
+  background: transparent;
+  color: var(--bonobo-color-dimmed);
+  cursor: pointer;
+  transition: background 40ms ease, color 40ms ease, border-color 40ms ease;
+}
+
+.saveBtn:hover {
   background: light-dark(
     var(--bonobo-color-dark-2),
     color-mix(in srgb, white 8%, transparent)
