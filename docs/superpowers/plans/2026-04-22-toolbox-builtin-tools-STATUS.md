@@ -87,7 +87,7 @@
 - **REVIEW-PASS P1-T6 quality** session-a (19:05Z)
 - **CLAIM P2-T1** session-a (19:07Z)
 - **DISPATCH-IMPL P2-T1** session-a (19:08Z)
-- **REVIEW-FAIL P2-T1 spec · duplicate src/types/toolDisplay.ts** session-a (19:10Z)
+- **DISPATCH-IMPL P2-T1** session-a (19:10Z) [round 2]
 - **REVIEW-SPEC P2-T1** session-a (19:09Z)
 - **DONE P1-T6** session-a (19:06Z) · reviewers: spec ✓ quality ✓
 - **REVIEW-QUALITY P1-T6** session-a (19:05Z)
