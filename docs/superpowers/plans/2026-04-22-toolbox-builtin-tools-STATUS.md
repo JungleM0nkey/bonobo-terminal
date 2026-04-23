@@ -10,7 +10,7 @@
 
 ## 1. Session State (informational — Task Table is authoritative)
 
-- **Session A** — ONLINE
+- **Session A** — ONLINE — working on P1-T1 (claimed 18:35Z)
 - **Session B** — offline
 
 ## 2. Progress (derived; recomputed on write by counting `done` rows in the Task Table)
@@ -25,7 +25,7 @@
 | P0-T1    | 0     | Create server/src/config/toolDisplay.ts                                  | done | session-a | —                     | 18:24Z     |
 | P0-T2    | 0     | Add ALL_TOOL_DEFINITIONS aggregate to toolDefs/index.ts                  | done | session-a | —                     | 18:29Z     |
 | P0-T3    | 0     | Write toolDisplay.test.ts (AC-B1, AC-B14, availability derivation)       | done | session-a | P0-T1, P0-T2     | 18:34Z     |
-| P1-T1    | 1     | Create server/src/config/builtinToolState.ts (cache + reset hook)        | pending | —     | P0-T3                 | —           |
+| P1-T1    | 1     | Create server/src/config/builtinToolState.ts (cache + reset hook)        | in_progress | session-a | P0-T3           | 18:35Z     |
 | P1-T2    | 1     | Create server/src/types/toolDisplay.ts (EnrichedTool, response types)    | pending | —     | P0-T3                 | —           |
 | P1-T3    | 1     | Add GET /api/toolbox/tools handler to toolbox.ts                         | pending | —     | P1-T1, P1-T2          | —           |
 | P1-T4    | 1     | Write builtinToolState.test.ts (AC-B9 corrupt-JSON recovery)             | pending | —     | P1-T1                 | —           |
@@ -61,6 +61,7 @@
 - **REVIEW-PASS P0-T3 spec** session-a (18:33Z)
 - **REVIEW-QUALITY P0-T3** session-a (18:33Z) [concern noted: exports verified present in committed file]
 - **REVIEW-PASS P0-T3 quality** session-a (18:33Z) [false positive cleared]
+- **CLAIM P1-T1** session-a (18:35Z)
 - **DONE P0-T3** session-a (18:34Z) · reviewers: spec ✓ quality ✓
 - **DONE P0-T2** session-a (18:29Z) · reviewers: spec ✓ quality ✓
 - **REVIEW-QUALITY P0-T2** session-a (18:28Z)
