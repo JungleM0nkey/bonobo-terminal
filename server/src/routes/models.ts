@@ -60,6 +60,23 @@ downloadManager.on("update", (entryId: string, entry: DownloadEntry) => {
     ) as "downloading" | "paused" | "error" | "complete",
   });
 
+  // If the download failed at the network/IO layer (not SHA verify), surface it
+  // as a terminal SSE event and evict the bundle so it doesn't leak.
+  if (entry.status === "error") {
+    modelPortalEvents.emit("download.error", {
+      bundleId: bundle.bundleId,
+      downloadId: entryId,
+      filename: bundle.parts.find((p) => p.downloadId === entryId)?.filename ?? bundle.primaryFilename,
+      error: (entry as { error?: string }).error ?? "Download failed",
+      retriable: true,
+    });
+    bundlePartsCompleted.delete(bundle.bundleId);
+    // Proactive bundle eviction to avoid memory leak on flaky downloads.
+    // The bundle in modelPortal's Map isn't auto-cleaned on this path.
+    cancelBundle(bundle.bundleId).catch(() => {});
+    return;
+  }
+
   if (entry.status !== "complete") return;
 
   // Track per-bundle part completion
@@ -118,13 +135,15 @@ modelRoutes.get("/models/search", async (c) => {
   const q = c.req.query("q");
   const sort = c.req.query("sort") as "downloads" | "likes" | "lastModified" | undefined;
   const limitRaw = c.req.query("limit");
+  const limitParsed = limitRaw ? Number(limitRaw) : NaN;
+  const limit = Number.isFinite(limitParsed) && limitParsed > 0 ? Math.min(Math.floor(limitParsed), 100) : undefined;
   const cursor = c.req.query("cursor");
 
   try {
     const results = await searchModels({
       q,
       sort,
-      limit: limitRaw ? Math.min(parseInt(limitRaw, 10), 100) : undefined,
+      limit,
       cursor,
     });
     return c.json(results);
@@ -175,7 +194,7 @@ modelRoutes.get("/models/inspect", async (c) => {
   }
 
   try {
-    const metadata = await inspectGgufRemote(repoId, filename, null, false, process.env.HF_TOKEN);
+    const metadata = await inspectGgufRemote(repoId, filename, null, false, process.env.HF_TOKEN?.trim() || undefined);
     return c.json(metadata);
   } catch (err) {
     if (err instanceof HFAuthError) return handleHFAuthError(c, err);
@@ -280,35 +299,20 @@ modelRoutes.get("/models/download/:bundleId/progress", (c) => {
 
 // POST /api/models/download/:bundleId/pause
 modelRoutes.post("/models/download/:bundleId/pause", (c) => {
-  const bundleId = c.req.param("bundleId");
-  try {
-    pauseBundle(bundleId);
-    return c.json({ ok: true });
-  } catch (err) {
-    return c.json({ error: getErrorMessage(err) }, 500);
-  }
+  const ok = pauseBundle(c.req.param("bundleId"));
+  return ok ? c.json({ ok: true }) : c.json({ error: "bundle not found" }, 404);
 });
 
 // POST /api/models/download/:bundleId/resume
 modelRoutes.post("/models/download/:bundleId/resume", (c) => {
-  const bundleId = c.req.param("bundleId");
-  try {
-    resumeBundle(bundleId);
-    return c.json({ ok: true });
-  } catch (err) {
-    return c.json({ error: getErrorMessage(err) }, 500);
-  }
+  const ok = resumeBundle(c.req.param("bundleId"));
+  return ok ? c.json({ ok: true }) : c.json({ error: "bundle not found" }, 404);
 });
 
 // DELETE /api/models/download/:bundleId
 modelRoutes.delete("/models/download/:bundleId", async (c) => {
-  const bundleId = c.req.param("bundleId");
-  try {
-    await cancelBundle(bundleId);
-    return c.json({ ok: true });
-  } catch (err) {
-    return c.json({ error: getErrorMessage(err) }, 500);
-  }
+  const ok = await cancelBundle(c.req.param("bundleId"));
+  return ok ? c.json({ ok: true }) : c.json({ error: "bundle not found" }, 404);
 });
 
 // ── Task 17: Installed + updates + token endpoints ───────────────────────────
@@ -329,10 +333,9 @@ modelRoutes.delete("/models/installed/:owner/:repo/:filename", async (c) => {
     await deleteInstalled(repoId, filename);
     return c.json({ ok: true });
   } catch (err) {
-    const status = (err as Error & { status?: number }).status;
-    if (status === 409) {
-      return c.json({ error: getErrorMessage(err) }, 409);
-    }
+    const status = (err as Error & { status?: number }).status ?? 500;
+    if (status === 404) return c.json({ error: getErrorMessage(err) }, 404);
+    if (status === 409) return c.json({ error: getErrorMessage(err) }, 409);
     return c.json({ error: getErrorMessage(err) }, 500);
   }
 });

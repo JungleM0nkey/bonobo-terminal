@@ -639,6 +639,7 @@ export async function finalizeBundle(bundleId: string): Promise<InstalledModel> 
           error: err,
           retriable: true,
         });
+        bundle.status = "error";
         throw new Error(err);
       }
       // Move (rename) from downloadDir to MODELS_DIR if different
@@ -718,24 +719,27 @@ export async function finalizeBundle(bundleId: string): Promise<InstalledModel> 
 
 // ── Bundle lifecycle controls ────────────────────────────────────
 
-/** Pause all downloads in a bundle. Synchronous — delegates to downloadManager. */
-export function pauseBundle(bundleId: string): void {
+/** Pause all downloads in a bundle. Returns true on success, false if bundle missing. */
+export function pauseBundle(bundleId: string): boolean {
   const b = bundles.get(bundleId);
-  if (!b) return;
+  if (!b) return false;
   for (const id of b.downloadIds) downloadManager.pauseDownload(id);
+  return true;
 }
 
-/** Resume all paused downloads in a bundle. Synchronous — delegates to downloadManager. */
-export function resumeBundle(bundleId: string): void {
+/** Resume all paused downloads in a bundle. Returns true on success, false if bundle missing. */
+export function resumeBundle(bundleId: string): boolean {
   const b = bundles.get(bundleId);
-  if (!b) return;
+  if (!b) return false;
   for (const id of b.downloadIds) downloadManager.resumeDownload(id);
+  return true;
 }
 
-/** Cancel a bundle: stops all downloads and removes partial files. */
-export async function cancelBundle(bundleId: string): Promise<void> {
+/** Cancel a bundle: stops all downloads and removes partial files.
+ *  Returns true on success, false if bundle missing. */
+export async function cancelBundle(bundleId: string): Promise<boolean> {
   const b = bundles.get(bundleId);
-  if (!b) return;
+  if (!b) return false;
   for (const id of b.downloadIds) {
     try { downloadManager.cancelDownload(id); } catch { /* best-effort */ }
   }
@@ -743,6 +747,7 @@ export async function cancelBundle(bundleId: string): Promise<void> {
     try { await unlink(p.path); } catch { /* best-effort */ }
   }
   bundles.delete(bundleId);
+  return true;
 }
 
 // ──────────────────────────────────────────────────────────────────
@@ -894,7 +899,11 @@ export function listInstalled(): InstalledModel[] {
  *  Refuses (throws 409-tagged error) if the preset is the active one. */
 export async function deleteInstalled(repoId: string, filename: string): Promise<void> {
   const m = storeGet(repoId, filename);
-  if (!m) return;
+  if (!m) {
+    const err = new Error(`Installed model not found: ${repoId}/${filename}`);
+    (err as Error & { status?: number }).status = 404;
+    throw err;
+  }
 
   const active = getActivePresetId();
   if (active === m.presetId) {
