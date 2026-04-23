@@ -4,36 +4,12 @@ import { join } from "path";
 import { SERVER_DATA_DIR } from "../config/paths.js";
 import { createLogger } from "../utils/logger.js";
 import { reloadHFPresets } from "../config/modelPresets.js";
+import type { HFPreset } from "../types/modelPortal.js";
 
 const log = createLogger("hf-presets");
 const hfPresetRoutes = new Hono();
 
 const HF_PRESETS_PATH = join(SERVER_DATA_DIR, "hf-presets.json");
-
-interface HFPreset {
-  id: string;
-  label: string;
-  description: string;
-  modelPath: string;
-  contextSize: number;
-  flashAttention: boolean;
-  jinja: boolean;
-  noContextShift: boolean;
-  gpuLayers?: number;
-  batchSize?: number;
-  ubatchSize?: number;
-  cacheTypeK?: string;
-  cacheTypeV?: string;
-  threads?: number;
-  nativeToolCalling?: boolean;
-  thinkingBudget?: number;
-  temperature?: number;
-  topP?: number;
-  topK?: number;
-  minP?: number;
-  repeatPenalty?: number;
-  reasoningFormat?: string;
-}
 
 function loadHFPresets(): HFPreset[] {
   if (!existsSync(HF_PRESETS_PATH)) return [];

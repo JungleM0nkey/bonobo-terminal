@@ -13,6 +13,9 @@
 import { readFileSync, existsSync } from "fs";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
+import type { HFPreset } from "../types/modelPortal.js";
+
+export type { HFPreset };
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -153,30 +156,6 @@ export const DEFAULT_PRESET_ID = data.defaultPresetId;
 // HuggingFace downloaded model presets (runtime-only, persisted in hf-presets.json)
 // ---------------------------------------------------------------------------
 
-interface HFPreset {
-  id: string;
-  label: string;
-  description: string;
-  modelPath: string;
-  contextSize: number;
-  flashAttention: boolean;
-  jinja: boolean;
-  noContextShift: boolean;
-  gpuLayers?: number;
-  batchSize?: number;
-  ubatchSize?: number;
-  cacheTypeK?: string;
-  cacheTypeV?: string;
-  threads?: number;
-  nativeToolCalling?: boolean;
-  thinkingBudget?: number;
-  temperature?: number;
-  topP?: number;
-  topK?: number;
-  minP?: number;
-  repeatPenalty?: number;
-  reasoningFormat?: string;
-}
 
 const HF_PRESETS_PATH = join(__dirname, "../../data/hf-presets.json");
 
