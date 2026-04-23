@@ -48,4 +48,15 @@
 
 ## 4. Event Log (append-only, newest first)
 
+Event vocabulary (Rev 3 — orchestrator mode):
+- `ONLINE` / `OFFLINE` / `IDLE` — session lifecycle.
+- `CLAIM <ID>` — orchestrator claimed the task.
+- `DISPATCH-IMPL <ID>` — implementer subagent dispatched.
+- `REVIEW-SPEC <ID>` / `REVIEW-QUALITY <ID>` — reviewer subagent dispatched.
+- `REVIEW-PASS <ID> <spec|quality>` — reviewer approved.
+- `REVIEW-FAIL <ID> <spec|quality> · <one-line>` — reviewer returned issues.
+- `CHECK-IN <ID> · <state>` — long-running task progress update.
+- `DONE <ID> · reviewers: spec ✓ quality ✓` — task complete.
+- `ESCALATE <ID> · <reason>` — human attention needed.
+
 - (no events yet — bump when first session comes online)
