@@ -4,7 +4,7 @@
  *
  * Consolidates the repeated fetch-with-timeout, URL normalization,
  * health-probe, and error-handling patterns that were duplicated across
- * memoryService, searchService, embeddingService, and summarizerService.
+ * memoryService, meilisearchClient, embeddingService, and summarizerService.
  */
 
 import { getErrorMessage } from "./errorMessage.js";
