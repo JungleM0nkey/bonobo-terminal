@@ -8,8 +8,9 @@
 
 import { EventEmitter } from "events";
 import { join, sep, basename, dirname } from "path";
-import { statSync, existsSync } from "fs";
+import { statSync, existsSync, createReadStream } from "fs";
 import { rename, unlink, copyFile, readdir, mkdir, writeFile } from "fs/promises";
+import { pipeline } from "stream/promises";
 import { createHash } from "crypto";
 import { gguf } from "@huggingface/gguf";
 import type { GGUFMetadata as OurGGUFMetadata, HFSearchResult, TokenHint, HFPreset, InstalledModel, UpdateStatus } from "../types/modelPortal.js";
@@ -842,17 +843,14 @@ function currentHFPresetsPath(): string {
   return _scanHFPresetsPathOverride ?? HF_PRESETS_PATH;
 }
 
-/** Stream a file through sha256 and compare. Uses streaming read so large
- *  multi-GB GGUFs don't load into memory. */
+/** Stream a file through sha256 and compare. Uses `pipeline()` from
+ *  `node:stream/promises` so stream errors (including the rare "error after
+ *  data events" case) reject the promise deterministically and cleanly tear
+ *  down both source stream and hash transform. Returns `true` on match,
+ *  `false` on mismatch. I/O errors (ENOENT, read failures, etc.) propagate. */
 async function verifyFileSha256(filePath: string, expected: string): Promise<boolean> {
   const hash = createHash("sha256");
-  const { createReadStream } = await import("fs");
-  await new Promise<void>((resolve, reject) => {
-    const s = createReadStream(filePath);
-    s.on("data", (chunk) => hash.update(chunk));
-    s.on("end", () => resolve());
-    s.on("error", reject);
-  });
+  await pipeline(createReadStream(filePath), hash);
   const actual = hash.digest("hex");
   return actual.toLowerCase() === expected.toLowerCase();
 }
