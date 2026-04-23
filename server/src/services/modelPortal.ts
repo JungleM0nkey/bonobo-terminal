@@ -7,10 +7,14 @@
  */
 
 import { EventEmitter } from "events";
+import { join } from "path";
+import { statSync } from "fs";
 import { gguf } from "@huggingface/gguf";
 import type { GGUFMetadata as OurGGUFMetadata, HFSearchResult, TokenHint } from "../types/modelPortal.js";
 import { createLogger } from "../utils/logger.js";
 import { getProxyForUrl } from "../config/proxyConfig.js";
+import { MODELS_DIR } from "../config/paths.js";
+import { downloadManager } from "./downloadManager.js";
 
 // Re-export event emitter singleton (other modules subscribe to this).
 export const modelPortalEvents = new EventEmitter();
@@ -417,4 +421,120 @@ export async function validateToken(token: string): Promise<WhoamiResult> {
           ? "free"
           : "unknown",
   };
+}
+
+// ──────────────────────────────────────────────────────────────────
+// Download coordinator
+// ──────────────────────────────────────────────────────────────────
+
+/** In-memory tracking of in-flight bundles (not persisted — bundles are
+ *  ephemeral; per-file download progress persists in downloadManager). */
+interface Bundle {
+  bundleId: string;
+  repoId: string;
+  primaryFilename: string;
+  commitSha: string;
+  blobSha256: string;
+  sizeBytes: number;
+  downloadIds: string[];
+  parts: Array<{ filename: string; sha256: string; size: number; path: string; downloadId: string }>;
+  mmprojFilename: string | null;
+  splitParts: string[] | null;
+  startedAt: number;
+  status: "downloading" | "verifying" | "complete" | "error";
+}
+
+const bundles = new Map<string, Bundle>();
+
+export interface StartModelDownloadInput {
+  repoId: string;
+  filename: string;
+  commitSha?: string;
+  includeMmproj?: boolean;
+}
+
+export interface StartModelDownloadResult {
+  bundleId: string;
+  downloadIds: string[];
+  mmprojPrompt: boolean;
+}
+
+/** Begin a model download. Resolves HEAD, detects split + mmproj, and
+ *  enqueues all necessary file downloads through downloadManager. */
+export async function startModelDownload(
+  input: StartModelDownloadInput,
+): Promise<StartModelDownloadResult> {
+  const repo = await getRepoInfo(input.repoId);
+  const commitSha = input.commitSha ?? repo.sha;
+  const siblings = repo.siblings.map((s) => s.rfilename);
+
+  const splitSet = detectSplitParts(input.filename, siblings);
+  const mmprojSibling = detectMmprojSibling(siblings);
+  const mmprojPrompt = mmprojSibling != null && input.includeMmproj === undefined;
+
+  const bundleId = `bundle-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+  // Pre-flight: confirm MODELS_DIR exists (it's created on import of paths.ts)
+  try {
+    statSync(MODELS_DIR);
+  } catch {
+    throw new Error("MODELS_DIR does not exist and could not be created");
+  }
+
+  const filesToDownload: string[] = splitSet ?? [input.filename];
+  if (mmprojSibling && input.includeMmproj) filesToDownload.push(mmprojSibling);
+
+  const parts: Bundle["parts"] = [];
+  const downloadIds: string[] = [];
+  const token = getHfToken();
+
+  for (const f of filesToDownload) {
+    const resolved = await resolveFile(input.repoId, f, commitSha);
+    // Intended final destination — Task 11 (finalize) moves the file here
+    // after SHA verification. We record it now so the bundle tracks intent.
+    const destPath = join(MODELS_DIR, f);
+    // Auth: only send Authorization header if NOT a pre-signed CDN URL.
+    // HF's CDN (cdn-lfs.hf.co) signs URLs via query string — adding
+    // Authorization on top can 400 the request.
+    const shouldAuth = token && !resolved.downloadUrl.includes("cdn-lfs.hf.co");
+    const entry = await downloadManager.startDownload(
+      resolved.downloadUrl,
+      // Pass only the basename — downloadManager strips directory components
+      // anyway. The manager places files in its own downloadDir; Task 11
+      // moves them to MODELS_DIR after SHA verification.
+      f.includes("/") ? f.split("/").pop()! : f,
+      shouldAuth ? { extraHeaders: { Authorization: `Bearer ${token}` } } : undefined,
+    );
+    const dlId = entry.id;
+    downloadIds.push(dlId);
+    parts.push({
+      filename: f,
+      sha256: resolved.blobSha256,
+      size: resolved.sizeBytes,
+      path: destPath,
+      downloadId: dlId,
+    });
+  }
+
+  const primary = parts.find((p) => p.filename === input.filename) ?? parts[0];
+  bundles.set(bundleId, {
+    bundleId,
+    repoId: input.repoId,
+    primaryFilename: input.filename,
+    commitSha,
+    blobSha256: primary.sha256,
+    sizeBytes: primary.size,
+    downloadIds,
+    parts,
+    mmprojFilename: mmprojSibling && input.includeMmproj ? mmprojSibling : null,
+    splitParts: splitSet ?? null,
+    startedAt: Date.now(),
+    status: "downloading",
+  });
+
+  return { bundleId, downloadIds, mmprojPrompt };
+}
+
+export function getBundle(bundleId: string): Bundle | undefined {
+  return bundles.get(bundleId);
 }
