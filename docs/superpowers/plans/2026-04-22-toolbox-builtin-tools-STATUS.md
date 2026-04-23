@@ -62,6 +62,7 @@
 - **REVIEW-QUALITY P0-T3** session-a (18:33Z) [concern noted: exports verified present in committed file]
 - **REVIEW-PASS P0-T3 quality** session-a (18:33Z) [false positive cleared]
 - **CLAIM P1-T1** session-a (18:35Z)
+- **DISPATCH-IMPL P1-T1** session-a (18:36Z)
 - **DONE P0-T3** session-a (18:34Z) · reviewers: spec ✓ quality ✓
 - **DONE P0-T2** session-a (18:29Z) · reviewers: spec ✓ quality ✓
 - **REVIEW-QUALITY P0-T2** session-a (18:28Z)
