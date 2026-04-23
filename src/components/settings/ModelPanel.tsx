@@ -9,17 +9,18 @@ import { PresetCard } from "./PresetCard.js";
 import { ResourceBar } from "./ResourceBar.js";
 import { CrashHistoryPanel } from "./CrashHistoryPanel.js";
 import { ProviderGroup } from "./ProviderGroup.js";
-import { HuggingFaceModels } from "./HuggingFaceModels.js";
+import { useUIStore } from "../../stores/uiStore.js";
 import classes from "./ModelPanel.module.css";
 
 /* ── ModelPanel ─────────────────────────────────────────────────── */
 
 interface ModelPanelProps {
   mode: "local" | "remote";
-  onHfModelsPanelOpenChange?: (open: boolean) => void;
 }
 
-export function ModelPanel({ mode, onHfModelsPanelOpenChange }: ModelPanelProps) {
+export function ModelPanel({ mode }: ModelPanelProps) {
+  const setActiveRightTab = useUIStore((s) => s.setActiveRightTab);
+  const toggleSettings = useUIStore((s) => s.toggleSettings);
   const {
     presets,
     activePresetId,
@@ -100,9 +101,15 @@ export function ModelPanel({ mode, onHfModelsPanelOpenChange }: ModelPanelProps)
 
         return (
           <>
-            <HuggingFaceModels
-              onPanelOpenChange={onHfModelsPanelOpenChange ?? (() => {})}
-            />
+            <Button
+              size="compact-sm"
+              variant="subtle"
+              fullWidth
+              style={{ justifyContent: "flex-start", fontFamily: "var(--font-mono)", fontSize: 11 }}
+              onClick={() => { setActiveRightTab("models"); toggleSettings(); }}
+            >
+              Browse &amp; Download Models
+            </Button>
 
             <div className={classes.presetList}>
               <span className={classes.groupStatus} style={{ padding: "6px 10px 4px" }}>
