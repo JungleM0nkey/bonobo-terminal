@@ -552,7 +552,11 @@ export async function startModelDownload(
   const mmprojSibling = detectMmprojSibling(siblings);
   const mmprojPrompt = mmprojSibling != null && input.includeMmproj === undefined;
 
-  const bundleId = `bundle-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  // Use crypto.randomUUID() for consistency with downloadManager and to get
+  // collision-resistant IDs (the previous Math.random slice was only ~30 bits
+  // of entropy — plenty for a handful of concurrent bundles, but worth
+  // strengthening while we're touching this path).
+  const bundleId = crypto.randomUUID();
 
   // Pre-flight: confirm MODELS_DIR exists (it's created on import of paths.ts)
   try {
