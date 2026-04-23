@@ -1,6 +1,7 @@
 import type { ToolDefinition } from "../../types/index.js";
 import { buildSshPattern } from "../ssh/sshTriggerBuilder.js";
 import { getMcpTools } from "../mcp/mcpToolAdapter.js";
+import { getDisabledTools } from "../../config/builtinToolState.js";
 
 // Import tool definitions (pure data)
 import {
@@ -217,14 +218,21 @@ export function selectToolsWithMeta(message: string, opts?: SelectToolsOptions):
   // Filter out discoverable tools — reachable via find_tool/call_tool
   const loadedTools = tools.filter(t => !DISCOVERABLE_TOOL_NAMES.has(t.name));
 
+  // Filter out disabled tools (defense-in-depth; UI-enforced non-toggleability is primary)
+  const disabled = getDisabledTools();
+  const filteredTools = loadedTools.filter((t) => {
+    if (ALWAYS_ON_TOOL_NAMES.has(t.name)) return true;
+    return !disabled.has(t.name);
+  });
+
   // Remote models have large contexts — raise cap to 24.
   const MAX_TOOLS = isRemote ? 24 : 16;
-  if (loadedTools.length > MAX_TOOLS) {
-    loadedTools.length = MAX_TOOLS;
+  if (filteredTools.length > MAX_TOOLS) {
+    filteredTools.length = MAX_TOOLS;
   }
 
   return {
-    tools: loadedTools,
+    tools: filteredTools,
     triggersFired,
     mcpToolsCount: mcpTools.length,
     toolCap: MAX_TOOLS,

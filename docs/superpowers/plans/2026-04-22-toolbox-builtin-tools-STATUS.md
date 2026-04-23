@@ -10,13 +10,13 @@
 
 ## 1. Session State (informational — Task Table is authoritative)
 
-- **Session A** — ONLINE — P2 complete; claiming P3-LOCK (19:42Z)
+- **Session A** — ONLINE — working on P3-T2 (19:50Z)
 - **Session B** — offline
 
 ## 2. Progress (derived; recomputed on write by counting `done` rows in the Task Table)
 
-- P0: 3/3 · P1: 6/6 · P2: 7/7 · P3: 0/4 · P4: 0/2
-- **Total: 16/22 done**
+- P0: 3/3 · P1: 6/6 · P2: 7/7 · P3: 1/4 · P4: 0/2
+- **Total: 17/22 done**
 
 ## 3. Task Table (authoritative state)
 
@@ -39,7 +39,7 @@
 | P2-T6    | 2     | Playwright e2e suite (AC-F1..F8, F8b, F11..F13, F15)                     | done | session-a | P2-T3, P2-T4     | 19:39Z     |
 | P2-T7    | 2     | Delete old GroupCard inline code; audit CSS lint baseline                | done | session-a | P2-T4                 | 19:42Z     |
 | P3-LOCK  | 3     | **SENTINEL — must be owned to work any P3-T***                           | claimed | session-a | P2-T6, P2-T7          | 19:42Z     |
-| P3-T1    | 3     | Router filter + PUT orphan-stripping + reloadDisabledTools()             | pending | —     | P2-T6, P2-T7          | —           |
+| P3-T1    | 3     | Router filter + PUT orphan-stripping + reloadDisabledTools()             | done | session-a | P2-T6, P2-T7          | 19:50Z     |
 | P3-T2    | 3     | Backend tests toolRouterDisabled + toolboxPutValidation                  | pending | —     | P3-T1                 | —           |
 | P3-T3    | 3     | Activate ToolRow toggle + optimistic PUT + refetch-on-focus              | pending | —     | P3-T1                 | —           |
 | P3-T4    | 3     | SettingsDrawer.profileError + Playwright AC-F9, F10, F14, F16, F17       | pending | —     | P3-T3                 | —           |
@@ -48,6 +48,11 @@
 
 ## 4. Event Log (append-only, newest first)
 
+- **CLAIM P3-T1** session-a (19:43Z)
+- **DISPATCH-IMPL P3-T1** session-a (19:43Z)
+- **REVIEW-PASS P3-T1 spec** session-a (19:49Z)
+- **REVIEW-PASS P3-T1 quality** session-a (19:49Z)
+- **DONE P3-T1** session-a (19:50Z) · reviewers: spec ✓ quality ✓
 - **CLAIM P3-LOCK** session-a (19:42Z)
 - **DONE P2-T7** session-a (19:42Z) · verification: GroupCard absent, CSS lint 51 problems (≤58 baseline) ✓
 - **REVIEW-PASS P2-T6 quality** session-a (19:41Z) · concern: AC-F12 focus-return depends on Mantine default behavior

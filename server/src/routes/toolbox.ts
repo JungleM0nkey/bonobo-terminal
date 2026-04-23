@@ -5,9 +5,11 @@ import { loadJson, saveJson } from "../utils/jsonFileStore.js";
 import type { ExternalSource, InfrastructureServer } from "../config/configProfiles.js";
 import { TOOL_CATEGORIES, getCategoryForTool, computeAvailability, computeToggleable, getToolTokenCost } from "../config/toolDisplay.js";
 import { ALL_TOOL_DEFINITIONS } from "../config/toolDefinitions.js";
-import { getDisabledTools } from "../config/builtinToolState.js";
+import { getDisabledTools, reloadDisabledTools } from "../config/builtinToolState.js";
 import { TOOL_TRIGGERS } from "../services/tools/toolRouter.js";
 import type { EnrichedTool, ToolCatalogResponse } from "../types/toolDisplay.js";
+import { createLogger } from "../utils/logger.js";
+const log = createLogger("toolbox");
 
 export const toolboxRoutes = new Hono();
 
@@ -21,7 +23,15 @@ toolboxRoutes.put("/toolbox/builtin-tools", async (c) => {
   if (!Array.isArray(tools)) {
     return c.json({ error: "builtinTools must be an array" }, 400);
   }
-  saveJson(BUILTIN_TOOLS_PATH, { builtinTools: tools });
+  // Orphan-name stripping (AC-B12)
+  const validNames = new Set(ALL_TOOL_DEFINITIONS.map((t) => t.name));
+  const kept = tools.filter((n) => validNames.has(n));
+  const dropped = tools.filter((n) => !validNames.has(n));
+  if (dropped.length > 0) {
+    log.warn(`[toolbox] PUT /toolbox/builtin-tools: dropped ${dropped.length} unknown tool(s): ${dropped.join(", ")}`);
+  }
+  saveJson(BUILTIN_TOOLS_PATH, { builtinTools: kept });
+  reloadDisabledTools();
   return c.json({ ok: true });
 });
 
