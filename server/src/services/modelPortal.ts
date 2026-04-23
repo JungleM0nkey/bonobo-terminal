@@ -488,32 +488,45 @@ export async function startModelDownload(
   const downloadIds: string[] = [];
   const token = getHfToken();
 
-  for (const f of filesToDownload) {
-    const resolved = await resolveFile(input.repoId, f, commitSha);
-    // Intended final destination — Task 11 (finalize) moves the file here
-    // after SHA verification. We record it now so the bundle tracks intent.
-    const destPath = join(MODELS_DIR, f);
-    // Auth: only send Authorization header if NOT a pre-signed CDN URL.
-    // HF's CDN (cdn-lfs.hf.co) signs URLs via query string — adding
-    // Authorization on top can 400 the request.
-    const shouldAuth = token && !resolved.downloadUrl.includes("cdn-lfs.hf.co");
-    const entry = await downloadManager.startDownload(
-      resolved.downloadUrl,
-      // Pass only the basename — downloadManager strips directory components
-      // anyway. The manager places files in its own downloadDir; Task 11
-      // moves them to MODELS_DIR after SHA verification.
-      f.includes("/") ? f.split("/").pop()! : f,
-      shouldAuth ? { extraHeaders: { Authorization: `Bearer ${token}` } } : undefined,
-    );
-    const dlId = entry.id;
-    downloadIds.push(dlId);
-    parts.push({
-      filename: f,
-      sha256: resolved.blobSha256,
-      size: resolved.sizeBytes,
-      path: destPath,
-      downloadId: dlId,
-    });
+  try {
+    for (const f of filesToDownload) {
+      const resolved = await resolveFile(input.repoId, f, commitSha);
+      // Intended final destination — Task 11 (finalize) moves the file here
+      // after SHA verification. We record it now so the bundle tracks intent.
+      const destPath = join(MODELS_DIR, f);
+      // Auth: only send Authorization header if NOT a pre-signed CDN URL.
+      // HF's CDN (cdn-lfs.hf.co) signs URLs via query string — adding
+      // Authorization on top can 400 the request.
+      const shouldAuth = token && !resolved.downloadUrl.includes("cdn-lfs.hf.co");
+      const entry = await downloadManager.startDownload(
+        resolved.downloadUrl,
+        // Pass only the basename — downloadManager strips directory components
+        // anyway. The manager places files in its own downloadDir; Task 11
+        // moves them to MODELS_DIR after SHA verification.
+        f.includes("/") ? f.split("/").pop()! : f,
+        shouldAuth ? { extraHeaders: { Authorization: `Bearer ${token}` } } : undefined,
+      );
+      const dlId = entry.id;
+      downloadIds.push(dlId);
+      parts.push({
+        filename: f,
+        sha256: resolved.blobSha256,
+        size: resolved.sizeBytes,
+        path: destPath,
+        downloadId: dlId,
+      });
+    }
+  } catch (err) {
+    // Roll back: cancel any downloads that were already enqueued so we don't
+    // leave orphan EasyDL instances pulling gigabytes with no bundle record.
+    for (const id of downloadIds) {
+      try {
+        await downloadManager.cancelDownload(id);
+      } catch {
+        // best-effort — ignore cancel errors
+      }
+    }
+    throw err;
   }
 
   const primary = parts.find((p) => p.filename === input.filename) ?? parts[0];
