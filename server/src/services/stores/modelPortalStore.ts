@@ -1,0 +1,137 @@
+/**
+ * SQLite-backed inventory of installed HF models.
+ *
+ * One row per installed runnable model bundle. mmproj files and split
+ * GGUF parts are attributes of the parent row (NOT separate rows).
+ * Keyed on (repo_id, filename).
+ */
+
+import { Database } from "bun:sqlite";
+import { join } from "path";
+import { USER_DATA_DIR } from "../../config/paths.js";
+import { createSqliteStore } from "./sqliteStore.js";
+import type { InstalledModel, GGUFMetadata } from "../../types/modelPortal.js";
+
+let overridePath: string | null = null;
+/** Test-only helper — allows isolating the DB per test. */
+export function __setDbPathForTest(path: string): void {
+  overridePath = path;
+  // Reset the singleton so the next getDb() call uses the new path.
+  store.close();
+}
+
+const store = createSqliteStore(
+  () => overridePath ?? join(USER_DATA_DIR, "model-portal.db"),
+  {
+    currentVersion: 1,
+    migrate(db: Database, _fromVersion: number) {
+      db.run(`
+        CREATE TABLE IF NOT EXISTS installed_models (
+          repo_id          TEXT NOT NULL,
+          filename         TEXT NOT NULL,
+          commit_sha       TEXT NOT NULL,
+          blob_sha256      TEXT NOT NULL,
+          size_bytes       INTEGER NOT NULL,
+          model_path       TEXT NOT NULL,
+          mmproj_path      TEXT,
+          split_parts      TEXT,
+          gguf_metadata    TEXT NOT NULL,
+          preset_id        TEXT NOT NULL,
+          installed_at     INTEGER NOT NULL,
+          last_checked_at  INTEGER,
+          PRIMARY KEY (repo_id, filename)
+        )
+      `);
+      db.run(
+        `CREATE INDEX IF NOT EXISTS idx_installed_models_last_checked
+         ON installed_models(last_checked_at)`,
+      );
+    },
+  },
+);
+
+const { getDb } = store;
+export const closeModelPortalStore = store.close;
+
+interface Row {
+  repo_id: string;
+  filename: string;
+  commit_sha: string;
+  blob_sha256: string;
+  size_bytes: number;
+  model_path: string;
+  mmproj_path: string | null;
+  split_parts: string | null;
+  gguf_metadata: string;
+  preset_id: string;
+  installed_at: number;
+  last_checked_at: number | null;
+}
+
+function rowToModel(r: Row): InstalledModel {
+  return {
+    repoId: r.repo_id,
+    filename: r.filename,
+    commitSha: r.commit_sha,
+    blobSha256: r.blob_sha256,
+    sizeBytes: r.size_bytes,
+    modelPath: r.model_path,
+    mmprojPath: r.mmproj_path,
+    splitParts: r.split_parts ? (JSON.parse(r.split_parts) as string[]) : null,
+    ggufMetadata: JSON.parse(r.gguf_metadata) as GGUFMetadata,
+    presetId: r.preset_id,
+    installedAt: r.installed_at,
+    lastCheckedAt: r.last_checked_at,
+  };
+}
+
+export function upsertInstalledModel(m: InstalledModel): void {
+  getDb().run(
+    `INSERT INTO installed_models
+      (repo_id, filename, commit_sha, blob_sha256, size_bytes, model_path,
+       mmproj_path, split_parts, gguf_metadata, preset_id, installed_at, last_checked_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(repo_id, filename) DO UPDATE SET
+       commit_sha = excluded.commit_sha,
+       blob_sha256 = excluded.blob_sha256,
+       size_bytes = excluded.size_bytes,
+       model_path = excluded.model_path,
+       mmproj_path = excluded.mmproj_path,
+       split_parts = excluded.split_parts,
+       gguf_metadata = excluded.gguf_metadata,
+       preset_id = excluded.preset_id,
+       last_checked_at = excluded.last_checked_at`,
+    [
+      m.repoId, m.filename, m.commitSha, m.blobSha256, m.sizeBytes, m.modelPath,
+      m.mmprojPath, m.splitParts ? JSON.stringify(m.splitParts) : null,
+      JSON.stringify(m.ggufMetadata), m.presetId, m.installedAt, m.lastCheckedAt,
+    ],
+  );
+}
+
+export function listInstalledModels(): InstalledModel[] {
+  const rows = getDb()
+    .query("SELECT * FROM installed_models ORDER BY installed_at DESC")
+    .all() as Row[];
+  return rows.map(rowToModel);
+}
+
+export function getInstalledModel(repoId: string, filename: string): InstalledModel | null {
+  const row = getDb()
+    .query("SELECT * FROM installed_models WHERE repo_id = ? AND filename = ?")
+    .get(repoId, filename) as Row | null;
+  return row ? rowToModel(row) : null;
+}
+
+export function deleteInstalledModel(repoId: string, filename: string): void {
+  getDb().run("DELETE FROM installed_models WHERE repo_id = ? AND filename = ?", [
+    repoId, filename,
+  ]);
+}
+
+export function touchLastChecked(repoId: string, timestamp: number): void {
+  getDb().run(
+    "UPDATE installed_models SET last_checked_at = ? WHERE repo_id = ?",
+    [timestamp, repoId],
+  );
+}
