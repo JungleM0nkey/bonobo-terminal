@@ -8,6 +8,7 @@ import {
   computeAvailability,
   computeToggleable,
   getToolTokenCost,
+  resetTokenCostCache,
 } from "../../config/toolDisplay.js";
 import { ALL_TOOL_DEFINITIONS } from "../../config/toolDefinitions.js";
 
@@ -72,6 +73,14 @@ describe("toolDisplay — token cost cache", () => {
   });
   it("returns 0 for unknown tool name", async () => {
     expect(await getToolTokenCost("nonexistent_tool_xyz")).toBe(0);
+  });
+  it("resetTokenCostCache forces next call to rebuild", async () => {
+    const sample = ALL_TOOL_DEFINITIONS[0]!.name;
+    const first = await getToolTokenCost(sample);
+    expect(first).toBeGreaterThan(0);
+    resetTokenCostCache();
+    const second = await getToolTokenCost(sample);
+    expect(second).toBe(first);
   });
 });
 

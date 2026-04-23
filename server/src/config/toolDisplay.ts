@@ -89,7 +89,20 @@ export function computeToggleable(availability: Availability): boolean {
   return availability !== "always";
 }
 
+// Per-tool token cost cache. Populated lazily on first getToolTokenCost() call
+// from ALL_TOOL_DEFINITIONS. Tool definitions are immutable per process today,
+// but any future code path that reloads tool definitions MUST also call
+// resetTokenCostCache() to avoid silent stale reads.
 let toolTokenCostCache: Map<string, number> | null = null;
+
+export function resetTokenCostCache(): void {
+  toolTokenCostCache = null;
+}
+
+/** TEST-ONLY. Reset the module-global cache between test cases. */
+export function __resetTokenCostCacheForTests(): void {
+  toolTokenCostCache = null;
+}
 
 async function getAllToolDefinitions(): Promise<ToolDefinition[]> {
   try {
