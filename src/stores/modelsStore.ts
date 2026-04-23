@@ -6,6 +6,7 @@ import {
   apiDeleteInstalled,
   apiGetUpdates,
   apiListInstalled,
+  apiScanDir,
   apiSearch,
   apiStreamProgress,
   apiStartDownload,
@@ -57,6 +58,13 @@ export interface ModelsStore {
   tokenPromptReason: TokenHint | null;
   openTokenPrompt: (reason: TokenHint) => void;
   closeTokenPrompt: () => void;
+
+  // Orphan files (on-disk GGUFs not indexed in installed_models)
+  orphans: string[];
+  scanningOrphans: boolean;
+  lastScanAdopted: number | null;
+  scanOrphans: () => Promise<void>;
+  clearOrphans: () => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -284,4 +292,32 @@ export const useModelsStore = create<ModelsStore>()((set, get) => ({
 
   openTokenPrompt: (reason) => set({ tokenPromptOpen: true, tokenPromptReason: reason }),
   closeTokenPrompt: () => set({ tokenPromptOpen: false, tokenPromptReason: null }),
+
+  // -------------------------------------------------------------------------
+  // Orphan files
+  // -------------------------------------------------------------------------
+  orphans: [],
+  scanningOrphans: false,
+  lastScanAdopted: null,
+
+  scanOrphans: async () => {
+    set({ scanningOrphans: true });
+    try {
+      const { data, tokenHint } = await apiScanDir();
+      if (tokenHint) get().openTokenPrompt(tokenHint);
+      set({ orphans: data.orphans ?? [], lastScanAdopted: data.adopted ?? 0 });
+      // If the scan adopted any files, the installed list is stale
+      if ((data.adopted ?? 0) > 0) {
+        void get().loadInstalled();
+      }
+    } catch (err) {
+      console.error("[modelsStore] scanOrphans error:", err);
+      const hint = (err as { tokenHint?: TokenHint }).tokenHint;
+      if (hint) get().openTokenPrompt(hint);
+    } finally {
+      set({ scanningOrphans: false });
+    }
+  },
+
+  clearOrphans: () => set({ orphans: [], lastScanAdopted: null }),
 }));

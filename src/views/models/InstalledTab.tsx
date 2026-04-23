@@ -1,15 +1,62 @@
 import { useState } from "react";
 import {
-  Alert, Button, Group, Menu, Modal, ScrollArea, Stack, Text, formatBytes, notify,
+  ActionIcon,
+  Alert,
+  Button,
+  Group,
+  Loader,
+  Menu,
+  Modal,
+  ScrollArea,
+  Stack,
+  Text,
+  Tooltip,
+  formatBytes,
+  notify,
 } from "@bonobo/ui";
-import { IconDotsVertical, IconTrash } from "@tabler/icons-react";
+import {
+  IconCopy,
+  IconDotsVertical,
+  IconPlus,
+  IconRefresh,
+  IconTrash,
+} from "@tabler/icons-react";
 import type { InstalledModel } from "../../types/modelPortal.js";
 import { useModelsStore } from "../../stores/modelsStore.js";
+import styles from "./InstalledTab.module.css";
+
+/**
+ * Split an absolute path into `{ basename, dirname }`. Uses `/` as the
+ * separator since the backend runs on POSIX. No `path` module in the
+ * browser.
+ */
+function splitPath(absPath: string): { basename: string; dirname: string } {
+  const lastSlash = absPath.lastIndexOf("/");
+  if (lastSlash < 0) return { basename: absPath, dirname: "" };
+  return {
+    basename: absPath.slice(lastSlash + 1),
+    dirname: absPath.slice(0, lastSlash),
+  };
+}
+
+async function copyToClipboard(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export function InstalledTab() {
   const installed = useModelsStore((s) => s.installed);
   const loading = useModelsStore((s) => s.installedLoading);
   const remove = useModelsStore((s) => s.removeInstalled);
+
+  const orphans = useModelsStore((s) => s.orphans);
+  const scanningOrphans = useModelsStore((s) => s.scanningOrphans);
+  const lastScanAdopted = useModelsStore((s) => s.lastScanAdopted);
+  const scanOrphans = useModelsStore((s) => s.scanOrphans);
 
   const [pendingDelete, setPendingDelete] = useState<InstalledModel | null>(null);
 
@@ -25,65 +72,196 @@ export function InstalledTab() {
     }
   }
 
-  if (loading) return <Text c="dimmed">Loading...</Text>;
-  if (installed.length === 0) {
-    return (
-      <Stack align="center" justify="center" style={{ flex: 1, padding: "32px 16px" }}>
-        <Text c="dimmed">No models installed yet. Head to Browse to install one.</Text>
-      </Stack>
-    );
+  async function handleScan() {
+    await scanOrphans();
+    const state = useModelsStore.getState();
+    const adopted = state.lastScanAdopted ?? 0;
+    const foundOrphans = state.orphans.length;
+    if (adopted > 0 || foundOrphans > 0) {
+      notify({
+        title: "Scan complete",
+        message: `Adopted ${adopted} file${adopted === 1 ? "" : "s"}, found ${foundOrphans} orphan${foundOrphans === 1 ? "" : "s"}.`,
+        color: adopted > 0 ? "green" : "blue",
+      });
+    } else {
+      notify({
+        title: "Scan complete",
+        message: "No orphans — all files accounted for.",
+        color: "green",
+      });
+    }
   }
 
+  async function handleCopyPath(path: string) {
+    const ok = await copyToClipboard(path);
+    if (ok) {
+      notify({
+        title: "Path copied",
+        message: "Delete manually or wait for future integration.",
+        color: "blue",
+      });
+    } else {
+      notify({
+        title: "Copy failed",
+        message: "Clipboard is unavailable in this context.",
+        color: "red",
+      });
+    }
+  }
+
+  const hasScanned = lastScanAdopted !== null;
+
   return (
-    <>
-      <ScrollArea style={{ flex: 1 }}>
-        <Stack gap="xs" p="sm">
-          {installed.map((m) => (
-            <Group
-              key={`${m.repoId}/${m.filename}`}
-              justify="space-between"
-              wrap="nowrap"
-              style={{
-                padding: "8px 12px",
-                border: "1px solid var(--bonobo-color-border)",
-                borderRadius: "var(--bonobo-radius-sm)",
-              }}
-            >
-              <Stack gap={2} style={{ flex: 1, minWidth: 0 }}>
-                <Text size="sm" fw={500} truncate>
-                  {m.repoId}
-                  <Text span c="dimmed"> · {m.filename}</Text>
-                </Text>
-                <Text size="xs" c="dimmed">
-                  {m.ggufMetadata.architecture} · {m.ggufMetadata.quantization} ·
-                  {" "}ctx {m.ggufMetadata.contextLength} · {formatBytes(m.sizeBytes)}
-                  {m.ggufMetadata.hasVision && " · vision"}
-                </Text>
-              </Stack>
-              <Menu>
-                <Menu.Target>
-                  <div style={{ display: "inline-flex" }}>
-                    <Button variant="subtle" size="xs" style={{ padding: "4px" }}>
-                      <IconDotsVertical size={14} />
-                    </Button>
+    <div className={styles.tab}>
+      <div className={styles.toolbar}>
+        <Text size="sm" c="dimmed">
+          {installed.length} installed model{installed.length === 1 ? "" : "s"}
+        </Text>
+        <Button
+          variant="outline"
+          size="xs"
+          onClick={() => void handleScan()}
+          disabled={scanningOrphans}
+          leftSection={
+            scanningOrphans ? <Loader size="xs" /> : <IconRefresh size={14} />
+          }
+        >
+          {scanningOrphans ? "Scanning..." : "Scan disk for unindexed GGUFs"}
+        </Button>
+      </div>
+
+      <ScrollArea className={styles.scrollArea}>
+        {loading ? (
+          <div style={{ padding: "var(--space-3)" }}>
+            <Text c="dimmed">Loading...</Text>
+          </div>
+        ) : installed.length === 0 ? (
+          <div className={styles.installedEmpty}>
+            <Text c="dimmed">No models installed yet. Head to Browse to install one.</Text>
+          </div>
+        ) : (
+          <Stack gap="xs" p="sm">
+            {installed.map((m) => (
+              <Group
+                key={`${m.repoId}/${m.filename}`}
+                justify="space-between"
+                wrap="nowrap"
+                style={{
+                  padding: "8px 12px",
+                  border: "1px solid var(--bonobo-color-border)",
+                  borderRadius: "var(--bonobo-radius-sm)",
+                }}
+              >
+                <Stack gap={2} style={{ flex: 1, minWidth: 0 }}>
+                  <Text size="sm" fw={500} truncate>
+                    {m.repoId}
+                    <Text span c="dimmed"> · {m.filename}</Text>
+                  </Text>
+                  <Text size="xs" c="dimmed">
+                    {m.ggufMetadata.architecture} · {m.ggufMetadata.quantization} ·
+                    {" "}ctx {m.ggufMetadata.contextLength} · {formatBytes(m.sizeBytes)}
+                    {m.ggufMetadata.hasVision && " · vision"}
+                  </Text>
+                </Stack>
+                <Menu>
+                  <Menu.Target>
+                    <div style={{ display: "inline-flex" }}>
+                      <Button variant="subtle" size="xs" style={{ padding: "4px" }}>
+                        <IconDotsVertical size={14} />
+                      </Button>
+                    </div>
+                  </Menu.Target>
+                  <Menu.Dropdown>
+                    <Menu.Item
+                      leftIcon={<IconTrash size={14} />}
+                      onSelect={() => setPendingDelete(m)}
+                      color="red"
+                    >
+                      Delete
+                    </Menu.Item>
+                  </Menu.Dropdown>
+                </Menu>
+              </Group>
+            ))}
+          </Stack>
+        )}
+
+        {hasScanned && lastScanAdopted !== null && lastScanAdopted > 0 && (
+          <div style={{ padding: "0 var(--space-3)", marginTop: "var(--space-3)" }}>
+            <Alert color="blue" variant="light">
+              Adopted {lastScanAdopted} file{lastScanAdopted === 1 ? "" : "s"} during scan.
+            </Alert>
+          </div>
+        )}
+
+        {hasScanned && orphans.length === 0 && (
+          <>
+            <div className={styles.sectionHeading}>Orphaned files (0)</div>
+            <div className={styles.sectionSubtitle}>
+              No orphans — all files accounted for.
+            </div>
+          </>
+        )}
+
+        {orphans.length > 0 && (
+          <>
+            <div className={styles.sectionHeading}>
+              Orphaned files ({orphans.length})
+            </div>
+            <div className={styles.sectionSubtitle}>
+              GGUF files on disk with no matching installed-models entry.
+            </div>
+            <Stack gap="xs" p="sm" style={{ paddingTop: 0 }}>
+              {orphans.map((orphanPath) => {
+                const { basename, dirname } = splitPath(orphanPath);
+                return (
+                  <div key={orphanPath} className={styles.orphanRow}>
+                    <div className={styles.orphanMeta}>
+                      <Text size="sm" fw={500} truncate>
+                        {basename}
+                      </Text>
+                      <div className={styles.orphanPath} title={orphanPath}>
+                        {dirname || orphanPath}
+                      </div>
+                    </div>
+                    <div className={styles.orphanActions}>
+                      <Tooltip label="Coming in a future session" position="top">
+                        <div style={{ display: "inline-flex" }}>
+                          <Button
+                            variant="subtle"
+                            size="xs"
+                            disabled
+                            leftSection={<IconPlus size={14} />}
+                          >
+                            Register as preset
+                          </Button>
+                        </div>
+                      </Tooltip>
+                      <Tooltip label="Copy absolute path to clipboard" position="top">
+                        <ActionIcon
+                          variant="subtle"
+                          size="sm"
+                          aria-label={`Copy path of ${basename}`}
+                          onClick={() => void handleCopyPath(orphanPath)}
+                        >
+                          <IconCopy size={14} />
+                        </ActionIcon>
+                      </Tooltip>
+                    </div>
                   </div>
-                </Menu.Target>
-                <Menu.Dropdown>
-                  <Menu.Item
-                    leftIcon={<IconTrash size={14} />}
-                    onSelect={() => setPendingDelete(m)}
-                    color="red"
-                  >
-                    Delete
-                  </Menu.Item>
-                </Menu.Dropdown>
-              </Menu>
-            </Group>
-          ))}
-        </Stack>
+                );
+              })}
+            </Stack>
+          </>
+        )}
       </ScrollArea>
 
-      <Modal opened={!!pendingDelete} onClose={() => setPendingDelete(null)} title="Delete model?" size="sm">
+      <Modal
+        opened={!!pendingDelete}
+        onClose={() => setPendingDelete(null)}
+        title="Delete model?"
+        size="sm"
+      >
         <Alert color="yellow" variant="light">
           This will delete the GGUF file from disk and remove its preset. The download is not recoverable.
         </Alert>
@@ -95,6 +273,6 @@ export function InstalledTab() {
           <Button color="danger" onClick={() => void confirmDelete()}>Delete</Button>
         </Modal.Footer>
       </Modal>
-    </>
+    </div>
   );
 }
