@@ -6,7 +6,6 @@ import {
   vramFitClassifier,
   parseGgufLocal,
   searchModels,
-  resolveFile,
   computeUpdate,
 } from "../../services/modelPortal.js";
 import { writeFileSync, mkdtempSync } from "fs";
@@ -123,11 +122,11 @@ describe("HF client integration", () => {
     expect(results[0]).toHaveProperty("id");
     expect(results[0].siblings.every((s) => s.rfilename.endsWith(".gguf"))).toBe(true);
   });
-  it("resolveFile returns commit sha + sha256 for a known public GGUF", async () => {
-    if (!RUN_INTEGRATION) return;
-    const r = await resolveFile("Qwen/Qwen3-0.6B-GGUF", "Qwen3-0.6B-Q4_K_M.gguf");
-    expect(r.commitSha).toHaveLength(40);
-    expect(r.blobSha256).toHaveLength(64);
-    expect(r.sizeBytes).toBeGreaterThan(0);
-  });
+  // NOTE: the `resolveFile` integration test that previously lived here was
+  // removed on 2026-04-23 as part of Cluster 0 of the test-suite reliability
+  // roadmap. Its hardcoded fixture (`Qwen/Qwen3-0.6B-GGUF` +
+  // `Qwen3-0.6B-Q4_K_M.gguf`) no longer exists upstream — the repo now only
+  // publishes `Qwen3-0.6B-Q8_0.gguf` — so the test 404'd against live HF.
+  // Cluster A rebuilds proper coverage for resolveFile via fetch-spy unit
+  // tests (see docs/superpowers/plans/2026-04-23-test-suite-reliability-roadmap.md).
 });

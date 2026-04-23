@@ -400,18 +400,23 @@ modelRoutes.post("/models/updates/check", async (c) => {
 });
 
 // GET /api/models/hf-token/status
+// Response shape: { configured: boolean, valid: boolean | null, username: string | null }
+//   configured — token present in env
+//   valid      — whoami-v2 succeeded (null if not yet checked, e.g. when no token is set)
+//   username   — from whoami-v2 response when valid; null otherwise
 modelRoutes.get("/models/hf-token/status", async (c) => {
   const token = process.env.HF_TOKEN?.trim();
   if (!token) {
-    return c.json({ set: false });
+    return c.json({ configured: false, valid: null, username: null });
   }
   try {
-    const { username, tier } = await validateToken(token);
-    return c.json({ set: true, username, tier });
+    const { username } = await validateToken(token);
+    return c.json({ configured: true, valid: true, username });
   } catch (err) {
     if (err instanceof HFAuthError) {
-      // Token is set but invalid — report as not set (don't leak it)
-      return c.json({ set: false });
+      // Token is set but invalid — surface that state explicitly so the UI
+      // can prompt for a new one instead of silently pretending it's absent.
+      return c.json({ configured: true, valid: false, username: null });
     }
     const status = httpErrorStatus(err) as ContentfulStatusCode;
     return c.json({ error: getErrorMessage(err) }, status);
