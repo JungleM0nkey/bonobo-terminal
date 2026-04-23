@@ -1189,7 +1189,16 @@ export function checkForUpdates(
       if (!force && now - lastChecked < UPDATE_CHECK_DEBOUNCE_MS) {
         for (const m of models) {
           const prior = lastResults.find((r) => r.repoId === m.repoId && r.filename === m.filename);
-          if (prior) out.push(prior);
+          out.push(prior ?? {
+            repoId: m.repoId,
+            filename: m.filename,
+            currentCommitSha: m.commitSha,
+            currentBlobSha256: m.blobSha256,
+            latestCommitSha: m.commitSha,
+            latestBlobSha256: m.blobSha256,
+            hasUpdate: false,
+            sizeDelta: null,
+          });
         }
         continue;
       }
@@ -1227,7 +1236,16 @@ export function checkForUpdates(
         sink(`update check failed for ${repoId}: ${String(err)}`);
         for (const m of models) {
           const prior = lastResults.find((r) => r.repoId === m.repoId && r.filename === m.filename);
-          if (prior) out.push(prior);
+          out.push(prior ?? {
+            repoId: m.repoId,
+            filename: m.filename,
+            currentCommitSha: m.commitSha,
+            currentBlobSha256: m.blobSha256,
+            latestCommitSha: m.commitSha,
+            latestBlobSha256: m.blobSha256,
+            hasUpdate: false,
+            sizeDelta: null,
+          });
         }
       }
     }
