@@ -39,21 +39,16 @@ export interface SearchParams {
   cursor?: string;
 }
 
-export interface SearchResponse {
-  results: HFSearchResult[];
-  nextCursor?: string;
-}
-
 export async function apiSearch(
   params: SearchParams
-): Promise<{ data: SearchResponse; tokenHint: TokenHint | null }> {
+): Promise<{ data: HFSearchResult[]; tokenHint: TokenHint | null }> {
   const qs = new URLSearchParams();
   if (params.q) qs.set("q", params.q);
   if (params.sort) qs.set("sort", params.sort);
   if (params.limit !== undefined) qs.set("limit", String(params.limit));
   if (params.cursor) qs.set("cursor", params.cursor);
   const res = await apiFetch(`/api/models/search?${qs}`);
-  return withHint<SearchResponse>(res);
+  return withHint<HFSearchResult[]>(res);
 }
 
 // ---------------------------------------------------------------------------
