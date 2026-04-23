@@ -105,4 +105,4 @@ export interface DownloadProgress {
 
 /** Hint written to an HTTP response header when the frontend should
  *  open the HF token prompt. */
-export type TokenHint = "gated" | "ratelimit";
+export type TokenHint = "needs-token" | "gated" | "ratelimit";

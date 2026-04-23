@@ -173,9 +173,36 @@ export function vramFitClassifier(
 
 const HF_API = "https://huggingface.co";
 const SEARCH_CACHE_TTL_MS = 5 * 60 * 1000;
+const SEARCH_CACHE_MAX = 50;
 
 type CacheEntry = { data: unknown; expiry: number };
 const searchCache = new Map<string, CacheEntry>();
+
+function pruneExpired<T>(cache: Map<string, { data: T; expiry: number }>): void {
+  const now = Date.now();
+  for (const [key, entry] of cache) {
+    if (entry.expiry <= now) cache.delete(key);
+  }
+}
+
+function cacheSet<T>(
+  cache: Map<string, { data: T; expiry: number }>,
+  key: string,
+  data: T,
+  ttlMs: number,
+): void {
+  // Re-insert semantic for LRU ordering (Map preserves insertion order).
+  cache.delete(key);
+  cache.set(key, { data, expiry: Date.now() + ttlMs });
+  if (cache.size > SEARCH_CACHE_MAX) {
+    pruneExpired(cache);
+    while (cache.size > SEARCH_CACHE_MAX) {
+      const oldest = cache.keys().next().value;
+      if (oldest === undefined) break;
+      cache.delete(oldest);
+    }
+  }
+}
 
 function getHfToken(): string | undefined {
   const t = process.env.HF_TOKEN?.trim();
@@ -200,6 +227,7 @@ export class HFAuthError extends Error {
     message: string,
   ) {
     super(message);
+    this.name = "HFAuthError";
   }
 }
 
@@ -214,10 +242,10 @@ async function hfFetch(url: string, init: RequestInit = {}): Promise<Response> {
     throw new HFAuthError(429, "ratelimit", "HF rate limit exceeded");
   }
   if (res.status === 401) {
-    throw new HFAuthError(401, "gated", "HF authentication required");
+    throw new HFAuthError(401, "needs-token", "HF authentication required — provide an access token");
   }
   if (res.status === 403) {
-    throw new HFAuthError(403, "gated", "HF access forbidden — license may need acceptance");
+    throw new HFAuthError(403, "gated", "HF access forbidden — license may need acceptance on the model's HF page");
   }
   return res;
 }
@@ -267,7 +295,7 @@ export async function searchModels(opts: SearchOptions): Promise<HFSearchResult[
         )
       : [],
   }));
-  searchCache.set(key, { data, expiry: Date.now() + SEARCH_CACHE_TTL_MS });
+  cacheSet(searchCache, key, data, SEARCH_CACHE_TTL_MS);
   return data;
 }
 
@@ -305,21 +333,30 @@ export interface TreeEntry {
   lfs?: { sha256: string; size: number };
 }
 
+/** Extract the `rel="next"` URL from an RFC 5988 Link header, if present. */
+function parseLinkNext(header: string | null): string | null {
+  if (!header) return null;
+  for (const part of header.split(",")) {
+    const m = part.match(/^\s*<([^>]+)>\s*;\s*rel="?next"?/);
+    if (m) return m[1];
+  }
+  return null;
+}
+
 export async function getRepoTree(repoId: string, rev = "main"): Promise<TreeEntry[]> {
   const out: TreeEntry[] = [];
-  let cursor: string | null = null;
-  do {
-    const params = new URLSearchParams({ expand: "true", recursive: "true", limit: "1000" });
-    if (cursor) params.set("cursor", cursor);
-    const res = await hfFetch(
-      `${HF_API}/api/models/${encodeURIComponent(repoId)}/tree/${rev}?${params}`,
-    );
+  const base = `${HF_API}/api/models/${encodeURIComponent(repoId)}/tree/${rev}`;
+  let nextUrl: string | null = `${base}?expand=true&recursive=true&limit=1000`;
+  const guardMaxPages = 20; // hard ceiling — no GGUF repo needs > 20k files
+  let pageCount = 0;
+  while (nextUrl && pageCount < guardMaxPages) {
+    const res = await hfFetch(nextUrl);
     if (!res.ok) throw new Error(`HF tree failed: ${res.status}`);
     const rows = (await res.json()) as TreeEntry[];
     out.push(...rows);
-    // Simplification: stop if < 1000 returned
-    cursor = rows.length === 1000 ? rows[rows.length - 1].oid : null;
-  } while (cursor);
+    nextUrl = parseLinkNext(res.headers.get("Link"));
+    pageCount++;
+  }
   return out;
 }
 
@@ -365,7 +402,7 @@ export async function validateToken(token: string): Promise<WhoamiResult> {
     headers: { Authorization: `Bearer ${token}` },
   });
   if (res.status === 401) {
-    throw new HFAuthError(401, "gated", "Invalid HF token");
+    throw new HFAuthError(401, "needs-token", "Invalid HF token");
   }
   if (!res.ok) throw new Error(`HF whoami failed: ${res.status}`);
   const r = (await res.json()) as Record<string, unknown>;
