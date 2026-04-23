@@ -278,14 +278,20 @@ modelRoutes.get("/models/download/:bundleId/progress", (c) => {
     }
 
     await new Promise<void>((resolve) => {
+      // IMPORTANT: Use .on() + explicit removeListener() (NOT .once()) so we can
+      // filter by bundleId. With .once(), an event fired for a DIFFERENT bundle
+      // would consume our listener — the early-return on bundleId mismatch would
+      // still leave this bundle's stream hanging forever. See regression fix.
       const onDone = (payload: unknown) => {
         const p = payload as { bundleId?: string };
         if (p?.bundleId !== bundleId) return;
+        modelPortalEvents.removeListener("download.complete", onDone);
+        modelPortalEvents.removeListener("download.error", onDone);
         cleanup();
         resolve();
       };
-      modelPortalEvents.once("download.complete", onDone);
-      modelPortalEvents.once("download.error", onDone);
+      modelPortalEvents.on("download.complete", onDone);
+      modelPortalEvents.on("download.error", onDone);
 
       stream.onAbort(() => {
         modelPortalEvents.removeListener("download.complete", onDone);
