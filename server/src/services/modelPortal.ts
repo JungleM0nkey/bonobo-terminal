@@ -9,12 +9,17 @@
 import { EventEmitter } from "events";
 import { join } from "path";
 import { statSync } from "fs";
+import { rename, unlink } from "fs/promises";
+import { createHash } from "crypto";
 import { gguf } from "@huggingface/gguf";
-import type { GGUFMetadata as OurGGUFMetadata, HFSearchResult, TokenHint } from "../types/modelPortal.js";
+import type { GGUFMetadata as OurGGUFMetadata, HFSearchResult, TokenHint, HFPreset, InstalledModel } from "../types/modelPortal.js";
 import { createLogger } from "../utils/logger.js";
 import { getProxyForUrl } from "../config/proxyConfig.js";
-import { MODELS_DIR } from "../config/paths.js";
+import { MODELS_DIR, SERVER_DATA_DIR } from "../config/paths.js";
 import { downloadManager } from "./downloadManager.js";
+import { reloadHFPresets } from "../config/modelPresets.js";
+import { loadJson, saveJson } from "../utils/jsonFileStore.js";
+import { upsertInstalledModel } from "./stores/modelPortalStore.js";
 
 // Re-export event emitter singleton (other modules subscribe to this).
 export const modelPortalEvents = new EventEmitter();
@@ -550,4 +555,162 @@ export async function startModelDownload(
 
 export function getBundle(bundleId: string): Bundle | undefined {
   return bundles.get(bundleId);
+}
+
+// ──────────────────────────────────────────────────────────────────
+// Finalization — SHA verify, move, preset upsert, SQLite insert
+// ──────────────────────────────────────────────────────────────────
+
+const HF_PRESETS_PATH = join(SERVER_DATA_DIR, "hf-presets.json");
+
+/** Stream a file through sha256 and compare. Uses streaming read so large
+ *  multi-GB GGUFs don't load into memory. */
+async function verifyFileSha256(filePath: string, expected: string): Promise<boolean> {
+  const hash = createHash("sha256");
+  const { createReadStream } = await import("fs");
+  await new Promise<void>((resolve, reject) => {
+    const s = createReadStream(filePath);
+    s.on("data", (chunk) => hash.update(chunk));
+    s.on("end", () => resolve());
+    s.on("error", reject);
+  });
+  const actual = hash.digest("hex");
+  return actual.toLowerCase() === expected.toLowerCase();
+}
+
+function presetIdFor(repoId: string, filename: string): string {
+  const cleaned = `${repoId}-${filename}`.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  return `hf-${cleaned}`.replace(/-+/g, "-").replace(/^-|-$/g, "");
+}
+
+/** Atomic upsert into hf-presets.json. */
+async function upsertHFPreset(preset: HFPreset): Promise<void> {
+  const all = loadJson<HFPreset[]>(HF_PRESETS_PATH, []);
+  const idx = all.findIndex((p) => p.id === preset.id);
+  if (idx >= 0) all[idx] = preset;
+  else all.push(preset);
+  saveJson(HF_PRESETS_PATH, all);
+  reloadHFPresets();
+}
+
+/** Called when every part of a bundle has finished downloading.
+ *  Verifies SHA256 for each, moves files from ~/Downloads to MODELS_DIR,
+ *  parses GGUF metadata from the primary file, creates an HFPreset, and
+ *  writes the installed_models row. Removes the bundle from the in-memory
+ *  map on both success and failure. */
+export async function finalizeBundle(bundleId: string): Promise<InstalledModel> {
+  const bundle = bundles.get(bundleId);
+  if (!bundle) throw new Error(`Unknown bundleId: ${bundleId}`);
+
+  try {
+    bundle.status = "verifying";
+    modelPortalEvents.emit("download.verifying", {
+      bundleId,
+      filename: bundle.primaryFilename,
+    });
+
+    // Verify and move every part. `part.path` is the intended MODELS_DIR
+    // destination; the actual download lives at downloadManager's entry.destPath.
+    for (const part of bundle.parts) {
+      const entry = downloadManager.getDownload(part.downloadId);
+      const sourcePath = entry?.destPath ?? part.path; // fallback (shouldn't happen)
+      const ok = await verifyFileSha256(sourcePath, part.sha256);
+      if (!ok) {
+        try { await unlink(sourcePath); } catch { /* best-effort */ }
+        const err = `SHA256 mismatch on ${part.filename}`;
+        modelPortalEvents.emit("download.error", { bundleId, error: err, retriable: true });
+        throw new Error(err);
+      }
+      // Move (rename) from downloadDir to MODELS_DIR if different
+      if (sourcePath !== part.path) {
+        await rename(sourcePath, part.path);
+      }
+    }
+
+    const primary = bundle.parts.find((p) => p.filename === bundle.primaryFilename)!;
+    const mmprojPart = bundle.mmprojFilename
+      ? bundle.parts.find((p) => p.filename === bundle.mmprojFilename)
+      : null;
+
+    // Parse GGUF metadata from the final file
+    const ggufMetadata = await parseGgufLocal(primary.path, primary.filename, !!mmprojPart);
+
+    // Auto-create preset using the existing HFPreset shape
+    const presetId = presetIdFor(bundle.repoId, bundle.primaryFilename);
+    const repoTail = bundle.repoId.split("/").pop() ?? bundle.repoId;
+    const preset: HFPreset = {
+      id: presetId,
+      label: `${repoTail} (${ggufMetadata.quantization})`,
+      description: `Auto-added from Hugging Face: ${bundle.repoId}`,
+      modelPath: primary.path,
+      contextSize: ggufMetadata.contextLength,
+      flashAttention: true,
+      jinja: false,
+      noContextShift: false,
+      gpuLayers: 999,
+      nativeToolCalling: true,
+      mmproj: mmprojPart?.path,
+      vision: !!mmprojPart,
+    };
+    await upsertHFPreset(preset);
+
+    const splitPaths = bundle.splitParts
+      ? bundle.parts
+          .filter((p) => p.filename !== bundle.mmprojFilename)
+          .map((p) => p.path)
+      : null;
+
+    const installed: InstalledModel = {
+      repoId: bundle.repoId,
+      filename: bundle.primaryFilename,
+      commitSha: bundle.commitSha,
+      blobSha256: primary.sha256,
+      sizeBytes: primary.size,
+      modelPath: primary.path,
+      mmprojPath: mmprojPart?.path ?? null,
+      splitParts: splitPaths,
+      ggufMetadata,
+      presetId,
+      installedAt: Date.now(),
+      lastCheckedAt: Date.now(),
+    };
+    upsertInstalledModel(installed);
+
+    bundle.status = "complete";
+    modelPortalEvents.emit("download.complete", { bundleId, installedModel: installed });
+    return installed;
+  } finally {
+    // Always evict the bundle from the in-memory map — success OR failure.
+    // Prevents the Map from growing unbounded across long-running sessions.
+    bundles.delete(bundleId);
+  }
+}
+
+// ── Bundle lifecycle controls ────────────────────────────────────
+
+/** Pause all downloads in a bundle. Synchronous — delegates to downloadManager. */
+export function pauseBundle(bundleId: string): void {
+  const b = bundles.get(bundleId);
+  if (!b) return;
+  for (const id of b.downloadIds) downloadManager.pauseDownload(id);
+}
+
+/** Resume all paused downloads in a bundle. Synchronous — delegates to downloadManager. */
+export function resumeBundle(bundleId: string): void {
+  const b = bundles.get(bundleId);
+  if (!b) return;
+  for (const id of b.downloadIds) downloadManager.resumeDownload(id);
+}
+
+/** Cancel a bundle: stops all downloads and removes partial files. */
+export async function cancelBundle(bundleId: string): Promise<void> {
+  const b = bundles.get(bundleId);
+  if (!b) return;
+  for (const id of b.downloadIds) {
+    try { downloadManager.cancelDownload(id); } catch { /* best-effort */ }
+  }
+  for (const p of b.parts) {
+    try { await unlink(p.path); } catch { /* best-effort */ }
+  }
+  bundles.delete(bundleId);
 }

@@ -36,6 +36,10 @@ export interface HFPreset {
   minP?: number;
   repeatPenalty?: number;
   reasoningFormat?: string;
+  /** Absolute path to a paired mmproj GGUF for vision models. */
+  mmproj?: string;
+  /** Convenience flag: true iff a mmproj companion is loaded. */
+  vision?: boolean;
 }
 
 /** Structural metadata extracted from a GGUF file header. */
