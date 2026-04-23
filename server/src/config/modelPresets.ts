@@ -13,6 +13,9 @@
 import { readFileSync, existsSync } from "fs";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
+import type { HFPreset } from "../types/modelPortal.js";
+
+export type { HFPreset };
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -89,7 +92,7 @@ const HOME = process.env.SNAP_REAL_HOME ?? process.env.HOME ?? "/home";
 const BANNED_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
 /** Allowed env var names for apiKeyEnv (prevents arbitrary env exfiltration). */
-const ALLOWED_API_KEY_ENVS = new Set(["SYNTHETIC_API_KEY", "DEEPINFRA_API_KEY", "MINIMAX_API_KEY"]);
+const ALLOWED_API_KEY_ENVS = new Set(["SYNTHETIC_API_KEY", "DEEPINFRA_API_KEY", "MINIMAX_API_KEY", "HF_TOKEN"]);
 
 function interpolateStrings(obj: Record<string, unknown>): Record<string, unknown> {
   const result: Record<string, unknown> = {};
@@ -153,30 +156,6 @@ export const DEFAULT_PRESET_ID = data.defaultPresetId;
 // HuggingFace downloaded model presets (runtime-only, persisted in hf-presets.json)
 // ---------------------------------------------------------------------------
 
-interface HFPreset {
-  id: string;
-  label: string;
-  description: string;
-  modelPath: string;
-  contextSize: number;
-  flashAttention: boolean;
-  jinja: boolean;
-  noContextShift: boolean;
-  gpuLayers?: number;
-  batchSize?: number;
-  ubatchSize?: number;
-  cacheTypeK?: string;
-  cacheTypeV?: string;
-  threads?: number;
-  nativeToolCalling?: boolean;
-  thinkingBudget?: number;
-  temperature?: number;
-  topP?: number;
-  topK?: number;
-  minP?: number;
-  repeatPenalty?: number;
-  reasoningFormat?: string;
-}
 
 const HF_PRESETS_PATH = join(__dirname, "../../data/hf-presets.json");
 

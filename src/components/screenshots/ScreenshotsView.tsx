@@ -12,6 +12,7 @@ import { useUIStore } from "../../stores/uiStore.js";
 export interface ScreenshotsRefHandle {
   refresh: () => void;
   removeAll: () => Promise<void>;
+  exportAll: () => Promise<void>;
 }
 
 interface Props {
@@ -46,12 +47,6 @@ export function ScreenshotsView({ onRefreshRef, onHandleRef, onCountChange }: Pr
     };
   }, [onRefreshRef, refresh]);
 
-  useEffect(() => {
-    if (onHandleRef) onHandleRef.current = { refresh, removeAll };
-    return () => {
-      if (onHandleRef) onHandleRef.current = null;
-    };
-  }, [onHandleRef, refresh, removeAll]);
 
   useEffect(() => {
     onCountChange?.(screenshots.length);
@@ -103,6 +98,13 @@ export function ScreenshotsView({ onRefreshRef, onHandleRef, onCountChange }: Pr
       }
     }
   }, [screenshots, showToast]);
+
+  useEffect(() => {
+    if (onHandleRef) onHandleRef.current = { refresh, removeAll, exportAll: handleExportAll };
+    return () => {
+      if (onHandleRef) onHandleRef.current = null;
+    };
+  }, [onHandleRef, refresh, removeAll, handleExportAll]);
 
   return (
     <div className={classes.container}>

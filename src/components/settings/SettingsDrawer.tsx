@@ -1,5 +1,4 @@
 import { useEffect, useState, useRef, useCallback } from "react";
-import { createPortal } from "react-dom";
 import { Alert, Drawer } from "@bonobo/ui";
 import {
   IconCpu,
@@ -28,11 +27,9 @@ import { ProfilesModal } from "./ProfilesModal.js";
 import { useUIStore } from "../../stores/uiStore.js";
 import { useSettingsStore } from "../../stores/settingsStore.js";
 import { onAuthRequired } from "../../utils/events.js";
-import { HuggingFaceModelsPanel } from "./HuggingFaceModels.js";
 import { apiFetch } from "../../services/api.js";
 import { useProfileSnapshot } from "../../hooks/useProfileSnapshot.js";
 import classes from "./SettingsDrawer.module.css";
-import hfClasses from "./HuggingFaceModels.module.css";
 
 type SettingsTab = "local" | "remote" | "toolbox" | "agents" | "kb" | "general";
 
@@ -73,8 +70,6 @@ export function SettingsDrawer() {
   const [activeTriggers, setActiveTriggers] = useState<string[]>([]);
   // @ts-ignore Phase 3 — setBuiltinToolsRefreshKey((k) => k + 1) called from SettingsDrawer to refresh catalog
   const [builtinToolsRefreshKey, setBuiltinToolsRefreshKey] = useState(0);
-  const [hfModelsPanelOpen, setHfModelsPanelOpen] = useState(false);
-  const hfPanelPortalRef = useRef<HTMLDivElement>(null);
 
   // ── Config Profiles (Phase 4) ──────────────────────────────
   const [profilesModalOpened, setProfilesModalOpened] = useState(false);
@@ -262,22 +257,8 @@ export function SettingsDrawer() {
     });
   }, [toggleSettings]);
 
-   const hfPanel = hfPanelPortalRef.current
-    ? createPortal(
-        <div className={hfClasses.panel} style={{ display: hfModelsPanelOpen ? "flex" : "none" }}>
-          <HuggingFaceModelsPanel
-            panelOpen={hfModelsPanelOpen}
-            onPanelOpenChange={setHfModelsPanelOpen}
-          />
-        </div>,
-        hfPanelPortalRef.current
-      )
-    : null;
-
   return (
     <>
-      <div ref={hfPanelPortalRef} />
-      {hfPanel}
       <Drawer
       opened={settingsOpen}
       onClose={toggleSettings}
@@ -351,8 +332,8 @@ export function SettingsDrawer() {
 
       {/* ── Tab content ──────────────────────────────────── */}
       <div className={`${classes.content} bonobo-scrollbar-thin`} style={{ position: "relative" }}>
-        {activeTab === "local" && <ModelPanel mode="local" onHfModelsPanelOpenChange={setHfModelsPanelOpen} />}
-        {activeTab === "remote" && <ModelPanel mode="remote" onHfModelsPanelOpenChange={setHfModelsPanelOpen} />}
+        {activeTab === "local" && <ModelPanel mode="local" />}
+        {activeTab === "remote" && <ModelPanel mode="remote" />}
 
         {activeTab === "toolbox" && (
           <>

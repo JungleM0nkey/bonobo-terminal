@@ -1,0 +1,59 @@
+import { useState } from "react";
+import { PageHeader, Tabs } from "@bonobo/ui";
+import { BrowseTab } from "./BrowseTab.js";
+import { InstalledTab } from "./InstalledTab.js";
+import { UpdatesTab } from "./UpdatesTab.js";
+import { HFTokenPrompt } from "./components/HFTokenPrompt.js";
+import { MmprojPrompt } from "./components/MmprojPrompt.js";
+import { useModelsStore } from "../../stores/modelsStore.js";
+import { useModelDownloads } from "./hooks/useModelDownloads.js";
+import classes from "./ModelsPage.module.css";
+
+export function ModelsPage() {
+  useModelDownloads();
+
+  const [tab, setTab] = useState<string>("browse");
+  const installedCount = useModelsStore((s) => s.installed.length);
+  const updatesCount = useModelsStore((s) => s.updates.filter((u) => u.hasUpdate).length);
+  const pendingMmprojPrompt = useModelsStore((s) => s.pendingMmprojPrompt);
+  const resolveMmprojPrompt = useModelsStore((s) => s.resolveMmprojPrompt);
+  const dismissMmprojPrompt = useModelsStore((s) => s.dismissMmprojPrompt);
+
+  return (
+    <div className={classes.page}>
+      <PageHeader title="Models" />
+      <Tabs
+        value={tab}
+        onChange={(v) => setTab(v)}
+        className={classes.tabs}
+      >
+        <Tabs.List>
+          <Tabs.Tab value="browse">Browse</Tabs.Tab>
+          <Tabs.Tab value="installed">
+            Installed{installedCount > 0 ? ` (${installedCount})` : ""}
+          </Tabs.Tab>
+          <Tabs.Tab value="updates">
+            Updates{updatesCount > 0 ? ` (${updatesCount})` : ""}
+          </Tabs.Tab>
+        </Tabs.List>
+        <Tabs.Panel value="browse" className={classes.panel}>
+          <BrowseTab />
+        </Tabs.Panel>
+        <Tabs.Panel value="installed" className={classes.panel}>
+          <InstalledTab />
+        </Tabs.Panel>
+        <Tabs.Panel value="updates" className={classes.panel}>
+          <UpdatesTab />
+        </Tabs.Panel>
+      </Tabs>
+      <HFTokenPrompt />
+      {pendingMmprojPrompt && (
+        <MmprojPrompt
+          prompt={pendingMmprojPrompt}
+          onResolve={(include) => void resolveMmprojPrompt(include)}
+          onDismiss={dismissMmprojPrompt}
+        />
+      )}
+    </div>
+  );
+}

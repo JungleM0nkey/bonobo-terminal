@@ -1,0 +1,28 @@
+.row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--bonobo-spacing-sm);
+  padding: var(--bonobo-spacing-xs) var(--bonobo-spacing-sm);
+  background: color-mix(in srgb, var(--bonobo-color-surface-fg) 4%, transparent);
+  border: 1px solid var(--bonobo-color-border);
+  border-radius: var(--bonobo-radius-sm);
+}
+
+.rowLabel {
+  color: var(--bonobo-color-dimmed);
+  flex-shrink: 0;
+}
+
+.rowFile {
+  font-family: var(--bonobo-font-mono, monospace);
+  word-break: break-all;
+  text-align: right;
+  flex: 1;
+}
+
+.rowSize {
+  color: var(--bonobo-color-dimmed);
+  flex-shrink: 0;
+  white-space: nowrap;
+}

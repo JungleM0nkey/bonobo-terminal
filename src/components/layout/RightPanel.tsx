@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Modal } from "@bonobo/ui";
 import { Loader, Text, ActionIcon, Tooltip, Button } from "@bonobo/ui";
-import { IconTerminal, IconTopologyStar3, IconDownload, IconCamera, IconRefresh, IconFileDownload, IconChartDots3, IconBrain, IconMap, IconTrash, IconGauge, IconDatabase, IconUpload, IconX, IconFolderCode, IconPlus } from "@tabler/icons-react";
+import { IconTerminal, IconTopologyStar3, IconDownload, IconCamera, IconRefresh, IconFileDownload, IconChartDots3, IconBrain, IconMap, IconTrash, IconGauge, IconDatabase, IconUpload, IconX, IconFolderCode, IconPlus, IconFolderShare, IconCpu } from "@tabler/icons-react";
 import { UpdatePanel } from "../settings/UpdatePanel";
 import type { ScreenshotsRefHandle } from "../screenshots/ScreenshotsView";
 import type { DownloadsRefHandle } from "../downloads/DownloadsView";
@@ -46,6 +46,10 @@ const KnowledgeBaseView = lazy(() =>
 );
 const ProjectsView = lazy(() =>
   import("../projects/ProjectsView").then((m) => ({ default: m.ProjectsView })),
+);
+
+const ModelsPage = lazy(() =>
+  import("../../views/models/ModelsPage").then((m) => ({ default: m.ModelsPage })),
 );
 
 export function RightPanel() {
@@ -205,6 +209,11 @@ export function RightPanel() {
                     <IconRefresh size={15} stroke={1.5} />
                   </ActionIcon>
                 </Tooltip>
+                <Tooltip label="Export all to folder">
+                  <ActionIcon variant="subtle" size="sm" color="teal" aria-label="Export all screenshots" onClick={() => screenshotsHandleRef.current?.exportAll()} className={classes.tabActionBtn}>
+                    <IconFolderShare size={15} stroke={1.5} />
+                  </ActionIcon>
+                </Tooltip>
               </PanelTabs.Actions>
             )}
             {activeTab === "downloads" && (
@@ -262,6 +271,9 @@ export function RightPanel() {
         )}
         {!hiddenTabs.includes("projects") && (
           <PanelTabs.Tab value="projects" icon={<IconFolderCode size={14} />}>Projects</PanelTabs.Tab>
+        )}
+        {!hiddenTabs.includes("models") && (
+          <PanelTabs.Tab value="models" icon={<IconCpu size={14} />}>Models</PanelTabs.Tab>
         )}
         {diagramPanelSvg && (
           <PanelTabs.Tab value="diagram" icon={<IconChartDots3 size={14} />}>Diagram</PanelTabs.Tab>
@@ -360,6 +372,14 @@ export function RightPanel() {
         <PanelTabs.Panel value="projects">
           <Suspense fallback={loader}>
             <ProjectsView onCreateRef={projectsCreateRef} />
+          </Suspense>
+        </PanelTabs.Panel>
+      )}
+
+      {!hiddenTabs.includes("models") && (
+        <PanelTabs.Panel value="models">
+          <Suspense fallback={loader}>
+            <ModelsPage />
           </Suspense>
         </PanelTabs.Panel>
       )}

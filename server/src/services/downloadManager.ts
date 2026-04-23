@@ -95,6 +95,11 @@ function validateUrl(url: string): void {
 
 export type DownloadStatus = "queued" | "downloading" | "paused" | "complete" | "error";
 
+export interface StartDownloadOptions {
+  /** Extra HTTP headers forwarded to EasyDL (e.g. Authorization for gated HF repos). */
+  extraHeaders?: Record<string, string>;
+}
+
 export interface DownloadEntry {
   id: string;
   url: string;
@@ -115,6 +120,7 @@ export interface DownloadEntry {
 class DownloadManager extends EventEmitter {
   private downloads = new Map<string, DownloadEntry>();
   private instances = new Map<string, EasyDl>();
+  private extraHeaders = new Map<string, Record<string, string>>();
   private downloadDir: string;
 
   constructor() {
@@ -145,7 +151,7 @@ class DownloadManager extends EventEmitter {
   }
 
   /** Start a new download. Returns the entry immediately (metadata resolved async). */
-  async startDownload(url: string, filename?: string): Promise<DownloadEntry> {
+  async startDownload(url: string, filename?: string, options?: StartDownloadOptions): Promise<DownloadEntry> {
     validateUrl(url);
 
     if (this.instances.size >= MAX_CONCURRENT) {
@@ -186,6 +192,9 @@ class DownloadManager extends EventEmitter {
     };
 
     this.downloads.set(id, entry);
+    if (options?.extraHeaders && Object.keys(options.extraHeaders).length > 0) {
+      this.extraHeaders.set(id, options.extraHeaders);
+    }
     this._persist();
     this._startInstance(id, entry);
     return entry;
@@ -236,6 +245,7 @@ class DownloadManager extends EventEmitter {
     this._cleanupChunks(entry.destPath);
 
     this.downloads.delete(id);
+    this.extraHeaders.delete(id);
     this._persist();
     this.emit("removed", id);
     return true;
@@ -276,6 +286,7 @@ class DownloadManager extends EventEmitter {
       const entry = this.downloads.get(id);
       if (entry) this._cleanupChunks(entry.destPath);
       this.downloads.delete(id);
+      this.extraHeaders.delete(id);
       this.emit("removed", id);
     }
     this._persist();
@@ -295,6 +306,7 @@ class DownloadManager extends EventEmitter {
   // -------------------------------------------------------------------------
 
   private _startInstance(id: string, entry: DownloadEntry) {
+    const headers = this.extraHeaders.get(id);
     const dl = new EasyDl(entry.url, entry.destPath, {
       connections: 5,
       existBehavior: "new_file",
@@ -302,6 +314,7 @@ class DownloadManager extends EventEmitter {
       retryDelay: 1000,
       retryBackoff: 1000,
       reportInterval: 500,
+      ...(headers ? { httpOptions: { headers } } : {}),
     });
 
     this.instances.set(id, dl);
@@ -341,6 +354,7 @@ class DownloadManager extends EventEmitter {
       entry.speed = 0;
       entry.downloaded = entry.total;
       this.instances.delete(id);
+      this.extraHeaders.delete(id);
       this._persist();
       this.emit("update", id, entry);
     });
@@ -350,6 +364,7 @@ class DownloadManager extends EventEmitter {
       entry.error = err.message;
       entry.speed = 0;
       this.instances.delete(id);
+      this.extraHeaders.delete(id);
       this._persist();
       this.emit("update", id, entry);
     });
@@ -365,6 +380,7 @@ class DownloadManager extends EventEmitter {
       try { instance.destroy(); } catch { /* best effort */ }
     }
     this.instances.clear();
+    this.extraHeaders.clear();
     this.downloads.clear();
   }
 

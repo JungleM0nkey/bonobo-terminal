@@ -25,6 +25,7 @@
       "dependencies": {
         "@codemirror/state": "^6.6.0",
         "@codemirror/view": "^6.41.0",
+        "@huggingface/gguf": "^0.4.2",
         "@modelcontextprotocol/sdk": "^1.27.1",
         "@qdrant/js-client-rest": "^1.17.0",
         "acorn": "^8.16.0",
@@ -264,6 +265,10 @@
     "@floating-ui/utils": ["@floating-ui/utils@0.2.11", "", {}, "sha512-RiB/yIh78pcIxl6lLMG0CgBXAZ2Y0eVHqMPYugu+9U0AeT6YBeiJpf7lbdJNIugFP5SIjwNRgo4DhR1Qxi26Gg=="],
 
     "@hono/node-server": ["@hono/node-server@1.19.14", "", { "peerDependencies": { "hono": "^4" } }, "sha512-GwtvgtXxnWsucXvbQXkRgqksiH2Qed37H9xHZocE5sA3N8O8O8/8FA3uclQXxXVzc9XBZuEOMK7+r02FmSpHtw=="],
+
+    "@huggingface/gguf": ["@huggingface/gguf@0.4.2", "", { "dependencies": { "@huggingface/tasks": "^0.20.12" }, "bin": { "gguf-view": "dist/cli.js" } }, "sha512-pog57zGj/u8uZ6cFi2vH9MkWvq+ZtFDa5iUeNxggDSle+04htJQFbl31TcauGUhnxTBJokFexWK9WL2BakLR0Q=="],
+
+    "@huggingface/tasks": ["@huggingface/tasks@0.20.18", "", {}, "sha512-mGBtvFjjLykU7FzA3JgWb3ijt3t1SWQFYTdIKLJbNEQDaAZ3yw4/xvIcBrTtqUuEhJj9maj44bCIJ+FcEeA0wg=="],
 
     "@iconify/types": ["@iconify/types@2.0.0", "", {}, "sha512-+wluvCrRhXrhyOmRDJ3q8mux9JkKy5SJ/v8ol2tu4FVjyYvtEzkc/3pK15ET6RKg4b4w4BmTk1+gsCUhf21Ykg=="],
 
