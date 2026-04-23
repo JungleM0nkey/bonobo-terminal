@@ -797,6 +797,18 @@ export async function finalizeBundle(bundleId: string): Promise<InstalledModel> 
   const bundle = bundles.get(bundleId);
   if (!bundle) throw new Error(`Unknown bundleId: ${bundleId}`);
 
+  // Cancel race: if the bundle was cancelled or errored between part completion
+  // and the invocation of finalizeBundle (the completion handler in
+  // routes/models.ts already guards this, but we defend here too in case the
+  // function is called from another entry point), bail out with a no-op. We
+  // return a deliberately bogus minimal result to satisfy the return type —
+  // callers should check bundle state before expecting installed rows.
+  if (bundle.status !== "downloading") {
+    throw new Error(
+      `finalizeBundle called on bundle in status=${bundle.status}; skipping (likely cancelled mid-finalize)`,
+    );
+  }
+
   try {
     bundle.status = "verifying";
     modelPortalEvents.emit("download.verifying", {
@@ -926,10 +938,18 @@ export function resumeBundle(bundleId: string): boolean {
 }
 
 /** Cancel a bundle: stops all downloads and removes partial files.
- *  Returns true on success, false if bundle missing. */
+ *  Returns true on success, false if bundle missing.
+ *
+ *  Note: the update handler in routes/models.ts filters out non-"downloading"
+ *  bundles, so setting status to "error" here also short-circuits any still-
+ *  in-flight part-completion events that race with cancel. */
 export async function cancelBundle(bundleId: string): Promise<boolean> {
   const b = bundles.get(bundleId);
   if (!b) return false;
+  // Flag the bundle as terminal BEFORE awaiting anything. Any concurrent
+  // downloadManager "update" events that fire for this bundle's parts will
+  // now see status !== "downloading" and skip the doneSet/finalize path.
+  b.status = "error";
   for (const id of b.downloadIds) {
     try { downloadManager.cancelDownload(id); } catch { /* best-effort */ }
   }

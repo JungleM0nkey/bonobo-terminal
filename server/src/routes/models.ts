@@ -40,6 +40,13 @@ downloadManager.on("update", (entryId: string, entry: DownloadEntry) => {
   const bundle = findBundleByDownloadId(entryId);
   if (!bundle) return;
 
+  // If the bundle was cancelled (or already errored/finalized), drop the
+  // update. Without this guard, a stray completion event that arrives AFTER
+  // the user calls cancelBundle() can push the doneSet to size N and kick
+  // finalizeBundle for an evicted bundle — which then throws "Unknown bundleId".
+  // Only "downloading" bundles are eligible for progress relay + finalize.
+  if (bundle.status !== "downloading") return;
+
   // Relay progress to SSE subscribers via modelPortalEvents
   modelPortalEvents.emit("download.progress", {
     bundleId: bundle.bundleId,
