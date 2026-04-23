@@ -563,7 +563,16 @@ export async function getRepoInfo(repoId: string): Promise<RepoInfo> {
 }
 
 export interface TreeEntry {
-  path: string;
+  /**
+   * HuggingFace's upstream `/api/models/:id/tree/:rev` endpoint uses `path`
+   * in its response body, but the rest of our portal (and the frontend) uses
+   * `rfilename` for file entries — that's the field name HF uses in
+   * `siblings[]` via `repo-info`. We normalize to `rfilename` on ingest so
+   * every consumer in the app speaks the same vocabulary. See
+   * `src/services/modelPortalApi.ts`'s `RepoTreeFile` for the matching
+   * frontend contract.
+   */
+  rfilename: string;
   size: number;
   oid: string;
   lfs?: { sha256: string; size: number };
@@ -579,6 +588,19 @@ function parseLinkNext(header: string | null): string | null {
   return null;
 }
 
+/**
+ * Raw row shape from HF's tree endpoint. HF uses `path` here even though
+ * every other portal surface (siblings, installed models, frontend) uses
+ * `rfilename`. We normalize at the edge so `TreeEntry` downstream is
+ * consistent with the rest of the app.
+ */
+interface HFTreeRow {
+  path: string;
+  size: number;
+  oid: string;
+  lfs?: { sha256: string; size: number };
+}
+
 export async function getRepoTree(repoId: string, rev = "main"): Promise<TreeEntry[]> {
   const out: TreeEntry[] = [];
   const safeRev = validateRev(rev);
@@ -589,8 +611,15 @@ export async function getRepoTree(repoId: string, rev = "main"): Promise<TreeEnt
   while (nextUrl && pageCount < guardMaxPages) {
     const res = await hfFetch(nextUrl);
     if (!res.ok) throw new Error(`HF tree failed: ${res.status}`);
-    const rows = (await res.json()) as TreeEntry[];
-    out.push(...rows);
+    const rows = (await res.json()) as HFTreeRow[];
+    for (const row of rows) {
+      out.push({
+        rfilename: row.path,
+        size: row.size,
+        oid: row.oid,
+        ...(row.lfs ? { lfs: row.lfs } : {}),
+      });
+    }
     nextUrl = parseLinkNext(res.headers.get("Link"));
     pageCount++;
   }
@@ -1224,7 +1253,7 @@ export function checkForUpdates(
 
         const tree = await getRepoTree(repoId, repo.sha);
         for (const m of models) {
-          const entry = tree.find((t) => t.path === m.filename);
+          const entry = tree.find((t) => t.rfilename === m.filename);
           if (!entry || !entry.lfs) {
             out.push(computeUpdate(m, { sha: repo.sha, blobSha256: m.blobSha256, sizeBytes: m.sizeBytes }));
             continue;
