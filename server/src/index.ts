@@ -66,8 +66,26 @@ import { LIMITS } from "./config/limits.js";
 import { ltxService } from "./services/ltxService.js";
 import { initLocalSummarizer, shutdownLocalSummarizer } from "./services/localSummarizerService.js";
 import { initSshHostTriggers } from "./services/tools/toolRouter.js";
+import { scanModelsDir } from "./services/modelPortal.js";
+import { loadJson, saveJson } from "./utils/jsonFileStore.js";
+import { USER_DATA_DIR } from "./config/paths.js";
+import { join } from "path";
 
 const log = createLogger("server");
+
+const SEED_FLAG = join(USER_DATA_DIR, ".models-seeded");
+
+async function seedModelsOnce(): Promise<void> {
+  const flag = loadJson<{ done: boolean }>(SEED_FLAG, { done: false });
+  if (flag.done) return;
+  try {
+    const result = await scanModelsDir();
+    log.info(`[models] seed migration: adopted ${result.adopted} files, ${result.orphans.length} orphans`);
+  } catch (err) {
+    log.warn(`[models] seed migration failed: ${err}`);
+  }
+  saveJson(SEED_FLAG, { done: true });
+}
 
 // ---------------------------------------------------------------------------
 // Initialize auth
@@ -126,6 +144,9 @@ initSshHostTriggers().catch((err) =>
 ikLlamaUpdater.checkForUpdates().catch((err) =>
   log.warn(`updater startup check failed: ${err.message ?? err}`),
 );
+
+// One-time first-boot GGUF adoption from MODELS_DIR
+void seedModelsOnce();
 
 // ---------------------------------------------------------------------------
 // Hono app
