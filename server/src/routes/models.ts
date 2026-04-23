@@ -352,7 +352,7 @@ modelRoutes.delete("/models/download/:bundleId", async (c) => {
 
 // GET /api/models/installed
 modelRoutes.get("/models/installed", (c) => {
-  return c.json({ installed: listInstalled() });
+  return c.json(listInstalled());
 });
 
 // DELETE /api/models/installed/:owner/:repo/:filename
@@ -385,7 +385,7 @@ modelRoutes.post("/models/scan", async (c) => {
 
 // GET /api/models/updates
 modelRoutes.get("/models/updates", (c) => {
-  return c.json({ updates: getCachedUpdates() });
+  return c.json(getCachedUpdates());
 });
 
 // POST /api/models/updates/check?force=1
@@ -393,7 +393,7 @@ modelRoutes.post("/models/updates/check", async (c) => {
   const force = c.req.query("force") === "1";
   try {
     const updates = await checkForUpdates(listInstalled(), force);
-    return c.json({ updates });
+    return c.json(updates);
   } catch (err) {
     return respondError(c, err);
   }

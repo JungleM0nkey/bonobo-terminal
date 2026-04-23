@@ -124,7 +124,7 @@ export const useModelsStore = create<ModelsStore>()((set, get) => ({
         limit: 20,
       });
       if (tokenHint) get().openTokenPrompt(tokenHint);
-      set({ searchResults: data.results ?? [] });
+      set({ searchResults: data });
     } catch (err) {
       console.error("[modelsStore] search error:", err);
       // Surface token hint from the thrown error if present
