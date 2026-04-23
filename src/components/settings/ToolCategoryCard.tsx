@@ -12,6 +12,7 @@ interface ToolCategoryCardProps {
   onToolClick: (tool: EnrichedTool) => void;
   onToolToggleEnable: (tool: EnrichedTool, nextEnabled: boolean) => void;
   pendingToggleNames: Set<string>;
+  toggleErrors?: Map<string, string>;
 }
 
 export function ToolCategoryCard({
@@ -23,6 +24,7 @@ export function ToolCategoryCard({
   onToolClick,
   onToolToggleEnable,
   pendingToggleNames,
+  toggleErrors,
 }: ToolCategoryCardProps) {
   return (
     <div className={classes.card}>
@@ -46,6 +48,7 @@ export function ToolCategoryCard({
                 onClick={onToolClick}
                 onToggleEnable={onToolToggleEnable}
                 isPending={pendingToggleNames.has(tool.name)}
+                toggleErrors={toggleErrors}
               />
             </div>
           ))}

@@ -24,6 +24,7 @@ interface ToolRowProps {
   onClick: (tool: EnrichedTool) => void;
   onToggleEnable: (tool: EnrichedTool, nextEnabled: boolean) => void;
   isPending: boolean;
+  toggleErrors?: Map<string, string>;
 }
 
 const RISK_LABELS: Record<EnrichedTool["riskTier"], string> = {
@@ -40,8 +41,9 @@ const AVAIL_LABELS: Record<string, string> = {
   discoverable: "disc.",
 };
 
-export function ToolRow({ tool, activeTriggers, onClick, onToggleEnable, isPending: _isPending }: ToolRowProps) {
+export function ToolRow({ tool, activeTriggers, onClick, onToggleEnable, isPending, toggleErrors }: ToolRowProps) {
   const isTriggerActive = tool.triggerKeywords.some((kw) => activeTriggers.includes(kw));
+  const error = toggleErrors?.get(tool.name);
 
   const handleRowClick = () => {
     onClick(tool);
@@ -57,7 +59,7 @@ export function ToolRow({ tool, activeTriggers, onClick, onToggleEnable, isPendi
   };
 
   return (
-    <div className={classes.row} onClick={handleRowClick}>
+    <div className={classes.row} onClick={handleRowClick} style={isPending ? { opacity: 0.6 } : undefined}>
       <div className={classes.nameCell}>
         <span className={classes.name}>{tool.name}</span>
         <span className={classes.description}>{tool.description}</span>
@@ -87,12 +89,14 @@ export function ToolRow({ tool, activeTriggers, onClick, onToggleEnable, isPendi
 
       <div className={classes.toggleZone} onClick={handleToggleClick}>
         {tool.toggleable ? (
-          <SquareToggle
-            size="sm"
-            checked={tool.enabled}
-            disabled
-            onChange={handleToggleChange}
-          />
+          <>
+            <SquareToggle
+              size="sm"
+              checked={tool.enabled}
+              onChange={handleToggleChange}
+            />
+            {error && <span className={classes.toggleError}>{error}</span>}
+          </>
         ) : (
           <IconLock size={11} className={classes.lockIcon} />
         )}

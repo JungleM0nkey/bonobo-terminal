@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { TextInput } from "@bonobo/ui";
 import { IconSearch } from "@tabler/icons-react";
 import { apiFetch } from "../../services/api";
@@ -33,7 +33,9 @@ export function BuiltinToolsSection({ activeTriggers = [], refreshKey }: Builtin
   const [filterQuery, setFilterQuery] = useState("");
   const [expandedCategories, setExpandedCategories] = useState<Set<string>>(() => new Set());
   const [selectedToolName, setSelectedToolName] = useState<string | null>(null);
-  const [pendingToggleNames] = useState<Set<string>>(new Set());
+  const [pendingToggleNames, setPendingToggleNames] = useState<Set<string>>(new Set());
+  const [toggleErrors, setToggleErrors] = useState<Map<string, string>>(new Map());
+  const errorTimerRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
   const fetchCatalog = useCallback(async () => {
     setFetchState("loading");
@@ -59,6 +61,23 @@ export function BuiltinToolsSection({ activeTriggers = [], refreshKey }: Builtin
   useEffect(() => {
     fetchCatalog();
   }, [refreshKey]);
+
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        fetchCatalog();
+      }
+    };
+    const handleFocus = () => {
+      fetchCatalog();
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("focus", handleFocus);
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("focus", handleFocus);
+    };
+  }, [fetchCatalog]);
 
   const filteredCatalog = useMemo(() => {
     if (!catalog) return null;
@@ -90,9 +109,54 @@ export function BuiltinToolsSection({ activeTriggers = [], refreshKey }: Builtin
     setSelectedToolName(tool.name);
   };
 
-  const handleToolToggleEnable = (_tool: EnrichedTool, _nextEnabled: boolean) => {
-    // No-op in Phase 2
-  };
+  const handleToolToggleEnable = useCallback(async (tool: EnrichedTool, nextEnabled: boolean) => {
+    setPendingToggleNames((prev) => {
+      const next = new Set(prev);
+      if (nextEnabled) next.add(tool.name);
+      else next.delete(tool.name);
+      return next;
+    });
+
+    const currentDisabled = new Set(catalog?.disabledTools ?? []);
+    if (nextEnabled) currentDisabled.delete(tool.name);
+    else currentDisabled.add(tool.name);
+
+    try {
+      const res = await fetch("/api/toolbox/builtin-tools", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ builtinTools: [...currentDisabled] }),
+      });
+      if (!res.ok) throw new Error("save failed");
+      setPendingToggleNames((prev) => {
+        const next = new Set(prev);
+        next.delete(tool.name);
+        return next;
+      });
+      setCatalog((prev) => prev ? { ...prev, disabledTools: [...currentDisabled] } : prev);
+    } catch {
+      setPendingToggleNames((prev) => {
+        const next = new Set(prev);
+        next.delete(tool.name);
+        return next;
+      });
+      const existing = errorTimerRef.current.get(tool.name);
+      if (existing) clearTimeout(existing);
+      const timer = setTimeout(() => {
+        setToggleErrors((prev) => {
+          const next = new Map(prev);
+          next.delete(tool.name);
+          return next;
+        });
+      }, 2000);
+      errorTimerRef.current.set(tool.name, timer);
+      setToggleErrors((prev) => {
+        const next = new Map(prev);
+        next.set(tool.name, "save failed — try again");
+        return next;
+      });
+    }
+  }, [catalog]);
 
   const sortedCategories = useMemo(() => {
     if (!filteredCatalog) return [];
@@ -159,6 +223,7 @@ export function BuiltinToolsSection({ activeTriggers = [], refreshKey }: Builtin
                 onToolClick={handleToolClick}
                 onToolToggleEnable={handleToolToggleEnable}
                 pendingToggleNames={pendingToggleNames}
+                toggleErrors={toggleErrors}
               />
             );
           })}

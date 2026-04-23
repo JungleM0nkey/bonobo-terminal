@@ -133,3 +133,9 @@
 .lockIcon {
   color: var(--bonobo-color-dimmed);
 }
+
+.toggleError {
+  font-size: 8px;
+  color: var(--bonobo-color-red-4);
+  white-space: nowrap;
+}
