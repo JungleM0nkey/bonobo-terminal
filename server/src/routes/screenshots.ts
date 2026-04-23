@@ -4,12 +4,19 @@ import { getErrorMessage } from "../utils/errorMessage.js";
 
 const screenshotRoutes = new Hono();
 
+/** Guard against path traversal and header-injecting filenames. */
+function isValidScreenshotId(id: string): boolean {
+  // Only allow [A-Za-z0-9._-] — blocks `/`, `\`, `..`, quotes, CR/LF, semicolons.
+  return /^[A-Za-z0-9._-]+$/.test(id) && !id.includes("..");
+}
+
 // POST /screenshots — save a screenshot (multipart/form-data with PNG blob)
 screenshotRoutes.post("/screenshots", async (c) => {
   const contentType = c.req.header("Content-Type") ?? "";
 
   let buffer: Buffer;
   let filename: string | undefined;
+  let convTitle: string | undefined;
 
   if (contentType.includes("multipart/form-data")) {
     const formData = await c.req.formData();
@@ -22,6 +29,10 @@ screenshotRoutes.post("/screenshots", async (c) => {
     if (typeof nameField === "string" && nameField) {
       filename = nameField;
     }
+    const titleField = formData.get("convTitle");
+    if (typeof titleField === "string" && titleField) {
+      convTitle = titleField;
+    }
   } else {
     // Raw PNG body
     buffer = Buffer.from(await c.req.arrayBuffer());
@@ -32,7 +43,7 @@ screenshotRoutes.post("/screenshots", async (c) => {
   }
 
   try {
-    const entry = await screenshotManager.save(buffer, filename);
+    const entry = await screenshotManager.save(buffer, filename, convTitle);
     return c.json(entry, 201);
   } catch (err) {
     const message = getErrorMessage(err);
@@ -46,10 +57,27 @@ screenshotRoutes.get("/screenshots", async (c) => {
   return c.json(entries);
 });
 
-// GET /screenshots/:id/thumb — serve the PNG (browser can display inline)
+// GET /screenshots/:id/thumb — serve the thumbnail PNG (generates if missing)
 screenshotRoutes.get("/screenshots/:id/thumb", async (c) => {
   const id = decodeURIComponent(c.req.param("id"));
-  if (id.includes("..") || id.includes("/") || id.includes("\\")) {
+  if (!isValidScreenshotId(id)) {
+    return c.json({ error: "Invalid screenshot ID" }, 400);
+  }
+  const data = await screenshotManager.readThumb(id);
+  if (!data) return c.json({ error: "Not found" }, 404);
+
+  return new Response(new Uint8Array(data), {
+    headers: {
+      "Content-Type": "image/png",
+      "Cache-Control": "public, max-age=3600",
+    },
+  });
+});
+
+// GET /screenshots/:id/download — serve the full PNG for download
+screenshotRoutes.get("/screenshots/:id/download", async (c) => {
+  const id = decodeURIComponent(c.req.param("id"));
+  if (!isValidScreenshotId(id)) {
     return c.json({ error: "Invalid screenshot ID" }, 400);
   }
   const data = await screenshotManager.read(id);
@@ -58,7 +86,8 @@ screenshotRoutes.get("/screenshots/:id/thumb", async (c) => {
   return new Response(new Uint8Array(data), {
     headers: {
       "Content-Type": "image/png",
-      "Cache-Control": "public, max-age=3600",
+      "Content-Disposition": `attachment; filename="${id}"`,
+      "Cache-Control": "no-store",
     },
   });
 });
@@ -72,7 +101,7 @@ screenshotRoutes.delete("/screenshots", async (c) => {
 // DELETE /screenshots/:id
 screenshotRoutes.delete("/screenshots/:id", async (c) => {
   const id = decodeURIComponent(c.req.param("id"));
-  if (id.includes("..") || id.includes("/") || id.includes("\\")) {
+  if (!isValidScreenshotId(id)) {
     return c.json({ error: "Invalid screenshot ID" }, 400);
   }
   const deleted = await screenshotManager.delete(id);

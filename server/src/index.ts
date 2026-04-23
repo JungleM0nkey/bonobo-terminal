@@ -62,6 +62,7 @@ import { destroyResourceCollector } from "./services/llama/resourceCollector.js"
 import { sudoCache } from "./services/sudoCache.js";
 import { repomapService } from "./services/repomapService.js";
 import { screenshotManager } from "./services/screenshotManager.js";
+import { LIMITS } from "./config/limits.js";
 import { ltxService } from "./services/ltxService.js";
 import { initLocalSummarizer, shutdownLocalSummarizer } from "./services/localSummarizerService.js";
 import { initSshHostTriggers } from "./services/tools/toolRouter.js";
@@ -73,6 +74,12 @@ const log = createLogger("server");
 // ---------------------------------------------------------------------------
 
 initAuth();
+
+// ---------------------------------------------------------------------------
+// Screenshot retention policy
+// ---------------------------------------------------------------------------
+
+screenshotManager.startCleanupScheduler(LIMITS.screenshotsCleanupIntervalHours);
 
 // ---------------------------------------------------------------------------
 // Connect default MCP servers (fire-and-forget)

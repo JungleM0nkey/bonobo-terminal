@@ -21,5 +21,9 @@
   "compactionTargetRatio": 0.5,
   "summaryMaxTokens": 512,
   "chainTimeoutMs": 300000,
-  "maxChainCodeBytes": 16384
+  "maxChainCodeBytes": 16384,
+  "screenshotsMaxAgeDays": 7,
+  "screenshotsMaxCount": 100,
+  "screenshotsCleanupIntervalHours": 6,
+  "screenshotsFilenamePattern": "screenshot-{date}-{time}"
 }

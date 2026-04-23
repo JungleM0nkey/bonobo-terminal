@@ -12,10 +12,38 @@ import { fileURLToPath } from "url";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const DATA_PATH = join(__dirname, "../../data/limits.json");
 
-let defaults: Record<string, number>;
+interface LimitsDefaults {
+  maxDownloadSizeBytes: number;
+  maxReadFileLines: number;
+  maxReadTerminalLines: number;
+  maxSearchResults: number;
+  maxFindResults: number;
+  sudoPasswordTtlMs: number;
+  localStallTimeoutMs: number;
+  remoteStallTimeoutMs: number;
+  localRoundTimeoutMs: number;
+  remoteRoundTimeoutMs: number;
+  maxToolResultChars: number;
+  maxDiscoveryResultChars: number;
+  wrapUpNudgeRound: number;
+  maxCompletionTokens: number;
+  staleThresholdChars: number;
+  truncateTargetChars: number;
+  llmCompressTimeoutMs: number;
+  compactionTriggerRatio: number;
+  compactionTargetRatio: number;
+  summaryMaxTokens: number;
+  chainTimeoutMs: number;
+  maxChainCodeBytes: number;
+  screenshotsMaxAgeDays: number;
+  screenshotsMaxCount: number;
+  screenshotsCleanupIntervalHours: number;
+  screenshotsFilenamePattern: string;
+}
+
+let defaults: LimitsDefaults;
 try {
-  const raw = JSON.parse(readFileSync(DATA_PATH, "utf-8"));
-  delete raw.$schema;
+  const raw = JSON.parse(readFileSync(DATA_PATH, "utf-8")) as LimitsDefaults & { $schema?: unknown };
   defaults = raw;
 } catch (err) {
   throw new Error(`Failed to load limits from ${DATA_PATH}: ${err}`);
@@ -75,6 +103,12 @@ export const LIMITS = {
   compactionTriggerRatio: envFloat("COMPACTION_TRIGGER_RATIO", defaults.compactionTriggerRatio),
   compactionTargetRatio: envFloat("COMPACTION_TARGET_RATIO", defaults.compactionTargetRatio),
   summaryMaxTokens: envNum("SUMMARY_MAX_TOKENS", defaults.summaryMaxTokens),
+
+  // Screenshots
+  screenshotsMaxAgeDays: defaults.screenshotsMaxAgeDays,
+  screenshotsMaxCount: defaults.screenshotsMaxCount,
+  screenshotsCleanupIntervalHours: defaults.screenshotsCleanupIntervalHours,
+  screenshotsFilenamePattern: defaults.screenshotsFilenamePattern,
 } as const;
 
 /** Maximum wall-clock time for a single exec_tool_chain run.

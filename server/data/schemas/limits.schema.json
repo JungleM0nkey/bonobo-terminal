@@ -26,7 +26,11 @@
     "compactionTargetRatio": { "type": "number", "minimum": 0, "maximum": 1, "description": "Env: COMPACTION_TARGET_RATIO" },
     "summaryMaxTokens": { "type": "integer", "minimum": 64, "description": "Env: SUMMARY_MAX_TOKENS" },
     "chainTimeoutMs": { "type": "integer", "minimum": 1000, "description": "Max wall-clock time for exec_tool_chain. Env: CHAIN_TIMEOUT_MS" },
-    "maxChainCodeBytes": { "type": "integer", "minimum": 1024, "description": "Max chain code size in bytes. Env: MAX_CHAIN_CODE_BYTES" }
+    "maxChainCodeBytes": { "type": "integer", "minimum": 1024, "description": "Max chain code size in bytes. Env: MAX_CHAIN_CODE_BYTES" },
+    "screenshotsMaxAgeDays": { "type": "integer", "minimum": 0, "description": "Delete screenshots older than N days. 0 = no age limit." },
+    "screenshotsMaxCount": { "type": "integer", "minimum": 0, "description": "Keep at most N screenshots. 0 = no count limit." },
+    "screenshotsCleanupIntervalHours": { "type": "integer", "minimum": 1, "description": "How often to run screenshot cleanup." },
+    "screenshotsFilenamePattern": { "type": "string", "description": "Filename pattern for saved screenshots. Tokens: {date}, {time}, {convTitle}, {uuid}. E.g. 'screenshot-{date}-{time}' or 'chat-{convTitle}-{uuid}'" }
   },
   "required": [
     "maxDownloadSizeBytes", "maxReadFileLines", "maxReadTerminalLines",
@@ -36,7 +40,8 @@
     "wrapUpNudgeRound", "maxCompletionTokens", "staleThresholdChars",
     "truncateTargetChars", "llmCompressTimeoutMs", "compactionTriggerRatio",
     "compactionTargetRatio", "summaryMaxTokens", "chainTimeoutMs",
-    "maxChainCodeBytes"
+    "maxChainCodeBytes", "screenshotsMaxAgeDays", "screenshotsMaxCount",
+    "screenshotsCleanupIntervalHours", "screenshotsFilenamePattern"
   ],
   "additionalProperties": false
 }
