@@ -71,8 +71,8 @@ export function SettingsDrawer() {
   const [sourceModalOpen, setSourceModalOpen] = useState(false);
   const [infraModalOpen, setInfraModalOpen] = useState(false);
   const [activeTriggers, setActiveTriggers] = useState<string[]>([]);
+  // @ts-ignore Phase 3 — setBuiltinToolsRefreshKey((k) => k + 1) called from SettingsDrawer to refresh catalog
   const [builtinToolsRefreshKey, setBuiltinToolsRefreshKey] = useState(0);
-  void setBuiltinToolsRefreshKey;
   const [hfModelsPanelOpen, setHfModelsPanelOpen] = useState(false);
   const hfPanelPortalRef = useRef<HTMLDivElement>(null);
 
