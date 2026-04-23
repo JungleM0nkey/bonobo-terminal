@@ -10,7 +10,7 @@
 
 ## 1. Session State (informational — Task Table is authoritative)
 
-- **Session A** — ONLINE
+- **Session A** — ONLINE — working on P1-T6 (claimed 19:02Z)
 - **Session B** — offline
 
 ## 2. Progress (derived; recomputed on write by counting `done` rows in the Task Table)
@@ -30,7 +30,7 @@
 | P1-T3    | 1     | Add GET /api/toolbox/tools handler to toolbox.ts                         | done | session-a | P1-T1, P1-T2     | 18:49Z     |
 | P1-T4    | 1     | Write builtinToolState.test.ts (AC-B9 corrupt-JSON recovery)             | done | session-a | P1-T1           | 18:54Z     |
 | P1-T5    | 1     | Write toolboxTools.test.ts (AC-B2..B5, B10, B13)                         | done | session-a | P1-T3           | 19:01Z     |
-| P1-T6    | 1     | Deprecation comment on /system/tool-groups + update CLAUDE.md API table  | pending | —     | P0-T3                 | —           |
+| P1-T6    | 1     | Deprecation comment on /system/tool-groups + update CLAUDE.md API table  | in_progress | session-a | P0-T3           | 19:02Z     |
 | P2-T1    | 2     | ToolRow.tsx + CSS (pure display, inert toggle)                           | pending | —     | P1-T3                 | —           |
 | P2-T2    | 2     | ToolCategoryCard.tsx + CSS (collapsible wrapper)                         | pending | —     | P1-T3                 | —           |
 | P2-T3    | 2     | ToolSchemaModal.tsx + CSS (eager CodeMirror, reactive lookup)            | pending | —     | P1-T3                 | —           |
@@ -81,6 +81,7 @@
 - **DISPATCH-IMPL P1-T5** session-a (18:56Z)
 - **REVIEW-PASS P1-T5 spec** session-a (18:58Z)
 - **REVIEW-PASS P1-T5 quality** session-a (19:01Z) [round 2]
+- **CLAIM P1-T6** session-a (19:02Z)
 - **DONE P1-T5** session-a (19:01Z) · reviewers: spec ✓ quality ✓
 - **DISPATCH-IMPL P1-T5** session-a (18:59Z) [round 2]
 - **REVIEW-QUALITY P1-T5** session-a (19:00Z) [round 2]
