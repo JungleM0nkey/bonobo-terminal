@@ -10,7 +10,7 @@
 
 ## 1. Session State (informational — Task Table is authoritative)
 
-- **Session A** — ONLINE
+- **Session A** — ONLINE — working on P2-T6 (claimed 19:36Z)
 - **Session B** — offline
 
 ## 2. Progress (derived; recomputed on write by counting `done` rows in the Task Table)
@@ -36,7 +36,7 @@
 | P2-T3    | 2     | ToolSchemaModal.tsx + CSS (eager CodeMirror, reactive lookup)            | done | session-a | P1-T3           | 19:23Z     |
 | P2-T4    | 2     | Rewrite BuiltinToolsSection.tsx + CSS (fetch, filter, state machine)     | done | session-a | P2-T1, P2-T2     | 19:28Z     |
 | P2-T5    | 2     | SettingsDrawer.tsx — add refreshKey state + prop threading               | done | session-a | P2-T4           | 19:35Z     |
-| P2-T6    | 2     | Playwright e2e suite (AC-F1..F8, F8b, F11..F13, F15)                     | pending | —     | P2-T3, P2-T4          | —           |
+| P2-T6    | 2     | Playwright e2e suite (AC-F1..F8, F8b, F11..F13, F15)                     | in_progress | session-a | P2-T3, P2-T4     | 19:36Z     |
 | P2-T7    | 2     | Delete old GroupCard inline code; audit CSS lint baseline                | pending | —     | P2-T4                 | —           |
 | P3-LOCK  | 3     | **SENTINEL — must be owned to work any P3-T***                           | pending | —     | P2-T6, P2-T7          | —           |
 | P3-T1    | 3     | Router filter + PUT orphan-stripping + reloadDisabledTools()             | pending | —     | P2-T6, P2-T7          | —           |
@@ -106,6 +106,7 @@
 - **DISPATCH-IMPL P2-T5** session-a (19:30Z)
 - **REVIEW-PASS P2-T5 spec** session-a (19:32Z)
 - **REVIEW-PASS P2-T5 quality** session-a (19:35Z) [round 2]
+- **CLAIM P2-T6** session-a (19:36Z)
 - **DONE P2-T5** session-a (19:35Z) · reviewers: spec ✓ quality ✓
 - **DISPATCH-IMPL P2-T5** session-a (19:33Z) [round 2]
 - **REVIEW-QUALITY P2-T5** session-a (19:34Z) [round 2]
