@@ -1,7 +1,22 @@
-import type { EnrichedTool } from "../../types/toolDisplay";
 import { SquareToggle } from "@bonobo/ui";
 import { IconLock } from "@tabler/icons-react";
 import classes from "./ToolRow.module.css";
+
+type Availability = "always" | "triggered" | "conditional" | "discoverable";
+
+interface EnrichedTool {
+  name: string;
+  description: string;
+  riskTier: "read" | "write" | "execute" | "destructive";
+  category: string;
+  categoryLabel: string;
+  triggerKeywords: string[];
+  availability: Availability;
+  inputSchema: Record<string, unknown>;
+  estimatedTokens: number;
+  enabled: boolean;
+  toggleable: boolean;
+}
 
 interface ToolRowProps {
   tool: EnrichedTool;
