@@ -10,7 +10,7 @@
 
 ## 1. Session State (informational — Task Table is authoritative)
 
-- **Session A** — ONLINE — working on P0-T1 (claimed 18:16Z)
+- **Session A** — ONLINE
 - **Session B** — offline
 
 ## 2. Progress (derived; recomputed on write by counting `done` rows in the Task Table)
@@ -22,7 +22,7 @@
 
 | ID       | Phase | Title                                                                    | Status  | Owner | Blocked By            | Last Update |
 |----------|-------|--------------------------------------------------------------------------|---------|-------|-----------------------|-------------|
-| P0-T1    | 0     | Create server/src/config/toolDisplay.ts                                  | in_progress | session-a | —                     | 18:16Z     |
+| P0-T1    | 0     | Create server/src/config/toolDisplay.ts                                  | done | session-a | —                     | 18:24Z     |
 | P0-T2    | 0     | Add ALL_TOOL_DEFINITIONS aggregate to toolDefs/index.ts                  | pending | —     | —                     | —           |
 | P0-T3    | 0     | Write toolDisplay.test.ts (AC-B1, AC-B14, availability derivation)       | pending | —     | P0-T1, P0-T2          | —           |
 | P1-T1    | 1     | Create server/src/config/builtinToolState.ts (cache + reset hook)        | pending | —     | P0-T3                 | —           |
@@ -51,6 +51,8 @@
 - **DISPATCH-IMPL P0-T1** session-a (18:17Z)
 - **DISPATCH-IMPL P0-T1** session-a (18:20Z) [round 2]
 - **REVIEW-PASS P0-T1 spec** session-a (18:23Z)
+- **REVIEW-PASS P0-T1 quality** session-a (18:23Z)
+- **DONE P0-T1** session-a (18:24Z) · reviewers: spec ✓ quality ✓
 - **REVIEW-QUALITY P0-T1** session-a (18:23Z)
 - **REVIEW-SPEC P0-T1** session-a (18:20Z) [round 2]
 - **REVIEW-FAIL P0-T1 spec · TOOL_CATEGORY_MAP only 22 entries, needs 42** session-a (18:19Z)
