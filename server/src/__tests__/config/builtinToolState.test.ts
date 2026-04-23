@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterAll } from "bun:test";
-import { writeFileSync, mkdirSync, rmSync, existsSync } from "node:fs";
+import { writeFileSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { SERVER_DATA_DIR } from "../../config/paths.js";
 import { getDisabledTools, reloadDisabledTools, __resetDisabledCacheForTests } from "../../config/builtinToolState.js";
@@ -11,7 +11,7 @@ describe("builtinToolState — AC-B9 corrupt JSON recovery", () => {
   beforeEach(() => {
     // Snapshot + reset
     if (existsSync(PATH)) {
-      backup = Bun.file(PATH).text ? require("node:fs").readFileSync(PATH, "utf-8") : null;
+      backup = readFileSync(PATH, "utf-8");
     }
     __resetDisabledCacheForTests();
   });
