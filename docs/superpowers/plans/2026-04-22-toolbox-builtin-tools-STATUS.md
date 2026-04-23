@@ -10,13 +10,13 @@
 
 ## 1. Session State (informational — Task Table is authoritative)
 
-- **Session A** — ONLINE — working on P3-T4 (19:56Z)
+- **Session A** — ONLINE — P3 complete; starting P4-T1 (20:02Z)
 - **Session B** — offline
 
 ## 2. Progress (derived; recomputed on write by counting `done` rows in the Task Table)
 
-- P0: 3/3 · P1: 6/6 · P2: 7/7 · P3: 3/4 · P4: 0/2
-- **Total: 19/22 done**
+- P0: 3/3 · P1: 6/6 · P2: 7/7 · P3: 4/4 · P4: 0/2
+- **Total: 20/22 done**
 
 ## 3. Task Table (authoritative state)
 
@@ -38,16 +38,22 @@
 | P2-T5    | 2     | SettingsDrawer.tsx — add refreshKey state + prop threading               | done | session-a | P2-T4           | 19:35Z     |
 | P2-T6    | 2     | Playwright e2e suite (AC-F1..F8, F8b, F11..F13, F15)                     | done | session-a | P2-T3, P2-T4     | 19:39Z     |
 | P2-T7    | 2     | Delete old GroupCard inline code; audit CSS lint baseline                | done | session-a | P2-T4                 | 19:42Z     |
-| P3-LOCK  | 3     | **SENTINEL — must be owned to work any P3-T***                           | claimed | session-a | P2-T6, P2-T7          | 19:42Z     |
+| P3-LOCK  | 3     | **SENTINEL — must be owned to work any P3-T***                           | done | session-a | P2-T6, P2-T7          | 20:02Z     |
 | P3-T1    | 3     | Router filter + PUT orphan-stripping + reloadDisabledTools()             | done | session-a | P2-T6, P2-T7          | 19:50Z     |
 | P3-T2    | 3     | Backend tests toolRouterDisabled + toolboxPutValidation                  | done | session-a | P3-T1                 | 19:55Z     |
 | P3-T3    | 3     | Activate ToolRow toggle + optimistic PUT + refetch-on-focus              | done | session-a | P3-T1                 | 19:55Z     |
-| P3-T4    | 3     | SettingsDrawer.profileError + Playwright AC-F9, F10, F14, F16, F17       | pending | —     | P3-T3                 | —           |
+| P3-T4    | 3     | SettingsDrawer.profileError + Playwright AC-F9, F10, F14, F16, F17       | done | session-a | P3-T3                 | 20:02Z     |
 | P4-T1    | 4     | Inline token cost span on ToolRow + CSS                                  | pending | —     | P3-T4                 | —           |
 | P4-T2    | 4     | Token cost badge in ToolSchemaModal metadata row                         | pending | —     | P3-T4                 | —           |
 
 ## 4. Event Log (append-only, newest first)
 
+- **CLAIM P3-T4** session-a (19:57Z)
+- **DISPATCH-IMPL P3-T4** session-a (19:57Z)
+- **REVIEW-PASS P3-T4 spec** session-a (20:01Z)
+- **REVIEW-PASS P3-T4 quality** session-a (20:01Z)
+- **DONE P3-T4** session-a (20:02Z) · reviewers: spec ✓ quality ✓
+- **DONE P3-LOCK** session-a (20:02Z)
 - **CLAIM P3-T2** session-a (19:51Z)
 - **DISPATCH-IMPL P3-T2** session-a (19:51Z)
 - **REVIEW-PASS P3-T2 spec** session-a (19:55Z)

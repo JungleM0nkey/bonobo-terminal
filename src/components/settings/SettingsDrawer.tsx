@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
-import { Drawer } from "@bonobo/ui";
+import { Alert, Drawer } from "@bonobo/ui";
 import {
   IconCpu,
   IconServer,
@@ -82,6 +82,7 @@ export function SettingsDrawer() {
   const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
   const [defaultProfileId] = useState<string | null>(null);
   const [profileHasChanges, setProfileHasChanges] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
   const [savedSnapshot, setSavedSnapshot] = useState<Awaited<ReturnType<typeof gatherSnapshot>> | null>(null);
   const { gatherSnapshot } = useProfileSnapshot();
   const settings = useSettingsStore();
@@ -133,10 +134,15 @@ export function SettingsDrawer() {
       }
     }
     if (result.builtinTools) {
-      await apiFetch("/api/toolbox/builtin-tools", {
+      const res = await apiFetch("/api/toolbox/builtin-tools", {
         method: "PUT",
         body: JSON.stringify({ builtinTools: result.builtinTools }),
       });
+      if (!res.ok) {
+        setProfileError("Profile restore partially failed: tool list could not be saved.");
+      } else {
+        setBuiltinToolsRefreshKey((k) => k + 1);
+      }
     }
     if (result.externalSources) {
       await apiFetch("/api/mcp/sources", {
@@ -350,6 +356,11 @@ export function SettingsDrawer() {
 
         {activeTab === "toolbox" && (
           <>
+            {profileError && (
+              <Alert color="red" variant="light" withCloseButton onClose={() => setProfileError(null)}>
+                {profileError}
+              </Alert>
+            )}
             <ToolBudgetBar onTriggersLoaded={handleTriggersLoaded} />
 
             <SettingSection icon={<IconVideo size={12} />} title="Video Model">

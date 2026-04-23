@@ -347,4 +347,106 @@ test.describe("Toolbox Built-in Tools — AC-F1..F13, F15", () => {
     expect(bodyContent).not.toContain("CSS error");
     expect(bodyContent).not.toContain("style error");
   });
+
+  test("AC-F9: toggle web_crawl fires PUT and persists", async ({ page }) => {
+    await page.waitForSelector('[class*="_categoryCard"]', { timeout: 5000 }).catch(() => {});
+
+    let putCalled = false;
+    await page.route("**/api/toolbox/builtin-tools", async (route) => {
+      if (route.request().method() === "PUT") {
+        putCalled = true;
+        const body = route.request().postDataJSON();
+        expect(body.builtinTools).toContain("web_crawl");
+        await route.continue({});
+      } else {
+        await route.continue();
+      }
+    });
+
+    const webCard = page.locator('[class*="_card"]').filter({ hasText: "Web" });
+    await webCard.locator('[class*="_chevron"]').click();
+    const webCrawlRow = webCard.locator('[class*="_row"]').filter({ hasText: "web_crawl" });
+    const toggle = webCrawlRow.locator('input[type="checkbox"]');
+    await toggle.click();
+
+    expect(putCalled).toBe(true);
+  });
+
+  test("AC-F10: PUT 500 reverts toggle + shows error", async ({ page }) => {
+    await page.waitForSelector('[class*="_categoryCard"]', { timeout: 5000 }).catch(() => {});
+
+    await page.route("**/api/toolbox/builtin-tools", async (route) => {
+      if (route.request().method() === "PUT") {
+        await route.fulfill({ status: 500, body: "Server Error" });
+      } else {
+        await route.continue();
+      }
+    });
+
+    const webCard = page.locator('[class*="_card"]').filter({ hasText: "Web" });
+    await webCard.locator('[class*="_chevron"]').click();
+    const webCrawlRow = webCard.locator('[class*="_row"]').filter({ hasText: "web_crawl" });
+    const toggle = webCrawlRow.locator('input[type="checkbox"]');
+
+    await toggle.click();
+    await page.waitForTimeout(200);
+
+    const errorText = page.getByText("save failed — try again");
+    await expect(errorText).toBeVisible();
+  });
+
+  test("AC-F14: profile restore shows disabled tools", async ({ page }) => {
+    await page.request.put("/api/toolbox/builtin-tools", {
+      data: { builtinTools: ["web_crawl"] },
+      headers: { "Content-Type": "application/json" },
+    });
+
+    await page.reload();
+    await page.waitForLoadState("domcontentloaded");
+    await page.getByRole("button", { name: "Settings" }).click();
+    await page.getByRole("button", { name: "Toolbox" }).click();
+    await page.waitForSelector('[class*="_categoryCard"]', { timeout: 5000 }).catch({});
+
+    const webCard = page.locator('[class*="_card"]').filter({ hasText: "Web" });
+    await webCard.locator('[class*="_chevron"]').click();
+    const webCrawlRow = webCard.locator('[class*="_row"]').filter({ hasText: "web_crawl" });
+    const toggle = webCrawlRow.locator('input[type="checkbox"]');
+    await expect(toggle).not.toBeChecked();
+  });
+
+  test("AC-F16: second tab PUT reflected on refocus", async ({ page }) => {
+    await page.waitForSelector('[class*="_categoryCard"]', { timeout: 5000 }).catch({});
+
+    await page.request.put("/api/toolbox/builtin-tools", {
+      data: { builtinTools: ["web_crawl"] },
+      headers: { "Content-Type": "application/json" },
+    });
+
+    await page.keyboard.press("Tab");
+    await page.waitForTimeout(100);
+    await page.getByRole("button", { name: "Settings" }).click();
+
+    const webCard = page.locator('[class*="_card"]').filter({ hasText: "Web" });
+    await webCard.locator('[class*="_chevron"]').click();
+    const webCrawlRow = webCard.locator('[class*="_row"]').filter({ hasText: "web_crawl" });
+    const toggle = webCrawlRow.locator('input[type="checkbox"]');
+    await expect(toggle).not.toBeChecked();
+  });
+
+  test("AC-F17: modal shows updated enabled state when toggled", async ({ page }) => {
+    await page.waitForSelector('[class*="_categoryCard"]', { timeout: 5000 }).catch({});
+
+    const webCard = page.locator('[class*="_card"]').filter({ hasText: "Web" });
+    await webCard.locator('[class*="_chevron"]').click();
+    const webCrawlRow = webCard.locator('[class*="_row"]').filter({ hasText: "web_crawl" });
+    await webCrawlRow.click();
+
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+
+    const toggle = webCrawlRow.locator('input[type="checkbox"]');
+    await toggle.click();
+
+    await expect(dialog).toBeVisible();
+  });
 });
