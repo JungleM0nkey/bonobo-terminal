@@ -22,7 +22,7 @@
   display: flex;
   align-items: center;
   padding: 6px 0;
-  margin-top: auto;
+  flex-shrink: 0;
 }
 
 .filterIcon {
@@ -101,6 +101,12 @@
   padding-left: 0;
   display: flex;
   flex-direction: column;
+}
+
+.listContent {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
 }
 
 .detailColumn {
@@ -415,9 +421,23 @@
 .convRow {
   display: flex;
   gap: 8px;
-  padding: 6px 12px;
-  align-items: center;
+  padding: 8px 12px;
+  align-items: flex-start;
   border-bottom: 1px solid var(--bonobo-color-border);
+  cursor: pointer;
+  transition: background 40ms ease;
+
+  &:hover {
+    background: light-dark(
+      var(--bonobo-color-dark-0),
+      var(--bonobo-color-dark-5)
+    );
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--bonobo-color-primary);
+    outline-offset: -2px;
+  }
 
   &:last-child {
     border-bottom: none;
@@ -432,6 +452,14 @@
   height: 24px;
   flex-shrink: 0;
   color: var(--bonobo-color-dimmed);
+}
+
+.convInfo {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 /* ── Empty state ──────────────────────────────────────────── */

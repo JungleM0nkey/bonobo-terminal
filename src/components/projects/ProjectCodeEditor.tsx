@@ -20,6 +20,7 @@ import {
 } from "@tabler/icons-react";
 import { getFileIcon, getFileExtension, getFileTypeColor, FloatingWindow } from "@bonobo/ui";
 import classes from "./ProjectCodeEditor.module.css";
+import utilClasses from "../../styles/utilities.module.css";
 
 // ---------------------------------------------------------------------------
 // Language extension loader — dynamic imports to avoid bundling all grammars
@@ -277,7 +278,7 @@ export function ProjectCodeEditor({
           {dirty && (
             <>
               <Tooltip label="Revert changes">
-                <ActionIcon variant="subtle" size="xs" onClick={handleRevert}>
+                <ActionIcon variant="subtle" size="xs" onClick={handleRevert} className={utilClasses.fwBtn}>
                   <IconArrowBack size={12} />
                 </ActionIcon>
               </Tooltip>
@@ -288,6 +289,7 @@ export function ProjectCodeEditor({
                   color="teal"
                   loading={saving}
                   onClick={handleSave}
+                  className={utilClasses.fwBtn}
                 >
                   <IconDeviceFloppy size={12} />
                 </ActionIcon>
@@ -303,6 +305,7 @@ export function ProjectCodeEditor({
                   color="green"
                   loading={running}
                   onClick={() => onRun()}
+                  className={utilClasses.fwBtn}
                 >
                   <IconPlayerPlay size={12} />
                 </ActionIcon>
@@ -315,6 +318,7 @@ export function ProjectCodeEditor({
                   size="xs"
                   color={outputVisible ? "teal" : "gray"}
                   onClick={() => setOutputVisible((v) => !v)}
+                  className={utilClasses.fwBtn}
                 >
                   <IconTerminal2 size={12} />
                 </ActionIcon>
@@ -322,7 +326,7 @@ export function ProjectCodeEditor({
             )}
             {onDelete && (
               <Tooltip label="Delete">
-                <ActionIcon variant="subtle" size="xs" color="red" onClick={handleDelete}>
+                <ActionIcon variant="subtle" size="xs" color="red" onClick={handleDelete} className={utilClasses.fwBtn}>
                   <IconTrash size={12} />
                 </ActionIcon>
               </Tooltip>

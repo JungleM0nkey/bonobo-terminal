@@ -22,6 +22,7 @@ import {
   updateProjectScript,
 } from "../../services/projectApi";
 import { useUIStore } from "../../stores/uiStore";
+import { useConversationStore } from "../../stores/conversationStore";
 import type { ProjectScript, ProjectConversation } from "../../services/projectApi";
 import { formatDate } from "@bonobo/ui";
 import classes from "./ProjectsView.module.css";
@@ -40,6 +41,9 @@ export function ProjectDetail({ project, onRefresh }: Props) {
   const [conversations, setConversations] = useState<ProjectConversation[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<string>("scripts");
+
+  const conversationsById = useConversationStore((s) => s.conversations);
+  const setActiveConversation = useConversationStore((s) => s.setActiveConversation);
 
   // Inline editor state
   const [editorTarget, setEditorTarget] = useState<
@@ -259,19 +263,35 @@ export function ProjectDetail({ project, onRefresh }: Props) {
               <Text size="xs" c="dimmed">No linked conversations</Text>
             </div>
           ) : (
-            conversations.map((conv) => (
-              <div key={conv.conversationId} className={classes.convRow}>
-                <div className={classes.convIcon}>
-                  <IconMessageCircle size={16} />
+            conversations.map((conv) => {
+              const full = conversationsById.get(conv.conversationId);
+              const title = full?.title || "Untitled";
+              const dateTs = full?.createdAt ?? conv.linkedAt;
+              const openConv = () => setActiveConversation(conv.conversationId);
+              return (
+                <div
+                  key={conv.conversationId}
+                  className={classes.convRow}
+                  role="button"
+                  tabIndex={0}
+                  onClick={openConv}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      openConv();
+                    }
+                  }}
+                >
+                  <div className={classes.convIcon}>
+                    <IconMessageCircle size={16} />
+                  </div>
+                  <div className={classes.convInfo}>
+                    <Text size="xs" fw={500} truncate>{title}</Text>
+                    <Text size="xs" c="dimmed">{formatDate(dateTs)}</Text>
+                  </div>
                 </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <Text size="xs" fw={500} truncate style={{ fontFamily: "var(--font-mono)" }}>
-                    {conv.conversationId}
-                  </Text>
-                  <Text size="xs" c="dimmed">{formatDate(conv.linkedAt)}</Text>
-                </div>
-              </div>
-            ))
+              );
+            })
           )}
         </Tabs.Panel>
       </Tabs>

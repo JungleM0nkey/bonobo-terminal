@@ -117,7 +117,20 @@ export function ProjectsView({ onCreateRef }: Props) {
               )}
             </div>
           ) : (
-            filtered.map((project) => (
+            <div className={classes.listContent}>
+              {projects.length > 3 && (
+                <div className={classes.filterWrapper}>
+                  <IconSearch size={12} className={classes.filterIcon} />
+                  <input
+                    type="text"
+                    className={classes.filterInput}
+                    placeholder="Filter..."
+                    value={filter}
+                    onChange={(e) => setFilter(e.currentTarget.value)}
+                  />
+                </div>
+              )}
+              {filtered.map((project) => (
               <div
                 key={project.id}
                 className={classes.projectRow}
@@ -178,19 +191,7 @@ export function ProjectsView({ onCreateRef }: Props) {
                   </div>
                 )}
               </div>
-            ))
-          )}
-          {/* Filter input at the bottom of the list */}
-          {projects.length > 3 && (
-            <div className={classes.filterWrapper}>
-              <IconSearch size={12} className={classes.filterIcon} />
-              <input
-                type="text"
-                className={classes.filterInput}
-                placeholder="Filter..."
-                value={filter}
-                onChange={(e) => setFilter(e.currentTarget.value)}
-              />
+            ))}
             </div>
           )}
         </div>

@@ -173,3 +173,28 @@
 .editorWrap :global(.cm-editor) {
   height: 100%;
 }
+
+/* ── Square scrollbar overrides for CodeMirror ─────────────── */
+
+.editorWrap :global(.cm-editor)::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.editorWrap :global(.cm-editor)::-webkit-scrollbar-track {
+  background: var(--bonobo-color-dark-8);
+}
+
+.editorWrap :global(.cm-editor)::-webkit-scrollbar-thumb {
+  background: var(--bonobo-color-dark-4);
+  border-radius: 0;
+}
+
+.editorWrap :global(.cm-editor)::-webkit-scrollbar-thumb:hover {
+  background: var(--bonobo-color-dark-3);
+}
+
+.editorWrap :global(.cm-scroller) {
+  scrollbar-width: thin;
+  scrollbar-color: var(--bonobo-color-dark-4) var(--bonobo-color-dark-8);
+}
