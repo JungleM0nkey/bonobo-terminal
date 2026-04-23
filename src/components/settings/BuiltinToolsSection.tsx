@@ -24,9 +24,10 @@ type FetchState = "loading" | "ready" | "error";
 
 interface BuiltinToolsSectionProps {
   activeTriggers?: string[];
+  refreshKey?: number;
 }
 
-export function BuiltinToolsSection({ activeTriggers = [] }: BuiltinToolsSectionProps) {
+export function BuiltinToolsSection({ activeTriggers = [], refreshKey }: BuiltinToolsSectionProps) {
   const [fetchState, setFetchState] = useState<FetchState>("loading");
   const [catalog, setCatalog] = useState<ToolCatalogResponse | null>(null);
   const [filterQuery, setFilterQuery] = useState("");
@@ -54,6 +55,10 @@ export function BuiltinToolsSection({ activeTriggers = [] }: BuiltinToolsSection
   useEffect(() => {
     fetchCatalog();
   }, [fetchCatalog]);
+
+  useEffect(() => {
+    fetchCatalog();
+  }, [refreshKey]);
 
   const filteredCatalog = useMemo(() => {
     if (!catalog) return null;

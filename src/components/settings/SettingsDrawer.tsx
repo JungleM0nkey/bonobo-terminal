@@ -71,6 +71,8 @@ export function SettingsDrawer() {
   const [sourceModalOpen, setSourceModalOpen] = useState(false);
   const [infraModalOpen, setInfraModalOpen] = useState(false);
   const [activeTriggers, setActiveTriggers] = useState<string[]>([]);
+  const [builtinToolsRefreshKey, setBuiltinToolsRefreshKey] = useState(0);
+  void setBuiltinToolsRefreshKey;
   const [hfModelsPanelOpen, setHfModelsPanelOpen] = useState(false);
   const hfPanelPortalRef = useRef<HTMLDivElement>(null);
 
@@ -355,7 +357,7 @@ export function SettingsDrawer() {
             </SettingSection>
 
             <SettingSection icon={<IconTools size={12} />} title="Built-in Tools">
-              <BuiltinToolsSection activeTriggers={activeTriggers} />
+              <BuiltinToolsSection activeTriggers={activeTriggers} refreshKey={builtinToolsRefreshKey} />
             </SettingSection>
 
             <SettingSection
