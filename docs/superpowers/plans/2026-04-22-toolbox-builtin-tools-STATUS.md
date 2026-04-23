@@ -50,7 +50,8 @@
 
 - **DISPATCH-IMPL P0-T1** session-a (18:17Z)
 - **DISPATCH-IMPL P0-T1** session-a (18:20Z) [round 2]
-- **REVIEW-SPEC P0-T1** session-a (18:22Z) [round 3]
+- **REVIEW-PASS P0-T1 spec** session-a (18:23Z)
+- **REVIEW-QUALITY P0-T1** session-a (18:23Z)
 - **REVIEW-SPEC P0-T1** session-a (18:20Z) [round 2]
 - **REVIEW-FAIL P0-T1 spec · TOOL_CATEGORY_MAP only 22 entries, needs 42** session-a (18:19Z)
 - **REVIEW-SPEC P0-T1** session-a (18:18Z)
