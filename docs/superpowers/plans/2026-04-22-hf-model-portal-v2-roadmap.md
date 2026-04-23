@@ -46,11 +46,12 @@ After the 2026-04-22 follow-up session, the remaining work sorts into four clust
 | Item | Priority | Touches | Risk |
 |---|---|---|---|
 | #2 In-app Update button in UpdatesTab | High | `UpdatesTab.tsx`, `modelsStore.ts`, `modelPortalApi.ts` | Medium |
-| #5 HFPreset canonical-shape migration | Medium | `hf-presets.json`, `modelPresets.ts`, `types/modelPortal.ts`, `routes/*` | Medium |
+| ~~#5 HFPreset canonical-shape migration~~ | ~~Medium~~ | — | **Closed 2026-04-23 (won't-do)** |
 
 **Why C after B:** The Update flow must delete the existing row, re-download to a new commit SHA, verify, move, and preserve any `preset-overrides.json` entries. Doing all of that while the path shape is still bare-filename means carrying a known-dangerous pattern forward into a new code path.
 
-Canonical-shape migration (#5) is lower urgency but bundles well with Update button work because both touch preset handling and both are "migrate once, move on" operations.
+~~Canonical-shape migration (#5) is lower urgency but bundles well with Update button work because both touch preset handling and both are "migrate once, move on" operations.~~
+**Update 2026-04-23:** #5 closed as won't-do. The v2 design spec at `2026-04-22-hf-model-portal-v2-design.md:168` never specified a canonical shape (`HFPreset { /* same shape as today, moved here */ }`). The speculative fields (`name`, `provider`, `tags`, `createdAt`) that appeared in the type's NOTE comment were invented after the spec and have no consumers. See `2026-04-23-hf-model-portal-v2-session-2-status.md` for full rationale.
 
 ### Cluster D — Hygiene + polish (parallel-safe, any order)
 
