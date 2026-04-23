@@ -493,8 +493,12 @@ export async function searchModels(opts: SearchOptions): Promise<HFSearchResult[
     direction: String(opts.direction ?? -1),
     limit: String(opts.limit ?? 30),
     full: "true",
-    expand: "siblings,gated,tags,lastModified,downloads,likes",
   });
+  // HF's API rejects `expand=a,b,c` — it requires repeated query params
+  // (`expand=a&expand=b&expand=c`). Pass each field via append().
+  for (const field of ["siblings", "gated", "tags", "lastModified", "downloads", "likes"]) {
+    params.append("expand", field);
+  }
   if (opts.q) params.set("search", opts.q);
   if (opts.cursor) params.set("cursor", opts.cursor);
 
@@ -532,9 +536,13 @@ export interface RepoInfo extends HFSearchResult {
 }
 
 export async function getRepoInfo(repoId: string): Promise<RepoInfo> {
-  const res = await hfFetch(
-    `${HF_API}/api/models/${encodeRepoId(repoId)}?expand=siblings,gated,tags,lastModified,downloads,likes,sha`,
-  );
+  // HF's API requires repeated `expand=` query params, not comma-separated.
+  // See the analogous pattern in `searchModels` above.
+  const params = new URLSearchParams();
+  for (const field of ["siblings", "gated", "tags", "lastModified", "downloads", "likes", "sha"]) {
+    params.append("expand", field);
+  }
+  const res = await hfFetch(`${HF_API}/api/models/${encodeRepoId(repoId)}?${params}`);
   if (!res.ok) throw new Error(`HF repo-info failed: ${res.status}`);
   const r = (await res.json()) as Record<string, unknown>;
   return {
