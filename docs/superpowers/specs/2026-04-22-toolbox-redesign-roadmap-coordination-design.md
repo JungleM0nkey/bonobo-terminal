@@ -8,6 +8,14 @@
 ## Revision History
 
 - **Rev 1 (2026-04-22):** initial spec — task-claim backlog, STATUS.md, git-commit-as-claim.
+- **Rev 3 (2026-04-22):** adopted **hybrid model (Option C)** — 2 orchestrator sessions coordinating via STATUS.md, each dispatching subagents (implementer + spec reviewer + code quality reviewer) per task via the `superpowers:subagent-driven-development` pattern. Changes:
+  - `§8` loop is now an **orchestrator** loop, not a direct-implementation loop. Orchestrators dispatch subagents; subagents do the work.
+  - Added `§8.8` Subagent dispatch protocol (3 subagents per task: implementer, spec reviewer, code quality reviewer).
+  - Commit-ownership rule: orchestrators commit STATUS.md only; implementer subagents commit implementation files. Never mix.
+  - Added `§9.3` ORCHESTRATOR-PROMPT.md template — what each opencode session receives at boot.
+  - STATUS.md event log gains optional events: `DISPATCH-IMPL`, `REVIEW-SPEC`, `REVIEW-QUALITY`, `REVIEW-PASS`, `REVIEW-FAIL`.
+  - Rev 2's git / race / branch protocol all unchanged — Option C adds a layer on top, doesn't replace.
+
 - **Rev 2 (2026-04-22):** adversarial review found correctness bugs in the shared-dir git model. Fixed:
   - Removed `git pull`/`rebase` vocabulary (unreachable without a remote); replaced with `.git/index.lock` retry-with-backoff.
   - Specified post-commit verify reads `git show HEAD:...STATUS.md`, not `cat` (disk reads don't catch concurrent uncommitted writes).
@@ -297,9 +305,17 @@ If post-commit verify fails 3 consecutive times while trying to claim (or comple
 
 ---
 
-## 8. Design — Agent Workflow
+## 8. Design — Agent Workflow (Orchestrator mode, Rev 3)
 
-All commits land on `feat/toolbox-redesign` (see §3.2). Sessions never commit to `main`.
+Each opencode session is an **orchestrator** — it claims tasks in STATUS.md, then dispatches 3 subagents per task (implementer, spec reviewer, code quality reviewer) following the `superpowers:subagent-driven-development` pattern.
+
+**Role boundary**:
+- **Orchestrator** (one per session) — claims, dispatches, arbitrates reviews, marks done. Commits ONLY to STATUS.md.
+- **Implementer subagent** — reads the task, writes code, runs verification commands, commits implementation (conventional-commit messages). Never touches STATUS.md.
+- **Spec reviewer subagent** — reads the task's inlined AC text and the implementer's commits. Approves or returns gaps.
+- **Code quality reviewer subagent** — reads the implementer's commits. Approves or returns issues.
+
+All commits (orchestrator + implementer) land on `feat/toolbox-redesign` (see §3.2).
 
 ### 8.1 Boot (once per session)
 
@@ -373,48 +389,80 @@ LOOP:
   10. GOTO 1.
 ```
 
-### 8.3 Working a task
+### 8.3 Working a task — orchestrator-dispatch loop
+
+After claim commit is verified (§8.2 step 7), the orchestrator enters the subagent dispatch loop. See §8.8 for the prompt templates.
 
 ```
 1. Open the phase file for this task (phase-0.md for P0-T1, etc.).
-2. Read the task's section: deliverables, AC assertion text (inlined per §9.2), verification commands.
-3. Implement. Commit with conventional-commit messages on feat/toolbox-redesign:
-      feat(toolbox): add toolDisplay category map and availability helpers
-4. Run the task's verification commands from the phase file.
-5a. VERIFICATION PASSES → continue to 8.4.
-5b. VERIFICATION FAILS:
-      Attempt 1: analyze the failure; edit the implementation; re-run verification.
-      Attempt 2: if still failing, analyze again; edit; re-run.
-      After 2 fix-attempts still failing:
-        - Edit STATUS.md: task row status → `escalated`, keep owner, last_update → now.
-        - Prepend event: "ESCALATE <ID> · <one-line failure summary>"
-        - Safe-commit "[coord] session-X escalate <ID>"
-        - Stop working the task. Wait for the human. Do NOT pick up the next task silently —
-          the human needs to know something is off.
-6. For tasks > 60 min elapsed since claim, emit a CHECK-IN every ~30 min:
-      - Bump task's last_update.
-      - Prepend event: "CHECK-IN <ID> · <one-line status>"
-      - Safe-commit: "[coord] session-X check-in <ID>"
+2. Extract the FULL TEXT of the task's section: deliverables, inlined AC text,
+   verification commands, blockedBy, notes/gotchas.
+3. Dispatch IMPLEMENTER subagent with:
+     - Full task text (extracted in step 2)
+     - Branch name: feat/toolbox-redesign
+     - Identity context: "you are the implementer for task <ID>; commit implementation
+       changes only; do not touch docs/superpowers/plans/*-STATUS.md"
+     - Working directory: ~/bonobo-terminal
+     - Allowed to commit: yes (conventional-commit messages only)
+   Prepend event "DISPATCH-IMPL <ID>", safe-commit, then wait for subagent result.
+4. Implementer returns one of {DONE, DONE_WITH_CONCERNS, NEEDS_CONTEXT, BLOCKED}:
+     - DONE → proceed to step 5.
+     - DONE_WITH_CONCERNS → read concerns. If they're scope or correctness, address before
+       proceeding (may involve another implementer dispatch with clarification). Otherwise
+       note in STATUS.md event log and proceed.
+     - NEEDS_CONTEXT → re-dispatch with the requested context.
+     - BLOCKED → set task to `escalated`, prepend "ESCALATE <ID> · <implementer blocker>",
+       safe-commit, stop working this task.
+5. Dispatch SPEC REVIEWER subagent with:
+     - Full task text (same as step 2)
+     - Git SHA of the implementer's last commit
+     - Branch feat/toolbox-redesign
+     - Identity context: "you are the spec compliance reviewer for task <ID>; compare
+       the implementer's commits against the inlined AC text; return APPROVED or GAPS"
+   Prepend event "REVIEW-SPEC <ID>", safe-commit.
+6. Spec reviewer returns APPROVED or GAPS:
+     - APPROVED → prepend "REVIEW-PASS <ID> spec", safe-commit, proceed to step 7.
+     - GAPS → prepend "REVIEW-FAIL <ID> spec · <one-line gap summary>", safe-commit.
+       Re-dispatch the IMPLEMENTER subagent with the gap details as additional context.
+       After implementer reports DONE, re-dispatch spec reviewer. Loop until APPROVED.
+       If the same gap persists for 3 implementer rounds → escalate to human.
+7. Dispatch CODE QUALITY REVIEWER subagent with:
+     - Git SHA range of implementer's commits for this task
+     - Branch feat/toolbox-redesign
+     - Identity context: "you are the code quality reviewer for task <ID>; evaluate
+       clarity, structure, test quality, repo convention alignment; return APPROVED
+       or ISSUES with severity tags"
+   Prepend event "REVIEW-QUALITY <ID>", safe-commit.
+8. Code quality reviewer returns APPROVED or ISSUES:
+     - APPROVED → prepend "REVIEW-PASS <ID> quality", safe-commit, proceed to 8.4.
+     - ISSUES (Critical/Major) → prepend "REVIEW-FAIL <ID> quality · <one-line>",
+       re-dispatch IMPLEMENTER with issues as context; after implementer reports DONE,
+       re-dispatch code quality reviewer. Loop until APPROVED.
+     - ISSUES (Minor only) → note in event log, proceed to 8.4. Don't block on nits.
+9. For tasks > 60 min elapsed since CLAIM, emit CHECK-IN every ~30 min with "<phase of flow>":
+     - e.g., "CHECK-IN P2-T4 · implementer on attempt 2 of spec review loop"
+     - Safe-commit "[coord] session-X check-in <ID>"
 ```
 
 ### 8.4 Completing a task
 
+Completion is bookkeeping-only — the real work and review already happened in §8.3.
+
 ```
-1. Run the task's verification commands from the phase file. All must pass.
-2. For each AC cited in the phase file, confirm the assertion text (inlined) holds. If any AC
-   cannot be confirmed but verification commands pass, treat it as a FAIL — go to 8.3 step 5b.
-3. Confirm implementation commits are green: typecheck, lint, all affected tests.
-4. Edit STATUS.md:
+1. Confirm both reviews are APPROVED (spec + quality).
+2. Run the task's verification commands one more time from the phase file as a sanity
+   check (the implementer already ran them; this is the orchestrator's final gate).
+3. Edit STATUS.md:
      - Task row: status → `done`, last_update → now.
      - If task was P3-T4 (final P3 task): also set P3-LOCK.status → `done`.
      - Progress: recompute from `done`-count of current Task Table. SET values, never increment.
      - Session State (your bullet): "idle".
-     - Event log: prepend "DONE <ID> · <one-line summary>"
-5. Safe-commit: "[coord] session-X done <ID>"
-6. Post-commit verify (reading HEAD): grep for `"<ID> .* done .* session-X"` in
-   `git show HEAD:...STATUS.md`. If missing → your done-write was overwritten, which is a
-   protocol violation — report to human and stop.
-7. Loop to 8.2.
+     - Event log: prepend "DONE <ID> · reviewers: spec ✓ quality ✓"
+4. Safe-commit: "[coord] session-X done <ID>"
+5. Post-commit verify (reading HEAD): grep for `"<ID> .* done .* session-X"` in
+   `git show HEAD:...STATUS.md`. If missing → done-write was overwritten; protocol
+   violation — report to human and stop.
+6. Loop to 8.2.
 ```
 
 ### 8.5 Handling conflicts
@@ -440,14 +488,106 @@ When told to stop, or when STATUS shows 22/22 done (P3-LOCK also `done`):
 
 ### 8.7 Commit message conventions
 
-| Commit type | Format | Touches |
-|-------------|--------|---------|
-| Coordination | `[coord] session-X <verb> <TASK-ID>` | STATUS.md only |
-| Implementation | `feat(toolbox): ...`, `fix(toolbox): ...`, `test(toolbox): ...`, `refactor(toolbox): ...` | Everything else |
+| Commit type | Author | Format | Touches |
+|-------------|--------|--------|---------|
+| Coordination | orchestrator | `[coord] session-X <verb> <TASK-ID>` | STATUS.md only |
+| Implementation | implementer subagent | `feat(toolbox): ...`, `fix(toolbox): ...`, `test(toolbox): ...`, `refactor(toolbox): ...` | Everything except STATUS.md |
 
 `[coord]` prefix enables filtering: `git log --oneline --grep='^\[coord\]'` for coordination history; `git log --oneline --invert-grep --grep='^\[coord\]'` for implementation work.
 
-Coordination commits touch **only** `docs/superpowers/plans/2026-04-22-toolbox-builtin-tools-STATUS.md`. Never stage implementation files in a coord commit; never stage STATUS.md in an implementation commit.
+Coordination commits touch **only** `docs/superpowers/plans/2026-04-22-toolbox-builtin-tools-STATUS.md`. Implementer subagents must NEVER touch STATUS.md. Orchestrators must NEVER stage implementation files in a coord commit.
+
+**Orchestrator event-log vocabulary** (additions for Rev 3):
+- `ONLINE`, `OFFLINE`, `CLAIM`, `DONE`, `CHECK-IN`, `ESCALATE`, `IDLE` — existing (Rev 2).
+- `DISPATCH-IMPL <ID>` — implementer subagent dispatched.
+- `REVIEW-SPEC <ID>` / `REVIEW-QUALITY <ID>` — reviewer subagent dispatched.
+- `REVIEW-PASS <ID> <spec|quality>` — reviewer approved.
+- `REVIEW-FAIL <ID> <spec|quality> · <one-line>` — reviewer returned issues; re-dispatch incoming.
+
+### 8.8 Subagent dispatch templates
+
+The orchestrator constructs three prompts per task. Each prompt is self-contained — subagents get no implicit context from the orchestrator's conversation. The orchestrator extracts task text from the phase file and pastes it verbatim.
+
+**Implementer subagent prompt:**
+```
+You are the implementer for task <ID> of the bonobo-terminal built-in tools redesign.
+
+WORKING DIRECTORY: ~/bonobo-terminal
+BRANCH: feat/toolbox-redesign  (verify with `git branch --show-current` before starting)
+
+TASK (extracted from phase-<N>.md):
+<<<
+<full task text: deliverables, inlined AC, verification commands, blockedBy, notes>>>
+>>>
+
+FEATURE SPEC REFERENCE (read on demand):
+  claudedocs/design_toolbox_builtin_tools_redesign_20260422.md (Rev 3)
+
+RULES:
+1. Use superpowers:test-driven-development (write the failing test first when the task has tests).
+2. Commit implementation changes with conventional-commit messages (feat/fix/test/refactor scoped to toolbox).
+3. NEVER touch docs/superpowers/plans/2026-04-22-toolbox-builtin-tools-STATUS.md.
+4. Run the task's verification commands yourself before reporting DONE.
+5. If verification fails after 2 fix attempts, report BLOCKED with details.
+
+REPORT on completion with one of: DONE / DONE_WITH_CONCERNS / NEEDS_CONTEXT / BLOCKED.
+If DONE or DONE_WITH_CONCERNS, include:
+  - List of file paths you created/modified
+  - Git SHA(s) of your commit(s) on feat/toolbox-redesign
+  - Result of each verification command you ran
+```
+
+**Spec reviewer subagent prompt:**
+```
+You are the SPEC COMPLIANCE reviewer for task <ID> of the bonobo-terminal built-in tools redesign.
+
+WORKING DIRECTORY: ~/bonobo-terminal
+BRANCH: feat/toolbox-redesign
+IMPLEMENTER'S COMMIT(S) TO REVIEW: <SHA1> [<SHA2> ...]
+
+TASK SPEC (inlined AC text is authoritative):
+<<<
+<full task text>
+>>>
+
+YOUR JOB:
+1. Read the implementer's diff: `git show <SHA1>` for each SHA listed above.
+2. Compare against the task's Deliverables section AND each inlined AC in the "Acceptance criteria" block.
+3. For each AC, verify the assertion is implemented. Use the task's "Verification commands" section as your checklist.
+4. Flag gaps (AC implemented incompletely or not at all) and extras (code not asked for).
+
+REPORT one of:
+  - APPROVED — every AC implemented, no unrequested additions.
+  - GAPS — list each gap with: AC-ID, what's missing, one-line fix suggestion.
+            List any unrequested extras separately.
+
+Do NOT comment on code quality here — that's the next reviewer's job. Spec-compliance only.
+```
+
+**Code quality reviewer subagent prompt:**
+```
+You are the CODE QUALITY reviewer for task <ID> of the bonobo-terminal built-in tools redesign.
+
+WORKING DIRECTORY: ~/bonobo-terminal
+BRANCH: feat/toolbox-redesign
+IMPLEMENTER'S COMMIT(S) TO REVIEW: <SHA1> [<SHA2> ...]
+
+ASSUME: spec compliance has already been confirmed by a separate reviewer. Your job is ONLY code quality.
+
+CRITERIA:
+- Readability: clear naming, focused functions, no dead code.
+- Structure: follows existing repo patterns (grep similar files if unsure).
+- Testing: new tests are isolated, deterministic, cover happy path + edges called out in the task's ACs.
+- Repo conventions: per CLAUDE.md — bun test (not vitest), .js extension on TS imports, no emojis in output, etc.
+- Security: no injected shell commands, no secrets, no unsafe filesystem ops.
+
+REPORT one of:
+  - APPROVED — production-grade work.
+  - ISSUES — list each issue with severity:
+      Critical (must fix): block on these.
+      Major (should fix): block on these unless explicitly noted as acceptable tradeoff.
+      Minor (nit): note but don't block.
+```
 
 ---
 
@@ -611,6 +751,114 @@ cd server && bun test src/__tests__/config/toolDisplay.test.ts
 ```
 
 **Why inlined AC text**: an agent with stale context (e.g., resumed after a break) may not have the feature spec in its active working memory. Phase files serve as the agent's local contract; requiring them to cross-reference spec §7 for every AC adds a failure mode that inlining avoids. The redundancy is cheap (a few hundred words per phase file); the robustness is worth it.
+
+### 9.3 ORCHESTRATOR-PROMPT.md template
+
+This is what the human pastes into each opencode session at boot. Each session is given this prompt **plus** an identity assignment (one line: "You are session-a." or "You are session-b.").
+
+writing-plans MUST copy this verbatim into `docs/superpowers/plans/2026-04-22-toolbox-builtin-tools-ORCHESTRATOR-PROMPT.md`.
+
+```markdown
+# Orchestrator Role — Toolbox Built-in Tools Redesign
+
+You are an orchestrator for the bonobo-terminal built-in tools redesign. Your identity
+is either `session-a` or `session-b` — the human told you which in the message above.
+Use that identity in all STATUS.md writes and commit messages. Never guess.
+
+## Your job (high level)
+
+You are NOT the implementer. You do not write application code directly. You claim
+tasks from a shared ledger, dispatch subagents to do the actual work, arbitrate
+reviews, and mark tasks done.
+
+Another orchestrator session (your peer) is running in parallel. You coordinate via
+a shared file (STATUS.md) and git commits. You never communicate with your peer directly.
+
+## Boot sequence
+
+1. Verify environment:
+   - `pwd` → must be ~/bonobo-terminal
+   - `git branch --show-current` → must be `feat/toolbox-redesign`
+   - If either check fails, STOP and tell the human.
+
+2. Read in this order (DO NOT re-read any of these later unless scope changes):
+   a. docs/superpowers/plans/2026-04-22-toolbox-builtin-tools-AGENTS.md (protocol)
+   b. docs/superpowers/plans/2026-04-22-toolbox-builtin-tools-STATUS.md (state)
+   c. Skim (don't memorize) each phase file to know what's ahead:
+        docs/superpowers/plans/2026-04-22-toolbox-builtin-tools-phase-{0..4}.md
+
+3. Mark yourself ONLINE:
+   - Edit STATUS.md: your Session State bullet + prepend ONLINE event.
+   - Safe-commit "[coord] session-X online"
+   - Post-commit verify from HEAD.
+
+## Main loop (per AGENTS.md §"The loop", enhanced for dispatch)
+
+Repeat until STATUS shows 22/22 done AND P3-LOCK done:
+
+1. **Claim** a pending task whose blockedBy are all done. (For P3-T*, also claim P3-LOCK
+   in the same commit.) Post-commit verify. If your claim was overwritten, drop + retry.
+
+2. **Extract** the task's full text from its phase file. Keep this text — you'll paste
+   it into three subagent prompts.
+
+3. **Dispatch implementer subagent** using the Implementer prompt template from
+   coordination spec §8.8. Wait for result.
+     - DONE / DONE_WITH_CONCERNS → continue to step 4.
+     - NEEDS_CONTEXT → provide the context and re-dispatch.
+     - BLOCKED → mark task `escalated`, stop, tell the human.
+   Log event "DISPATCH-IMPL <ID>" in STATUS.md and commit.
+
+4. **Dispatch spec reviewer subagent** (§8.8 spec template). Wait for APPROVED or GAPS.
+     - APPROVED → log "REVIEW-PASS <ID> spec", continue to step 5.
+     - GAPS → log "REVIEW-FAIL <ID> spec · <summary>", re-dispatch implementer with
+       the gap text as clarification. Re-dispatch spec reviewer. Loop until APPROVED.
+   Commit each dispatch/result as a [coord] commit.
+
+5. **Dispatch code quality reviewer subagent** (§8.8 quality template). Wait for
+   APPROVED or ISSUES.
+     - APPROVED → log "REVIEW-PASS <ID> quality", continue to step 6.
+     - ISSUES (Critical/Major) → re-dispatch implementer, loop.
+     - ISSUES (Minor only) → log in event, don't block.
+
+6. **Complete** the task in STATUS.md:
+     - Task row: status = done, last_update now.
+     - If P3-T4: also set P3-LOCK = done.
+     - Recompute Progress from `done`-count.
+     - Your Session State: idle.
+     - Event log: "DONE <ID> · reviewers: spec ✓ quality ✓"
+   Safe-commit "[coord] session-X done <ID>". Post-commit verify.
+
+## Hard rules (copy-paste this into your working memory)
+
+- You NEVER commit implementation code yourself. Only implementer subagents commit
+  files under server/ or src/. You commit ONLY STATUS.md.
+- You NEVER read STATUS.md from disk for post-commit verify. Always use
+  `git show HEAD:docs/superpowers/plans/2026-04-22-toolbox-builtin-tools-STATUS.md`.
+- You NEVER claim a P3-T* without first claiming P3-LOCK in the same commit.
+- If the other orchestrator owns P3-LOCK, skip all P3 work. Pick anything else.
+- If `.git/index.lock` exists when you try to commit, retry with jitter (max 5 attempts).
+- If your post-commit verify finds your write was overwritten, drop the claim (3 strikes
+  on the same task → yield, wait 60s, try a different task).
+- If any subagent reports BLOCKED or returns contradictory review results, escalate:
+  mark the task `escalated`, stop, tell the human.
+
+## When to stop
+
+- When STATUS shows 22/22 done + P3-LOCK done: mark self offline, commit, stop.
+- When told by the human to stop: mark self offline, commit, stop.
+- When unrecoverable escalation: mark task `escalated`, stop.
+
+## Model selection hint (for subagent dispatch)
+
+- Implementer for P0, P4, P1-T2, P1-T4, P1-T6: cheap model fine (mechanical).
+- Implementer for P1-T3, P1-T5, P2-T1/T2/T3, P3-T1/T2: standard model.
+- Implementer for P2-T4 (BuiltinToolsSection rewrite), P2-T6 (Playwright), P3-T3/T4: capable model.
+- Spec reviewer: cheap model (cross-checks against a well-specified contract).
+- Code quality reviewer: standard model (judgment required).
+
+Read AGENTS.md now for the full protocol details, then begin the boot sequence.
+```
 
 ---
 
