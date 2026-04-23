@@ -134,6 +134,12 @@ export interface StartDownloadInput {
 
 export interface StartDownloadResponse {
   bundleId: string;
+  /** downloadManager IDs for every part enqueued (split + optional mmproj). */
+  downloadIds?: string[];
+  /** Backend sets this to `true` when a vision sibling is present but the
+   *  caller did not specify `includeMmproj`. The UI then shows a confirmation
+   *  modal and re-issues the download with an explicit choice. */
+  mmprojPrompt?: boolean;
 }
 
 export async function apiStartDownload(

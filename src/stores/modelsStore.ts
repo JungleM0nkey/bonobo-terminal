@@ -4,6 +4,7 @@ import {
   apiCancelDownload,
   apiCheckUpdates,
   apiDeleteInstalled,
+  apiGetRepo,
   apiGetUpdates,
   apiListInstalled,
   apiScanDir,
@@ -11,6 +12,23 @@ import {
   apiStreamProgress,
   apiStartDownload,
 } from "../services/modelPortalApi.js";
+
+// ---------------------------------------------------------------------------
+// mmproj companion detection. The backend's POST /api/models/download
+// response carries only a boolean `mmprojPrompt` flag — when it's true we
+// still need the companion's filename + size to render the confirmation
+// modal, so we call /repo and run the same heuristic the backend uses
+// (`mmproj` substring on a `.gguf` sibling). Kept in sync with
+// server/src/services/modelPortal.ts::detectMmprojSibling.
+// ---------------------------------------------------------------------------
+function findMmprojSibling(
+  siblings: { rfilename: string; size?: number }[],
+): { rfilename: string; size: number } | null {
+  const hit = siblings.find(
+    (s) => /mmproj/i.test(s.rfilename) && s.rfilename.endsWith(".gguf"),
+  );
+  return hit ? { rfilename: hit.rfilename, size: hit.size ?? 0 } : null;
+}
 
 // ---------------------------------------------------------------------------
 // Module-scoped SSE controllers — not part of React/Zustand state to avoid
@@ -65,6 +83,19 @@ export interface ModelsStore {
   lastScanAdopted: number | null;
   scanOrphans: () => Promise<void>;
   clearOrphans: () => void;
+
+  // mmproj companion prompt (fires when backend detects a vision sibling on
+  // the first download attempt for a vision model and no includeMmproj flag
+  // was sent). The UI surfaces a confirmation modal; resolving re-issues the
+  // download with an explicit choice, and dismissing clears state.
+  pendingMmprojPrompt: {
+    repoId: string;
+    filename: string;
+    mmprojFilename: string;
+    mmprojSize: number;
+  } | null;
+  resolveMmprojPrompt: (include: boolean) => Promise<void>;
+  dismissMmprojPrompt: () => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -186,6 +217,48 @@ export const useModelsStore = create<ModelsStore>()((set, get) => ({
       }
 
       const { bundleId } = data;
+
+      // Vision companion prompt: the backend detected an mmproj sibling and
+      // the caller didn't pass an explicit includeMmproj. Cancel the bundle
+      // we just got back (it has the primary file enqueued, but we don't
+      // want to proceed until the user confirms both-vs-primary-only),
+      // surface the confirmation modal, and bail. The modal will re-issue
+      // the download via resolveMmprojPrompt, which passes includeMmproj
+      // and receives a normal bundleId on the second round.
+      if (data.mmprojPrompt) {
+        try {
+          await apiCancelDownload(bundleId);
+        } catch (cancelErr) {
+          // Non-fatal — the backend tolerates stale bundles. This cancel
+          // just avoids letting the primary download run in the background
+          // while the user is deciding.
+          console.debug("[modelsStore] mmproj-prompt cancel error:", cancelErr);
+        }
+        try {
+          const { data: repo } = await apiGetRepo(repoId);
+          const mmproj = findMmprojSibling(repo.siblings);
+          if (mmproj) {
+            set({
+              pendingMmprojPrompt: {
+                repoId,
+                filename,
+                mmprojFilename: mmproj.rfilename,
+                mmprojSize: mmproj.size,
+              },
+            });
+            return null;
+          }
+          // We couldn't resolve the sibling's metadata. Degrade to a
+          // skip-companion download so the user isn't stranded.
+          console.warn(
+            "[modelsStore] mmprojPrompt=true but no mmproj sibling found; proceeding without companion",
+          );
+          return await get().startDownload({ repoId, filename, includeMmproj: false });
+        } catch (repoErr) {
+          console.error("[modelsStore] mmproj-prompt repo lookup failed:", repoErr);
+          return await get().startDownload({ repoId, filename, includeMmproj: false });
+        }
+      }
 
       // Seed an initial entry in the map so the UI can show it immediately
       const initial: DownloadProgress = {
@@ -320,4 +393,28 @@ export const useModelsStore = create<ModelsStore>()((set, get) => ({
   },
 
   clearOrphans: () => set({ orphans: [], lastScanAdopted: null }),
+
+  // -------------------------------------------------------------------------
+  // mmproj companion prompt
+  // -------------------------------------------------------------------------
+  pendingMmprojPrompt: null,
+
+  resolveMmprojPrompt: async (include) => {
+    const prompt = get().pendingMmprojPrompt;
+    if (!prompt) return;
+    // Clear first so the modal closes immediately; the re-issued download
+    // is tracked via activeDownloads like any other.
+    set({ pendingMmprojPrompt: null });
+    try {
+      await get().startDownload({
+        repoId: prompt.repoId,
+        filename: prompt.filename,
+        includeMmproj: include,
+      });
+    } catch (err) {
+      console.error("[modelsStore] resolveMmprojPrompt error:", err);
+    }
+  },
+
+  dismissMmprojPrompt: () => set({ pendingMmprojPrompt: null }),
 }));

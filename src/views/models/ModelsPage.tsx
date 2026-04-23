@@ -4,6 +4,7 @@ import { BrowseTab } from "./BrowseTab.js";
 import { InstalledTab } from "./InstalledTab.js";
 import { UpdatesTab } from "./UpdatesTab.js";
 import { HFTokenPrompt } from "./components/HFTokenPrompt.js";
+import { MmprojPrompt } from "./components/MmprojPrompt.js";
 import { useModelsStore } from "../../stores/modelsStore.js";
 import { useModelDownloads } from "./hooks/useModelDownloads.js";
 import classes from "./ModelsPage.module.css";
@@ -14,6 +15,9 @@ export function ModelsPage() {
   const [tab, setTab] = useState<string>("browse");
   const installedCount = useModelsStore((s) => s.installed.length);
   const updatesCount = useModelsStore((s) => s.updates.filter((u) => u.hasUpdate).length);
+  const pendingMmprojPrompt = useModelsStore((s) => s.pendingMmprojPrompt);
+  const resolveMmprojPrompt = useModelsStore((s) => s.resolveMmprojPrompt);
+  const dismissMmprojPrompt = useModelsStore((s) => s.dismissMmprojPrompt);
 
   return (
     <div className={classes.page}>
@@ -43,6 +47,13 @@ export function ModelsPage() {
         </Tabs.Panel>
       </Tabs>
       <HFTokenPrompt />
+      {pendingMmprojPrompt && (
+        <MmprojPrompt
+          prompt={pendingMmprojPrompt}
+          onResolve={(include) => void resolveMmprojPrompt(include)}
+          onDismiss={dismissMmprojPrompt}
+        />
+      )}
     </div>
   );
 }
