@@ -49,7 +49,8 @@
 ## 4. Event Log (append-only, newest first)
 
 - **DISPATCH-IMPL P0-T1** session-a (18:17Z)
-- **DISPATCH-IMPL P0-T1** session-a (18:19Z) [round 2]
+- **DISPATCH-IMPL P0-T1** session-a (18:20Z) [round 2]
+- **REVIEW-SPEC P0-T1** session-a (18:20Z) [round 2]
 - **REVIEW-FAIL P0-T1 spec · TOOL_CATEGORY_MAP only 22 entries, needs 42** session-a (18:19Z)
 - **REVIEW-SPEC P0-T1** session-a (18:18Z)
 - **CLAIM P0-T1** session-a (18:16Z)
