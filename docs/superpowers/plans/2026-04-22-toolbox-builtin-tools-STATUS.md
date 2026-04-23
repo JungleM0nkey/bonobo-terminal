@@ -10,13 +10,13 @@
 
 ## 1. Session State (informational — Task Table is authoritative)
 
-- **Session A** — ONLINE — working on P2-T6 (claimed 19:36Z)
+- **Session A** — ONLINE — P2 complete; claiming P3-LOCK (19:42Z)
 - **Session B** — offline
 
 ## 2. Progress (derived; recomputed on write by counting `done` rows in the Task Table)
 
-- P0: 0/3 · P1: 0/6 · P2: 0/7 · P3: 0/4 · P4: 0/2
-- **Total: 0/22 done**
+- P0: 3/3 · P1: 6/6 · P2: 7/7 · P3: 0/4 · P4: 0/2
+- **Total: 16/22 done**
 
 ## 3. Task Table (authoritative state)
 
@@ -36,9 +36,9 @@
 | P2-T3    | 2     | ToolSchemaModal.tsx + CSS (eager CodeMirror, reactive lookup)            | done | session-a | P1-T3           | 19:23Z     |
 | P2-T4    | 2     | Rewrite BuiltinToolsSection.tsx + CSS (fetch, filter, state machine)     | done | session-a | P2-T1, P2-T2     | 19:28Z     |
 | P2-T5    | 2     | SettingsDrawer.tsx — add refreshKey state + prop threading               | done | session-a | P2-T4           | 19:35Z     |
-| P2-T6    | 2     | Playwright e2e suite (AC-F1..F8, F8b, F11..F13, F15)                     | in_progress | session-a | P2-T3, P2-T4     | 19:36Z     |
-| P2-T7    | 2     | Delete old GroupCard inline code; audit CSS lint baseline                | pending | —     | P2-T4                 | —           |
-| P3-LOCK  | 3     | **SENTINEL — must be owned to work any P3-T***                           | pending | —     | P2-T6, P2-T7          | —           |
+| P2-T6    | 2     | Playwright e2e suite (AC-F1..F8, F8b, F11..F13, F15)                     | done | session-a | P2-T3, P2-T4     | 19:39Z     |
+| P2-T7    | 2     | Delete old GroupCard inline code; audit CSS lint baseline                | done | session-a | P2-T4                 | 19:42Z     |
+| P3-LOCK  | 3     | **SENTINEL — must be owned to work any P3-T***                           | claimed | session-a | P2-T6, P2-T7          | 19:42Z     |
 | P3-T1    | 3     | Router filter + PUT orphan-stripping + reloadDisabledTools()             | pending | —     | P2-T6, P2-T7          | —           |
 | P3-T2    | 3     | Backend tests toolRouterDisabled + toolboxPutValidation                  | pending | —     | P3-T1                 | —           |
 | P3-T3    | 3     | Activate ToolRow toggle + optimistic PUT + refetch-on-focus              | pending | —     | P3-T1                 | —           |
@@ -48,6 +48,10 @@
 
 ## 4. Event Log (append-only, newest first)
 
+- **CLAIM P3-LOCK** session-a (19:42Z)
+- **DONE P2-T7** session-a (19:42Z) · verification: GroupCard absent, CSS lint 51 problems (≤58 baseline) ✓
+- **REVIEW-PASS P2-T6 quality** session-a (19:41Z) · concern: AC-F12 focus-return depends on Mantine default behavior
+- **CLAIM P2-T7** session-a (19:40Z)
 - **DISPATCH-IMPL P0-T1** session-a (18:17Z)
 - **DISPATCH-IMPL P0-T1** session-a (18:20Z) [round 2]
 - **REVIEW-PASS P0-T1 spec** session-a (18:23Z)
@@ -108,7 +112,8 @@
 - **REVIEW-PASS P2-T5 quality** session-a (19:35Z) [round 2]
 - **CLAIM P2-T6** session-a (19:36Z)
 - **DISPATCH-IMPL P2-T6** session-a (19:37Z)
-- **REVIEW-SPEC P2-T6** session-a (19:38Z)
+- **REVIEW-PASS P2-T6 spec** session-a (19:39Z)
+- **REVIEW-QUALITY P2-T6** session-a (19:39Z)
 - **DONE P2-T5** session-a (19:35Z) · reviewers: spec ✓ quality ✓
 - **DISPATCH-IMPL P2-T5** session-a (19:33Z) [round 2]
 - **REVIEW-QUALITY P2-T5** session-a (19:34Z) [round 2]
