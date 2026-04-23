@@ -7,6 +7,7 @@ import {
   parseGgufLocal,
   searchModels,
   resolveFile,
+  computeUpdate,
 } from "../../services/modelPortal.js";
 import { writeFileSync, mkdtempSync } from "fs";
 import { tmpdir } from "os";
@@ -80,6 +81,35 @@ describe("parseGgufLocal (integration — real file)", () => {
     expect(meta.contextLength).toBe(4096);
     expect(meta.quantization).toBe("Q4_K_M");      // still derived from filename
     expect(meta.hasVision).toBe(false);
+  });
+});
+
+describe("computeUpdate", () => {
+  const installed = {
+    repoId: "x/y",
+    filename: "y-Q4.gguf",
+    commitSha: "A".repeat(40),
+    blobSha256: "a".repeat(64),
+    sizeBytes: 100,
+  };
+
+  it("hasUpdate=false when blob sha256 unchanged (even if repo sha differs)", () => {
+    const status = computeUpdate(installed as never, {
+      sha: "B".repeat(40),
+      blobSha256: installed.blobSha256,
+      sizeBytes: 100,
+    });
+    expect(status.hasUpdate).toBe(false);
+  });
+
+  it("hasUpdate=true when blob sha256 differs", () => {
+    const status = computeUpdate(installed as never, {
+      sha: "B".repeat(40),
+      blobSha256: "c".repeat(64),
+      sizeBytes: 120,
+    });
+    expect(status.hasUpdate).toBe(true);
+    expect(status.sizeDelta).toBe(20);
   });
 });
 

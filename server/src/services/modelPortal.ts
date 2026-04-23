@@ -9,17 +9,23 @@
 import { EventEmitter } from "events";
 import { join } from "path";
 import { statSync } from "fs";
-import { rename, unlink, copyFile } from "fs/promises";
+import { rename, unlink, copyFile, readdir } from "fs/promises";
 import { createHash } from "crypto";
 import { gguf } from "@huggingface/gguf";
-import type { GGUFMetadata as OurGGUFMetadata, HFSearchResult, TokenHint, HFPreset, InstalledModel } from "../types/modelPortal.js";
+import type { GGUFMetadata as OurGGUFMetadata, HFSearchResult, TokenHint, HFPreset, InstalledModel, UpdateStatus } from "../types/modelPortal.js";
 import { createLogger } from "../utils/logger.js";
 import { getProxyForUrl } from "../config/proxyConfig.js";
 import { MODELS_DIR, SERVER_DATA_DIR } from "../config/paths.js";
 import { downloadManager } from "./downloadManager.js";
 import { reloadHFPresets } from "../config/modelPresets.js";
 import { loadJson, saveJson } from "../utils/jsonFileStore.js";
-import { upsertInstalledModel } from "./stores/modelPortalStore.js";
+import {
+  upsertInstalledModel,
+  listInstalledModels as storeListInstalled,
+  getInstalledModel as storeGet,
+  deleteInstalledModel as storeDelete,
+} from "./stores/modelPortalStore.js";
+import { getActivePresetId } from "../config/presetOverrides.js";
 
 // Re-export event emitter singleton (other modules subscribe to this).
 export const modelPortalEvents = new EventEmitter();
@@ -729,4 +735,186 @@ export async function cancelBundle(bundleId: string): Promise<void> {
     try { await unlink(p.path); } catch { /* best-effort */ }
   }
   bundles.delete(bundleId);
+}
+
+// ──────────────────────────────────────────────────────────────────
+// Update checker
+// ──────────────────────────────────────────────────────────────────
+
+export interface LatestFileStatus {
+  sha: string;         // repo-level sha
+  blobSha256: string;
+  sizeBytes: number;
+}
+
+/** Pure: compare an installed row against the latest repo state. */
+export function computeUpdate(installed: InstalledModel, latest: LatestFileStatus): UpdateStatus {
+  const hasUpdate = installed.blobSha256.toLowerCase() !== latest.blobSha256.toLowerCase();
+  return {
+    repoId: installed.repoId,
+    filename: installed.filename,
+    currentCommitSha: installed.commitSha,
+    currentBlobSha256: installed.blobSha256,
+    latestCommitSha: latest.sha,
+    latestBlobSha256: latest.blobSha256,
+    hasUpdate,
+    sizeDelta: hasUpdate ? latest.sizeBytes - installed.sizeBytes : null,
+  };
+}
+
+const UPDATE_CHECK_DEBOUNCE_MS = 60 * 60 * 1000;
+const updateCheckedAt = new Map<string, number>();
+let lastResults: UpdateStatus[] = [];
+
+/** Return the last cached update-check results (synchronous). */
+export function getCachedUpdates(): UpdateStatus[] {
+  return lastResults;
+}
+
+/** Walk every installed model, fetch repo info + tree, compute update status.
+ *  Per-repo debounced to UPDATE_CHECK_DEBOUNCE_MS; force=true bypasses. */
+export async function checkForUpdates(
+  installed: InstalledModel[],
+  force = false,
+): Promise<UpdateStatus[]> {
+  const out: UpdateStatus[] = [];
+  const now = Date.now();
+
+  // Group by repoId to batch tree calls
+  const byRepo = new Map<string, InstalledModel[]>();
+  for (const m of installed) {
+    const arr = byRepo.get(m.repoId) ?? [];
+    arr.push(m);
+    byRepo.set(m.repoId, arr);
+  }
+
+  for (const [repoId, models] of byRepo) {
+    const lastChecked = updateCheckedAt.get(repoId) ?? 0;
+    if (!force && now - lastChecked < UPDATE_CHECK_DEBOUNCE_MS) {
+      for (const m of models) {
+        const prior = lastResults.find((r) => r.repoId === m.repoId && r.filename === m.filename);
+        if (prior) out.push(prior);
+      }
+      continue;
+    }
+
+    try {
+      const repo = await getRepoInfo(repoId);
+      const allSameSha = models.every((m) => m.commitSha === repo.sha);
+      if (allSameSha) {
+        for (const m of models) {
+          out.push(computeUpdate(m, { sha: repo.sha, blobSha256: m.blobSha256, sizeBytes: m.sizeBytes }));
+        }
+        updateCheckedAt.set(repoId, now);
+        continue;
+      }
+
+      const tree = await getRepoTree(repoId, repo.sha);
+      for (const m of models) {
+        const entry = tree.find((t) => t.path === m.filename);
+        if (!entry || !entry.lfs) {
+          out.push(computeUpdate(m, { sha: repo.sha, blobSha256: m.blobSha256, sizeBytes: m.sizeBytes }));
+          continue;
+        }
+        out.push(computeUpdate(m, {
+          sha: repo.sha,
+          blobSha256: entry.lfs.sha256,
+          sizeBytes: entry.lfs.size,
+        }));
+      }
+      updateCheckedAt.set(repoId, now);
+    } catch (err) {
+      log.warn(`update check failed for ${repoId}: ${String(err)}`);
+      for (const m of models) {
+        const prior = lastResults.find((r) => r.repoId === m.repoId && r.filename === m.filename);
+        if (prior) out.push(prior);
+      }
+    }
+  }
+
+  lastResults = out;
+  modelPortalEvents.emit("updates.found", { updates: out.filter((u) => u.hasUpdate) });
+  return out;
+}
+
+// ──────────────────────────────────────────────────────────────────
+// Installed inventory operations
+// ──────────────────────────────────────────────────────────────────
+
+export function listInstalled(): InstalledModel[] {
+  return storeListInstalled();
+}
+
+/** Delete an installed model — file(s), SQLite row, and its auto-preset.
+ *  Refuses (throws 409-tagged error) if the preset is the active one. */
+export async function deleteInstalled(repoId: string, filename: string): Promise<void> {
+  const m = storeGet(repoId, filename);
+  if (!m) return;
+
+  const active = getActivePresetId();
+  if (active === m.presetId) {
+    const err = new Error("Cannot delete the active model — swap to another preset first.");
+    (err as Error & { status?: number }).status = 409;
+    throw err;
+  }
+
+  try { await unlink(m.modelPath); } catch {}
+  if (m.splitParts) for (const p of m.splitParts) { try { await unlink(p); } catch {} }
+  if (m.mmprojPath) { try { await unlink(m.mmprojPath); } catch {} }
+
+  const all = loadJson<HFPreset[]>(HF_PRESETS_PATH, []);
+  saveJson(HF_PRESETS_PATH, all.filter((p) => p.id !== m.presetId));
+  reloadHFPresets();
+
+  storeDelete(repoId, filename);
+}
+
+export interface ScanResult {
+  adopted: number;
+  orphans: string[];
+}
+
+/** One-off scan of MODELS_DIR — adopts files whose filename matches an
+ *  existing preset's modelPath basename; returns remaining orphans. */
+export async function scanModelsDir(): Promise<ScanResult> {
+  const entries = await readdir(MODELS_DIR);
+  const ggufFiles = entries.filter((f) => f.endsWith(".gguf"));
+  const orphans: string[] = [];
+  let adopted = 0;
+
+  const hfPresets = loadJson<HFPreset[]>(HF_PRESETS_PATH, []);
+  const indexed = storeListInstalled();
+
+  for (const f of ggufFiles) {
+    const fullPath = join(MODELS_DIR, f);
+    if (indexed.some((i) => i.modelPath === fullPath)) continue;
+    const matchingPreset = hfPresets.find((p) => p.modelPath === fullPath);
+    if (matchingPreset) {
+      upsertInstalledModel({
+        repoId: "local/unknown",
+        filename: f,
+        commitSha: "",
+        blobSha256: "",
+        sizeBytes: statSync(fullPath).size,
+        modelPath: fullPath,
+        mmprojPath: matchingPreset.mmproj ?? null,
+        splitParts: null,
+        ggufMetadata: {
+          architecture: "unknown",
+          contextLength: matchingPreset.contextSize ?? 4096,
+          parameterCount: null,
+          chatTemplate: null,
+          quantization: quantFromFilename(f),
+          hasVision: !!matchingPreset.mmproj,
+        },
+        presetId: matchingPreset.id,
+        installedAt: Date.now(),
+        lastCheckedAt: null,
+      });
+      adopted++;
+    } else {
+      orphans.push(fullPath);
+    }
+  }
+  return { adopted, orphans };
 }
