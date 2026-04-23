@@ -48,6 +48,7 @@
 
 ## 4. Event Log (append-only, newest first)
 
+- **DISPATCH-IMPL P0-T1** session-a (18:17Z)
 - **CLAIM P0-T1** session-a (18:16Z)
 - **ONLINE** session-a (18:15Z)
 
