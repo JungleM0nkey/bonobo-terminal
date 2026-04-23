@@ -975,9 +975,14 @@ export async function finalizeBundle(bundleId: string): Promise<InstalledModel> 
     };
     await upsertHFPreset(preset);
 
+    // splitPaths holds ONLY the secondary split parts — the primary path is
+    // already captured in `modelPath` (installed.modelPath = primary.path).
+    // Keeping the primary out of splitPaths avoids duplicate unlink() attempts
+    // in `deleteInstalled` and a duplicate basename in `scanModelsDir`'s
+    // companion set. If the bundle has no split parts, splitPaths is [].
     const splitPaths = bundle.splitParts
       ? bundle.parts
-          .filter((p) => p.filename !== bundle.mmprojFilename)
+          .filter((p) => p.filename !== bundle.mmprojFilename && p.filename !== bundle.primaryFilename)
           .map((p) => p.path)
       : null;
 
@@ -1572,8 +1577,10 @@ export function migrateModelsToSubdirs(): Promise<MigrationResult> {
         : null;
 
       // Build the file-move plan. Primary first, then mmproj, then split
-      // parts. If splitParts contains the primary path (it usually does —
-      // primary is part 1 of N), de-dupe so we don't try to move it twice.
+      // parts. Legacy rows (pre-dedup) may have the primary path in
+      // splitParts; the `from === row.modelPath` guard below de-dupes them
+      // so we don't try to move the primary twice. New rows have splitParts
+      // that exclude the primary, so the guard is a no-op for them.
       const moves: Array<{ from: string; to: string }> = [];
       moves.push({ from: row.modelPath, to: newModelPath });
       if (row.mmprojPath && newMmprojPath) {
