@@ -66,6 +66,7 @@
 - **REVIEW-PASS P1-T1 spec** session-a (18:38Z)
 - **REVIEW-PASS P1-T1 quality** session-a (18:38Z)
 - **CLAIM P1-T2** session-a (18:40Z)
+- **DISPATCH-IMPL P1-T2** session-a (18:41Z)
 - **DONE P1-T1** session-a (18:39Z) · reviewers: spec ✓ quality ✓
 - **REVIEW-QUALITY P1-T1** session-a (18:38Z)
 - **DONE P0-T3** session-a (18:34Z) · reviewers: spec ✓ quality ✓
