@@ -2,6 +2,7 @@ node_modules/
 dist/
 .env
 .auth-token
+.worktrees/
 *.log
 server/.env
 server/data/api-keys.json
