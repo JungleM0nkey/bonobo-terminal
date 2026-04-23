@@ -24,14 +24,12 @@ import { KbPanel } from "./KbPanel";
 import { SettingSection, SettingSectionAddBtn } from "./SettingSection";
 import { ProfilesFooter } from "./ProfilesFooter.js";
 import { ProfilesModal } from "./ProfilesModal.js";
-import { useUIStore } from "../../stores/uiStore.js";
+import { useUIStore, isSettingsTab, type SettingsTab } from "../../stores/uiStore.js";
 import { useSettingsStore } from "../../stores/settingsStore.js";
 import { onAuthRequired } from "../../utils/events.js";
 import { apiFetch } from "../../services/api.js";
 import { useProfileSnapshot } from "../../hooks/useProfileSnapshot.js";
 import classes from "./SettingsDrawer.module.css";
-
-type SettingsTab = "local" | "remote" | "toolbox" | "agents" | "kb" | "general";
 
 type TabDef = { id: SettingsTab; label: string; icon: React.ReactNode };
 
@@ -50,25 +48,47 @@ const OTHER_TABS: TabDef[] = [
 export function SettingsDrawer() {
   const settingsOpen = useUIStore((s) => s.settingsOpen);
   const toggleSettings = useUIStore((s) => s.toggleSettings);
-  const [activeTab, setActiveTab] = useState<SettingsTab>("local");
+  // Seed from persisted store so the drawer re-opens on the last-used tab.
+  const [activeTab, setActiveTab] = useState<SettingsTab>(() => {
+    const stored = useUIStore.getState().lastSettingsTab;
+    return isSettingsTab(stored) ? stored : "local";
+  });
   const settingsRequestedTab = useUIStore((s) => s.settingsRequestedTab);
 
+  // Write-through wrapper — keeps activeTab in lock-step with the persisted store.
+  const selectTab = useCallback((tab: SettingsTab) => {
+    setActiveTab(tab);
+    useUIStore.getState().setLastSettingsTab(tab);
+  }, []);
+
   useEffect(() => {
-    if (settingsOpen && settingsRequestedTab) {
-      const valid: SettingsTab[] = ["local", "remote", "toolbox", "agents", "kb", "general"];
-      if (valid.includes(settingsRequestedTab as SettingsTab)) {
-        setActiveTab(settingsRequestedTab as SettingsTab);
+    if (!settingsOpen || !settingsRequestedTab) return;
+
+    // Special virtual key "providers" — auto-pick local/remote from the currently-active preset.
+    if (settingsRequestedTab === "providers") {
+      const ui = useUIStore.getState();
+      const activeModelId = useSettingsStore.getState().model;
+      let nextTab: SettingsTab;
+      if (activeModelId) {
+        nextTab = ui.presetIsRemote ? "remote" : "local";
+      } else {
+        // No active preset — fall back to the persisted tab when it's an inference tab.
+        nextTab = ui.lastSettingsTab === "remote" ? "remote" : "local";
       }
-      useUIStore.setState({ settingsRequestedTab: null });
+      selectTab(nextTab);
+    } else if (isSettingsTab(settingsRequestedTab)) {
+      selectTab(settingsRequestedTab);
+    } else {
+      console.warn("[SettingsDrawer] Unknown settingsRequestedTab:", settingsRequestedTab);
     }
-  }, [settingsOpen, settingsRequestedTab]);
+    useUIStore.setState({ settingsRequestedTab: null });
+  }, [settingsOpen, settingsRequestedTab, selectTab]);
 
   const [inferenceDropdownOpen, setInferenceDropdownOpen] = useState(false);
   const inferenceRef = useRef<HTMLDivElement>(null);
   const [sourceModalOpen, setSourceModalOpen] = useState(false);
   const [infraModalOpen, setInfraModalOpen] = useState(false);
   const [activeTriggers, setActiveTriggers] = useState<string[]>([]);
-  // @ts-ignore Phase 3 — setBuiltinToolsRefreshKey((k) => k + 1) called from SettingsDrawer to refresh catalog
   const [builtinToolsRefreshKey, setBuiltinToolsRefreshKey] = useState(0);
 
   // ── Config Profiles (Phase 4) ──────────────────────────────
@@ -240,9 +260,9 @@ export function SettingsDrawer() {
   }, [inferenceDropdownOpen]);
 
   const handleInferenceSelect = useCallback((id: SettingsTab) => {
-    setActiveTab(id);
+    selectTab(id);
     setInferenceDropdownOpen(false);
-  }, []);
+  }, [selectTab]);
 
   const handleTriggersLoaded = useCallback((triggers: string[]) => {
     setActiveTriggers(triggers);
@@ -290,7 +310,7 @@ export function SettingsDrawer() {
               if (isInferenceTab) {
                 setInferenceDropdownOpen((o) => !o);
               } else {
-                setActiveTab(activeInferenceTab.id);
+                selectTab(activeInferenceTab.id);
               }
             }}
           >
@@ -322,7 +342,7 @@ export function SettingsDrawer() {
             type="button"
             className={classes.tab}
             data-active={activeTab === tab.id || undefined}
-            onClick={() => { setActiveTab(tab.id); setInferenceDropdownOpen(false); }}
+            onClick={() => { selectTab(tab.id); setInferenceDropdownOpen(false); }}
           >
             <span className={classes.tabIcon}>{tab.icon}</span>
             {tab.label}
@@ -348,9 +368,8 @@ export function SettingsDrawer() {
               <VideoModelSelector />
             </SettingSection>
 
-            <SettingSection icon={<IconTools size={12} />} title="Built-in Tools">
-              <BuiltinToolsSection activeTriggers={activeTriggers} refreshKey={builtinToolsRefreshKey} />
-            </SettingSection>
+            <BuiltinToolsSection activeTriggers={activeTriggers} refreshKey={builtinToolsRefreshKey} />
+
 
             <SettingSection
               icon={<IconCloud size={12} />}

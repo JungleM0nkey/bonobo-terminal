@@ -1,6 +1,30 @@
-/* ── Filter input wrapper ─────────────────────────────────── */
-.filterInput {
-  width: 100%;
+/* ── Collapsible filter (sits in section-header action slot) ── */
+.filterWrap {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+/* 18px icon button — composes the canonical .headerAddBtn from
+   SettingSection.module.css (same border, hover, transition). No delta
+   rules needed; the shared primitive already matches this use. */
+.filterIconBtn {
+  composes: headerAddBtn from "./SettingSection.module.css";
+}
+
+/* Input slot — 0 width collapsed, ~180px expanded. Width + opacity
+   animate via shared duration/ease tokens. */
+.filterInputSlot {
+  overflow: hidden;
+  width: 0;
+  opacity: 0;
+  transition: width var(--duration-slow, 120ms) var(--ease-default, ease),
+    opacity var(--duration-slow, 120ms) var(--ease-default, ease);
+}
+
+.filterWrap[data-expanded] .filterInputSlot {
+  width: 180px;
+  opacity: 1;
 }
 
 /* ── Category list (1px-gap) ─────────────────────────────── */
@@ -9,6 +33,12 @@
   flex-direction: column;
   gap: 1px;
   background: var(--bonobo-color-border);
+  /* Don't let a long tool name inside ToolCategoryCard stretch this list
+     wider than its section body. Children already clip via their own
+     text-overflow: ellipsis on .label. */
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
 }
 
 /* ── Loading skeleton ─────────────────────────────────────── */
@@ -21,17 +51,12 @@
 }
 
 .skeletonCard {
+  composes: pulse from "../../styles/animations.module.css";
   height: 36px;
   background: light-dark(
     var(--bonobo-color-white),
     var(--bonobo-color-dark-7)
   );
-  animation: pulse 1.4s ease-in-out infinite;
-}
-
-@keyframes pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.5; }
 }
 
 /* ── Error state ─────────────────────────────────────────── */
@@ -61,10 +86,10 @@
 }
 
 /* ── Empty state ─────────────────────────────────────────── */
+/* Composed base provides mono/11px/dimmed/centered; we override only
+   padding to give the empty placeholder more breathing room inside the
+   filled section body. */
 .empty {
+  composes: empty from "../../styles/utilities.module.css";
   padding: 16px 12px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--bonobo-color-dimmed);
-  text-align: center;
 }

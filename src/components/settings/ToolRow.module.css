@@ -56,7 +56,6 @@
   flex-shrink: 0;
 }
 
-.categoryBadge,
 .riskBadge,
 .triggerBadge,
 .availBadge {
@@ -68,6 +67,21 @@
   padding: 1px 4px;
   border-radius: 0;
   white-space: nowrap;
+}
+
+/*
+ * Risk-tier color scale — kept in lockstep with ToolSchemaModal.module.css.
+ * Update both files together if these ever change.
+ */
+.riskBadge {
+  --tier-fg-read: var(--bonobo-color-gray-4);
+  --tier-bg-read: color-mix(in srgb, var(--bonobo-color-gray-9) 15%, transparent);
+  --tier-fg-write: var(--bonobo-color-yellow-4);
+  --tier-bg-write: color-mix(in srgb, var(--bonobo-color-yellow-9) 15%, transparent);
+  --tier-fg-execute: var(--bonobo-color-orange-4);
+  --tier-bg-execute: color-mix(in srgb, var(--bonobo-color-orange-9) 15%, transparent);
+  --tier-fg-destructive: var(--bonobo-color-red-4);
+  --tier-bg-destructive: color-mix(in srgb, var(--bonobo-color-red-9) 15%, transparent);
 }
 
 .tokenCost {
@@ -91,34 +105,25 @@
   background: color-mix(in srgb, var(--bonobo-color-blue-9) 15%, transparent);
 }
 
-.categoryBadge {
-  color: var(--bonobo-color-gray-4);
-  background: color-mix(in srgb, var(--bonobo-color-gray-9) 15%, transparent);
-}
-
-.riskBadge {
-  color: var(--bonobo-color-gray-4);
-  background: color-mix(in srgb, var(--bonobo-color-gray-9) 15%, transparent);
-}
-
+/* Default (read tier) — specific tiers override via risk* classes below. */
 .riskRead {
-  color: var(--bonobo-color-gray-4);
-  background: color-mix(in srgb, var(--bonobo-color-gray-9) 15%, transparent);
+  color: var(--tier-fg-read);
+  background: var(--tier-bg-read);
 }
 
 .riskWrite {
-  color: var(--bonobo-color-yellow-4);
-  background: color-mix(in srgb, var(--bonobo-color-yellow-9) 15%, transparent);
+  color: var(--tier-fg-write);
+  background: var(--tier-bg-write);
 }
 
 .riskExecute {
-  color: var(--bonobo-color-orange-4);
-  background: color-mix(in srgb, var(--bonobo-color-orange-9) 15%, transparent);
+  color: var(--tier-fg-execute);
+  background: var(--tier-bg-execute);
 }
 
 .riskDestructive {
-  color: var(--bonobo-color-red-4);
-  background: color-mix(in srgb, var(--bonobo-color-red-9) 15%, transparent);
+  color: var(--tier-fg-destructive);
+  background: var(--tier-bg-destructive);
 }
 
 .triggerBadge {

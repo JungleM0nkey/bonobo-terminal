@@ -1,74 +1,161 @@
-.badgeRow {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-  margin: 12px 0;
+/* Header: description + risk pill */
+.header {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 12px;
+  align-items: start;
+  padding-block: 4px 0;
+  margin-bottom: 16px;
 }
 
-.categoryBadge,
-.riskBadge,
-.triggerBadge,
-.availBadge {
+.description {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--bonobo-color-dimmed);
+}
+
+.riskPill {
+  /*
+   * Risk-tier color scale — kept in lockstep with ToolRow.module.css.
+   * Update both files together if these ever change.
+   */
+  --tier-fg-read: var(--bonobo-color-gray-4);
+  --tier-bg-read: color-mix(in srgb, var(--bonobo-color-gray-9) 15%, transparent);
+  --tier-fg-write: var(--bonobo-color-yellow-4);
+  --tier-bg-write: color-mix(in srgb, var(--bonobo-color-yellow-9) 15%, transparent);
+  --tier-fg-execute: var(--bonobo-color-orange-4);
+  --tier-bg-execute: color-mix(in srgb, var(--bonobo-color-orange-9) 15%, transparent);
+  --tier-fg-destructive: var(--bonobo-color-red-4);
+  --tier-bg-destructive: color-mix(in srgb, var(--bonobo-color-red-9) 15%, transparent);
+
   font-family: var(--font-mono);
   font-size: 9px;
   font-weight: 700;
-  text-transform: uppercase;
   letter-spacing: 0.06em;
-  padding: 2px 6px;
+  text-transform: uppercase;
+  padding: 3px 8px;
   border-radius: 0;
   white-space: nowrap;
+  /* Default (read tier) — specific tiers override via data-risk below. */
+  color: var(--tier-fg-read);
+  background: var(--tier-bg-read);
 }
 
-.categoryBadge {
-  color: var(--bonobo-color-gray-4);
-  background: color-mix(in srgb, var(--bonobo-color-gray-9) 15%, transparent);
+.riskPill[data-risk="write"] {
+  color: var(--tier-fg-write);
+  background: var(--tier-bg-write);
 }
 
-.riskBadge {
-  color: var(--bonobo-color-gray-4);
-  background: color-mix(in srgb, var(--bonobo-color-gray-9) 15%, transparent);
+.riskPill[data-risk="execute"] {
+  color: var(--tier-fg-execute);
+  background: var(--tier-bg-execute);
 }
 
-.riskRead {
-  color: var(--bonobo-color-gray-4);
-  background: color-mix(in srgb, var(--bonobo-color-gray-9) 15%, transparent);
+.riskPill[data-risk="destructive"] {
+  color: var(--tier-fg-destructive);
+  background: var(--tier-bg-destructive);
 }
 
-.riskWrite {
-  color: var(--bonobo-color-yellow-4);
-  background: color-mix(in srgb, var(--bonobo-color-yellow-9) 15%, transparent);
+/* Metadata Grid: key/value pairs */
+.metaGrid {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  row-gap: 6px;
+  column-gap: 12px;
+  margin: 0 0 16px;
+  padding: 12px;
+  border: 1px solid var(--bonobo-color-border);
+  background: light-dark(var(--bonobo-color-dark-0), color-mix(in srgb, white 3%, transparent));
 }
 
-.riskExecute {
-  color: var(--bonobo-color-orange-4);
-  background: color-mix(in srgb, var(--bonobo-color-orange-9) 15%, transparent);
-}
-
-.riskDestructive {
-  color: var(--bonobo-color-red-4);
-  background: color-mix(in srgb, var(--bonobo-color-red-9) 15%, transparent);
-}
-
-.triggerBadge {
-  color: var(--bonobo-color-cyan-4);
-  background: color-mix(in srgb, var(--bonobo-color-cyan-9) 15%, transparent);
-}
-
-.availBadge {
-  color: var(--bonobo-color-blue-4);
-  background: color-mix(in srgb, var(--bonobo-color-blue-9) 15%, transparent);
-}
-
-.costBadge {
+.metaGrid dt {
+  margin: 0;
   font-family: var(--font-mono);
-  font-size: 7px;
-  font-weight: 700;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
-  padding: 1px 4px;
-  border-radius: 0;
-  white-space: nowrap;
   color: var(--bonobo-color-dimmed);
-  background: transparent;
+  align-self: baseline;
+}
+
+.metaGrid dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--bonobo-color-text);
+  word-break: break-word;
+}
+
+/* Destructive alert spacing */
+.destructiveAlert {
+  margin-bottom: 16px;
+}
+
+/* Schema section */
+.schemaSection {
+  border: 1px solid var(--bonobo-color-border);
+  margin-bottom: 8px;
+}
+
+.schemaHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  background: light-dark(var(--bonobo-color-dark-0), var(--bonobo-color-dark-8));
+  border-bottom: 1px solid var(--bonobo-color-border);
+}
+
+.schemaLabel {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--bonobo-color-dimmed);
+}
+
+.schemaBox {
+  /*
+   * Intentionally no max-height / overflow here: CodeMirror's own
+   * EditorView.theme extension caps .cm-scroller at 360px and owns the
+   * scroll axis. Adding a wrapper max-height produces a double scrollbar
+   * and breaks PageDown.
+   */
+}
+
+.schemaBox:focus-visible {
+  outline: 1px solid var(--bonobo-color-border);
+  outline-offset: -1px;
+}
+
+/* Responsive: narrow modal body (~440px and below) */
+@media (max-width: 480px) {
+  .header {
+    grid-template-columns: 1fr;
+  }
+
+  .riskPill {
+    justify-self: start;
+    margin-top: 6px;
+  }
+
+  .metaGrid {
+    grid-template-columns: 1fr;
+    row-gap: 6px;
+  }
+
+  .metaGrid dt {
+    margin-top: 2px;
+  }
+
+  /*
+   * Narrow viewport: CodeMirror's height cap is fixed at 360px via the
+   * EditorView.theme extension; shrinking it further per-breakpoint
+   * would require a second theme extension, which isn't worth the
+   * complexity for this modal.
+   */
 }

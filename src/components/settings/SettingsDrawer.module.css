@@ -116,8 +116,14 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
+  overflow-x: hidden;
   overflow-y: auto;
   flex: 1;
+  /* min-width: 0 pairs with min-height: 0 so this flex child cannot be
+     pushed wider than its drawer track by a long descendant (preset name,
+     hostname, token, etc.). Without it, sections inherit the overflow width
+     and the dark section-header bar extends past the body. */
+  min-width: 0;
   min-height: 0;
 
   /* Reserve scrollbar gutter so content doesn't shift when scrollbar appears.
