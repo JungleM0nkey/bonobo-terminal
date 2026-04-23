@@ -79,8 +79,20 @@ export function SettingsDrawer() {
   const [profiles, setProfiles] = useState<Array<{ id: string; name: string; description?: string; createdAt: string; updatedAt: string }>>([]);
   const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
   const [defaultProfileId] = useState<string | null>(null);
+  const [profileHasChanges, setProfileHasChanges] = useState(false);
+  const [savedSnapshot, setSavedSnapshot] = useState<Awaited<ReturnType<typeof gatherSnapshot>> | null>(null);
   const { gatherSnapshot } = useProfileSnapshot();
   const settings = useSettingsStore();
+
+  useEffect(() => {
+    if (!savedSnapshot) return;
+    const isChanged =
+      settings.terminalTheme !== savedSnapshot.frontend.terminalTheme ||
+      settings.terminalFontSize !== savedSnapshot.frontend.terminalFontSize ||
+      settings.codeWordWrap !== savedSnapshot.frontend.codeWordWrap ||
+      JSON.stringify(settings.hiddenTabs) !== JSON.stringify(savedSnapshot.frontend.hiddenTabs);
+    setProfileHasChanges(isChanged);
+  }, [settings.terminalTheme, settings.terminalFontSize, settings.codeWordWrap, settings.hiddenTabs, savedSnapshot]);
 
   const loadProfiles = useCallback(async () => {
     const data = await apiFetch("/api/profiles", { method: "GET" });
@@ -96,10 +108,10 @@ export function SettingsDrawer() {
   }, []);
 
   useEffect(() => {
-    if (settingsOpen) {
-      loadProfiles();
+    if (settingsOpen && activeProfileId && !savedSnapshot) {
+      gatherSnapshot().then(setSavedSnapshot);
     }
-  }, [settingsOpen, loadProfiles]);
+  }, [settingsOpen, activeProfileId, savedSnapshot]);
 
   const applyProfileToFrontend = useCallback(async (result: {
     frontend?: { terminalTheme?: string; terminalFontSize?: number; codeWordWrap?: boolean; hiddenTabs?: string[] };
@@ -143,8 +155,11 @@ export function SettingsDrawer() {
     if (resp?.ok) {
       const result = await resp.json();
       await applyProfileToFrontend(result);
+      const snapshot = await gatherSnapshot();
+      setSavedSnapshot(snapshot);
+      setProfileHasChanges(false);
     }
-  }, [applyProfileToFrontend]);
+  }, [applyProfileToFrontend, gatherSnapshot]);
 
   const handleSaveProfile = useCallback(async (id: string, name: string) => {
     const snapshot = await gatherSnapshot();
@@ -154,6 +169,8 @@ export function SettingsDrawer() {
     });
     if (resp?.ok) {
       await loadProfiles();
+      setSavedSnapshot(snapshot);
+      setProfileHasChanges(false);
     }
   }, [gatherSnapshot, loadProfiles]);
 
@@ -388,6 +405,7 @@ export function SettingsDrawer() {
         profiles={profiles.map((p) => ({ id: p.id, name: p.name }))}
         onLoadProfile={handleLoadProfile}
         onOpenModal={() => setProfilesModalOpened(true)}
+        hasChanges={profileHasChanges}
       />
 
       {/* ── Profiles modal ─────────────────────────────────── */}

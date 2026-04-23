@@ -58,11 +58,16 @@
   transition: background 40ms ease, color 40ms ease, border-color 40ms ease;
 }
 
-.saveBtn:hover {
+.saveBtn:hover:not(:disabled) {
   background: light-dark(
     var(--bonobo-color-dark-2),
     color-mix(in srgb, white 8%, transparent)
   );
   color: var(--bonobo-color-text);
   border-color: var(--bonobo-color-text);
+}
+
+.saveBtn:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
 }

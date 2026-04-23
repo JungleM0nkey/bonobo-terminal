@@ -7,6 +7,7 @@ export interface ProfilesFooterProps {
   profiles: Array<{ id: string; name: string }>;
   onLoadProfile: (id: string) => void;
   onOpenModal: () => void;
+  hasChanges: boolean;
 }
 
 export function ProfilesFooter({
@@ -14,6 +15,7 @@ export function ProfilesFooter({
   profiles,
   onLoadProfile,
   onOpenModal,
+  hasChanges,
 }: ProfilesFooterProps) {
   return (
     <div className={classes.footer}>
@@ -33,7 +35,13 @@ export function ProfilesFooter({
           styles={{ input: { fontFamily: "var(--font-mono)", fontSize: 11 } }}
         />
 
-        <button type="button" className={classes.saveBtn} onClick={onOpenModal} title="Save profile">
+        <button
+          type="button"
+          className={classes.saveBtn}
+          onClick={onOpenModal}
+          title={hasChanges ? "Save profile" : "No changes to save"}
+          disabled={!hasChanges}
+        >
           <IconDeviceFloppy size={14} />
         </button>
 
