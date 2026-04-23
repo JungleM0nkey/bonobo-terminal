@@ -7,9 +7,9 @@
  */
 
 import { EventEmitter } from "events";
-import { join, sep, basename } from "path";
-import { statSync } from "fs";
-import { rename, unlink, copyFile, readdir } from "fs/promises";
+import { join, sep, basename, dirname } from "path";
+import { statSync, existsSync } from "fs";
+import { rename, unlink, copyFile, readdir, mkdir } from "fs/promises";
 import { createHash } from "crypto";
 import { gguf } from "@huggingface/gguf";
 import type { GGUFMetadata as OurGGUFMetadata, HFSearchResult, TokenHint, HFPreset, InstalledModel, UpdateStatus } from "../types/modelPortal.js";
@@ -105,6 +105,57 @@ export function sanitizeRfilename(f: string): string {
     throw new HFFileError(`unsupported file path (subdir or escape): ${f}`);
   }
   return f;
+}
+
+/** Map a Hugging Face `owner/repo` id to a filesystem-safe single-segment
+ *  slug suitable for use as an immediate subdirectory under MODELS_DIR.
+ *
+ *  Why a slug: two different repos publishing a GGUF with the same basename
+ *  (e.g. `Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf` mirrored by multiple users)
+ *  used to collide on disk under the legacy bare-filename layout. Namespacing
+ *  by `<owner>_<repo>` prevents the collision while keeping the directory
+ *  structure flat enough to be human-navigable.
+ *
+ *  Rejects anything that could escape the parent dir:
+ *    - empty strings
+ *    - NUL bytes
+ *    - backslashes
+ *    - leading `/`, trailing `/`, more than one `/` (i.e. accept only `owner/repo`)
+ *    - empty segments
+ *    - any `..` substring in either segment (segment-wise *or* partial — we
+ *      don't want `owner../repo` or `evil..`)
+ *
+ *  Returns `${owner}_${repo}` — a single path-safe segment. The `_` joiner
+ *  is deterministic so callers can reconstruct the slug without lookup.
+ *  Owner/repo names themselves may contain `.` and `-` (HF allows both). */
+export function repoIdToSlug(repoId: string): string {
+  if (typeof repoId !== "string" || repoId.length === 0) {
+    throw new HFFileError(`invalid repoId (empty): ${JSON.stringify(repoId)}`);
+  }
+  if (repoId.includes("\0")) {
+    throw new HFFileError(`invalid repoId (NUL byte): ${JSON.stringify(repoId)}`);
+  }
+  if (repoId.includes("\\")) {
+    throw new HFFileError(`invalid repoId (backslash): ${repoId}`);
+  }
+  const parts = repoId.split("/");
+  if (parts.length !== 2 || !parts[0] || !parts[1]) {
+    throw new HFFileError(`invalid repoId (expected owner/repo): ${repoId}`);
+  }
+  for (const p of parts) {
+    if (p.includes("..")) {
+      throw new HFFileError(`invalid repoId (contains ..): ${repoId}`);
+    }
+    // Reject anything that isn't a plausible HF name character. HF allows
+    // letters, digits, `.`, `-`, and `_`. `_` is our join separator, but HF
+    // owner/repo names legitimately use underscores too — the slug stays
+    // safe as a single path segment regardless of which side the `_`
+    // originated in.
+    if (!/^[A-Za-z0-9._-]+$/.test(p)) {
+      throw new HFFileError(`invalid repoId (unsupported characters): ${repoId}`);
+    }
+  }
+  return `${parts[0]}_${parts[1]}`;
 }
 
 // ──────────────────────────────────────────────────────────────────
@@ -675,6 +726,12 @@ export async function startModelDownload(
   const filesToDownload: string[] = splitSet ?? [input.filename];
   if (mmprojSibling && input.includeMmproj) filesToDownload.push(mmprojSibling);
 
+  // Namespace every downloaded file by <owner>_<repo>/ subdir. Prevents the
+  // basename-collision bug where two different HF repos publishing a GGUF
+  // with the same filename would overwrite each other on disk (and unlink
+  // each other on delete). `repoIdToSlug` validates the repoId shape.
+  const ownerSlug = repoIdToSlug(input.repoId);
+
   const parts: Bundle["parts"] = [];
   const downloadIds: string[] = [];
   const token = getHfToken();
@@ -686,9 +743,26 @@ export async function startModelDownload(
       // call join().
       sanitizeRfilename(f);
       const resolved = await resolveFile(input.repoId, f, commitSha);
-      // Intended final destination — Task 11 (finalize) moves the file here
-      // after SHA verification. We record it now so the bundle tracks intent.
-      const destPath = join(MODELS_DIR, f);
+      // Intended final destination — finalizeBundle moves the file here after
+      // SHA verification. Namespaced by <owner>_<repo>/ subdir; mkdir-p happens
+      // inside finalizeBundle right before the move so the race between
+      // enqueue and finalize stays tight.
+      const destPath = join(MODELS_DIR, ownerSlug, f);
+
+      // Collision guard (defense in depth): the subdir namespace should
+      // already prevent same-(owner, repo) double-installs from stomping
+      // each other, but if a stale file is sitting at destPath from a prior
+      // botched run AND no installed_models row references it, refuse to
+      // start. Legitimate re-installs of the same (repoId, filename) are
+      // allowed through — upsertInstalledModel updates the existing row.
+      if (existsSync(destPath)) {
+        const existing = storeGet(input.repoId, f);
+        if (!existing || existing.modelPath !== destPath) {
+          throw new Error(
+            `Refusing to overwrite ${destPath}: file exists and is not registered to ${input.repoId}/${f}. Remove it manually or register it before retrying.`,
+          );
+        }
+      }
       // Auth: only send Authorization header if NOT a pre-signed CDN URL.
       // HF's CDN (cdn-lfs.hf.co) signs URLs via query string — adding
       // Authorization on top can 400 the request.
@@ -849,6 +923,11 @@ export async function finalizeBundle(bundleId: string): Promise<InstalledModel> 
       }
       // Move (rename) from downloadDir to MODELS_DIR if different
       if (sourcePath !== part.path) {
+        // Ensure the <owner>_<repo>/ subdirectory exists before the rename.
+        // mkdir-p is idempotent; doing it per-part is cheap and keeps each
+        // part's finalization self-contained (so one part's failure doesn't
+        // leave a sibling's target directory unprepared).
+        await mkdir(dirname(part.path), { recursive: true });
         try {
           await rename(sourcePath, part.path);
         } catch (err) {
@@ -1231,10 +1310,33 @@ export async function scanModelsDir(): Promise<ScanResult> {
   const modelsDir = _scanModelsDirOverride ?? MODELS_DIR;
   const presetsPath = _scanHFPresetsPathOverride ?? HF_PRESETS_PATH;
 
-  const entries = await readdir(modelsDir);
-  // Non-GGUF files (safetensors, txt, README, etc.) are ignored entirely.
-  // They're not adoptable and shouldn't clutter the orphan list.
-  const ggufFiles = entries.filter((f) => f.endsWith(".gguf"));
+  // Two-layout walk: legacy bare-filename installs live directly under
+  // MODELS_DIR; new-style (post-Cluster B-1) installs live under
+  // MODELS_DIR/<owner>_<repo>/. Walk both in the same pass so existing rows
+  // stay discoverable while new rows land correctly. We only descend one
+  // level — deeper nesting isn't a layout we emit, and recursing further
+  // would pick up unrelated garbage.
+  const entries = await readdir(modelsDir, { withFileTypes: true });
+  const ggufPaths: string[] = [];
+  for (const ent of entries) {
+    const entPath = join(modelsDir, ent.name);
+    if (ent.isFile() && ent.name.endsWith(".gguf")) {
+      ggufPaths.push(entPath);
+    } else if (ent.isDirectory()) {
+      // Descend exactly one level — the <owner>_<repo> namespace dir.
+      try {
+        const nested = await readdir(entPath, { withFileTypes: true });
+        for (const n of nested) {
+          if (n.isFile() && n.name.endsWith(".gguf")) {
+            ggufPaths.push(join(entPath, n.name));
+          }
+        }
+      } catch {
+        // Unreadable subdir — skip rather than fail the whole scan.
+      }
+    }
+  }
+
   const orphans: string[] = [];
   let adopted = 0;
 
@@ -1255,8 +1357,8 @@ export async function scanModelsDir(): Promise<ScanResult> {
     if (p.mmproj) knownCompanions.add(basename(p.mmproj));
   }
 
-  for (const f of ggufFiles) {
-    const fullPath = join(modelsDir, f);
+  for (const fullPath of ggufPaths) {
+    const f = basename(fullPath);
     if (indexed.some((i) => i.modelPath === fullPath)) continue;
     // Companion files referenced from existing installs/presets aren't orphans.
     if (knownCompanions.has(f)) continue;
