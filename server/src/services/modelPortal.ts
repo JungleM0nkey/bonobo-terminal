@@ -7,6 +7,9 @@
  */
 
 import { EventEmitter } from "events";
+import { gguf } from "@huggingface/gguf";
+import type { GGUFMetadata as OurGGUFMetadata } from "../types/modelPortal.js";
+import { createLogger } from "../utils/logger.js";
 
 // Re-export event emitter singleton (other modules subscribe to this).
 export const modelPortalEvents = new EventEmitter();
@@ -40,10 +43,6 @@ export function detectMmprojSibling(siblings: string[]): string | null {
 // ──────────────────────────────────────────────────────────────────
 // GGUF header inspection
 // ──────────────────────────────────────────────────────────────────
-
-import { gguf } from "@huggingface/gguf";
-import type { GGUFMetadata as OurGGUFMetadata } from "../types/modelPortal.js";
-import { createLogger } from "../utils/logger.js";
 
 const log = createLogger("modelPortal");
 
