@@ -5,6 +5,10 @@ import {
   detectMmprojSibling,
   vramFitClassifier,
 } from "../../services/modelPortal.js";
+import { parseGgufLocal } from "../../services/modelPortal.js";
+import { writeFileSync, mkdtempSync } from "fs";
+import { tmpdir } from "os";
+import { join } from "path";
 
 describe("modelPortal pure helpers", () => {
   describe("quantFromFilename", () => {
@@ -61,5 +65,18 @@ describe("modelPortal pure helpers", () => {
     it("returns 'unknown' when freeVram not detectable", () => {
       expect(vramFitClassifier(4_000_000_000, null)).toBe("unknown");
     });
+  });
+});
+
+describe("parseGgufLocal (integration — real file)", () => {
+  it("returns architecture 'unknown' and safe fallbacks on garbage input", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "gguf-"));
+    const path = join(dir, "garbage.gguf");
+    writeFileSync(path, Buffer.from([0x00, 0x01, 0x02, 0x03])); // not a GGUF
+    const meta = await parseGgufLocal(path, "garbage-Q4_K_M.gguf");
+    expect(meta.architecture).toBe("unknown");
+    expect(meta.contextLength).toBe(4096);
+    expect(meta.quantization).toBe("Q4_K_M");      // still derived from filename
+    expect(meta.hasVision).toBe(false);
   });
 });

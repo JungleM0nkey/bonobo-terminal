@@ -38,6 +38,117 @@ export function detectMmprojSibling(siblings: string[]): string | null {
 }
 
 // ──────────────────────────────────────────────────────────────────
+// GGUF header inspection
+// ──────────────────────────────────────────────────────────────────
+
+import { gguf } from "@huggingface/gguf";
+import type { GGUFMetadata as OurGGUFMetadata } from "../types/modelPortal.js";
+import { createLogger } from "../utils/logger.js";
+
+const log = createLogger("modelPortal");
+
+/** Safe-fallback metadata when parsing fails. Filename-derived fields
+ *  remain accurate (quantization comes from the filename regardless). */
+function fallbackMetadata(filename: string): OurGGUFMetadata {
+  return {
+    architecture: "unknown",
+    contextLength: 4096,
+    parameterCount: null,
+    chatTemplate: null,
+    quantization: quantFromFilename(filename),
+    hasVision: false,
+  };
+}
+
+/** Map @huggingface/gguf metadata dict → our GGUFMetadata shape. */
+function extractMetadata(
+  raw: Record<string, unknown>,
+  filename: string,
+  hasMmprojSibling: boolean,
+): OurGGUFMetadata {
+  const arch =
+    typeof raw["general.architecture"] === "string"
+      ? (raw["general.architecture"] as string)
+      : "unknown";
+  const ctxKey = `${arch}.context_length`;
+  const ctxRaw = raw[ctxKey];
+  const contextLength =
+    typeof ctxRaw === "number" || typeof ctxRaw === "bigint"
+      ? Number(ctxRaw)
+      : 4096;
+  const paramCountRaw = raw["general.parameter_count"];
+  const parameterCount =
+    typeof paramCountRaw === "number" || typeof paramCountRaw === "bigint"
+      ? Number(paramCountRaw)
+      : null;
+  const chatTemplate =
+    typeof raw["tokenizer.chat_template"] === "string"
+      ? (raw["tokenizer.chat_template"] as string)
+      : null;
+  return {
+    architecture: arch,
+    contextLength,
+    parameterCount,
+    chatTemplate,
+    quantization: quantFromFilename(filename),
+    hasVision: hasMmprojSibling,
+  };
+}
+
+/** Parse a GGUF file from disk — defensive: returns safe fallbacks on
+ *  any failure so callers can always proceed with a preset. */
+export async function parseGgufLocal(
+  path: string,
+  filename: string,
+  hasMmprojSibling = false,
+): Promise<OurGGUFMetadata> {
+  try {
+    const result = await gguf(path, { allowLocalFile: true });
+    return extractMetadata(
+      result.metadata as unknown as Record<string, unknown>,
+      filename,
+      hasMmprojSibling,
+    );
+  } catch (err) {
+    log.warn(`parseGgufLocal failed for ${filename}: ${String(err)}`);
+    const meta = fallbackMetadata(filename);
+    meta.hasVision = hasMmprojSibling;
+    return meta;
+  }
+}
+
+/** Remote inspection — fetches enough of the file via HTTP range requests
+ *  for the @huggingface/gguf library to parse the header. */
+export async function inspectGgufRemote(
+  repoId: string,
+  filename: string,
+  commitSha: string | null,
+  hasMmprojSibling: boolean,
+  authToken: string | undefined,
+): Promise<OurGGUFMetadata> {
+  try {
+    const rev = commitSha ?? "main";
+    const url = `https://huggingface.co/${repoId}/resolve/${rev}/${filename}`;
+    const result = await gguf(
+      url,
+      authToken
+        ? { additionalFetchHeaders: { Authorization: `Bearer ${authToken}` } }
+        : undefined,
+    );
+    return extractMetadata(
+      result.metadata as unknown as Record<string, unknown>,
+      filename,
+      hasMmprojSibling,
+    );
+  } catch (err) {
+    log.warn(`inspectGgufRemote failed for ${repoId}/${filename}: ${String(err)}`);
+    const meta = fallbackMetadata(filename);
+    meta.hasVision = hasMmprojSibling;
+    return meta;
+  }
+}
+
+// ──────────────────────────────────────────────────────────────────
 // VRAM fit classifier
 // ──────────────────────────────────────────────────────────────────
 
