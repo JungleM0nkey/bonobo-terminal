@@ -1,0 +1,151 @@
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  min-height: 28px;
+  cursor: pointer;
+  background: light-dark(
+    var(--bonobo-color-white),
+    var(--bonobo-color-dark-7)
+  );
+}
+
+.row:hover {
+  background: light-dark(
+    var(--bonobo-color-dark-0),
+    var(--bonobo-color-dark-6)
+  );
+}
+
+.nameCell {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.name {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--bonobo-color-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.description {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--bonobo-color-dimmed);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-clamp: 1;
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+}
+
+.badges {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.categoryBadge,
+.riskBadge,
+.triggerBadge,
+.availBadge {
+  font-family: var(--font-mono);
+  font-size: 7px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 1px 4px;
+  border-radius: 0;
+  white-space: nowrap;
+}
+
+.tokenCost {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 2px 6px;
+  border-radius: 0;
+  white-space: nowrap;
+  flex-shrink: 0;
+  min-width: 54px;
+  text-align: right;
+  color: var(--bonobo-color-dimmed);
+  background: transparent;
+}
+
+.availBadge {
+  color: var(--bonobo-color-blue-4);
+  background: color-mix(in srgb, var(--bonobo-color-blue-9) 15%, transparent);
+}
+
+.categoryBadge {
+  color: var(--bonobo-color-gray-4);
+  background: color-mix(in srgb, var(--bonobo-color-gray-9) 15%, transparent);
+}
+
+.riskBadge {
+  color: var(--bonobo-color-gray-4);
+  background: color-mix(in srgb, var(--bonobo-color-gray-9) 15%, transparent);
+}
+
+.riskRead {
+  color: var(--bonobo-color-gray-4);
+  background: color-mix(in srgb, var(--bonobo-color-gray-9) 15%, transparent);
+}
+
+.riskWrite {
+  color: var(--bonobo-color-yellow-4);
+  background: color-mix(in srgb, var(--bonobo-color-yellow-9) 15%, transparent);
+}
+
+.riskExecute {
+  color: var(--bonobo-color-orange-4);
+  background: color-mix(in srgb, var(--bonobo-color-orange-9) 15%, transparent);
+}
+
+.riskDestructive {
+  color: var(--bonobo-color-red-4);
+  background: color-mix(in srgb, var(--bonobo-color-red-9) 15%, transparent);
+}
+
+.triggerBadge {
+  color: var(--bonobo-color-cyan-4);
+  background: color-mix(in srgb, var(--bonobo-color-cyan-9) 15%, transparent);
+}
+
+.triggerBadge[data-active] {
+  color: var(--bonobo-color-green-4);
+  background: color-mix(in srgb, var(--bonobo-color-green-9) 15%, transparent);
+}
+
+.toggleZone {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+.lockIcon {
+  color: var(--bonobo-color-dimmed);
+}
+
+.toggleError {
+  font-size: 8px;
+  color: var(--bonobo-color-red-4);
+  white-space: nowrap;
+}

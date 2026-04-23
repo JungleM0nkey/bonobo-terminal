@@ -1,0 +1,543 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 4200" font-family="system-ui, -apple-system, sans-serif">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#0f1117"/>
+      <stop offset="100%" style="stop-color:#1a1f2e"/>
+    </linearGradient>
+    <linearGradient id="header" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" style="stop-color:#3b82f6"/>
+      <stop offset="100%" style="stop-color:#8b5cf6"/>
+    </linearGradient>
+    <filter id="glow">
+      <feGaussianBlur stdDeviation="2" result="coloredBlur"/>
+      <feMerge>
+        <feMergeNode in="coloredBlur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="shadow">
+      <feDropShadow dx="0" dy="4" stdDeviation="8" flood-color="#000" flood-opacity="0.5"/>
+    </filter>
+  </defs>
+
+  <rect width="1400" height="4200" fill="url(#bg)"/>
+
+  <!-- Header -->
+  <rect x="0" y="0" width="1400" height="80" fill="#1e2330"/>
+  <text x="40" y="52" fill="#fff" font-size="28" font-weight="700">Bonobo Terminal Toolbox — API Reference</text>
+  <text x="40" y="68" fill="#64748b" font-size="11">Bun + Hono • Port 3000 • REST + WebSocket</text>
+  <line x1="0" y1="80" x2="1400" y2="80" stroke="url(#header)" stroke-width="2"/>
+
+  <!-- Legend -->
+  <g transform="translate(1050, 25)">
+    <rect x="0" y="0" width="14" height="14" rx="3" fill="#3b82f6"/>
+    <text x="20" y="11" fill="#94a3b8" font-size="10">GET</text>
+    <rect x="60" y="0" width="14" height="14" rx="3" fill="#22c55e"/>
+    <text x="80" y="11" fill="#94a3b8" font-size="10">POST</text>
+    <rect x="120" y="0" width="14" height="14" rx="3" fill="#f59e0b"/>
+    <text x="140" y="11" fill="#94a3b8" font-size="10">PUT/PATCH</text>
+    <rect x="195" y="0" width="14" height="14" rx="3" fill="#ef4444"/>
+    <text x="215" y="11" fill="#94a3b8" font-size="10">DELETE</text>
+  </g>
+
+  <!-- Chat &amp; Conversations -->
+  <g transform="translate(30, 110)">
+    <rect width="280" height="200" rx="12" fill="#1e2330" filter="url(#shadow)"/>
+    <rect width="280" height="6" rx="3" fill="#3b82f6"/>
+    <text x="16" y="36" fill="#fff" font-size="14" font-weight="600">💬 Chat &amp; Conversations</text>
+
+    <circle cx="24" cy="62" r="7" fill="#3b82f6"/>
+    <text x="38" y="66" fill="#e2e8f0" font-size="11">GET /api/conversations</text>
+
+    <circle cx="24" cy="84" r="7" fill="#22c55e"/>
+    <text x="38" y="88" fill="#e2e8f0" font-size="11">POST /api/conversations</text>
+
+    <circle cx="24" cy="106" r="7" fill="#ef4444"/>
+    <text x="38" y="110" fill="#e2e8f0" font-size="11">DELETE /api/conversations/:id</text>
+
+    <circle cx="24" cy="128" r="7" fill="#22c55e"/>
+    <text x="38" y="132" fill="#e2e8f0" font-size="11">POST /api/chat</text>
+    <text x="38" y="144" fill="#64748b" font-size="9">SSE streaming</text>
+
+    <circle cx="24" cy="158" r="7" fill="#22c55e"/>
+    <text x="38" y="162" fill="#e2e8f0" font-size="11">POST /api/chat/upload</text>
+    <text x="38" y="174" fill="#64748b" font-size="9">Multipart + vision</text>
+
+    <circle cx="24" cy="186" r="7" fill="#22c55e"/>
+    <text x="38" y="190" fill="#e2e8f0" font-size="11">POST /api/chat/:convId/debug-dump</text>
+  </g>
+
+  <!-- LLM / Model Management -->
+  <g transform="translate(330, 110)">
+    <rect width="320" height="390" rx="12" fill="#1e2330" filter="url(#shadow)"/>
+    <rect width="320" height="6" rx="3" fill="#8b5cf6"/>
+    <text x="16" y="36" fill="#fff" font-size="14" font-weight="600">🧠 LLM / Model Management</text>
+
+    <text x="16" y="58" fill="#94a3b8" font-size="10" font-style="italic">llama.cpp control</text>
+
+    <circle cx="24" cy="76" r="7" fill="#3b82f6"/>
+    <text x="38" y="80" fill="#e2e8f0" font-size="11">GET /api/llama/status</text>
+
+    <circle cx="24" cy="96" r="7" fill="#3b82f6"/>
+    <text x="38" y="100" fill="#e2e8f0" font-size="11">GET /api/llama/status/stream</text>
+    <text x="38" y="112" fill="#64748b" font-size="9">SSE</text>
+
+    <circle cx="24" cy="126" r="7" fill="#22c55e"/>
+    <text x="38" y="130" fill="#e2e8f0" font-size="11">POST /api/llama/start</text>
+
+    <circle cx="24" cy="148" r="7" fill="#22c55e"/>
+    <text x="38" y="152" fill="#e2e8f0" font-size="11">POST /api/llama/stop</text>
+
+    <circle cx="24" cy="170" r="7" fill="#22c55e"/>
+    <text x="38" y="174" fill="#e2e8f0" font-size="11">POST /api/llama/restart</text>
+
+    <circle cx="24" cy="192" r="7" fill="#f59e0b"/>
+    <text x="38" y="196" fill="#e2e8f0" font-size="11">POST /api/llama/select</text>
+
+    <circle cx="24" cy="214" r="7" fill="#f59e0b"/>
+    <text x="38" y="218" fill="#e2e8f0" font-size="11">POST /api/llama/swap</text>
+
+    <text x="16" y="244" fill="#94a3b8" font-size="10" font-style="italic">presets &amp; overrides</text>
+
+    <circle cx="24" cy="262" r="7" fill="#3b82f6"/>
+    <text x="38" y="266" fill="#e2e8f0" font-size="11">GET /api/llama/presets</text>
+
+    <circle cx="24" cy="284" r="7" fill="#3b82f6"/>
+    <text x="38" y="288" fill="#e2e8f0" font-size="11">GET /api/llama/overrides</text>
+
+    <circle cx="24" cy="306" r="7" fill="#f59e0b"/>
+    <text x="38" y="310" fill="#e2e8f0" font-size="11">PUT/PATCH /api/llama/overrides/:id</text>
+
+    <circle cx="24" cy="328" r="7" fill="#22c55e"/>
+    <text x="38" y="332" fill="#e2e8f0" font-size="11">POST /api/llama/speed-test</text>
+
+    <circle cx="24" cy="350" r="7" fill="#22c55e"/>
+    <text x="38" y="354" fill="#e2e8f0" font-size="11">POST /api/llama/auto-tune</text>
+
+    <circle cx="24" cy="372" r="7" fill="#ef4444"/>
+    <text x="38" y="376" fill="#e2e8f0" font-size="11">DELETE /api/llama/overrides/:id</text>
+  </g>
+
+  <!-- Updates -->
+  <g transform="translate(670, 110)">
+    <rect width="280" height="270" rx="12" fill="#1e2330" filter="url(#shadow)"/>
+    <rect width="280" height="6" rx="3" fill="#06b6d4"/>
+    <text x="16" y="36" fill="#fff" font-size="14" font-weight="600">⬆️ Llama Update / ik_llama.cpp</text>
+
+    <circle cx="24" cy="62" r="7" fill="#3b82f6"/>
+    <text x="38" y="66" fill="#e2e8f0" font-size="11">GET /api/llama/updates/info</text>
+
+    <circle cx="24" cy="84" r="7" fill="#3b82f6"/>
+    <text x="38" y="88" fill="#e2e8f0" font-size="11">GET /api/llama/updates/check</text>
+
+    <circle cx="24" cy="106" r="7" fill="#3b82f6"/>
+    <text x="38" y="110" fill="#e2e8f0" font-size="11">GET /api/llama/updates/status</text>
+
+    <circle cx="24" cy="128" r="7" fill="#22c55e"/>
+    <text x="38" y="132" fill="#e2e8f0" font-size="11">POST /api/llama/updates/install</text>
+    <text x="38" y="144" fill="#64748b" font-size="9">SSE progress</text>
+
+    <circle cx="24" cy="166" r="7" fill="#22c55e"/>
+    <text x="38" y="170" fill="#e2e8f0" font-size="11">POST /api/llama/updates/rollback</text>
+
+    <circle cx="24" cy="192" r="7" fill="#3b82f6"/>
+    <text x="38" y="196" fill="#e2e8f0" font-size="11">GET /api/llama/updates/builds</text>
+
+    <circle cx="24" cy="214" r="7" fill="#f59e0b"/>
+    <text x="38" y="218" fill="#e2e8f0" font-size="11">POST /api/llama/updates/switch</text>
+
+    <circle cx="24" cy="240" r="7" fill="#ef4444"/>
+    <text x="38" y="244" fill="#e2e8f0" font-size="11">DELETE /api/llama/updates/builds/:build</text>
+  </g>
+
+  <!-- MCP -->
+  <g transform="translate(970, 110)">
+    <rect width="280" height="200" rx="12" fill="#1e2330" filter="url(#shadow)"/>
+    <rect width="280" height="6" rx="3" fill="#f59e0b"/>
+    <text x="16" y="36" fill="#fff" font-size="14" font-weight="600">🔌 MCP (Model Context Protocol)</text>
+
+    <circle cx="24" cy="62" r="7" fill="#3b82f6"/>
+    <text x="38" y="66" fill="#e2e8f0" font-size="11">GET /api/mcp/servers</text>
+    <text x="38" y="78" fill="#64748b" font-size="9">list + status + tools</text>
+
+    <circle cx="24" cy="96" r="7" fill="#22c55e"/>
+    <text x="38" y="100" fill="#e2e8f0" font-size="11">POST /api/mcp/servers</text>
+    <text x="38" y="112" fill="#64748b" font-size="9">connect new server</text>
+
+    <circle cx="24" cy="130" r="7" fill="#ef4444"/>
+    <text x="38" y="134" fill="#e2e8f0" font-size="11">DELETE /api/mcp/servers/:name</text>
+
+    <circle cx="24" cy="156" r="7" fill="#22c55e"/>
+    <text x="38" y="160" fill="#e2e8f0" font-size="11">POST /api/mcp/servers/:name/test</text>
+
+    <circle cx="24" cy="180" r="7" fill="#3b82f6"/>
+    <text x="38" y="184" fill="#e2e8f0" font-size="11">GET /api/mcp/sources</text>
+  </g>
+
+  <!-- SSH -->
+  <g transform="translate(30, 330)">
+    <rect width="280" height="200" rx="12" fill="#1e2330" filter="url(#shadow)"/>
+    <rect width="280" height="6" rx="3" fill="#22c55e"/>
+    <text x="16" y="36" fill="#fff" font-size="14" font-weight="600">🖥️ SSH</text>
+
+    <circle cx="24" cy="62" r="7" fill="#3b82f6"/>
+    <text x="38" y="66" fill="#e2e8f0" font-size="11">GET /api/ssh/connections</text>
+
+    <circle cx="24" cy="84" r="7" fill="#ef4444"/>
+    <text x="38" y="88" fill="#e2e8f0" font-size="11">DELETE /api/ssh/connections/:id</text>
+
+    <circle cx="24" cy="106" r="7" fill="#3b82f6"/>
+    <text x="38" y="110" fill="#e2e8f0" font-size="11">GET /api/ssh/tunnels</text>
+
+    <circle cx="24" cy="128" r="7" fill="#ef4444"/>
+    <text x="38" y="132" fill="#e2e8f0" font-size="11">DELETE /api/ssh/tunnels/:id</text>
+
+    <circle cx="24" cy="154" r="7" fill="#3b82f6"/>
+    <text x="38" y="158" fill="#e2e8f0" font-size="11">GET /api/ssh/environment</text>
+
+    <circle cx="24" cy="180" r="7" fill="#22c55e"/>
+    <text x="38" y="184" fill="#e2e8f0" font-size="11">POST /api/ssh/environment/probe</text>
+  </g>
+
+  <!-- Providers / Synthetic -->
+  <g transform="translate(330, 520)">
+    <rect width="280" height="150" rx="12" fill="#1e2330" filter="url(#shadow)"/>
+    <rect width="280" height="6" rx="3" fill="#ec4899"/>
+    <text x="16" y="36" fill="#fff" font-size="14" font-weight="600">☁️ Synthetic API Providers</text>
+
+    <circle cx="24" cy="62" r="7" fill="#3b82f6"/>
+    <text x="38" y="66" fill="#e2e8f0" font-size="11">GET /api/synthetic/status</text>
+
+    <circle cx="24" cy="84" r="7" fill="#3b82f6"/>
+    <text x="38" y="88" fill="#e2e8f0" font-size="11">GET /api/synthetic/provider-status/:provider</text>
+
+    <circle cx="24" cy="106" r="7" fill="#f59e0b"/>
+    <text x="38" y="110" fill="#e2e8f0" font-size="11">PUT /api/synthetic/api-key</text>
+
+    <circle cx="24" cy="128" r="7" fill="#3b82f6"/>
+    <text x="38" y="132" fill="#e2e8f0" font-size="11">GET /api/synthetic/usage/:provider</text>
+  </g>
+
+  <!-- System -->
+  <g transform="translate(630, 400)">
+    <rect width="320" height="270" rx="12" fill="#1e2330" filter="url(#shadow)"/>
+    <rect width="320" height="6" rx="3" fill="#64748b"/>
+    <text x="16" y="36" fill="#fff" font-size="14" font-weight="600">⚙️ System</text>
+
+    <circle cx="24" cy="62" r="7" fill="#3b82f6"/>
+    <text x="38" y="66" fill="#e2e8f0" font-size="11">GET /api/system/distro</text>
+
+    <circle cx="24" cy="84" r="7" fill="#3b82f6"/>
+    <text x="38" y="88" fill="#e2e8f0" font-size="11">GET /api/system/whoami</text>
+
+    <circle cx="24" cy="106" r="7" fill="#3b82f6"/>
+    <text x="38" y="110" fill="#e2e8f0" font-size="11">GET /api/system/vram</text>
+
+    <circle cx="24" cy="128" r="7" fill="#3b82f6"/>
+    <text x="38" y="132" fill="#e2e8f0" font-size="11">GET /api/system/resources</text>
+
+    <circle cx="24" cy="150" r="7" fill="#3b82f6"/>
+    <text x="38" y="154" fill="#e2e8f0" font-size="11">GET /api/system/services</text>
+
+    <circle cx="24" cy="176" r="7" fill="#22c55e"/>
+    <text x="38" y="180" fill="#e2e8f0" font-size="11">POST /api/system/memory-graph</text>
+    <text x="38" y="192" fill="#64748b" font-size="9">3D visualization</text>
+
+    <circle cx="24" cy="214" r="7" fill="#3b82f6"/>
+    <text x="38" y="218" fill="#e2e8f0" font-size="11">GET /api/system/knowledge-map</text>
+
+    <circle cx="24" cy="240" r="7" fill="#22c55e"/>
+    <text x="38" y="244" fill="#e2e8f0" font-size="11">POST /api/system/open-folder</text>
+  </g>
+
+  <!-- Downloads -->
+  <g transform="translate(970, 330)">
+    <rect width="280" height="220" rx="12" fill="#1e2330" filter="url(#shadow)"/>
+    <rect width="280" height="6" rx="3" fill="#14b8a6"/>
+    <text x="16" y="36" fill="#fff" font-size="14" font-weight="600">📥 Downloads</text>
+
+    <circle cx="24" cy="62" r="7" fill="#22c55e"/>
+    <text x="38" y="66" fill="#e2e8f0" font-size="11">POST /api/downloads</text>
+
+    <circle cx="24" cy="84" r="7" fill="#3b82f6"/>
+    <text x="38" y="88" fill="#e2e8f0" font-size="11">GET /api/downloads</text>
+
+    <circle cx="24" cy="106" r="7" fill="#3b82f6"/>
+    <text x="38" y="110" fill="#e2e8f0" font-size="11">GET /api/downloads/:id/progress</text>
+    <text x="38" y="122" fill="#64748b" font-size="9">SSE stream</text>
+
+    <circle cx="24" cy="142" r="7" fill="#22c55e"/>
+    <text x="38" y="146" fill="#e2e8f0" font-size="11">POST /api/downloads/:id/pause</text>
+
+    <circle cx="24" cy="164" r="7" fill="#22c55e"/>
+    <text x="38" y="168" fill="#e2e8f0" font-size="11">POST /api/downloads/:id/resume</text>
+
+    <circle cx="24" cy="186" r="7" fill="#ef4444"/>
+    <text x="38" y="190" fill="#e2e8f0" font-size="11">DELETE /api/downloads/:id</text>
+  </g>
+
+  <!-- Benchmarks -->
+  <g transform="translate(30, 550)">
+    <rect width="280" height="150" rx="12" fill="#1e2330" filter="url(#shadow)"/>
+    <rect width="280" height="6" rx="3" fill="#f97316"/>
+    <text x="16" y="36" fill="#fff" font-size="14" font-weight="600">📊 Benchmarks</text>
+
+    <circle cx="24" cy="62" r="7" fill="#22c55e"/>
+    <text x="38" y="66" fill="#e2e8f0" font-size="11">POST /api/benchmarks/run</text>
+    <text x="38" y="78" fill="#64748b" font-size="9">SSE streaming</text>
+
+    <circle cx="24" cy="96" r="7" fill="#3b82f6"/>
+    <text x="38" y="100" fill="#e2e8f0" font-size="11">GET /api/benchmarks/results</text>
+
+    <circle cx="24" cy="118" r="7" fill="#3b82f6"/>
+    <text x="38" y="122" fill="#e2e8f0" font-size="11">GET /api/benchmarks/results/:filename</text>
+
+    <circle cx="24" cy="144" r="7" fill="#ef4444"/>
+    <text x="38" y="148" fill="#e2e8f0" font-size="11">DELETE /api/benchmarks/results/:filename</text>
+  </g>
+
+  <!-- Knowledge / RAG -->
+  <g transform="translate(330, 690)">
+    <rect width="280" height="210" rx="12" fill="#1e2330" filter="url(#shadow)"/>
+    <rect width="280" height="6" rx="3" fill="#a855f7"/>
+    <text x="16" y="36" fill="#fff" font-size="14" font-weight="600">🧠 Knowledge / RAG</text>
+
+    <circle cx="24" cy="62" r="7" fill="#22c55e"/>
+    <text x="38" y="66" fill="#e2e8f0" font-size="11">POST /api/knowledge/ingest</text>
+
+    <circle cx="24" cy="84" r="7" fill="#22c55e"/>
+    <text x="38" y="88" fill="#e2e8f0" font-size="11">POST /api/knowledge/ingest-chat</text>
+
+    <circle cx="24" cy="106" r="7" fill="#3b82f6"/>
+    <text x="38" y="110" fill="#e2e8f0" font-size="11">GET /api/knowledge/documents</text>
+
+    <circle cx="24" cy="128" r="7" fill="#3b82f6"/>
+    <text x="38" y="132" fill="#e2e8f0" font-size="11">GET /api/knowledge/documents/:id/content</text>
+
+    <circle cx="24" cy="154" r="7" fill="#ef4444"/>
+    <text x="38" y="158" fill="#e2e8f0" font-size="11">DELETE /api/knowledge/documents/:id</text>
+
+    <circle cx="24" cy="180" r="7" fill="#3b82f6"/>
+    <text x="38" y="184" fill="#e2e8f0" font-size="11">GET /api/knowledge/status</text>
+  </g>
+
+  <!-- Huggingface -->
+  <g transform="translate(630, 690)">
+    <rect width="280" height="120" rx="12" fill="#1e2330" filter="url(#shadow)"/>
+    <rect width="280" height="6" rx="3" fill="#eab308"/>
+    <text x="16" y="36" fill="#fff" font-size="14" font-weight="600">🤗 Huggingface</text>
+
+    <circle cx="24" cy="62" r="7" fill="#3b82f6"/>
+    <text x="38" y="66" fill="#e2e8f0" font-size="11">GET /api/huggingface/search</text>
+
+    <circle cx="24" cy="84" r="7" fill="#3b82f6"/>
+    <text x="38" y="88" fill="#e2e8f0" font-size="11">GET /api/huggingface/models/:id</text>
+
+    <text x="16" y="118" fill="#94a3b8" font-size="10" font-style="italic">HF Presets</text>
+
+    <circle cx="24" cy="136" r="7" fill="#3b82f6"/>
+    <text x="38" y="140" fill="#e2e8f0" font-size="11">GET /api/hf-presets</text>
+
+    <circle cx="24" cy="158" r="7" fill="#f59e0b"/>
+    <text x="38" y="162" fill="#e2e8f0" font-size="11">POST /api/hf-presets</text>
+
+    <circle cx="24" cy="180" r="7" fill="#ef4444"/>
+    <text x="38" y="184" fill="#e2e8f0" font-size="11">DELETE /api/hf-presets/:id</text>
+  </g>
+
+  <!-- Projects -->
+  <g transform="translate(930, 570)">
+    <rect width="320" height="340" rx="12" fill="#1e2330" filter="url(#shadow)"/>
+    <rect width="320" height="6" rx="3" fill="#10b981"/>
+    <text x="16" y="36" fill="#fff" font-size="14" font-weight="600">📁 Projects</text>
+
+    <circle cx="24" cy="62" r="7" fill="#3b82f6"/>
+    <text x="38" y="66" fill="#e2e8f0" font-size="11">GET /api/projects</text>
+
+    <circle cx="24" cy="84" r="7" fill="#22c55e"/>
+    <text x="38" y="88" fill="#e2e8f0" font-size="11">POST /api/projects</text>
+
+    <circle cx="24" cy="106" r="7" fill="#3b82f6"/>
+    <text x="38" y="110" fill="#e2e8f0" font-size="11">GET /api/projects/:id</text>
+
+    <circle cx="24" cy="128" r="7" fill="#f59e0b"/>
+    <text x="38" y="132" fill="#e2e8f0" font-size="11">PATCH /api/projects/:id</text>
+
+    <circle cx="24" cy="150" r="7" fill="#ef4444"/>
+    <text x="38" y="154" fill="#e2e8f0" font-size="11">DELETE /api/projects/:id</text>
+
+    <text x="16" y="178" fill="#94a3b8" font-size="10" font-style="italic">files</text>
+
+    <circle cx="24" cy="196" r="7" fill="#3b82f6"/>
+    <text x="38" y="200" fill="#e2e8f0" font-size="11">GET /api/projects/:id/files</text>
+
+    <circle cx="24" cy="218" r="7" fill="#22c55e"/>
+    <text x="38" y="222" fill="#e2e8f0" font-size="11">POST /api/projects/:id/files</text>
+
+    <circle cx="24" cy="244" r="7" fill="#3b82f6"/>
+    <text x="38" y="248" fill="#e2e8f0" font-size="11">PUT /api/projects/:id/files/:fid/content</text>
+
+    <text x="16" y="272" fill="#94a3b8" font-size="10" font-style="italic">scripts</text>
+
+    <circle cx="24" cy="290" r="7" fill="#3b82f6"/>
+    <text x="38" y="294" fill="#e2e8f0" font-size="11">GET /api/projects/:id/scripts</text>
+
+    <circle cx="24" cy="312" r="7" fill="#22c55e"/>
+    <text x="38" y="316" fill="#e2e8f0" font-size="11">POST /api/projects/:id/scripts</text>
+
+    <circle cx="24" cy="334" r="7" fill="#22c55e"/>
+    <text x="38" y="338" fill="#e2e8f0" font-size="11">POST /api/projects/:id/scripts/:sid/run</text>
+  </g>
+
+  <!-- Profiles -->
+  <g transform="translate(30, 720)">
+    <rect width="280" height="180" rx="12" fill="#1e2330" filter="url(#shadow)"/>
+    <rect width="280" height="6" rx="3" fill="#6366f1"/>
+    <text x="16" y="36" fill="#fff" font-size="14" font-weight="600">👤 Profiles</text>
+
+    <circle cx="24" cy="62" r="7" fill="#3b82f6"/>
+    <text x="38" y="66" fill="#e2e8f0" font-size="11">GET /api/profiles</text>
+
+    <circle cx="24" cy="84" r="7" fill="#22c55e"/>
+    <text x="38" y="88" fill="#e2e8f0" font-size="11">POST /api/profiles</text>
+
+    <circle cx="24" cy="106" r="7" fill="#3b82f6"/>
+    <text x="38" y="110" fill="#e2e8f0" font-size="11">GET /api/profiles/current</text>
+
+    <circle cx="24" cy="128" r="7" fill="#f59e0b"/>
+    <text x="38" y="132" fill="#e2e8f0" font-size="11">PUT /api/profiles/current</text>
+
+    <circle cx="24" cy="154" r="7" fill="#ef4444"/>
+    <text x="38" y="158" fill="#e2e8f0" font-size="11">DELETE /api/profiles/:id</text>
+
+    <circle cx="24" cy="180" r="7" fill="#22c55e"/>
+    <text x="38" y="184" fill="#e2e8f0" font-size="11">POST /api/profiles/:id/restore</text>
+  </g>
+
+  <!-- Toolbox -->
+  <g transform="translate(330, 920)">
+    <rect width="280" height="150" rx="12" fill="#1e2330" filter="url(#shadow)"/>
+    <rect width="280" height="6" rx="3" fill="#84cc16"/>
+    <text x="16" y="36" fill="#fff" font-size="14" font-weight="600">🧰 Toolbox</text>
+
+    <circle cx="24" cy="62" r="7" fill="#3b82f6"/>
+    <text x="38" y="66" fill="#e2e8f0" font-size="11">GET /api/toolbox/tools</text>
+
+    <circle cx="24" cy="84" r="7" fill="#3b82f6"/>
+    <text x="38" y="88" fill="#e2e8f0" font-size="11">GET /api/toolbox/builtin-tools</text>
+
+    <circle cx="24" cy="106" r="7" fill="#f59e0b"/>
+    <text x="38" y="110" fill="#e2e8f0" font-size="11">PUT /api/toolbox/builtin-tools</text>
+
+    <circle cx="24" cy="128" r="7" fill="#3b82f6"/>
+    <text x="38" y="132" fill="#e2e8f0" font-size="11">GET /api/infrastructure</text>
+
+    <circle cx="24" cy="154" r="7" fill="#f59e0b"/>
+    <text x="38" y="158" fill="#e2e8f0" font-size="11">PUT /api/infrastructure</text>
+  </g>
+
+  <!-- Agents -->
+  <g transform="translate(630, 830)">
+    <rect width="280" height="100" rx="12" fill="#1e2330" filter="url(#shadow)"/>
+    <rect width="280" height="6" rx="3" fill="#f472b6"/>
+    <text x="16" y="36" fill="#fff" font-size="14" font-weight="600">🤖 Agents</text>
+
+    <circle cx="24" cy="62" r="7" fill="#3b82f6"/>
+    <text x="38" y="66" fill="#e2e8f0" font-size="11">GET /api/agents</text>
+
+    <circle cx="24" cy="84" r="7" fill="#3b82f6"/>
+    <text x="38" y="88" fill="#e2e8f0" font-size="11">GET /api/agents/ollama-models</text>
+  </g>
+
+  <!-- VPN -->
+  <g transform="translate(930, 930)">
+    <rect width="280" height="100" rx="12" fill="#1e2330" filter="url(#shadow)"/>
+    <rect width="280" height="6" rx="3" fill="#0ea5e9"/>
+    <text x="16" y="36" fill="#fff" font-size="14" font-weight="600">🔒 VPN Gateway</text>
+
+    <circle cx="24" cy="62" r="7" fill="#3b82f6"/>
+    <text x="38" y="66" fill="#e2e8f0" font-size="11">GET /api/vpn-gateway/proxy</text>
+
+    <circle cx="24" cy="84" r="7" fill="#f59e0b"/>
+    <text x="38" y="88" fill="#e2e8f0" font-size="11">PUT /api/vpn-gateway/proxy</text>
+  </g>
+
+  <!-- Screenshots & Media -->
+  <g transform="translate(1230, 110)">
+    <rect width="140" height="200" rx="12" fill="#1e2330" filter="url(#shadow)"/>
+    <rect width="140" height="6" rx="3" fill="#fb923c"/>
+    <text x="16" y="36" fill="#fff" font-size="14" font-weight="600">📸 Screenshots</text>
+
+    <circle cx="24" cy="62" r="7" fill="#22c55e"/>
+    <text x="38" y="66" fill="#e2e8f0" font-size="11">POST /api/screenshots</text>
+
+    <circle cx="24" cy="84" r="7" fill="#3b82f6"/>
+    <text x="38" y="88" fill="#e2e8f0" font-size="11">GET /api/screenshots</text>
+
+    <circle cx="24" cy="106" r="7" fill="#3b82f6"/>
+    <text x="38" y="110" fill="#e2e8f0" font-size="11">GET /api/screenshots/:id/thumb</text>
+
+    <circle cx="24" cy="128" r="7" fill="#3b82f6"/>
+    <text x="38" y="132" fill="#e2e8f0" font-size="11">GET /api/screenshots/:id/download</text>
+
+    <circle cx="24" cy="154" r="7" fill="#ef4444"/>
+    <text x="38" y="158" fill="#e2e8f0" font-size="11">DELETE /api/screenshots/:id</text>
+  </g>
+
+  <!-- Bonobo UI -->
+  <g transform="translate(1230, 330)">
+    <rect width="140" height="100" rx="12" fill="#1e2330" filter="url(#shadow)"/>
+    <rect width="140" height="6" rx="3" fill="#a78bfa"/>
+    <text x="16" y="36" fill="#fff" font-size="14" font-weight="600">🎨 Bonobo UI</text>
+
+    <circle cx="24" cy="62" r="7" fill="#3b82f6"/>
+    <text x="38" y="66" fill="#e2e8f0" font-size="11">GET /api/bonobo-ui/releases</text>
+
+    <circle cx="24" cy="84" r="7" fill="#3b82f6"/>
+    <text x="38" y="88" fill="#e2e8f0" font-size="11">GET /api/bonobo-ui/asset/:tag/*</text>
+  </g>
+
+  <!-- WebSocket Section -->
+  <g transform="translate(30, 920)">
+    <rect width="1340" height="120" rx="12" fill="#1e2330" filter="url(#shadow)"/>
+    <rect width="1340" height="6" rx="3" fill="#ef4444"/>
+    <text x="16" y="36" fill="#fff" font-size="14" font-weight="600">🔴 WebSocket Endpoints</text>
+
+    <text x="16" y="62" fill="#94a3b8" font-size="11">/ws/terminal/:convId</text>
+    <text x="16" y="76" fill="#64748b" font-size="10">Terminal I/O — bridges xterm.js with Bun PTY</text>
+
+    <text x="500" y="62" fill="#94a3b8" font-size="11">/ws/approval/:convId</text>
+    <text x="500" y="76" fill="#64748b" font-size="10">Tool approval flow — user approves/denies tool calls</text>
+  </g>
+
+  <!-- Public Endpoints -->
+  <g transform="translate(30, 1060)">
+    <rect width="1340" height="80" rx="12" fill="#1e2330" filter="url(#shadow)"/>
+    <rect width="1340" height="6" rx="3" fill="#22c55e"/>
+    <text x="16" y="36" fill="#fff" font-size="14" font-weight="600">🔓 Public Endpoints (No Auth)</text>
+
+    <text x="16" y="62" fill="#94a3b8" font-size="11">GET /health — GET /api/llama/config — GET /api/bonobo-ui/asset/*</text>
+  </g>
+
+  <!-- CLI Tools -->
+  <g transform="translate(30, 1160)">
+    <rect width="1340" height="140" rx="12" fill="#1e2330" filter="url(#shadow)"/>
+    <rect width="1340" height="6" rx="3" fill="#38bdf8"/>
+    <text x="16" y="36" fill="#fff" font-size="14" font-weight="600">⌨️ CLI Tools</text>
+
+    <circle cx="24" cy="62" r="7" fill="#3b82f6"/>
+    <text x="38" y="66" fill="#e2e8f0" font-size="11">GET /api/system/cli-tools</text>
+
+    <circle cx="24" cy="84" r="7" fill="#22c55e"/>
+    <text x="38" y="88" fill="#e2e8f0" font-size="11">POST /api/system/cli-tools/refresh</text>
+
+    <circle cx="24" cy="106" r="7" fill="#3b82f6"/>
+    <text x="38" y="110" fill="#e2e8f0" font-size="11">GET /api/system/cli-tools/sources</text>
+
+    <circle cx="24" cy="128" r="7" fill="#f59e0b"/>
+    <text x="38" y="132" fill="#e2e8f0" font-size="11">PUT /api/system/cli-tools/access-levels/:name</text>
+  </g>
+
+  <!-- Footer -->
+  <text x="700" y="1330" text-anchor="middle" fill="#475569" font-size="11">Bonobo Terminal Toolbox API • 60+ endpoints • Bun + Hono</text>
+</svg>

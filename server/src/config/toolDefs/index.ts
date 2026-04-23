@@ -35,3 +35,15 @@ export const MCP_TOOLS = data.mcp;
 export const KNOWLEDGE_TOOLS = data.knowledge;
 export const SUB_AGENT_TOOLS = data.subAgent;
 export const RESEARCH_AGENT_TOOLS = data.researchAgent;
+
+const _ALL_GROUPS: (ToolDefinition[] | undefined)[] = [
+  CORE_TOOL_DEFINITIONS, MEMORY_TOOLS, RUN_CODE_TOOLS, META_TOOLS,
+  CODE_SEARCH_TOOLS, WEB_TOOLS, TOOL_RESULT_TOOLS, DOWNLOAD_TOOLS,
+  DEVIANTART_TOOLS, YOUTUBE_TOOLS, SSH_TOOLS, SYSTEM_INFO_TOOLS,
+  LLAMA_UPDATE_TOOLS, BROWSER_TOOLS, VIDEO_TOOLS, DIAGRAM_TOOLS,
+  MCP_TOOLS, KNOWLEDGE_TOOLS, SUB_AGENT_TOOLS, RESEARCH_AGENT_TOOLS,
+];
+export const ALL_TOOL_DEFINITIONS: ToolDefinition[] =
+  _ALL_GROUPS.filter((g): g is ToolDefinition[] => Array.isArray(g))
+             .flat()
+             .filter((t, i, arr) => arr.findIndex((x) => x.name === t.name) === i);

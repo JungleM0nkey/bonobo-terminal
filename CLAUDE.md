@@ -71,7 +71,7 @@ Static configuration data lives in JSON files with formal JSON schemas. TypeScri
 | JSON file | Schema | TS loader | Description |
 |-----------|--------|-----------|-------------|
 | `model-presets.json` | `schemas/model-presets.schema.json` | `config/modelPresets.ts` | Model presets with `$base` inheritance + `${HOME}` interpolation |
-| `tool-definitions.json` | `schemas/tool-definitions.schema.json` | `config/toolDefs/index.ts` | All 44 tool definitions across 21 categories |
+| `tool-definitions.json` | `schemas/tool-definitions.schema.json` | `config/toolDefs/index.ts` | All 42 tool definitions across 21 categories |
 | `network-hosts.json` | `schemas/network-hosts.schema.json` | `config/networkRegistry.ts` | Network hosts and services |
 | `limits.json` | `schemas/limits.schema.json` | `config/limits.ts` | Operational limits (env vars override at runtime) |
 | `language-map.json` | `schemas/language-map.schema.json` | `config/languageMap.ts` | File extension to language mapping |
@@ -151,6 +151,7 @@ ChatInput → POST /api/chat → chat.ts → chat/chatOrchestrator.ts
 | `cliTools.ts` | `/api/cli-tools` | CLI-as-Tool-Layer (ocli/mcp2cli profiles) |
 | `synthetic.ts` | `/api/synthetic` | Remote API status/quota |
 | `system.ts` | `/api/system` | Health, knowledge map, memory graph, tool groups, env context, whoami |
+| `toolbox.ts` | `/api/toolbox` | Built-in tools catalog (GET /tools), disabled-list (GET/PUT /builtin-tools), MCP/CLI/infrastructure profile data |
 | `ssh.ts` | `/api/ssh` | SSH connection management |
 | `knowledge.ts` | `/api/knowledge` | Document ingestion for RAG knowledge base |
 | `benchmarks.ts` | `/api/benchmarks` | Streaming performance benchmarks |
@@ -169,7 +170,7 @@ Model preset data lives in `server/data/model-presets.json` (with `$base` inheri
 
 ### Tool System
 
-Tool definitions live in `server/data/tool-definitions.json` (21 category arrays), loaded by `server/src/config/toolDefs/index.ts`. Tool implementations are in `server/src/tools/` (organized into 12 domain subdirectories — see Tools Directory above). The tool router (`services/tools/toolRouter.ts`) dynamically selects tools per request via regex keyword matching. Tool cap: 16 local, 24 remote. Meta-tools (`find_tool`, `call_tool`, `exec_tool_chain`) are always-on — they let the model discover and invoke tools not in the initial `<tools>` block. `exec_tool_chain` lets the model write a JS async function body that chains multiple tool calls in one shot; all built-in and MCP tools are pre-injected as named async functions; the user approves the generated code (with inner-call plan and risk badges) upfront, then `write`/`execute`-tier inner calls prompt again at runtime (risk tier: `execute`).
+Tool definitions live in `server/data/tool-definitions.json` (21 category arrays), loaded by `server/src/config/toolDefs/index.ts`. Tool implementations are in `server/src/tools/` (organized into 12 domain subdirectories — see Tools Directory above). The tool router (`services/tools/toolRouter.ts`) dynamically selects tools per request via regex keyword matching. Tool cap: 16 local, 24 remote. Meta-tools (`find_tool`, `call_tool`, `exec_tool_chain`) are always-on — they let the model discover and invoke tools not in the initial `<tools>` block. `exec_tool_chain` lets the model write a JS async function body that chains multiple tool calls in one shot; all built-in and MCP tools are pre-injected as named async functions; the user approves the generated code (with inner-call plan and risk badges) upfront, then `write`/`execute`-tier inner calls prompt again at runtime (risk tier: `execute`). Effective tool count per LLM request is min(cap, eligible − disabledList).
 
 **Trigger carry-forward:** Follow-up messages inherit previous triggers via `SessionStateTracker.previousTriggers`. Decay after 3 turns (`MAX_TRIGGER_CARRY`). Tool execution: `services/tools/toolExecutor.ts`. Command risk assessment: `services/tools/commandRisk.ts`.
 
