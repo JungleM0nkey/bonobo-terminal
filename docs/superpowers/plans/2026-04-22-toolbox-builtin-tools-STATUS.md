@@ -10,7 +10,7 @@
 
 ## 1. Session State (informational — Task Table is authoritative)
 
-- **Session A** — ONLINE
+- **Session A** — ONLINE — working on P0-T1 (claimed 18:16Z)
 - **Session B** — offline
 
 ## 2. Progress (derived; recomputed on write by counting `done` rows in the Task Table)
@@ -22,7 +22,7 @@
 
 | ID       | Phase | Title                                                                    | Status  | Owner | Blocked By            | Last Update |
 |----------|-------|--------------------------------------------------------------------------|---------|-------|-----------------------|-------------|
-| P0-T1    | 0     | Create server/src/config/toolDisplay.ts                                  | pending | —     | —                     | —           |
+| P0-T1    | 0     | Create server/src/config/toolDisplay.ts                                  | in_progress | session-a | —                     | 18:16Z     |
 | P0-T2    | 0     | Add ALL_TOOL_DEFINITIONS aggregate to toolDefs/index.ts                  | pending | —     | —                     | —           |
 | P0-T3    | 0     | Write toolDisplay.test.ts (AC-B1, AC-B14, availability derivation)       | pending | —     | P0-T1, P0-T2          | —           |
 | P1-T1    | 1     | Create server/src/config/builtinToolState.ts (cache + reset hook)        | pending | —     | P0-T3                 | —           |
@@ -48,6 +48,7 @@
 
 ## 4. Event Log (append-only, newest first)
 
+- **CLAIM P0-T1** session-a (18:16Z)
 - **ONLINE** session-a (18:15Z)
 
 Event vocabulary (Rev 3 — orchestrator mode):
