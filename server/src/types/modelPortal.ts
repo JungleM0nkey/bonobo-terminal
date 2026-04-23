@@ -6,12 +6,12 @@
 /**
  * A preset auto-created when an HF model is installed.
  *
- * NOTE: This shape reflects the current hf-presets.json on-disk format used
- * by the existing hfPresets route + modelPresets loader. The HF Model Portal
- * v2 plan specifies a different canonical shape (with `name`, `provider`,
- * `tags`, `createdAt`, `vision`, etc.) that will replace this during later
- * migration tasks. Both shapes are intentionally kept distinct here until
- * that migration is complete.
+ * Mirrors the subset of `ModelPreset` fields persisted to hf-presets.json for
+ * runtime-downloaded models. The two shapes are intentionally structurally
+ * compatible (ModelPreset extends this with remote-API and launch-tuning
+ * fields not relevant to auto-installed local models) so the loader in
+ * `config/modelPresets.ts` can widen an HFPreset into a ModelPreset with just
+ * `{ ...p, remote: false }`.
  */
 export interface HFPreset {
   id: string;

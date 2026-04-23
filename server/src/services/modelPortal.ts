@@ -876,7 +876,7 @@ async function verifyFileSha256(filePath: string, expected: string): Promise<boo
  *
  *  If ever revisited, couple with a one-shot migration of `hf-presets.json`
  *  (id rewrite), `installed_models.preset_id`, and `preset-overrides.json`
- *  keys — same shape as deferred item #5's canonical-preset migration. */
+ *  keys so none of the three desync. */
 function presetIdFor(repoId: string, filename: string): string {
   const cleaned = `${repoId}-${filename}`.toLowerCase().replace(/[^a-z0-9]+/g, "-");
   return `hf-${cleaned}`.replace(/-+/g, "-").replace(/^-|-$/g, "");
