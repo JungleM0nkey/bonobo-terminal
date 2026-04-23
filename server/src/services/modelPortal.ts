@@ -855,6 +855,28 @@ async function verifyFileSha256(filePath: string, expected: string): Promise<boo
   return actual.toLowerCase() === expected.toLowerCase();
 }
 
+/** Generate a stable, deterministic preset id for a (repoId, filename) pair.
+ *
+ *  Known cosmetic defect: when both repoId and filename contain "GGUF"
+ *  (common case — e.g. `unsloth/Qwen3-8B-GGUF` + `Qwen3-8B-Q4_K_M.gguf`),
+ *  the resulting id has the slug token "gguf" twice:
+ *    hf-unsloth-qwen3-8b-gguf-qwen3-8b-q4-k-m-gguf
+ *
+ *  Left as-is deliberately (deferred item #13 — filed as "Low — polish"):
+ *    - The id is never rendered in the UI; users don't see it.
+ *    - presetIdFor is a stability contract. `hf-presets.json` entries,
+ *      `installed_models.preset_id`, and `preset-overrides.json` keys all
+ *      key on the exact output. The Update button (commit 60ed61d) relies
+ *      on this invariant: a given (repoId, filename) must produce the same
+ *      id across sessions / upgrades / commit-sha bumps.
+ *    - Any dedup strategy (strip trailing -gguf, de-duplicate adjacent
+ *      slug tokens, etc.) would shift existing users' preset ids and
+ *      orphan their `preset-overrides.json` tuning settings without a
+ *      data migration. Not worth the risk for a cosmetic issue.
+ *
+ *  If ever revisited, couple with a one-shot migration of `hf-presets.json`
+ *  (id rewrite), `installed_models.preset_id`, and `preset-overrides.json`
+ *  keys — same shape as deferred item #5's canonical-preset migration. */
 function presetIdFor(repoId: string, filename: string): string {
   const cleaned = `${repoId}-${filename}`.toLowerCase().replace(/[^a-z0-9]+/g, "-");
   return `hf-${cleaned}`.replace(/-+/g, "-").replace(/^-|-$/g, "");
