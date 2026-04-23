@@ -21,4 +21,5 @@ export {
   KNOWLEDGE_TOOLS,
   SUB_AGENT_TOOLS,
   RESEARCH_AGENT_TOOLS,
+  ALL_TOOL_DEFINITIONS,
 } from "./toolDefs/index.js";

@@ -1,0 +1,63 @@
+.card {
+  background: light-dark(
+    var(--bonobo-color-white),
+    var(--bonobo-color-dark-7)
+  );
+  padding: 6px 10px;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.chevron {
+  display: flex;
+  align-items: center;
+  color: var(--bonobo-color-dimmed);
+  transition: transform 80ms ease;
+  flex-shrink: 0;
+
+  &[data-open] {
+    transform: rotate(90deg);
+  }
+}
+
+.label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--bonobo-color-text);
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.count {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--bonobo-color-dimmed);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-top: 6px;
+  background: var(--bonobo-color-border);
+  border: var(--border-default);
+}
+
+.row {
+  background: light-dark(
+    var(--bonobo-color-dark-0),
+    color-mix(in srgb, var(--bonobo-color-dark-7) 70%, var(--bonobo-color-dark-8))
+  );
+}
