@@ -10,6 +10,9 @@ server/data/preset-overrides.json
 server/data/downloads.json
 server/data/config-profiles.json
 server/data/profile-access.json
+server/data/builtin-tools.json
+server/data/mcp-sources.json
+server/data/infrastructure.json
 server/data/*.bak
 server/src/data/
 server/node_modules/
