@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import {
-  Button, Divider, Loader, ScrollArea, Select, SquareToggle, Stack, Text, TextInput,
+  Button, Divider, Loader, ScrollArea, Select, SquareToggle, Stack, Text, TextInput, Tooltip,
 } from "@bonobo/ui";
 import { useModelsStore } from "../../stores/modelsStore.js";
 import { useVram } from "../../hooks/useVram.js";
@@ -241,9 +241,19 @@ function FacetSidebar({
 
   return (
     <div className={classes.sidebar}>
-      <Text className={classes.vramReadout}>
-        VRAM free: {freeVramMB != null ? `${(freeVramMB / 1024).toFixed(1)} GB` : "—"}
-      </Text>
+      <Tooltip
+        label="Available VRAM. The install-fit indicator (FITS/TIGHT/WON'T FIT) includes a 15% headroom factor so the model leaves room for context and activations."
+        position="top"
+        multiline
+        w={260}
+      >
+        <Text
+          className={classes.vramReadout}
+          aria-label="Available VRAM. The install-fit indicator (FITS/TIGHT/WON'T FIT) includes a 15% headroom factor so the model leaves room for context and activations."
+        >
+          VRAM free: {freeVramMB != null ? `${(freeVramMB / 1024).toFixed(1)} GB` : "—"}
+        </Text>
+      </Tooltip>
 
       {active && (
         <button type="button" className={classes.clearLink} onClick={onClear}>

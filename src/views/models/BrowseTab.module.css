@@ -35,6 +35,7 @@
 .vramReadout {
   font-size: 11px;
   color: color-mix(in srgb, var(--bonobo-color-text) 60%, transparent);
+  cursor: help;
 }
 
 .facetGroup {
