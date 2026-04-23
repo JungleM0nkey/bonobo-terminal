@@ -83,3 +83,57 @@ describe("POST /api/models/updates/check — array shape contract", () => {
     expect(Array.isArray(body)).toBe(true);
   });
 });
+
+describe("GET /api/models/hf-token/status — object shape contract", () => {
+  // The frontend `TokenStatus` contract is
+  //   { configured: boolean, valid: boolean | null, username: string | null }
+  // Backend used to return `{ set, username?, tier? }`; consumers read
+  // `.configured` / `.valid` and got `undefined` at runtime. Lock the shape
+  // here so it can't silently drift back.
+  //
+  // With no HF_TOKEN set the route takes the unconfigured branch without
+  // touching the network — deterministic for this test.
+  it("returns {configured, valid, username} with correct types when unconfigured", async () => {
+    const prev = process.env.HF_TOKEN;
+    delete process.env.HF_TOKEN;
+    try {
+      const res = await app.request("/api/models/hf-token/status", { headers: authHeaders() });
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as Record<string, unknown>;
+
+      expect(Array.isArray(body)).toBe(false);
+      expect(typeof body).toBe("object");
+      expect(body).not.toBeNull();
+
+      // Required keys present, with the correct primitive shape.
+      expect("configured" in body).toBe(true);
+      expect("valid" in body).toBe(true);
+      expect("username" in body).toBe(true);
+      expect(typeof body.configured).toBe("boolean");
+      expect(body.valid === null || typeof body.valid === "boolean").toBe(true);
+      expect(body.username === null || typeof body.username === "string").toBe(true);
+
+      // Legacy field names must not leak through — drift guards.
+      expect("set" in body).toBe(false);
+      expect("tier" in body).toBe(false);
+
+      // Unconfigured-branch semantics: no token ⇒ configured=false, valid=null,
+      // username=null. This exact triple is what the frontend renders against.
+      expect(body.configured).toBe(false);
+      expect(body.valid).toBeNull();
+      expect(body.username).toBeNull();
+    } finally {
+      if (prev !== undefined) process.env.HF_TOKEN = prev;
+    }
+  });
+});
+
+// GET /api/models/repo/:owner/:repo/tree — shape contract
+//
+// SKIPPED at this layer: the route calls `getRepoTree` which hits the real
+// Hugging Face API. A pure shape test here would require a network mock or
+// a fetch-spy harness, both out of scope for this file. Cluster A of the
+// test-suite reliability roadmap adds fetch-spy unit tests for
+// `getRepoTree` in `server/src/__tests__/services/` that will cover the
+// tree entry shape (rfilename / size / lfs) deterministically without
+// network access. See docs/superpowers/plans/2026-04-23-test-suite-reliability-roadmap.md.
