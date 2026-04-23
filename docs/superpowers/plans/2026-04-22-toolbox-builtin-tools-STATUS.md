@@ -10,7 +10,7 @@
 
 ## 1. Session State (informational — Task Table is authoritative)
 
-- **Session A** — offline
+- **Session A** — ONLINE
 - **Session B** — offline
 
 ## 2. Progress (derived; recomputed on write by counting `done` rows in the Task Table)
@@ -47,6 +47,8 @@
 | P4-T2    | 4     | Token cost badge in ToolSchemaModal metadata row                         | pending | —     | P3-T4                 | —           |
 
 ## 4. Event Log (append-only, newest first)
+
+- **ONLINE** session-a (18:15Z)
 
 Event vocabulary (Rev 3 — orchestrator mode):
 - `ONLINE` / `OFFLINE` / `IDLE` — session lifecycle.
