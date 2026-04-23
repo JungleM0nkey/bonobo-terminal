@@ -1,0 +1,65 @@
+import { describe, it, expect } from "bun:test";
+import {
+  quantFromFilename,
+  detectSplitParts,
+  detectMmprojSibling,
+  vramFitClassifier,
+} from "../../services/modelPortal.js";
+
+describe("modelPortal pure helpers", () => {
+  describe("quantFromFilename", () => {
+    it("extracts common suffixes", () => {
+      expect(quantFromFilename("Qwen3-8B-Q4_K_M.gguf")).toBe("Q4_K_M");
+      expect(quantFromFilename("model-IQ3_XXS.gguf")).toBe("IQ3_XXS");
+      expect(quantFromFilename("m.Q8_0.gguf")).toBe("Q8_0");
+      expect(quantFromFilename("m.MXFP4.gguf")).toBe("MXFP4");
+    });
+    it("returns 'unknown' when no quant suffix present", () => {
+      expect(quantFromFilename("random-name.gguf")).toBe("unknown");
+    });
+  });
+
+  describe("detectSplitParts", () => {
+    it("returns all parts for a split filename", () => {
+      const siblings = [
+        "m-00001-of-00003.gguf",
+        "m-00002-of-00003.gguf",
+        "m-00003-of-00003.gguf",
+        "unrelated.gguf",
+      ];
+      expect(detectSplitParts("m-00001-of-00003.gguf", siblings)).toEqual([
+        "m-00001-of-00003.gguf",
+        "m-00002-of-00003.gguf",
+        "m-00003-of-00003.gguf",
+      ]);
+    });
+    it("returns null for non-split filenames", () => {
+      expect(detectSplitParts("model.gguf", ["model.gguf"])).toBeNull();
+    });
+  });
+
+  describe("detectMmprojSibling", () => {
+    it("finds mmproj companion in sibling list", () => {
+      const siblings = ["model-Q4_K_M.gguf", "mmproj-model-f16.gguf"];
+      expect(detectMmprojSibling(siblings)).toBe("mmproj-model-f16.gguf");
+    });
+    it("returns null when no mmproj present", () => {
+      expect(detectMmprojSibling(["m.gguf", "README.md"])).toBeNull();
+    });
+  });
+
+  describe("vramFitClassifier", () => {
+    it("green when model * 1.15 < freeVram", () => {
+      expect(vramFitClassifier(4_000_000_000, 6_000_000_000)).toBe("green");
+    });
+    it("yellow when model * 1.0 < freeVram but not green", () => {
+      expect(vramFitClassifier(4_000_000_000, 4_200_000_000)).toBe("yellow");
+    });
+    it("red when model * 1.0 >= freeVram", () => {
+      expect(vramFitClassifier(4_000_000_000, 3_000_000_000)).toBe("red");
+    });
+    it("returns 'unknown' when freeVram not detectable", () => {
+      expect(vramFitClassifier(4_000_000_000, null)).toBe("unknown");
+    });
+  });
+});
