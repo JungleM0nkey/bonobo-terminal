@@ -21,10 +21,17 @@ const FloatingChatWindow = lazy(() =>
   import("../chat/FloatingChatWindow").then((m) => ({ default: m.FloatingChatWindow })),
 );
 
+const FloatingScreenshotViewer = lazy(() =>
+  import("../screenshots/FloatingScreenshotViewer").then((m) => ({
+    default: m.FloatingScreenshotViewer,
+  })),
+);
+
 export function AppLayout() {
   const authToken = useSettingsStore((s) => s.authToken);
   const htmlPreviewOpen = useUIStore((s) => s.htmlPreviewContent !== null);
   const floatingChats = useUIStore((s) => s.floatingChatWindows);
+  const screenshotViewerEntry = useUIStore((s) => s.screenshotViewerEntry);
   useLlamaStatus(authToken);
   usePresetSync(authToken);
 
@@ -61,6 +68,11 @@ export function AppLayout() {
           {Array.from(floatingChats.entries()).map(([convId, pos]) => (
             <FloatingChatWindow key={convId} convId={convId} initialPos={pos} />
           ))}
+        </Suspense>
+      )}
+      {screenshotViewerEntry && (
+        <Suspense fallback={null}>
+          <FloatingScreenshotViewer />
         </Suspense>
       )}
 

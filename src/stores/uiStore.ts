@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { ScreenshotEntry } from "@bonobo/ui";
 
 export interface UIStore {
   sidebarOpen: boolean;
@@ -39,6 +40,8 @@ export interface UIStore {
   htmlPreviewContent: { content: string; language: string; sourceId?: string; filename?: string } | null;
   /** Floating chat windows keyed by conversation ID. Value = initial position. */
   floatingChatWindows: Map<string, { left: number; top: number }>;
+  /** Screenshot currently open in the floating viewer (null = closed). */
+  screenshotViewerEntry: ScreenshotEntry | null;
   /** Ghost tab shown in the tab bar while a floating window is being dragged over it. */
   dockGhost: { convId: string; insertIndex: number } | null;
   /** Callback to send text to the active terminal PTY. Set by useTerminal. */
@@ -89,6 +92,8 @@ export interface UIStore {
   closeHtmlPreview: () => void;
   openFloatingChat: (convId: string, pos: { left: number; top: number }) => void;
   closeFloatingChat: (convId: string) => void;
+  openScreenshotViewer: (entry: ScreenshotEntry) => void;
+  closeScreenshotViewer: () => void;
   setDockGhost: (ghost: { convId: string; insertIndex: number } | null) => void;
   signalMemorySaved: () => void;
   signalMessageComplete: () => void;
@@ -132,6 +137,7 @@ export const useUIStore = create<UIStore>()(
     diagramPanelSvg: null,
     htmlPreviewContent: null,
     floatingChatWindows: new Map(),
+    screenshotViewerEntry: null,
     dockGhost: null,
     sendToTerminal: null,
     memorySavedSeq: 0,
@@ -208,6 +214,8 @@ export const useUIStore = create<UIStore>()(
         next.delete(convId);
         return { floatingChatWindows: next };
       }),
+    openScreenshotViewer: (entry) => set({ screenshotViewerEntry: entry }),
+    closeScreenshotViewer: () => set({ screenshotViewerEntry: null }),
     setDockGhost: (ghost) => set({ dockGhost: ghost }),
     signalMemorySaved: () => set((s) => ({ memorySavedSeq: s.memorySavedSeq + 1 })),
     signalMessageComplete: () => set((s) => ({ messageCompleteSeq: s.messageCompleteSeq + 1 })),
