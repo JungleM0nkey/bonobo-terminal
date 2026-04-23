@@ -24,6 +24,14 @@
   overflow: hidden !important;
 }
 
+/* Match the left ChatTabBar height (35px) so both tab strips align.
+   The @bonobo/ui PanelTabs.List has a shorter default; bump it via
+   the library's hashed module class. */
+.tabsWrapper [class*="_list_"] {
+  min-height: 35px;
+  box-sizing: border-box;
+}
+
 /* Add breathing room between the tab icon and its label. The library's
    inline-flex tab has no gap and the icon span has no margin, so the
    two render flush together. */

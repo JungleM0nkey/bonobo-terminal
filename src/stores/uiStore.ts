@@ -1,11 +1,29 @@
 import { create } from "zustand";
+import { persist } from "zustand/middleware";
 import type { ScreenshotEntry } from "@bonobo/ui";
+
+export type SettingsTab = "local" | "remote" | "toolbox" | "agents" | "kb" | "general";
+
+const SETTINGS_TAB_VALUES: readonly SettingsTab[] = [
+  "local",
+  "remote",
+  "toolbox",
+  "agents",
+  "kb",
+  "general",
+];
+
+export function isSettingsTab(value: unknown): value is SettingsTab {
+  return typeof value === "string" && (SETTINGS_TAB_VALUES as readonly string[]).includes(value);
+}
 
 export interface UIStore {
   sidebarOpen: boolean;
   settingsOpen: boolean;
   /** Tab to activate when settings drawer opens (consumed once). */
   settingsRequestedTab: string | null;
+  /** Persisted last-selected settings tab (restored across app restarts). */
+  lastSettingsTab: SettingsTab;
   streamingConversations: Set<string>;
   /** Global toast message shown in the chat window. */
   toastMessage: string | null;
@@ -62,6 +80,7 @@ export interface UIStore {
   toggleSidebar: () => void;
   toggleSettings: () => void;
   openSettingsTab: (tab: string) => void;
+  setLastSettingsTab: (tab: SettingsTab) => void;
   toggleResources: () => void;
   setStreaming: (conversationId: string, streaming: boolean) => void;
   setActiveTools: (tools: string[]) => void;
@@ -109,10 +128,12 @@ export interface UIStore {
 }
 
 export const useUIStore = create<UIStore>()(
-  (set) => ({
+  persist(
+    (set) => ({
     sidebarOpen: false,
     settingsOpen: false,
     settingsRequestedTab: null,
+    lastSettingsTab: "local",
     toastMessage: null,
     streamingConversations: new Set<string>(),
     activeTools: [],
@@ -154,6 +175,7 @@ export const useUIStore = create<UIStore>()(
     toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
     toggleSettings: () => set((s) => ({ settingsOpen: !s.settingsOpen })),
     openSettingsTab: (tab) => set({ settingsOpen: true, settingsRequestedTab: tab }),
+    setLastSettingsTab: (tab) => set({ lastSettingsTab: tab }),
     toggleResources: () => set((s) => ({ resourcesOpen: !s.resourcesOpen })),
     setStreaming: (conversationId, streaming) =>
       set((s) => {
@@ -228,5 +250,15 @@ export const useUIStore = create<UIStore>()(
     setSendToTerminal: (fn) => set({ sendToTerminal: fn }),
     signalProjectsUpdated: () => set((s) => ({ projectsUpdatedSeq: s.projectsUpdatedSeq + 1 })),
     signalScrollToBottom: () => set((s) => ({ scrollToBottomSeq: s.scrollToBottomSeq + 1 })),
-  })
+  }),
+    {
+      name: "bonobo.ui.v1",
+      partialize: (state) => ({ lastSettingsTab: state.lastSettingsTab }),
+      onRehydrateStorage: () => (state) => {
+        if (state && !isSettingsTab(state.lastSettingsTab)) {
+          state.lastSettingsTab = "local";
+        }
+      },
+    },
+  )
 );

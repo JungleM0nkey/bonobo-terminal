@@ -1,11 +1,11 @@
 import { type MutableRefObject, useCallback, useEffect, useRef, useState } from "react";
-import { ActionIcon, Group, Text, Tooltip } from "@bonobo/ui";
-import { IconCamera, IconFolderShare } from "@tabler/icons-react";
-import { useScreenshots } from "../../hooks/useScreenshots";
-import type { ScreenshotEntry } from "../../services/screenshotService";
-import { exportScreenshotsToFolder } from "../../services/screenshotService";
+import { Group, Text } from "@bonobo/ui";
+import { IconCamera } from "@tabler/icons-react";
+import { useScreenshots } from "../../hooks/useScreenshots.js";
+import type { ScreenshotEntry } from "../../services/screenshotService.js";
+import { exportScreenshotsToFolder } from "../../services/screenshotService.js";
 import { formatBytes, Scrollbar } from "@bonobo/ui";
-import { ScreenshotItemRow } from "./ScreenshotItem";
+import { ScreenshotItemRow } from "./ScreenshotItem.js";
 import classes from "./ScreenshotsView.module.css";
 import { useUIStore } from "../../stores/uiStore.js";
 
@@ -128,18 +128,6 @@ export function ScreenshotsView({ onRefreshRef, onHandleRef, onCountChange }: Pr
               </>
             )}
           </Group>
-          <Tooltip label="Export all to folder">
-            <ActionIcon
-              variant="subtle"
-              size="sm"
-              color="teal"
-              onClick={handleExportAll}
-              disabled={!!exportProgress}
-              aria-label="Export all screenshots"
-            >
-              <IconFolderShare size={14} />
-            </ActionIcon>
-          </Tooltip>
         </div>
       )}
       <Scrollbar className={classes.list}>

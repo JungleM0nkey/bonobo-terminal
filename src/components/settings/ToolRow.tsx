@@ -1,5 +1,6 @@
 import { SquareToggle } from "@bonobo/ui";
 import { IconLock } from "@tabler/icons-react";
+import { AVAIL_LABELS } from "./toolLabels.js";
 import classes from "./ToolRow.module.css";
 
 type Availability = "always" | "triggered" | "conditional" | "discoverable";
@@ -34,13 +35,6 @@ const RISK_LABELS: Record<EnrichedTool["riskTier"], string> = {
   destructive: "D",
 };
 
-const AVAIL_LABELS: Record<string, string> = {
-  always: "always",
-  triggered: "triggered",
-  conditional: "cond.",
-  discoverable: "disc.",
-};
-
 export function ToolRow({ tool, activeTriggers, onClick, onToggleEnable, isPending, toggleErrors }: ToolRowProps) {
   const isTriggerActive = tool.triggerKeywords.some((kw) => activeTriggers.includes(kw));
   const error = toggleErrors?.get(tool.name);
@@ -66,8 +60,6 @@ export function ToolRow({ tool, activeTriggers, onClick, onToggleEnable, isPendi
       </div>
 
       <div className={classes.badges}>
-        <span className={classes.categoryBadge}>{tool.categoryLabel}</span>
-
         <span className={`${classes.riskBadge} ${classes[`risk${tool.riskTier.charAt(0).toUpperCase() + tool.riskTier.slice(1)}`]}`}>
           {RISK_LABELS[tool.riskTier]}
         </span>

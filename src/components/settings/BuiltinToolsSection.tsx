@@ -1,12 +1,88 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { TextInput } from "@bonobo/ui";
-import { IconSearch } from "@tabler/icons-react";
-import { apiFetch } from "../../services/api";
-import { SettingBlock } from "./SettingSection";
-import { ToolCategoryCard } from "./ToolCategoryCard";
-import { ToolSchemaModal } from "./ToolSchemaModal";
-import type { EnrichedTool } from "./ToolRow";
+import { IconSearch, IconTools } from "@tabler/icons-react";
+import { apiFetch } from "../../services/api.js";
+import { SettingSection } from "./SettingSection.js";
+import { ToolCategoryCard } from "./ToolCategoryCard.js";
+import { ToolSchemaModal } from "./ToolSchemaModal.js";
+import type { EnrichedTool } from "./ToolRow.js";
 import classes from "./BuiltinToolsSection.module.css";
+
+/**
+ * Collapsible search filter — starts as an 18px icon button (matches
+ * `.headerAddBtn` size), expands to a compact terminal-variant TextInput
+ * on click/focus. Collapses back when blurred with an empty value.
+ * Escape clears + collapses.
+ */
+interface CollapsibleFilterProps {
+  value: string;
+  onChange: (value: string) => void;
+}
+
+function CollapsibleFilter({ value, onChange }: CollapsibleFilterProps) {
+  const [expanded, setExpanded] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const hasValue = value.trim().length > 0;
+  const isExpanded = expanded || hasValue;
+
+  const handleIconClick = () => {
+    setExpanded(true);
+    // Focus on next tick so the input has mounted/expanded
+    requestAnimationFrame(() => inputRef.current?.focus());
+  };
+
+  const handleBlur = () => {
+    if (!hasValue) setExpanded(false);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Escape") {
+      // Stop the event at the DOM level BEFORE anyone else (incl. the
+      // @bonobo/ui Drawer's document-level keydown listener) sees it.
+      // `e.preventDefault()` + React's `e.stopPropagation()` only stop
+      // React's synthetic chain — the Drawer listens on `document`, so it
+      // still fires and closes the drawer unless we halt the native event.
+      e.nativeEvent.stopImmediatePropagation();
+      e.preventDefault();
+      e.stopPropagation();
+      onChange("");
+      setExpanded(false);
+      inputRef.current?.blur();
+    }
+  };
+
+  return (
+    <div
+      className={classes.filterWrap}
+      data-expanded={isExpanded || undefined}
+    >
+      {!isExpanded && (
+        <button
+          type="button"
+          className={classes.filterIconBtn}
+          onClick={handleIconClick}
+          title="Filter tools"
+          aria-label="Filter tools"
+        >
+          <IconSearch size={12} />
+        </button>
+      )}
+      <div className={classes.filterInputSlot}>
+        <TextInput
+          ref={inputRef}
+          variant="terminal"
+          leftSection={<IconSearch size={12} />}
+          placeholder="filter tools..."
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          onBlur={handleBlur}
+          onKeyDown={handleKeyDown}
+        />
+      </div>
+    </div>
+  );
+}
 
 interface ToolCategoryMeta {
   id: string;
@@ -47,20 +123,20 @@ export function BuiltinToolsSection({ activeTriggers = [], refreshKey }: Builtin
       }
       const data = (await res.json()) as ToolCatalogResponse;
       setCatalog(data);
-      setExpandedCategories(new Set(data.categories.map((c) => c.id)));
+      setExpandedCategories(new Set());
       setFetchState("ready");
     } catch {
       setFetchState("error");
     }
   }, []);
 
+  // Single effect covers both mount AND parent-triggered refresh (via
+  // `refreshKey`). React de-dupes by dep array, so this fires once on mount
+  // and again whenever `refreshKey` or `fetchCatalog` changes — no double
+  // fetch on first render.
   useEffect(() => {
     fetchCatalog();
-  }, [fetchCatalog]);
-
-  useEffect(() => {
-    fetchCatalog();
-  }, [refreshKey]);
+  }, [fetchCatalog, refreshKey]);
 
   useEffect(() => {
     const handleVisibilityChange = () => {
@@ -92,8 +168,8 @@ export function BuiltinToolsSection({ activeTriggers = [], refreshKey }: Builtin
     return { ...catalog, tools };
   }, [catalog, filterQuery]);
 
-  const handleFilterChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setFilterQuery(e.target.value);
+  const handleFilterChange = (next: string) => {
+    setFilterQuery(next);
   };
 
   const toggleCategory = (categoryId: string) => {
@@ -122,7 +198,7 @@ export function BuiltinToolsSection({ activeTriggers = [], refreshKey }: Builtin
     else currentDisabled.add(tool.name);
 
     try {
-      const res = await fetch("/api/toolbox/builtin-tools", {
+      const res = await apiFetch("/api/toolbox/builtin-tools", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ builtinTools: [...currentDisabled] }),
@@ -175,17 +251,11 @@ export function BuiltinToolsSection({ activeTriggers = [], refreshKey }: Builtin
   const hasAnyTools = categoriesWithTools.some((c) => c.tools.length > 0);
 
   return (
-    <>
-      <SettingBlock>
-        <TextInput
-          variant="terminal"
-          leftSection={<IconSearch size={14} />}
-          placeholder="filter tools..."
-          value={filterQuery}
-          onChange={handleFilterChange}
-        />
-      </SettingBlock>
-
+    <SettingSection
+      icon={<IconTools size={12} />}
+      title="Built-in Tools"
+      action={<CollapsibleFilter value={filterQuery} onChange={handleFilterChange} />}
+    >
       {fetchState === "loading" && (
         <div className={classes.skeletonList}>
           <div className={classes.skeletonCard} />
@@ -235,6 +305,6 @@ export function BuiltinToolsSection({ activeTriggers = [], refreshKey }: Builtin
         tools={catalog?.tools ?? []}
         onClose={() => setSelectedToolName(null)}
       />
-    </>
+    </SettingSection>
   );
 }
