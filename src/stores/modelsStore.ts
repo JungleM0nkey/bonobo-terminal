@@ -196,7 +196,10 @@ export const useModelsStore = create<ModelsStore>()((set, get) => ({
         return { activeDownloads: next };
       });
 
-      // Open SSE stream
+      // Open SSE stream. The onCleanup hook below is the single source of
+      // truth for removing the sseCtrls entry — onComplete/onError no longer
+      // do it themselves (keeps the cleanup surface in one place and guarantees
+      // entries don't leak if the fetch aborts before any SSE frame arrives).
       const ctrl = apiStreamProgress(bundleId, {
         onProgress: (progress) => {
           set((s) => {
@@ -218,7 +221,6 @@ export const useModelsStore = create<ModelsStore>()((set, get) => ({
             next.set(bundleId, progress);
             return { activeDownloads: next };
           });
-          sseCtrls.delete(bundleId);
           // Refresh installed list after a short tick so the DB write completes
           setTimeout(() => {
             void get().loadInstalled();
@@ -239,6 +241,8 @@ export const useModelsStore = create<ModelsStore>()((set, get) => ({
             next.set(bundleId, { ...existing, ...progress, status: "error", error });
             return { activeDownloads: next };
           });
+        },
+        onCleanup: () => {
           sseCtrls.delete(bundleId);
         },
       });

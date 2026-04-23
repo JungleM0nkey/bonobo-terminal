@@ -182,6 +182,14 @@ export interface ProgressCallbacks {
   onVerifying: (progress: DownloadProgress) => void;
   onComplete: (progress: DownloadProgress) => void;
   onError: (error: string, progress?: DownloadProgress) => void;
+  /**
+   * Fires EXACTLY ONCE when the stream is definitively done, regardless of
+   * whether it ended via complete/error/abort/network-failure. Store owners
+   * hang their sseCtrls-map cleanup off this hook so the Map entry doesn't
+   * leak when a pre-SSE network error short-circuits before any terminal
+   * event frame arrives.
+   */
+  onCleanup?: () => void;
 }
 
 /**
@@ -196,6 +204,15 @@ export function apiStreamProgress(
 ): AbortController {
   const controller = new AbortController();
   const token = getAuthToken();
+
+  // Single-shot guard so the cleanup callback can never fire more than once,
+  // even if multiple exit paths race.
+  let cleanedUp = false;
+  const runCleanup = () => {
+    if (cleanedUp) return;
+    cleanedUp = true;
+    callbacks.onCleanup?.();
+  };
 
   fetch(`/api/models/download/${encodeURIComponent(bundleId)}/progress`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -257,8 +274,22 @@ export function apiStreamProgress(
       }
     })
     .catch((err: unknown) => {
+      // Previously the AbortError short-circuit returned WITHOUT firing any
+      // callback, so the store's sseCtrls entry never got cleaned up if the
+      // fetch was aborted before any SSE frame arrived. Now we always run
+      // onCleanup via the finally handler regardless of the catch path.
       if (err instanceof Error && err.name === "AbortError") return;
       callbacks.onError(err instanceof Error ? err.message : "Stream error");
+    })
+    .finally(() => {
+      // Always fire onCleanup exactly once. Covers every exit path:
+      //   - complete frame received
+      //   - error frame received
+      //   - manual abort via cancelDownload
+      //   - pre-SSE network failure (fetch rejected)
+      //   - mid-stream connection reset (done: true without terminal event)
+      //   - non-OK HTTP response
+      runCleanup();
     });
 
   return controller;
