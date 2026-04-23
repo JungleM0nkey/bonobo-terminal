@@ -11,12 +11,14 @@ import {
   deleteMemory,
   isQdrantAvailable,
   getEmbeddingInfo,
+  type ChatMessage,
+} from "../services/knowledge/knowledgeService.js";
+import {
   MAX_FILE_SIZE,
   ALLOWED_EXTENSIONS,
   ALLOWED_NO_EXT,
   getExtension,
-  type ChatMessage,
-} from "../services/knowledge/knowledgeService.js";
+} from "./_shared/knowledgeUploadRules.js";
 import { getEmbeddingStats } from "../services/knowledge/embeddingService.js";
 import { memoryService } from "../services/knowledge/memoryService.js";
 

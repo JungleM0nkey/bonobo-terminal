@@ -11,6 +11,8 @@
 **Companion spec:** `docs/superpowers/specs/2026-04-22-knowledge-service-refactor-design.md`
 **Companion phased plan:** `docs/superpowers/plans/2026-04-22-knowledge-service-refactor.md` (this plan covers Phases 1 + 2)
 
+**Execution context:** This plan executes in an isolated git worktree at `~/bonobo-terminal-knowledge-lift-outs/` on branch `refactor/knowledge-lift-outs` (off `main`). All paths in the plan are **repo-relative** — every `Read`/`Edit`/`Write` uses `server/src/…` etc., and every `Bash` command either uses repo-relative paths or starts with `cd ~/bonobo-terminal-knowledge-lift-outs &&`. CWD = worktree root unless explicitly stated.
+
 **TDD note:** This is a refactor, not new behavior. The TDD discipline here is "regression coverage stays green at every step." Each move ends in `bun test` + `bun run typecheck` before the commit. One new unit test (Phase B Task 1) covers the lifted `getExtension` helper, which is currently uncovered.
 
 ---
@@ -21,20 +23,20 @@
 
 **Files:** none modified
 
-- [ ] **Step 1: Confirm working directory is the repo root**
+- [ ] **Step 1: Confirm working directory is the worktree root**
 
 Run: `pwd`
-Expected: `/home/ishevchenko/bonobo-terminal`
+Expected: `/home/ishevchenko/bonobo-terminal-knowledge-lift-outs`. If this prints anything else, `cd ~/bonobo-terminal-knowledge-lift-outs` before continuing — every later step assumes this CWD.
 
-- [ ] **Step 2: Confirm current branch matches expectation**
+- [ ] **Step 2: Confirm we are on the worktree branch**
 
 Run: `git branch --show-current`
-Expected: a branch you intend to commit to (today: `feat/hf-model-portal-v2`). If this is wrong, `git switch <branch>` before continuing.
+Expected: `refactor/knowledge-lift-outs` (the branch the worktree was created on). If this prints anything else, the worktree is in an inconsistent state — STOP and re-run the worktree-setup step before continuing.
 
 - [ ] **Step 3: Confirm working tree is clean enough**
 
 Run: `git status --short`
-Expected: no `M` or `A` rows for the files this plan touches:
+Expected: empty (no rows). The worktree was created off `main` with one cherry-picked commit (this plan file); no unstaged or untracked files should exist except the running test artefacts. If there ARE rows for files this plan touches, STOP — investigate before proceeding:
 - `server/src/services/knowledge/searchService.ts`
 - `server/src/services/knowledge/knowledgeService.ts`
 - `server/src/__tests__/services/knowledge/searchService.test.ts`
@@ -42,12 +44,24 @@ Expected: no `M` or `A` rows for the files this plan touches:
 - `server/src/tools/web/internetSearch.ts`
 - `server/src/routes/knowledge.ts`
 
-Unrelated `M`/`??` rows are fine — we'll commit only explicit paths.
+- [ ] **Step 4: Capture baseline failure list**
 
-- [ ] **Step 4: Run baseline tests**
+This codebase has ~117 chronic test failures (mostly infrastructure-dependent — Meilisearch / Qdrant / Ollama unreachable). The plan can't assert "0 fail"; instead we capture the current failure set and check that we don't add to it.
 
-Run: `cd server && bun test 2>&1 | tail -10`
-Expected: all green. Note the pass count (e.g., "X pass, 0 fail"). If anything is red here, STOP and report — those failures are pre-existing and shouldn't be attributed to this plan.
+Run:
+```bash
+cd server && bun test 2>&1 | grep -E "^\(fail\)" | sort > /tmp/baseline-failures.txt
+wc -l /tmp/baseline-failures.txt
+```
+Expected: roughly 100-130 failing test names captured (current snapshot: ~117). The exact number is informational, not gating. If `wc -l` reports 0, the test runner failed to start at all — STOP and investigate before continuing.
+
+- [ ] **Step 4b: Sanity-check that none of the targets we plan to refactor are already broken**
+
+Run:
+```bash
+grep -E "knowledge/searchService|knowledge/knowledgeService|tools/web/searchWebIndex|tools/web/internetSearch|routes/knowledge|routes/_shared/knowledge" /tmp/baseline-failures.txt
+```
+Expected: empty output. If any line matches, the targets we plan to touch are already in the failing set — STOP and investigate before any code moves (we'd be unable to tell our regression from the pre-existing fault).
 
 - [ ] **Step 5: Run baseline typecheck**
 
@@ -68,7 +82,7 @@ The file is consumed only by `tools/web/searchWebIndex.ts` and `tools/web/intern
 
 - [ ] **Step 1: Create the new directory**
 
-Run: `mkdir -p /home/ishevchenko/bonobo-terminal/server/src/services/search`
+Run: `mkdir -p server/src/services/search`
 Expected: no output. Directory exists after.
 
 - [ ] **Step 2: Move the file with `git mv` (preserves history)**
@@ -76,8 +90,8 @@ Expected: no output. Directory exists after.
 Run:
 ```bash
 git mv \
-  /home/ishevchenko/bonobo-terminal/server/src/services/knowledge/searchService.ts \
-  /home/ishevchenko/bonobo-terminal/server/src/services/search/meilisearchClient.ts
+  server/src/services/knowledge/searchService.ts \
+  server/src/services/search/meilisearchClient.ts
 ```
 Expected: no output. `git status --short` should now show:
 ```
@@ -86,7 +100,7 @@ R  server/src/services/knowledge/searchService.ts -> server/src/services/search/
 
 - [ ] **Step 3: Verify the file is at the new location**
 
-Run: `head -15 /home/ishevchenko/bonobo-terminal/server/src/services/search/meilisearchClient.ts`
+Run: `head -15 server/src/services/search/meilisearchClient.ts`
 Expected: same file header that was in `searchService.ts` (mentions Meilisearch, RemoteServiceClient, getErrorMessage, etc.).
 
 ### Task A2: Move the test file
@@ -98,15 +112,15 @@ Expected: same file header that was in `searchService.ts` (mentions Meilisearch,
 
 - [ ] **Step 1: Create the new test directory**
 
-Run: `mkdir -p /home/ishevchenko/bonobo-terminal/server/src/__tests__/services/search`
+Run: `mkdir -p server/src/__tests__/services/search`
 
 - [ ] **Step 2: Move the test file with `git mv`**
 
 Run:
 ```bash
 git mv \
-  /home/ishevchenko/bonobo-terminal/server/src/__tests__/services/knowledge/searchService.test.ts \
-  /home/ishevchenko/bonobo-terminal/server/src/__tests__/services/search/meilisearchClient.test.ts
+  server/src/__tests__/services/knowledge/searchService.test.ts \
+  server/src/__tests__/services/search/meilisearchClient.test.ts
 ```
 
 - [ ] **Step 3: Update the test's import path**
@@ -127,7 +141,7 @@ import { SearchService } from "../../../services/search/meilisearchClient.js";
 
 - [ ] **Step 4: Run the moved test in isolation**
 
-Run: `cd /home/ishevchenko/bonobo-terminal/server && bun test src/__tests__/services/search/meilisearchClient.test.ts 2>&1 | tail -10`
+Run: `cd server && bun test src/__tests__/services/search/meilisearchClient.test.ts 2>&1 | tail -10`
 Expected: all assertions pass. If a path error fires, re-check Step 3.
 
 ### Task A3: Update first consumer — `tools/web/searchWebIndex.ts`
@@ -137,7 +151,7 @@ Expected: all assertions pass. If a path error fires, re-check Step 3.
 
 - [ ] **Step 1: Update the import path**
 
-Use Edit on `/home/ishevchenko/bonobo-terminal/server/src/tools/web/searchWebIndex.ts`:
+Use Edit on `server/src/tools/web/searchWebIndex.ts`:
 
 Old:
 ```typescript
@@ -153,7 +167,7 @@ The singleton name `searchService` stays the same — only the path changes.
 
 - [ ] **Step 2: Verify by running typecheck**
 
-Run: `cd /home/ishevchenko/bonobo-terminal/server && bun run typecheck`
+Run: `cd server && bun run typecheck`
 Expected: exit 0, no output.
 
 ### Task A4: Update second consumer — `tools/web/internetSearch.ts`
@@ -163,7 +177,7 @@ Expected: exit 0, no output.
 
 - [ ] **Step 1: Update the import path**
 
-Use Edit on `/home/ishevchenko/bonobo-terminal/server/src/tools/web/internetSearch.ts`:
+Use Edit on `server/src/tools/web/internetSearch.ts`:
 
 Old:
 ```typescript
@@ -177,7 +191,7 @@ import { searchService } from "../../services/search/meilisearchClient.js";
 
 - [ ] **Step 2: Verify by running typecheck**
 
-Run: `cd /home/ishevchenko/bonobo-terminal/server && bun run typecheck`
+Run: `cd server && bun run typecheck`
 Expected: exit 0, no output.
 
 ### Task A5: Verify no stale imports remain
@@ -186,14 +200,14 @@ Expected: exit 0, no output.
 
 - [ ] **Step 1: Grep the source tree for the old path**
 
-Run: `rg -n "services/knowledge/searchService" /home/ishevchenko/bonobo-terminal/server/src`
+Run: `rg -n "services/knowledge/searchService" server/src`
 Expected: zero results. If anything appears, fix that import before continuing.
 
 - [ ] **Step 2: Update the doc-comment reference in `RemoteServiceClient.ts`**
 
 This is a comment-only update; the only knowledge of `searchService` outside the moved file is a doc comment listing example users.
 
-Read `/home/ishevchenko/bonobo-terminal/server/src/utils/RemoteServiceClient.ts` line 7 and confirm it mentions `searchService` in a comment. Then use Edit:
+Read `server/src/utils/RemoteServiceClient.ts` line 7 and confirm it mentions `searchService` in a comment. Then use Edit:
 
 Old:
 ```typescript
@@ -205,25 +219,38 @@ New:
  * memoryService, meilisearchClient, embeddingService, and summarizerService.
 ```
 
-- [ ] **Step 3: Re-grep to confirm zero stale references**
+- [ ] **Step 3: Confirm zero stale file-path references**
 
-Run: `rg -n "searchService" /home/ishevchenko/bonobo-terminal/server/src --type ts | grep -v "meilisearchClient"`
-Expected: zero results that aren't `meilisearchClient` paths. The two consumers (`searchWebIndex.ts`, `internetSearch.ts`) still import a *singleton* named `searchService` — that's expected and is the variable, not the file. The grep above filters those out via `-v` because they live in `meilisearchClient.ts` paths after the move.
+Use a positive check on the OLD file path — must be empty. (Inverse-greps for the bare word `searchService` would create false negatives because the singleton name `searchService` is still used legitimately by the two web tools — the file moved, the variable name didn't.)
 
-If results appear that ARE outside `meilisearchClient.*`, investigate before continuing.
+Run: `rg -n 'from .*services/knowledge/searchService' server/src --type ts`
+Expected: zero results. If anything appears, fix that import before continuing.
+
+Also confirm the moved file lives at the new path:
+
+Run: `rg -n 'from .*services/search/meilisearchClient' server/src --type ts | wc -l`
+Expected: `2` (the two consumers in `tools/web/`) plus possibly `1` for the test file = `3` total.
 
 ### Task A6: Run full test + typecheck
 
 **Files:** none modified
 
-- [ ] **Step 1: Run the full server test suite**
+- [ ] **Step 1: Capture post-Phase-A failure list and diff against baseline**
 
-Run: `cd /home/ishevchenko/bonobo-terminal/server && bun test 2>&1 | tail -10`
-Expected: same pass count as Task 0 Step 4. Zero failures.
+Run:
+```bash
+cd server && bun test 2>&1 | grep -E "^\(fail\)" | sort > /tmp/post-A-failures.txt
+diff /tmp/baseline-failures.txt /tmp/post-A-failures.txt
+```
+Expected: empty diff. Phase A is a pure file move — failure set should be identical to baseline.
+
+If the diff shows lines starting with `>`, those are NEW failures introduced by this phase — STOP, identify which import/move caused them, and fix before committing.
+
+If the diff shows lines starting with `<`, those are previously-failing tests that now pass. Unexpected for a pure file move; investigate (likely a stale baseline if this is the only signal).
 
 - [ ] **Step 2: Run typecheck**
 
-Run: `cd /home/ishevchenko/bonobo-terminal/server && bun run typecheck`
+Run: `cd server && bun run typecheck`
 Expected: exit 0, no output.
 
 ### Task A7: Commit Phase A
@@ -234,7 +261,7 @@ Expected: exit 0, no output.
 
 Run:
 ```bash
-git -C /home/ishevchenko/bonobo-terminal status --short -- \
+git status --short -- \
   server/src/services/search/meilisearchClient.ts \
   server/src/services/knowledge/searchService.ts \
   server/src/__tests__/services/search/meilisearchClient.test.ts \
@@ -250,7 +277,7 @@ Expected: `R` (rename) entries for the two file moves plus `M` for the three mod
 
 Run:
 ```bash
-git -C /home/ishevchenko/bonobo-terminal add \
+git add \
   server/src/services/search/meilisearchClient.ts \
   server/src/services/knowledge/searchService.ts \
   server/src/__tests__/services/search/meilisearchClient.test.ts \
@@ -264,7 +291,7 @@ git -C /home/ishevchenko/bonobo-terminal add \
 
 Run:
 ```bash
-git -C /home/ishevchenko/bonobo-terminal commit -m "$(cat <<'EOF'
+git commit -m "$(cat <<'EOF'
 refactor(knowledge): lift Meilisearch client out of knowledge module
 
 searchService.ts is consumed only by tools/web/, not by anything in
@@ -285,7 +312,7 @@ Expected: commit lands cleanly. Note the SHA.
 
 - [ ] **Step 4: Verify status is clean for the touched files**
 
-Run: `git -C /home/ishevchenko/bonobo-terminal status --short -- server/src/services server/src/tools/web server/src/utils/RemoteServiceClient.ts server/src/__tests__/services`
+Run: `git status --short -- server/src/services server/src/tools/web server/src/utils/RemoteServiceClient.ts server/src/__tests__/services`
 Expected: empty output (no remaining changes for these paths).
 
 ---
@@ -306,11 +333,11 @@ Expected: empty output (no remaining changes for these paths).
 
 - [ ] **Step 1: Create test directory**
 
-Run: `mkdir -p /home/ishevchenko/bonobo-terminal/server/src/__tests__/routes/_shared`
+Run: `mkdir -p server/src/__tests__/routes/_shared`
 
 - [ ] **Step 2: Write failing test**
 
-Create `/home/ishevchenko/bonobo-terminal/server/src/__tests__/routes/_shared/knowledgeUploadRules.test.ts` with this content:
+Create `server/src/__tests__/routes/_shared/knowledgeUploadRules.test.ts` with this content:
 
 ```typescript
 import { describe, it, expect } from "bun:test";
@@ -377,14 +404,14 @@ describe("knowledgeUploadRules", () => {
 
 - [ ] **Step 3: Run test — expect FAIL with module-not-found**
 
-Run: `cd /home/ishevchenko/bonobo-terminal/server && bun test src/__tests__/routes/_shared/knowledgeUploadRules.test.ts 2>&1 | tail -10`
+Run: `cd server && bun test src/__tests__/routes/_shared/knowledgeUploadRules.test.ts 2>&1 | tail -10`
 Expected: failure mentioning "Cannot find module" or similar — `knowledgeUploadRules.ts` doesn't exist yet.
 
 - [ ] **Step 4: Create the directory + file**
 
-Run: `mkdir -p /home/ishevchenko/bonobo-terminal/server/src/routes/_shared`
+Run: `mkdir -p server/src/routes/_shared`
 
-Create `/home/ishevchenko/bonobo-terminal/server/src/routes/_shared/knowledgeUploadRules.ts` with this content (verbatim copy of lines 35-61 of the current `knowledgeService.ts`, modulo the leading comment):
+Create `server/src/routes/_shared/knowledgeUploadRules.ts` with this content (verbatim copy of lines 35-61 of the current `knowledgeService.ts`, modulo the leading comment):
 
 ```typescript
 /**
@@ -422,7 +449,7 @@ export function getExtension(filename: string): string {
 
 - [ ] **Step 5: Run test — expect PASS**
 
-Run: `cd /home/ishevchenko/bonobo-terminal/server && bun test src/__tests__/routes/_shared/knowledgeUploadRules.test.ts 2>&1 | tail -10`
+Run: `cd server && bun test src/__tests__/routes/_shared/knowledgeUploadRules.test.ts 2>&1 | tail -10`
 Expected: all assertions pass.
 
 ### Task B2: Update `routes/knowledge.ts` to import from new location
@@ -432,7 +459,7 @@ Expected: all assertions pass.
 
 - [ ] **Step 1: Split the import block**
 
-Use Edit on `/home/ishevchenko/bonobo-terminal/server/src/routes/knowledge.ts`. The current import block (lines 4-19) bundles ten symbols + a type from `knowledgeService.js`. We split out the four upload-rules names into a new import; the other six names + `type ChatMessage` stay.
+Use Edit on `server/src/routes/knowledge.ts`. The current import block (lines 4-19) bundles ten symbols + a type from `knowledgeService.js`. We split out the four upload-rules names into a new import; the other six names + `type ChatMessage` stay.
 
 Old:
 ```typescript
@@ -478,7 +505,7 @@ import {
 
 - [ ] **Step 2: Run typecheck**
 
-Run: `cd /home/ishevchenko/bonobo-terminal/server && bun run typecheck`
+Run: `cd server && bun run typecheck`
 Expected: exit 0, no output.
 
 ### Task B3: Remove the constants from `knowledgeService.ts`
@@ -488,7 +515,7 @@ Expected: exit 0, no output.
 
 - [ ] **Step 1: Delete the constants block**
 
-Use Edit on `/home/ishevchenko/bonobo-terminal/server/src/services/knowledge/knowledgeService.ts`. Remove the block bounded by these markers (lines 35-61, ~26 lines):
+Use Edit on `server/src/services/knowledge/knowledgeService.ts`. Remove the block bounded by these markers (lines 35-61, ~26 lines):
 
 Old (delete this block):
 ```typescript
@@ -528,28 +555,37 @@ New: (empty — block removed entirely; the comment block + the `IngestResult` i
 
 Run:
 ```bash
-rg -n 'from .*"knowledgeService"|from .*knowledgeService\.js"' /home/ishevchenko/bonobo-terminal/server/src \
+rg -n 'from .*"knowledgeService"|from .*knowledgeService\.js"' server/src \
   | rg "MAX_FILE_SIZE|ALLOWED_EXTENSIONS|ALLOWED_NO_EXT|getExtension"
 ```
 Expected: zero results. (If results appear, those importers also need their import paths updated before this task is done.)
 
 - [ ] **Step 3: Run typecheck**
 
-Run: `cd /home/ishevchenko/bonobo-terminal/server && bun run typecheck`
+Run: `cd server && bun run typecheck`
 Expected: exit 0, no output. If a "no exported member" error fires, an importer was missed in Step 2 — fix it.
 
 ### Task B4: Run full test + typecheck
 
 **Files:** none modified
 
-- [ ] **Step 1: Run the full server test suite**
+- [ ] **Step 1: Capture post-Phase-B failure list and diff against baseline**
 
-Run: `cd /home/ishevchenko/bonobo-terminal/server && bun test 2>&1 | tail -10`
-Expected: pass count = Task 0 Step 4 baseline + 9 new assertions (from `knowledgeUploadRules.test.ts`). Zero failures.
+Run:
+```bash
+cd server && bun test 2>&1 | grep -E "^\(fail\)" | sort > /tmp/post-B-failures.txt
+diff /tmp/baseline-failures.txt /tmp/post-B-failures.txt
+```
+Expected: empty diff. Phase B added a brand-new test file (`knowledgeUploadRules.test.ts`) and moved constants — neither should add to the failing set.
+
+- [ ] **Step 1b: Confirm the new test suite ran and all its assertions passed**
+
+Run: `cd server && bun test src/__tests__/routes/_shared/knowledgeUploadRules.test.ts 2>&1 | tail -3`
+Expected: a final line like `9 pass, 0 fail` (count may vary if test was extended). If `0 pass` or any `fail`, STOP.
 
 - [ ] **Step 2: Run typecheck**
 
-Run: `cd /home/ishevchenko/bonobo-terminal/server && bun run typecheck`
+Run: `cd server && bun run typecheck`
 Expected: exit 0, no output.
 
 ### Task B5: Commit Phase B
@@ -560,7 +596,7 @@ Expected: exit 0, no output.
 
 Run:
 ```bash
-git -C /home/ishevchenko/bonobo-terminal status --short -- \
+git status --short -- \
   server/src/routes/_shared/knowledgeUploadRules.ts \
   server/src/__tests__/routes/_shared/knowledgeUploadRules.test.ts \
   server/src/routes/knowledge.ts \
@@ -573,7 +609,7 @@ Expected: two `??` for the new files (rules + test) and two `M` for the modified
 
 Run:
 ```bash
-git -C /home/ishevchenko/bonobo-terminal add \
+git add \
   server/src/routes/_shared/knowledgeUploadRules.ts \
   server/src/__tests__/routes/_shared/knowledgeUploadRules.test.ts \
   server/src/routes/knowledge.ts \
@@ -584,7 +620,7 @@ git -C /home/ishevchenko/bonobo-terminal add \
 
 Run:
 ```bash
-git -C /home/ishevchenko/bonobo-terminal commit -m "$(cat <<'EOF'
+git commit -m "$(cat <<'EOF'
 refactor(knowledge): lift upload rules out of knowledgeService
 
 MAX_FILE_SIZE, ALLOWED_EXTENSIONS, ALLOWED_NO_EXT, getExtension are
@@ -608,7 +644,7 @@ Expected: commit lands cleanly. Note the SHA.
 
 Run:
 ```bash
-git -C /home/ishevchenko/bonobo-terminal status --short -- \
+git status --short -- \
   server/src/routes/_shared \
   server/src/__tests__/routes/_shared \
   server/src/routes/knowledge.ts \
@@ -624,29 +660,33 @@ Expected: empty output.
 
 **Files:** none modified
 
-- [ ] **Step 1: Full test suite**
+- [ ] **Step 1: Full test suite — final delta check**
 
-Run: `cd /home/ishevchenko/bonobo-terminal/server && bun test 2>&1 | tail -5`
-Expected: 0 failures.
+Run:
+```bash
+cd server && bun test 2>&1 | grep -E "^\(fail\)" | sort > /tmp/final-failures.txt
+diff /tmp/baseline-failures.txt /tmp/final-failures.txt
+```
+Expected: empty diff. End-state failure set === baseline failure set. (Plan 1 adds a test suite of new passes; subtractions and additions both indicate something to investigate.)
 
 - [ ] **Step 2: Server-side typecheck**
 
-Run: `cd /home/ishevchenko/bonobo-terminal/server && bun run typecheck`
+Run: `cd server && bun run typecheck`
 Expected: exit 0.
 
 - [ ] **Step 3: Frontend typecheck (no frontend files changed; quick safety net)**
 
-Run: `cd /home/ishevchenko/bonobo-terminal/src && bun run typecheck`
+Run: `cd src && bun run typecheck`
 Expected: exit 0.
 
 - [ ] **Step 4: Optional — boot the dev server briefly**
 
-Run: `cd /home/ishevchenko/bonobo-terminal && timeout 12 bun run dev:server 2>&1 | tail -25`
-Expected: server starts, prints "Listening on …", no thrown errors related to missing exports. The `timeout 12` kills it after 12 seconds — that's intentional, we just want boot success.
+Run: `timeout 30 bun run dev:server 2>&1 | tail -25`
+Expected: server starts, prints "Listening on …", no thrown errors related to missing exports. `timeout 30` accommodates Bun cold start (typically 5-15s); the timeout kills it after 30s — that's intentional, we just want boot success. **Skip this step if it consistently times out before printing "Listening on …" — typecheck + tests are the load-bearing checks.**
 
 If the boot prints "Cannot find module … searchService" or "MAX_FILE_SIZE is not exported", a step was missed — likely an import the grep didn't catch. Re-grep widely:
 ```bash
-rg -n "services/knowledge/searchService|knowledgeService.*MAX_FILE_SIZE" /home/ishevchenko/bonobo-terminal
+rg -n "services/knowledge/searchService|knowledgeService.*MAX_FILE_SIZE" .
 ```
 
 - [ ] **Step 5: Log the result**

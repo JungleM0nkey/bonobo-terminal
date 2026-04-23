@@ -1,5 +1,5 @@
 import { registerTool } from "../../services/tools/toolExecutor.js";
-import { searchService } from "../../services/knowledge/searchService.js";
+import { searchService } from "../../services/search/meilisearchClient.js";
 
 registerTool("search_web_index", async (args, _context) => {
   const query = String(args.query ?? "");

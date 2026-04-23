@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "bun:test";
-import { SearchService } from "../../../services/knowledge/searchService.js";
+import { SearchService } from "../../../services/search/meilisearchClient.js";
 
 // Tests for URL construction, auth headers, error handling, and response
 // parsing. Uses Bun.serve for mock servers -- no live Meilisearch needed.

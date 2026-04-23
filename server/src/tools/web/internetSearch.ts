@@ -1,6 +1,6 @@
 import { registerTool } from "../../services/tools/toolExecutor.js";
 import { mcpClient } from "../../services/mcp/mcpClient.js";
-import { searchService } from "../../services/knowledge/searchService.js";
+import { searchService } from "../../services/search/meilisearchClient.js";
 import { indexToolResult } from "../../services/stores/toolResultStore.js";
 import { getErrorMessage } from "../../utils/errorMessage.js";
 import { extractMcpText } from "../../utils/mcpHelpers.js";
