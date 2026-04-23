@@ -54,7 +54,8 @@
 - **REVIEW-PASS P0-T1 quality** session-a (18:23Z)
 - **CLAIM P0-T2** session-a (18:25Z)
 - **DISPATCH-IMPL P0-T2** session-a (18:26Z)
-- **REVIEW-SPEC P0-T2** session-a (18:27Z)
+- **REVIEW-PASS P0-T2 spec** session-a (18:28Z)
+- **REVIEW-QUALITY P0-T2** session-a (18:28Z)
 - **DONE P0-T1** session-a (18:24Z) · reviewers: spec ✓ quality ✓
 - **REVIEW-QUALITY P0-T1** session-a (18:23Z)
 - **REVIEW-SPEC P0-T1** session-a (18:20Z) [round 2]
