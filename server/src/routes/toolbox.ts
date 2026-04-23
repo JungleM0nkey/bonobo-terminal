@@ -3,6 +3,11 @@ import { join } from "node:path";
 import { SERVER_DATA_DIR } from "../config/paths.js";
 import { loadJson, saveJson } from "../utils/jsonFileStore.js";
 import type { ExternalSource, InfrastructureServer } from "../config/configProfiles.js";
+import { TOOL_CATEGORIES, getCategoryForTool, computeAvailability, computeToggleable, getToolTokenCost } from "../config/toolDisplay.js";
+import { ALL_TOOL_DEFINITIONS } from "../config/toolDefinitions.js";
+import { getDisabledTools } from "../config/builtinToolState.js";
+import { TOOL_TRIGGERS } from "../services/tools/toolRouter.js";
+import type { EnrichedTool, ToolCatalogResponse } from "../types/toolDisplay.js";
 
 export const toolboxRoutes = new Hono();
 
@@ -23,6 +28,43 @@ toolboxRoutes.put("/toolbox/builtin-tools", async (c) => {
 toolboxRoutes.get("/toolbox/builtin-tools", (c) => {
   const data = loadJson<{ builtinTools: string[] }>(BUILTIN_TOOLS_PATH, { builtinTools: [] });
   return c.json(data);
+});
+
+toolboxRoutes.get("/toolbox/tools", async (c) => {
+  const disabled = getDisabledTools();
+  const triggerInverse = new Map<string, string[]>();
+  for (const trigger of TOOL_TRIGGERS) {
+    for (const tool of trigger.tools) {
+      const existing = triggerInverse.get(tool.name) ?? [];
+      if (!existing.includes(trigger.label)) existing.push(trigger.label);
+      triggerInverse.set(tool.name, existing);
+    }
+  }
+
+  const tools: EnrichedTool[] = await Promise.all(ALL_TOOL_DEFINITIONS.map(async (t) => {
+    const category = getCategoryForTool(t.name);
+    const availability = computeAvailability(t.name);
+    return {
+      name: t.name,
+      description: t.description,
+      riskTier: t.riskTier,
+      category: category.id,
+      categoryLabel: category.label,
+      triggerKeywords: triggerInverse.get(t.name) ?? [],
+      availability,
+      inputSchema: t.parameters,
+      estimatedTokens: await getToolTokenCost(t.name),
+      enabled: !disabled.has(t.name),
+      toggleable: computeToggleable(availability),
+    };
+  }));
+
+  const response: ToolCatalogResponse = {
+    tools,
+    categories: TOOL_CATEGORIES,
+    disabledTools: [...disabled],
+  };
+  return c.json(response);
 });
 
 toolboxRoutes.put("/mcp/sources", async (c) => {
