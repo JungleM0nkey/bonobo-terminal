@@ -6,10 +6,14 @@
 }
 
 .sidebar {
-  width: 200px;
+  width: 220px;
   flex-shrink: 0;
   padding: var(--space-3);
   border-right: 1px solid var(--bonobo-color-border);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  overflow-y: auto;
 }
 
 .results {
@@ -26,4 +30,76 @@
   border-bottom: 1px solid var(--bonobo-color-border);
   display: flex;
   gap: var(--space-2);
+}
+
+.vramReadout {
+  font-size: 11px;
+  color: color-mix(in srgb, var(--bonobo-color-text) 60%, transparent);
+}
+
+.facetGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.facetLegend {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--bonobo-color-text) 60%, transparent);
+  padding: 0;
+}
+
+.facetRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: 12px;
+}
+
+.facetLabel {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  color: var(--bonobo-color-text);
+}
+
+.facetLabel.disabled {
+  cursor: default;
+  color: color-mix(in srgb, var(--bonobo-color-text) 40%, transparent);
+}
+
+.clearLink {
+  align-self: flex-start;
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: 11px;
+  color: var(--bonobo-color-primary, var(--bonobo-color-text));
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.clearLink:hover {
+  opacity: 0.8;
+}
+
+.emptyFiltered {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-6) var(--space-3);
+  align-items: flex-start;
+  color: color-mix(in srgb, var(--bonobo-color-text) 60%, transparent);
+  font-size: 13px;
 }
