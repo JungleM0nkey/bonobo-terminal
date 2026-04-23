@@ -28,9 +28,13 @@
 /* ── Visible track background + room for nav buttons ─── */
 
 .chatScroll::-webkit-scrollbar-track {
-  background: light-dark(color-mix(in srgb, black 8%, transparent), color-mix(in srgb, white 6%, transparent));
+  background: rgb(70, 70, 70);
   margin-top: 16px;
   margin-bottom: 16px;
+}
+
+.chatScroll::-webkit-scrollbar-thumb {
+  background: rgb(50, 50, 50);
 }
 
 /* ── Scrollbar navigation buttons ───────────────────── */

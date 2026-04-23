@@ -19,6 +19,7 @@ interface ChatMessagesProps {
   messages: ChatMessageType[];
   streamingMessageId?: string | null;
   model?: string;
+  modelIsRemote?: boolean;
   pendingApprovals?: PendingApprovalEntry[];
   /** Ref to the inner content container (for screenshot capture) */
   contentRef?: Ref<HTMLDivElement>;
@@ -26,7 +27,7 @@ interface ChatMessagesProps {
   conversationId?: string;
 }
 
-export function ChatMessages({ messages, streamingMessageId, model, pendingApprovals, contentRef, conversationId }: ChatMessagesProps) {
+export function ChatMessages({ messages, streamingMessageId, model, modelIsRemote, pendingApprovals, contentRef, conversationId }: ChatMessagesProps) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const userScrolledUp = useRef(false);
   const lastScrollTime = useRef(0);
@@ -187,6 +188,7 @@ export function ChatMessages({ messages, streamingMessageId, model, pendingAppro
                 message={msg}
                 isStreaming={msg.id === streamingMessageId}
                 model={model}
+                modelIsRemote={modelIsRemote}
                 pendingApprovals={msg.id === lastAssistantId ? pendingApprovals : undefined}
                 conversationId={conversationId}
               />

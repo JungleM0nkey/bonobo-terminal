@@ -96,6 +96,7 @@ interface ChatMessageProps {
   message: ChatMessageType;
   isStreaming?: boolean;
   model?: string;
+  modelIsRemote?: boolean;
   pendingApprovals?: PendingApprovalInfo[];
   /** Passed to widgets that need to reference the owning conversation. */
   conversationId?: string;
@@ -146,7 +147,7 @@ function extractContent(content: ChatMessageType["content"]) {
   return { text: text || null, images };
 }
 
-export const ChatMessage = memo(function ChatMessage({ message, isStreaming = false, model, pendingApprovals, conversationId }: ChatMessageProps) {
+export const ChatMessage = memo(function ChatMessage({ message, isStreaming = false, model, modelIsRemote, pendingApprovals, conversationId }: ChatMessageProps) {
   const isUser = message.role === "user";
   const username = useSettingsStore((s) => s.username);
   const isSystem = message.role === "system";
@@ -196,9 +197,20 @@ export const ChatMessage = memo(function ChatMessage({ message, isStreaming = fa
         >
           {isUser ? <IconUser size={12} /> : <ModelIcon size={12} />}
         </ThemeIcon>
-        <Text size="xs" fw={600}>
-          {isUser ? (username || "You") : (model || "Assistant")}
-        </Text>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+          {isUser ? (
+            <Text size="xs" fw={600} mb={0}>{username || "You"}</Text>
+          ) : model ? (
+            <>
+              <Text size="xs" fw={600} mb={0}>{model}</Text>
+              <Badge size="xs" variant="outline" color={modelIsRemote ? "blue" : "green"}>
+                {modelIsRemote ? "remote" : "local"}
+              </Badge>
+            </>
+          ) : (
+            <Text size="xs" fw={600} mb={0}>Assistant</Text>
+          )}
+        </span>
         <Text size="xs" c="dimmed">
           {formatTime(message.timestamp)}
         </Text>

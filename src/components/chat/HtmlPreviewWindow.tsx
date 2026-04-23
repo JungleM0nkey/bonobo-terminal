@@ -24,6 +24,7 @@ import {
 import { FloatingWindow } from "@bonobo/ui";
 import { useUIStore } from "../../stores/uiStore.js";
 import classes from "./HtmlPreviewWindow.module.css";
+import utilClasses from "../../styles/utilities.module.css";
 
 const themeOverrides = EditorView.theme({
   "&": {
@@ -101,7 +102,7 @@ export function HtmlPreviewWindow() {
 
   if (entry === null) return null;
 
-  const { content, language } = entry;
+  const { content, language, filename } = entry;
 
   const titleIcon =
     language === "json" ? (
@@ -109,7 +110,7 @@ export function HtmlPreviewWindow() {
     ) : (
       <IconBrandHtml5 size={13} stroke={1.5} color="var(--bonobo-color-orange-5)" />
     );
-  const title = language === "json" ? "JSON viewer" : "HTML preview";
+  const title = filename ?? (language === "json" ? "JSON viewer" : "HTML preview");
 
   return (
     <FloatingWindow
@@ -121,7 +122,7 @@ export function HtmlPreviewWindow() {
       headerExtras={
         <div className={classes.headerActions}>
           <Tooltip label="Copy" position="bottom" openDelay={600}>
-            <ActionIcon variant="subtle" size="xs" color="gray" onClick={handleCopy}>
+            <ActionIcon variant="subtle" size="xs" color="gray" onClick={handleCopy} className={utilClasses.fwBtn}>
               {copied ? <IconCheck size={12} /> : <IconCopy size={12} />}
             </ActionIcon>
           </Tooltip>
@@ -136,13 +137,14 @@ export function HtmlPreviewWindow() {
                 size="xs"
                 color={codeVisible ? "teal" : "gray"}
                 onClick={() => setCodeVisible((v) => !v)}
+                className={utilClasses.fwBtn}
               >
                 <IconCode size={12} />
               </ActionIcon>
             </Tooltip>
           )}
           <Tooltip label="Close" position="bottom" openDelay={600}>
-            <ActionIcon variant="subtle" size="xs" color="red" onClick={close}>
+            <ActionIcon variant="subtle" size="xs" color="red" onClick={close} className={utilClasses.fwBtn}>
               <IconTrash size={12} />
             </ActionIcon>
           </Tooltip>

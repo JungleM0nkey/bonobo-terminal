@@ -23,6 +23,7 @@ import { apiFetch } from "../../services/api.js";
 import { AddToProjectMenu } from "./AddToProjectMenu.js";
 import { ChatMessages } from "./ChatMessages.js";
 import classes from "./FloatingChatWindow.module.css";
+import utilClasses from "../../styles/utilities.module.css";
 
 /** Vertical tolerance around the tab bar rect for the dock drop zone. */
 const DOCK_PAD_TOP = 10;
@@ -41,6 +42,8 @@ export function FloatingChatWindow({
   const setDockGhost = useUIStore((s) => s.setDockGhost);
   const showToast = useUIStore((s) => s.showToast);
   const floatingChatWindows = useUIStore((s) => s.floatingChatWindows);
+  const presetLabel = useSettingsStore((s) => s.presetLabel);
+  const presetIsRemote = useUIStore((s) => s.presetIsRemote);
   const conversationMap = useConversationStore((s) => s.conversations);
   const conversations = useMemo(
     () => Array.from(conversationMap.values()).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)),
@@ -289,12 +292,12 @@ export function FloatingChatWindow({
   ) : (
     <>
       <Tooltip label="Screenshot" position="bottom" openDelay={600}>
-        <ActionIcon variant="subtle" size="xs" color="gray" onClick={handleScreenshot}>
+        <ActionIcon variant="subtle" size="xs" color="gray" onClick={handleScreenshot} className={utilClasses.fwBtn}>
           <IconCamera size={12} stroke={1.5} />
         </ActionIcon>
       </Tooltip>
       <Tooltip label="Dump" position="bottom" openDelay={600}>
-        <ActionIcon variant="subtle" size="xs" color="gray" onClick={handleDump}>
+        <ActionIcon variant="subtle" size="xs" color="gray" onClick={handleDump} className={utilClasses.fwBtn}>
           <IconBug size={12} stroke={1.5} />
         </ActionIcon>
       </Tooltip>
@@ -307,22 +310,23 @@ export function FloatingChatWindow({
             const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
             setExportMenuPos((p) => (p ? null : { top: rect.bottom + 4, left: rect.left }));
           }}
+          className={utilClasses.fwBtn}
         >
           <IconDownload size={12} stroke={1.5} />
         </ActionIcon>
       </Tooltip>
       <Tooltip label="Add to Project" position="bottom" openDelay={600}>
-        <ActionIcon variant="subtle" size="xs" color="gray" onClick={handleAddToProjectClick}>
+        <ActionIcon variant="subtle" size="xs" color="gray" onClick={handleAddToProjectClick} className={utilClasses.fwBtn}>
           <IconFolderPlus size={12} stroke={1.5} />
         </ActionIcon>
       </Tooltip>
       <Tooltip label="Rename" position="bottom" openDelay={600}>
-        <ActionIcon variant="subtle" size="xs" color="gray" onClick={handleStartRename}>
+        <ActionIcon variant="subtle" size="xs" color="gray" onClick={handleStartRename} className={utilClasses.fwBtn}>
           <IconPencil size={12} stroke={1.5} />
         </ActionIcon>
       </Tooltip>
       <Tooltip label="Delete" position="bottom" openDelay={600}>
-        <ActionIcon variant="subtle" size="xs" color="red" onClick={() => setDeleteOpen(true)}>
+        <ActionIcon variant="subtle" size="xs" color="red" onClick={() => setDeleteOpen(true)} className={utilClasses.fwBtn}>
           <IconTrash size={12} stroke={1.5} />
         </ActionIcon>
       </Tooltip>
@@ -354,7 +358,8 @@ export function FloatingChatWindow({
           <ChatMessages
             messages={messages}
             streamingMessageId={streamingMessageId}
-            model={conv.model}
+            model={presetLabel}
+            modelIsRemote={presetIsRemote}
             conversationId={convId}
           />
         </div>

@@ -2,6 +2,10 @@
 /* Window chrome (header, controls, resize, outline) comes from
    @bonobo/ui FloatingWindow. Only content-specific styles remain. */
 
+/* Reserved for FloatingWindow root overrides if needed. */
+.windowOverrides {
+}
+
 /* Header action buttons (copy, code toggle, close) */
 .headerActions {
   display: flex;
@@ -88,4 +92,34 @@
 .codeOnly :global(.cm-theme),
 .codeOnly :global(.cm-editor) {
   height: 100%;
+}
+
+/* ── Square scrollbar overrides for CodeMirror ─────────────── */
+
+.codePane :global(.cm-editor)::-webkit-scrollbar,
+.codeOnly :global(.cm-editor)::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.codePane :global(.cm-editor)::-webkit-scrollbar-track,
+.codeOnly :global(.cm-editor)::-webkit-scrollbar-track {
+  background: var(--bonobo-color-dark-8);
+}
+
+.codePane :global(.cm-editor)::-webkit-scrollbar-thumb,
+.codeOnly :global(.cm-editor)::-webkit-scrollbar-thumb {
+  background: var(--bonobo-color-dark-4);
+  border-radius: 0;
+}
+
+.codePane :global(.cm-editor)::-webkit-scrollbar-thumb:hover,
+.codeOnly :global(.cm-editor)::-webkit-scrollbar-thumb:hover {
+  background: var(--bonobo-color-dark-3);
+}
+
+.codePane :global(.cm-scroller),
+.codeOnly :global(.cm-scroller) {
+  scrollbar-width: thin;
+  scrollbar-color: var(--bonobo-color-dark-4) var(--bonobo-color-dark-8);
 }
