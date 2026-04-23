@@ -88,6 +88,7 @@
 - **CLAIM P2-T1** session-a (19:07Z)
 - **DISPATCH-IMPL P2-T1** session-a (19:08Z)
 - **DISPATCH-IMPL P2-T1** session-a (19:10Z) [round 2]
+- **REVIEW-SPEC P2-T1** session-a (19:11Z) [round 2]
 - **REVIEW-SPEC P2-T1** session-a (19:09Z)
 - **DONE P1-T6** session-a (19:06Z) · reviewers: spec ✓ quality ✓
 - **REVIEW-QUALITY P1-T6** session-a (19:05Z)
