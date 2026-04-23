@@ -194,8 +194,8 @@ export async function inspectGgufRemote(
 ): Promise<OurGGUFMetadata> {
   sanitizeRfilename(filename);
   try {
-    const rev = commitSha ?? "main";
-    const url = `https://huggingface.co/${repoId}/resolve/${rev}/${filename}`;
+    const rev = validateRev(commitSha ?? "main");
+    const url = `https://huggingface.co/${encodeRepoId(repoId)}/resolve/${rev}/${encodeURIComponent(filename)}`;
     const result = await gguf(
       url,
       authToken
@@ -385,6 +385,44 @@ async function hfFetch(url: string, init: RequestInit = {}): Promise<Response> {
   return res;
 }
 
+// ──────────────────────────────────────────────────────────────────
+// URL-interpolation guards: `rev` and `repoId` flow into HF URL paths
+// and can come from client input (`commitSha`). Validate + encode.
+// ──────────────────────────────────────────────────────────────────
+
+/** Validate a revision ref before interpolating into an HF URL path.
+ *  Accepts:
+ *    - 40-char lowercase hex commit sha
+ *    - simple refs (branches, tags, short SHAs) matching [a-zA-Z0-9_\-.]+
+ *      up to a 40-char cap. No `/`, no `..`, no path separators.
+ *  Returns the rev unchanged on success; throws on anything else. */
+export function validateRev(rev: string): string {
+  if (typeof rev !== "string" || rev.length === 0) {
+    throw new Error(`invalid revision: ${JSON.stringify(rev)}`);
+  }
+  if (rev.length > 40) {
+    throw new Error(`invalid revision: ${rev} (too long)`);
+  }
+  if (/^[a-f0-9]{40}$/.test(rev)) return rev;
+  if (/^[a-zA-Z0-9_\-.]+$/.test(rev) && !rev.includes("..")) return rev;
+  throw new Error(`invalid revision: ${rev}`);
+}
+
+/** Encode a repoId (`owner/repo`) for URL-path interpolation. Asserts
+ *  exactly one `/` separator, then encodeURIComponent's each half. This
+ *  preserves the `/` between owner and repo — HF's API treats `owner/repo`
+ *  as a structural separator, not a path-component character. */
+export function encodeRepoId(repoId: string): string {
+  if (typeof repoId !== "string" || repoId.length === 0) {
+    throw new Error(`invalid repoId: ${JSON.stringify(repoId)}`);
+  }
+  const parts = repoId.split("/");
+  if (parts.length !== 2 || !parts[0] || !parts[1]) {
+    throw new Error(`invalid repoId (expected owner/repo): ${repoId}`);
+  }
+  return `${encodeURIComponent(parts[0])}/${encodeURIComponent(parts[1])}`;
+}
+
 export interface SearchOptions {
   q?: string;
   sort?: "downloads" | "likes" | "lastModified";
@@ -440,7 +478,7 @@ export interface RepoInfo extends HFSearchResult {
 
 export async function getRepoInfo(repoId: string): Promise<RepoInfo> {
   const res = await hfFetch(
-    `${HF_API}/api/models/${encodeURIComponent(repoId)}?expand=siblings,gated,tags,lastModified,downloads,likes,sha`,
+    `${HF_API}/api/models/${encodeRepoId(repoId)}?expand=siblings,gated,tags,lastModified,downloads,likes,sha`,
   );
   if (!res.ok) throw new Error(`HF repo-info failed: ${res.status}`);
   const r = (await res.json()) as Record<string, unknown>;
@@ -480,7 +518,8 @@ function parseLinkNext(header: string | null): string | null {
 
 export async function getRepoTree(repoId: string, rev = "main"): Promise<TreeEntry[]> {
   const out: TreeEntry[] = [];
-  const base = `${HF_API}/api/models/${encodeURIComponent(repoId)}/tree/${rev}`;
+  const safeRev = validateRev(rev);
+  const base = `${HF_API}/api/models/${encodeRepoId(repoId)}/tree/${safeRev}`;
   let nextUrl: string | null = `${base}?expand=true&recursive=true&limit=1000`;
   const guardMaxPages = 20; // hard ceiling — no GGUF repo needs > 20k files
   let pageCount = 0;
@@ -509,7 +548,8 @@ export async function resolveFile(
   rev = "main",
 ): Promise<ResolvedFile> {
   sanitizeRfilename(filename);
-  const url = `${HF_API}/${repoId}/resolve/${rev}/${encodeURIComponent(filename)}`;
+  const safeRev = validateRev(rev);
+  const url = `${HF_API}/${encodeRepoId(repoId)}/resolve/${safeRev}/${encodeURIComponent(filename)}`;
   const res = await hfFetch(url, { method: "HEAD", redirect: "manual" });
   if (res.status !== 200 && res.status !== 302) {
     throw new Error(`HF resolve HEAD failed: ${res.status}`);
