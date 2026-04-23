@@ -765,6 +765,7 @@ export function computeUpdate(installed: InstalledModel, latest: LatestFileStatu
 const UPDATE_CHECK_DEBOUNCE_MS = 60 * 60 * 1000;
 const updateCheckedAt = new Map<string, number>();
 let lastResults: UpdateStatus[] = [];
+let inflightUpdateCheck: Promise<UpdateStatus[]> | null = null;
 
 /** Return the last cached update-check results (synchronous). */
 export function getCachedUpdates(): UpdateStatus[] {
@@ -777,64 +778,100 @@ export async function checkForUpdates(
   installed: InstalledModel[],
   force = false,
 ): Promise<UpdateStatus[]> {
-  const out: UpdateStatus[] = [];
-  const now = Date.now();
+  // Reuse any in-flight call unless the caller explicitly wants to force a refresh.
+  if (inflightUpdateCheck && !force) return inflightUpdateCheck;
 
-  // Group by repoId to batch tree calls
-  const byRepo = new Map<string, InstalledModel[]>();
-  for (const m of installed) {
-    const arr = byRepo.get(m.repoId) ?? [];
-    arr.push(m);
-    byRepo.set(m.repoId, arr);
-  }
+  inflightUpdateCheck = (async () => {
+    const out: UpdateStatus[] = [];
+    const now = Date.now();
 
-  for (const [repoId, models] of byRepo) {
-    const lastChecked = updateCheckedAt.get(repoId) ?? 0;
-    if (!force && now - lastChecked < UPDATE_CHECK_DEBOUNCE_MS) {
-      for (const m of models) {
-        const prior = lastResults.find((r) => r.repoId === m.repoId && r.filename === m.filename);
-        if (prior) out.push(prior);
+    // Pass through rows that weren't fully tracked (adopted legacy files have
+    // empty commit/blob sha). Surfacing them as hasUpdate=false keeps them
+    // visible in the UI without false-positive "update available" noise.
+    const trackable: InstalledModel[] = [];
+    for (const m of installed) {
+      if (!m.commitSha || !m.blobSha256) {
+        out.push({
+          repoId: m.repoId,
+          filename: m.filename,
+          currentCommitSha: m.commitSha,
+          currentBlobSha256: m.blobSha256,
+          latestCommitSha: "",
+          latestBlobSha256: "",
+          hasUpdate: false,
+          sizeDelta: null,
+        });
+        continue;
       }
-      continue;
+      trackable.push(m);
     }
 
-    try {
-      const repo = await getRepoInfo(repoId);
-      const allSameSha = models.every((m) => m.commitSha === repo.sha);
-      if (allSameSha) {
+    // Group by repoId to batch tree calls
+    const byRepo = new Map<string, InstalledModel[]>();
+    for (const m of trackable) {
+      const arr = byRepo.get(m.repoId) ?? [];
+      arr.push(m);
+      byRepo.set(m.repoId, arr);
+    }
+
+    for (const [repoId, models] of byRepo) {
+      const lastChecked = updateCheckedAt.get(repoId) ?? 0;
+      if (!force && now - lastChecked < UPDATE_CHECK_DEBOUNCE_MS) {
         for (const m of models) {
-          out.push(computeUpdate(m, { sha: repo.sha, blobSha256: m.blobSha256, sizeBytes: m.sizeBytes }));
+          const prior = lastResults.find((r) => r.repoId === m.repoId && r.filename === m.filename);
+          if (prior) out.push(prior);
         }
-        updateCheckedAt.set(repoId, now);
         continue;
       }
 
-      const tree = await getRepoTree(repoId, repo.sha);
-      for (const m of models) {
-        const entry = tree.find((t) => t.path === m.filename);
-        if (!entry || !entry.lfs) {
-          out.push(computeUpdate(m, { sha: repo.sha, blobSha256: m.blobSha256, sizeBytes: m.sizeBytes }));
+      try {
+        const repo = await getRepoInfo(repoId);
+        const allSameSha = models.every((m) => m.commitSha === repo.sha);
+        if (allSameSha) {
+          for (const m of models) {
+            out.push(computeUpdate(m, { sha: repo.sha, blobSha256: m.blobSha256, sizeBytes: m.sizeBytes }));
+          }
+          updateCheckedAt.set(repoId, now);
           continue;
         }
-        out.push(computeUpdate(m, {
-          sha: repo.sha,
-          blobSha256: entry.lfs.sha256,
-          sizeBytes: entry.lfs.size,
-        }));
-      }
-      updateCheckedAt.set(repoId, now);
-    } catch (err) {
-      log.warn(`update check failed for ${repoId}: ${String(err)}`);
-      for (const m of models) {
-        const prior = lastResults.find((r) => r.repoId === m.repoId && r.filename === m.filename);
-        if (prior) out.push(prior);
+
+        const tree = await getRepoTree(repoId, repo.sha);
+        for (const m of models) {
+          const entry = tree.find((t) => t.path === m.filename);
+          if (!entry || !entry.lfs) {
+            out.push(computeUpdate(m, { sha: repo.sha, blobSha256: m.blobSha256, sizeBytes: m.sizeBytes }));
+            continue;
+          }
+          out.push(computeUpdate(m, {
+            sha: repo.sha,
+            blobSha256: entry.lfs.sha256,
+            sizeBytes: entry.lfs.size,
+          }));
+        }
+        updateCheckedAt.set(repoId, now);
+      } catch (err) {
+        log.warn(`update check failed for ${repoId}: ${String(err)}`);
+        for (const m of models) {
+          const prior = lastResults.find((r) => r.repoId === m.repoId && r.filename === m.filename);
+          if (prior) out.push(prior);
+        }
       }
     }
-  }
 
-  lastResults = out;
-  modelPortalEvents.emit("updates.found", { updates: out.filter((u) => u.hasUpdate) });
-  return out;
+    lastResults = out;
+    const withUpdate = out.filter((u) => u.hasUpdate);
+    modelPortalEvents.emit("updates.checked", { total: out.length, withUpdate: withUpdate.length });
+    if (withUpdate.length > 0) {
+      modelPortalEvents.emit("updates.found", { updates: withUpdate });
+    }
+    return out;
+  })();
+
+  try {
+    return await inflightUpdateCheck;
+  } finally {
+    inflightUpdateCheck = null;
+  }
 }
 
 // ──────────────────────────────────────────────────────────────────
