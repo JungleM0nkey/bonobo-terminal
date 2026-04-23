@@ -104,7 +104,8 @@
 - **REVIEW-PASS P2-T4 quality** session-a (19:28Z)
 - **CLAIM P2-T5** session-a (19:29Z)
 - **DISPATCH-IMPL P2-T5** session-a (19:30Z)
-- **REVIEW-SPEC P2-T5** session-a (19:31Z)
+- **REVIEW-PASS P2-T5 spec** session-a (19:32Z)
+- **REVIEW-QUALITY P2-T5** session-a (19:32Z)
 - **DONE P2-T4** session-a (19:28Z) · reviewers: spec ✓ quality ✓
 - **REVIEW-QUALITY P2-T4** session-a (19:27Z)
 - **DONE P2-T3** session-a (19:23Z) · reviewers: spec ✓ quality ✓
