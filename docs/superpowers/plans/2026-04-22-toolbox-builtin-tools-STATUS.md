@@ -96,7 +96,8 @@
 - **REVIEW-PASS P2-T2 quality** session-a (19:18Z)
 - **CLAIM P2-T3** session-a (19:19Z)
 - **DISPATCH-IMPL P2-T3** session-a (19:20Z)
-- **REVIEW-SPEC P2-T3** session-a (19:21Z)
+- **REVIEW-PASS P2-T3 spec** session-a (19:22Z)
+- **REVIEW-QUALITY P2-T3** session-a (19:22Z)
 - **DONE P2-T2** session-a (19:18Z) · reviewers: spec ✓ quality ✓
 - **REVIEW-QUALITY P2-T2** session-a (19:17Z)
 - **DONE P2-T1** session-a (19:13Z) · reviewers: spec ✓ quality ✓
