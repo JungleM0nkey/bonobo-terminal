@@ -7,6 +7,7 @@
 
 import { resolve, join, dirname } from "path";
 import { fileURLToPath } from "url";
+import { mkdirSync } from "fs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -23,3 +24,10 @@ export const SERVER_DATA_DIR: string = join(__dirname, "../../data");
 
 /** ~/.bonobo-terminal/ — user-specific data (SQLite DBs, logs). */
 export const USER_DATA_DIR: string = join(process.env.HOME ?? "/tmp", ".bonobo-terminal");
+
+/** Where downloaded model weights live on disk. Overridable for tests / alt installs. */
+export const MODELS_DIR = process.env.MODELS_DIR
+  ? process.env.MODELS_DIR
+  : join(process.env.HOME ?? "/tmp", "models");
+
+mkdirSync(MODELS_DIR, { recursive: true });
