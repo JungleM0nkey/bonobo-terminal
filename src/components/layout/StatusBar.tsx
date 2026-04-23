@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActionIcon, Group, Tooltip } from "@bonobo/ui";
 import {
   IconBook2,
+  IconDatabase,
   IconDownload,
   IconPlayerStop,
   IconScreenShare,
@@ -207,6 +208,18 @@ export function StatusBar() {
         </Tooltip>
       )}
       <Group gap={2} wrap="nowrap" className={classes.actionGroup}>
+        <Tooltip label="Resources" withArrow>
+          <ActionIcon
+            variant="subtle"
+            size="sm"
+            color="gray"
+            aria-label="Resources"
+            onClick={() => useUIStore.getState().toggleResources()}
+            className={classes.iconBtn}
+          >
+            <IconDatabase size={14} stroke={1.5} />
+          </ActionIcon>
+        </Tooltip>
         <Tooltip label={recording ? "Stop recording" : "Record screen"} withArrow>
           <ActionIcon
             variant="subtle"
