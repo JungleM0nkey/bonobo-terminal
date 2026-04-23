@@ -7,7 +7,7 @@
  */
 
 import { EventEmitter } from "events";
-import { join, sep } from "path";
+import { join, sep, basename } from "path";
 import { statSync } from "fs";
 import { rename, unlink, copyFile, readdir } from "fs/promises";
 import { createHash } from "crypto";
@@ -1197,20 +1197,69 @@ export interface ScanResult {
   orphans: string[];
 }
 
+// Test-only overrides for scanModelsDir. Default to the module-level constants;
+// swap in a temp dir / JSON path via __setModelsDirForTest / __setHFPresetsPathForTest
+// so orphan-classification tests can set up controlled filesystems without
+// touching the real ~/models or server/data/hf-presets.json.
+let _scanModelsDirOverride: string | null = null;
+let _scanHFPresetsPathOverride: string | null = null;
+
+/** Test-only: override MODELS_DIR for `scanModelsDir`. */
+export function __setModelsDirForTest(path: string | null): void {
+  _scanModelsDirOverride = path;
+}
+
+/** Test-only: override the hf-presets.json path `scanModelsDir` reads. */
+export function __setHFPresetsPathForTest(path: string | null): void {
+  _scanHFPresetsPathOverride = path;
+}
+
 /** One-off scan of MODELS_DIR — adopts files whose filename matches an
- *  existing preset's modelPath basename; returns remaining orphans. */
+ *  existing preset's modelPath; returns remaining orphans.
+ *
+ *  Non-GGUF files are ignored entirely (not adopted, not orphaned).
+ *
+ *  Before classifying a `.gguf` file as an orphan we consult a
+ *  `knownCompanions` Set of basenames assembled from every
+ *    - installed row's `mmprojPath`
+ *    - installed row's `splitParts[]` entries
+ *    - preset's `mmproj`
+ *  Companions on disk but unmatched by `modelPath` are skipped silently —
+ *  their primary row / preset already accounts for them, so surfacing them
+ *  as orphans would be misleading UI noise. */
 export async function scanModelsDir(): Promise<ScanResult> {
-  const entries = await readdir(MODELS_DIR);
+  const modelsDir = _scanModelsDirOverride ?? MODELS_DIR;
+  const presetsPath = _scanHFPresetsPathOverride ?? HF_PRESETS_PATH;
+
+  const entries = await readdir(modelsDir);
+  // Non-GGUF files (safetensors, txt, README, etc.) are ignored entirely.
+  // They're not adoptable and shouldn't clutter the orphan list.
   const ggufFiles = entries.filter((f) => f.endsWith(".gguf"));
   const orphans: string[] = [];
   let adopted = 0;
 
-  const hfPresets = loadJson<HFPreset[]>(HF_PRESETS_PATH, []);
+  const hfPresets = loadJson<HFPreset[]>(presetsPath, []);
   const indexed = storeListInstalled();
 
+  // Build the known-companion basename set. mmproj paths and split-part paths
+  // may be absolute filesystem paths; we key on basename so the lookup matches
+  // the raw `readdir` entries.
+  const knownCompanions = new Set<string>();
+  for (const i of indexed) {
+    if (i.mmprojPath) knownCompanions.add(basename(i.mmprojPath));
+    if (i.splitParts) {
+      for (const p of i.splitParts) if (p) knownCompanions.add(basename(p));
+    }
+  }
+  for (const p of hfPresets) {
+    if (p.mmproj) knownCompanions.add(basename(p.mmproj));
+  }
+
   for (const f of ggufFiles) {
-    const fullPath = join(MODELS_DIR, f);
+    const fullPath = join(modelsDir, f);
     if (indexed.some((i) => i.modelPath === fullPath)) continue;
+    // Companion files referenced from existing installs/presets aren't orphans.
+    if (knownCompanions.has(f)) continue;
     const matchingPreset = hfPresets.find((p) => p.modelPath === fullPath);
     if (matchingPreset) {
       upsertInstalledModel({
