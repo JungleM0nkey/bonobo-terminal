@@ -188,7 +188,7 @@ systemRoutes.get("/system/vram", async (c) => {
   });
 });
 
-/** Built-in tool groups for the Toolbox UI. All static data. */
+/** @deprecated Superseded by GET /api/toolbox/tools (2026-04-22). Remove in the release after Phase 2 ships. */
 systemRoutes.get("/system/tool-groups", (c) => {
   // Always-on tools (core + memory subset + run_code)
   const alwaysOnNames = [
