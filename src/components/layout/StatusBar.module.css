@@ -94,6 +94,14 @@
   animation: vpnGlow 2s ease-in-out infinite;
 }
 
+.iconBtn {
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.iconBtn:hover {
+  background-color: var(--bonobo-color-dark-5) !important;
+}
+
 @keyframes vpnGlow {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.6; }

@@ -12,7 +12,7 @@
 /* Consistent webkit/firefox scrollbar styling. Apply to overflow containers. */
 .scrollbar {
   scrollbar-width: thin;
-  scrollbar-color: var(--bonobo-color-dark-4) transparent;
+  scrollbar-color: rgb(50, 50, 50) rgb(70, 70, 70);
 }
 
 .scrollbar::-webkit-scrollbar {
@@ -21,14 +21,30 @@
 }
 
 .scrollbar::-webkit-scrollbar-track {
-  background: transparent;
+  background: rgb(70, 70, 70);
 }
 
 .scrollbar::-webkit-scrollbar-thumb {
-  background: var(--bonobo-color-dark-4);
+  background: rgb(50, 50, 50);
   border-radius: 0;
 }
 
 .scrollbar::-webkit-scrollbar-thumb:hover {
-  background: var(--bonobo-color-dark-3);
+  background: rgb(35, 35, 35);
+}
+
+/* ── FloatingWindow minimized state: hide headerExtras ─────── */
+
+[data-minimized] [class*="headerExtras"] {
+  display: none !important;
+}
+
+/* ── Floating window action button hover ─────────────────────── */
+
+.fwBtn {
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.fwBtn:hover {
+  background-color: var(--bonobo-color-dark-5) !important;
 }

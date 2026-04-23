@@ -94,6 +94,16 @@
   cursor: default;
 }
 
+/* ── Top-right action icon buttons (downloads, screenshots, etc.) ── */
+
+.tabActionBtn {
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.tabActionBtn:hover {
+  background-color: var(--bonobo-color-dark-5) !important;
+}
+
 /* ── Recording button pulse ──────────────────────────────── */
 
 .recordingBtn {

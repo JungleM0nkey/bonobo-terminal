@@ -61,6 +61,7 @@ export function RightPanel() {
   const [screenshotCount, setScreenshotCount] = useState(0);
   const [deleteAllScreenshotsOpen, setDeleteAllScreenshotsOpen] = useState(false);
   const [addDownloadOpen, setAddDownloadOpen] = useState(false);
+  const [clearAllDownloadsOpen, setClearAllDownloadsOpen] = useState(false);
   const downloadsHandleRef = useRef<DownloadsRefHandle | null>(null);
   const [downloadCount, setDownloadCount] = useState(0);
   const kbUploadRef = useRef<(() => void) | null>(null);
@@ -195,12 +196,12 @@ export function RightPanel() {
             {activeTab === "screenshots" && (
               <PanelTabs.Actions>
                 <Tooltip label="Delete all screenshots">
-                  <ActionIcon variant="subtle" size="sm" color="orange" aria-label="Delete all screenshots" disabled={screenshotCount === 0} onClick={() => setDeleteAllScreenshotsOpen(true)}>
+                  <ActionIcon variant="subtle" size="sm" color="orange" aria-label="Delete all screenshots" disabled={screenshotCount === 0} onClick={() => setDeleteAllScreenshotsOpen(true)} className={classes.tabActionBtn}>
                     <IconTrash size={15} stroke={1.5} />
                   </ActionIcon>
                 </Tooltip>
                 <Tooltip label="Refresh screenshots">
-                  <ActionIcon variant="subtle" size="sm" color="teal" aria-label="Refresh screenshots" onClick={() => screenshotsRefreshRef.current?.()}>
+                  <ActionIcon variant="subtle" size="sm" color="teal" aria-label="Refresh screenshots" onClick={() => screenshotsRefreshRef.current?.()} className={classes.tabActionBtn}>
                     <IconRefresh size={15} stroke={1.5} />
                   </ActionIcon>
                 </Tooltip>
@@ -209,12 +210,12 @@ export function RightPanel() {
             {activeTab === "downloads" && (
               <PanelTabs.Actions>
                 <Tooltip label="Clear all downloads">
-                  <ActionIcon variant="subtle" size="sm" color="orange" aria-label="Clear all downloads" disabled={downloadCount === 0} onClick={() => downloadsHandleRef.current?.cancelAll()}>
+                  <ActionIcon variant="subtle" size="sm" color="orange" aria-label="Clear all downloads" disabled={downloadCount === 0} onClick={() => setClearAllDownloadsOpen(true)} className={classes.tabActionBtn}>
                     <IconTrash size={15} stroke={1.5} />
                   </ActionIcon>
                 </Tooltip>
                 <Tooltip label="Add download">
-                  <ActionIcon variant="subtle" size="sm" color="cyan" aria-label="Add download" onClick={() => setAddDownloadOpen(true)}>
+                  <ActionIcon variant="subtle" size="sm" color="cyan" aria-label="Add download" onClick={() => setAddDownloadOpen(true)} className={classes.tabActionBtn}>
                     <IconFileDownload size={15} stroke={1.5} />
                   </ActionIcon>
                 </Tooltip>
@@ -223,7 +224,7 @@ export function RightPanel() {
             {activeTab === "kb" && (
               <PanelTabs.Actions>
                 <Tooltip label="Upload document">
-                  <ActionIcon variant="subtle" size="sm" color="teal" aria-label="Upload document" onClick={() => kbUploadRef.current?.()}>
+                  <ActionIcon variant="subtle" size="sm" color="teal" aria-label="Upload document" onClick={() => kbUploadRef.current?.()} className={classes.tabActionBtn}>
                     <IconUpload size={15} stroke={1.5} />
                   </ActionIcon>
                 </Tooltip>
@@ -232,7 +233,7 @@ export function RightPanel() {
             {activeTab === "projects" && (
               <PanelTabs.Actions>
                 <Tooltip label="New project">
-                  <ActionIcon variant="subtle" size="sm" color="cyan" aria-label="New project" onClick={() => projectsCreateRef.current?.()}>
+                  <ActionIcon variant="subtle" size="sm" color="cyan" aria-label="New project" onClick={() => projectsCreateRef.current?.()} className={classes.tabActionBtn}>
                     <IconPlus size={15} stroke={1.5} />
                   </ActionIcon>
                 </Tooltip>
@@ -415,6 +416,31 @@ export function RightPanel() {
               setDeleteAllScreenshotsOpen(false);
             }}>
               Delete all
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        opened={clearAllDownloadsOpen}
+        onClose={() => setClearAllDownloadsOpen(false)}
+        title={<Text size="sm" fw={600}>Clear all downloads?</Text>}
+        size="sm"
+        centered
+      >
+        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+          <Text size="sm">
+            This will cancel and remove all {downloadCount} download{downloadCount !== 1 ? "s" : ""} from the list. This action cannot be undone.
+          </Text>
+          <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+            <Button variant="subtle" onClick={() => setClearAllDownloadsOpen(false)}>
+              Cancel
+            </Button>
+            <Button variant="filled" color="red" onClick={() => {
+              downloadsHandleRef.current?.cancelAll();
+              setClearAllDownloadsOpen(false);
+            }}>
+              Clear all
             </Button>
           </div>
         </div>

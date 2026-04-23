@@ -214,7 +214,7 @@ export function StatusBar() {
             color={recording ? "red" : "gray"}
             aria-label={recording ? "Stop recording" : "Record screen"}
             onClick={handleToggleRecording}
-            className={recording ? classes.recordingBtn : undefined}
+            className={[classes.iconBtn, recording ? classes.recordingBtn : undefined].filter(Boolean).join(" ")}
           >
             {recording ? <IconPlayerStop size={14} stroke={1.5} /> : <IconScreenShare size={14} stroke={1.5} />}
           </ActionIcon>
@@ -227,18 +227,18 @@ export function StatusBar() {
             color={proxyActive ? "green" : "gray"}
             aria-label="VPN proxy settings"
             onClick={openVpnSettings}
-            className={proxyActive ? classes.vpnActiveBtn : undefined}
+            className={[classes.iconBtn, proxyActive ? classes.vpnActiveBtn : undefined].filter(Boolean).join(" ")}
           >
             {proxyActive ? <IconShieldLock size={14} stroke={1.5} /> : <IconShield size={14} stroke={1.5} />}
           </ActionIcon>
         </Tooltip>
         <Tooltip label="ik_llama.cpp Updates" withArrow>
-          <ActionIcon variant="subtle" size="sm" color="gray" aria-label="Updates" onClick={openUpdater}>
+          <ActionIcon variant="subtle" size="sm" color="gray" aria-label="Updates" onClick={openUpdater} className={classes.iconBtn}>
             <IconDownload size={14} stroke={1.5} />
           </ActionIcon>
         </Tooltip>
         <Tooltip label="Settings" withArrow>
-          <ActionIcon variant="subtle" size="sm" color="gray" aria-label="Settings" onClick={toggleSettings}>
+          <ActionIcon variant="subtle" size="sm" color="gray" aria-label="Settings" onClick={toggleSettings} className={classes.iconBtn}>
             <IconSettings size={14} stroke={1.5} />
           </ActionIcon>
         </Tooltip>
@@ -252,6 +252,7 @@ export function StatusBar() {
             size="sm"
             color="gray"
             aria-label="Open component library"
+            className={classes.iconBtn}
           >
             <IconBook2 size={14} />
           </ActionIcon>
