@@ -440,7 +440,7 @@ export async function validateToken(token: string): Promise<WhoamiResult> {
 
 /** In-memory tracking of in-flight bundles (not persisted — bundles are
  *  ephemeral; per-file download progress persists in downloadManager). */
-interface Bundle {
+export interface Bundle {
   bundleId: string;
   repoId: string;
   primaryFilename: string;
@@ -561,6 +561,14 @@ export async function startModelDownload(
 
 export function getBundle(bundleId: string): Bundle | undefined {
   return bundles.get(bundleId);
+}
+
+/** Look up the bundle whose parts include this downloadId. */
+export function findBundleByDownloadId(downloadId: string): Bundle | undefined {
+  for (const b of bundles.values()) {
+    if (b.downloadIds.includes(downloadId)) return b;
+  }
+  return undefined;
 }
 
 // ──────────────────────────────────────────────────────────────────
