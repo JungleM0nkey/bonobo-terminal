@@ -7,7 +7,7 @@
  */
 
 import { EventEmitter } from "events";
-import { join } from "path";
+import { join, sep } from "path";
 import { statSync } from "fs";
 import { rename, unlink, copyFile, readdir } from "fs/promises";
 import { createHash } from "crypto";
@@ -55,6 +55,56 @@ export function detectSplitParts(filename: string, siblings: string[]): string[]
 /** Find the first sibling whose filename looks like an mmproj companion. */
 export function detectMmprojSibling(siblings: string[]): string | null {
   return siblings.find((s) => /mmproj/i.test(s) && s.endsWith(".gguf")) ?? null;
+}
+
+/** Thrown when an HF-provided `rfilename` fails sanitization (path traversal,
+ *  NUL bytes, unsupported subdir, etc.). Distinct from HFAuthError so callers
+ *  can treat it as a hard client error rather than an auth prompt. */
+export class HFFileError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "HFFileError";
+  }
+}
+
+/** Sanitize a Hugging Face `rfilename` before it's used in any filesystem or
+ *  URL path operation. HF tree responses can theoretically contain anything;
+ *  rejecting unsafe inputs at the boundary is the defense in depth.
+ *
+ *  Rejects:
+ *    - empty strings
+ *    - NUL bytes (`\0`) — truncates filesystem paths on POSIX
+ *    - `..` segments anywhere (prevents parent-dir escape)
+ *    - leading `/` (absolute paths)
+ *    - backslashes (Windows-style separators, and defense-in-depth on *nix)
+ *    - `/` (subdirs). HF DOES allow subdirs in repos but we don't support
+ *      them yet and refuse to silently mkdir-p. Revisit if/when multi-dir
+ *      GGUF repos become common; for now reject explicitly.
+ *
+ *  Returns the input unchanged on success so callers can inline the call. */
+export function sanitizeRfilename(f: string): string {
+  if (!f) {
+    throw new HFFileError("unsupported file path (empty): <empty>");
+  }
+  if (f.includes("\0")) {
+    throw new HFFileError(`unsupported file path (NUL byte): ${JSON.stringify(f)}`);
+  }
+  if (f.includes("\\")) {
+    throw new HFFileError(`unsupported file path (backslash): ${f}`);
+  }
+  if (f.startsWith("/")) {
+    throw new HFFileError(`unsupported file path (absolute): ${f}`);
+  }
+  // `..` as a standalone segment would escape the parent dir. Reject any
+  // occurrence of the literal `..` substring since we don't expect any
+  // legitimate filename to contain it.
+  if (f.split("/").some((seg) => seg === "..") || f.includes("..")) {
+    throw new HFFileError(`unsupported file path (subdir or escape): ${f}`);
+  }
+  if (f.includes("/")) {
+    throw new HFFileError(`unsupported file path (subdir or escape): ${f}`);
+  }
+  return f;
 }
 
 // ──────────────────────────────────────────────────────────────────
@@ -142,6 +192,7 @@ export async function inspectGgufRemote(
   hasMmprojSibling: boolean,
   authToken: string | undefined,
 ): Promise<OurGGUFMetadata> {
+  sanitizeRfilename(filename);
   try {
     const rev = commitSha ?? "main";
     const url = `https://huggingface.co/${repoId}/resolve/${rev}/${filename}`;
@@ -457,6 +508,7 @@ export async function resolveFile(
   filename: string,
   rev = "main",
 ): Promise<ResolvedFile> {
+  sanitizeRfilename(filename);
   const url = `${HF_API}/${repoId}/resolve/${rev}/${encodeURIComponent(filename)}`;
   const res = await hfFetch(url, { method: "HEAD", redirect: "manual" });
   if (res.status !== 200 && res.status !== 302) {
@@ -544,9 +596,21 @@ export interface StartModelDownloadResult {
 export async function startModelDownload(
   input: StartModelDownloadInput,
 ): Promise<StartModelDownloadResult> {
+  // Sanitize the user-supplied primary filename before anything else. If HF's
+  // tree comes back with a subdir/escape in a sibling, it'll be caught later
+  // when we enumerate splits/mmproj.
+  sanitizeRfilename(input.filename);
+
   const repo = await getRepoInfo(input.repoId);
   const commitSha = input.commitSha ?? repo.sha;
-  const siblings = repo.siblings.map((s) => s.rfilename);
+  // Only trust siblings that pass sanitization. If HF returns an unsupported
+  // path (subdir, escape, etc.), drop it from consideration rather than
+  // throwing — unrelated siblings shouldn't block a legitimate primary file.
+  const siblings = repo.siblings
+    .map((s) => s.rfilename)
+    .filter((s) => {
+      try { sanitizeRfilename(s); return true; } catch { return false; }
+    });
 
   const splitSet = detectSplitParts(input.filename, siblings);
   const mmprojSibling = detectMmprojSibling(siblings);
@@ -574,6 +638,10 @@ export async function startModelDownload(
 
   try {
     for (const f of filesToDownload) {
+      // Final sanity check before any filesystem/URL interpolation — resolveFile
+      // also sanitizes, but doing it here too means destPath is safe before we
+      // call join().
+      sanitizeRfilename(f);
       const resolved = await resolveFile(input.repoId, f, commitSha);
       // Intended final destination — Task 11 (finalize) moves the file here
       // after SHA verification. We record it now so the bundle tracks intent.
@@ -699,6 +767,15 @@ export async function finalizeBundle(bundleId: string): Promise<InstalledModel> 
     // Verify and move every part. `part.path` is the intended MODELS_DIR
     // destination; the actual download lives at downloadManager's entry.destPath.
     for (const part of bundle.parts) {
+      // Defense in depth: the filename was sanitized before entering the bundle,
+      // but re-assert that the destination path still lives under MODELS_DIR
+      // before rename(). This catches any future regression where part.path
+      // could be constructed from an unsanitized source.
+      if (!part.path.startsWith(MODELS_DIR + sep) && part.path !== MODELS_DIR) {
+        throw new HFFileError(
+          `refusing to finalize to path outside MODELS_DIR: ${part.path}`,
+        );
+      }
       const entry = downloadManager.getDownload(part.downloadId);
       const sourcePath = entry?.destPath ?? part.path; // fallback (shouldn't happen)
       const ok = await verifyFileSha256(sourcePath, part.sha256);
