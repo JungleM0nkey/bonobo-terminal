@@ -107,6 +107,7 @@
 - **REVIEW-PASS P2-T5 spec** session-a (19:32Z)
 - **REVIEW-PASS P2-T5 quality** session-a (19:35Z) [round 2]
 - **CLAIM P2-T6** session-a (19:36Z)
+- **DISPATCH-IMPL P2-T6** session-a (19:37Z)
 - **DONE P2-T5** session-a (19:35Z) · reviewers: spec ✓ quality ✓
 - **DISPATCH-IMPL P2-T5** session-a (19:33Z) [round 2]
 - **REVIEW-QUALITY P2-T5** session-a (19:34Z) [round 2]
