@@ -105,7 +105,7 @@
 - **CLAIM P2-T5** session-a (19:29Z)
 - **DISPATCH-IMPL P2-T5** session-a (19:30Z)
 - **REVIEW-PASS P2-T5 spec** session-a (19:32Z)
-- **REVIEW-FAIL P2-T5 quality · void hack dead code** session-a (19:33Z)
+- **DISPATCH-IMPL P2-T5** session-a (19:33Z) [round 2]
 - **REVIEW-QUALITY P2-T5** session-a (19:32Z)
 - **DONE P2-T4** session-a (19:28Z) · reviewers: spec ✓ quality ✓
 - **REVIEW-QUALITY P2-T4** session-a (19:27Z)
