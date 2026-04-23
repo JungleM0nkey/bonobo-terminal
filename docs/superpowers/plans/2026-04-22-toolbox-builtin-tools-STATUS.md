@@ -10,7 +10,7 @@
 
 ## 1. Session State (informational — Task Table is authoritative)
 
-- **Session A** — ONLINE — working on P1-T3 (claimed 18:45Z)
+- **Session A** — ONLINE
 - **Session B** — offline
 
 ## 2. Progress (derived; recomputed on write by counting `done` rows in the Task Table)
@@ -27,7 +27,7 @@
 | P0-T3    | 0     | Write toolDisplay.test.ts (AC-B1, AC-B14, availability derivation)       | done | session-a | P0-T1, P0-T2     | 18:34Z     |
 | P1-T1    | 1     | Create server/src/config/builtinToolState.ts (cache + reset hook)        | done | session-a | P0-T3           | 18:39Z     |
 | P1-T2    | 1     | Create server/src/types/toolDisplay.ts (EnrichedTool, response types)    | done | session-a | P0-T3           | 18:44Z     |
-| P1-T3    | 1     | Add GET /api/toolbox/tools handler to toolbox.ts                         | in_progress | session-a | P1-T1, P1-T2     | 18:45Z     |
+| P1-T3    | 1     | Add GET /api/toolbox/tools handler to toolbox.ts                         | done | session-a | P1-T1, P1-T2     | 18:49Z     |
 | P1-T4    | 1     | Write builtinToolState.test.ts (AC-B9 corrupt-JSON recovery)             | pending | —     | P1-T1                 | —           |
 | P1-T5    | 1     | Write toolboxTools.test.ts (AC-B2..B5, B10, B13)                         | pending | —     | P1-T3                 | —           |
 | P1-T6    | 1     | Deprecation comment on /system/tool-groups + update CLAUDE.md API table  | pending | —     | P0-T3                 | —           |
@@ -72,6 +72,8 @@
 - **CLAIM P1-T3** session-a (18:45Z)
 - **DISPATCH-IMPL P1-T3** session-a (18:46Z)
 - **REVIEW-PASS P1-T3 spec** session-a (18:48Z)
+- **REVIEW-PASS P1-T3 quality** session-a (18:48Z)
+- **DONE P1-T3** session-a (18:49Z) · reviewers: spec ✓ quality ✓
 - **REVIEW-QUALITY P1-T3** session-a (18:48Z)
 - **DONE P1-T2** session-a (18:44Z) · reviewers: spec ✓ quality ✓
 - **REVIEW-QUALITY P1-T2** session-a (18:43Z)
