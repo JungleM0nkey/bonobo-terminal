@@ -1,10 +1,9 @@
 import { type MutableRefObject, useCallback, useEffect, useRef, useState } from "react";
 import { Modal } from "@bonobo/ui";
-import { ActionIcon, Loader, Text, Tooltip, notify } from "@bonobo/ui";
+import { ActionIcon, Group, Loader, Text, Tooltip, notify } from "@bonobo/ui";
 import {
   IconDatabase,
   IconTrash,
-  IconEye,
   IconFileText,
   IconMessageCircle,
   IconSparkles,
@@ -103,11 +102,6 @@ function DocRow({ doc, onOpen, onDelete, deleting, onAnimationEnd }: {
         </Text>
       </div>
       <div className={classes.actions} onClick={(e) => e.stopPropagation()}>
-        <Tooltip label="View">
-          <ActionIcon variant="subtle" size="sm" onClick={() => onOpen(doc)}>
-            <IconEye size={14} />
-          </ActionIcon>
-        </Tooltip>
         <Tooltip label="Delete">
           <ActionIcon variant="subtle" size="sm" color="red" onClick={() => onDelete(doc.documentId)}>
             <IconTrash size={14} />
@@ -152,11 +146,6 @@ function MemoryRow({ mem, onOpen, onDelete, deleting, onAnimationEnd }: {
         </Text>
       </div>
       <div className={classes.actions} onClick={(e) => e.stopPropagation()}>
-        <Tooltip label="View">
-          <ActionIcon variant="subtle" size="sm" onClick={() => onOpen(mem)}>
-            <IconEye size={14} />
-          </ActionIcon>
-        </Tooltip>
         <Tooltip label="Delete">
           <ActionIcon variant="subtle" size="sm" color="red" onClick={() => onDelete(mem.id)}>
             <IconTrash size={14} />
@@ -335,6 +324,21 @@ export function KnowledgeView({ onUploadRef }: Props = {}) {
         style={{ display: "none" }}
         onChange={handleFileChange}
       />
+
+      {/* ── Stats bar ── */}
+      {items.length > 0 && (
+        <div className={classes.statsBar}>
+          <Group gap={8}>
+            <Text size="xs" c="dimmed">
+              {items.length} item{items.length !== 1 ? "s" : ""}
+            </Text>
+            <Text size="xs" c="dimmed">&middot;</Text>
+            <Text size="xs" c="dimmed">
+              {documents.length} doc{documents.length !== 1 ? "s" : ""} &middot; {memories.length} mem{memories.length !== 1 ? "s" : ""}
+            </Text>
+          </Group>
+        </div>
+      )}
 
       {/* ── Unified list ── */}
       <Scrollbar className={classes.list}>

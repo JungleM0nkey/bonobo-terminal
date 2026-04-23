@@ -56,7 +56,7 @@ export function DownloadsView({ addModalOpen = false, onAddModalClose, onHandleR
       const isJsonFile = filename.toLowerCase().match(/\.(json|jsonl)$/);
       const content = isJsonFile ? JSON.stringify(data, null, 2) : String(data);
       const language = isJsonFile ? "json" : "text";
-      openHtmlPreview(content, language, id);
+      openHtmlPreview(content, language, id, filename);
     } catch {
       // silently ignore fetch failures
     }

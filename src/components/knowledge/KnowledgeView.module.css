@@ -6,6 +6,17 @@
   overflow: hidden;
 }
 
+/* ── Stats bar ──────────────────────────────────────────────── */
+
+.statsBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--bonobo-color-border);
+  flex-shrink: 0;
+}
+
 /* ── List ─────────────────────────────────────────────────── */
 
 .list {
@@ -51,7 +62,7 @@
   padding: 8px 12px;
   align-items: center;
   cursor: pointer;
-  transition: background 40ms ease;
+  transition: background 80ms ease;
   border-bottom: 1px solid var(--bonobo-color-border);
   overflow: hidden;
 
@@ -84,7 +95,7 @@
   justify-content: center;
   width: 36px;
   height: 36px;
-  border-radius: 2px;
+  border-radius: 0;
   flex-shrink: 0;
 }
 
@@ -107,6 +118,15 @@
 
 .rowInfo {
   flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-self: center;
+}
+
+.rowInfo > * {
+  display: block;
   min-width: 0;
 }
 
@@ -145,7 +165,7 @@
   gap: 4px;
   flex-shrink: 0;
   opacity: 0.4;
-  transition: opacity 40ms ease;
+  transition: opacity 80ms ease;
 }
 
 /* ── Empty state ──────────────────────────────────────────── */
