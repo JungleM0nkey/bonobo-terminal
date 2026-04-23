@@ -80,6 +80,7 @@
 - **CLAIM P1-T5** session-a (18:55Z)
 - **DISPATCH-IMPL P1-T5** session-a (18:56Z)
 - **REVIEW-PASS P1-T5 spec** session-a (18:58Z)
+- **REVIEW-FAIL P1-T5 quality · cleanup not guaranteed, AC-B5 null check** session-a (18:59Z)
 - **REVIEW-QUALITY P1-T5** session-a (18:58Z)
 - **DONE P1-T4** session-a (18:54Z) · reviewers: spec ✓ quality ✓
 - **REVIEW-QUALITY P1-T4** session-a (18:53Z)
