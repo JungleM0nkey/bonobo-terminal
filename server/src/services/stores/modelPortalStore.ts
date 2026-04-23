@@ -91,6 +91,9 @@ export function upsertInstalledModel(m: InstalledModel): void {
       (repo_id, filename, commit_sha, blob_sha256, size_bytes, model_path,
        mmproj_path, split_parts, gguf_metadata, preset_id, installed_at, last_checked_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     /* installed_at and preset_id are preserved on conflict — the preset is
+        created once at install time; re-installs must not rotate it, or the
+        entry in hf-presets.json would orphan. */
      ON CONFLICT(repo_id, filename) DO UPDATE SET
        commit_sha = excluded.commit_sha,
        blob_sha256 = excluded.blob_sha256,
@@ -99,7 +102,6 @@ export function upsertInstalledModel(m: InstalledModel): void {
        mmproj_path = excluded.mmproj_path,
        split_parts = excluded.split_parts,
        gguf_metadata = excluded.gguf_metadata,
-       preset_id = excluded.preset_id,
        last_checked_at = excluded.last_checked_at`,
     [
       m.repoId, m.filename, m.commitSha, m.blobSha256, m.sizeBytes, m.modelPath,
@@ -130,6 +132,14 @@ export function deleteInstalledModel(repoId: string, filename: string): void {
 }
 
 export function touchLastChecked(repoId: string, timestamp: number): void {
+  /**
+   * Stamp last_checked_at for **every** row belonging to this repo.
+   *
+   * Deliberately per-repo (not per-file) because HF's `GET /api/models/:id`
+   * returns one commit sha + siblings list that covers every file — so a
+   * single network call freshens the whole repo at once. The 1h debounce
+   * in update-checker (Task 13) keys on repoId for the same reason.
+   */
   getDb().run(
     "UPDATE installed_models SET last_checked_at = ? WHERE repo_id = ?",
     [timestamp, repoId],

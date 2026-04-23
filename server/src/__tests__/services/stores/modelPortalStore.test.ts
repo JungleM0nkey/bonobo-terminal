@@ -8,6 +8,7 @@ import {
   listInstalledModels,
   getInstalledModel,
   deleteInstalledModel,
+  touchLastChecked,
 } from "../../../services/stores/modelPortalStore.js";
 import type { InstalledModel } from "../../../types/modelPortal.js";
 
@@ -67,5 +68,32 @@ describe("modelPortalStore", () => {
     const row = getInstalledModel("unsloth/Qwen3-8B-GGUF", "Qwen3-8B-Q4_K_M.gguf")!;
     expect(row.splitParts).toEqual(["/m/a.gguf", "/m/b.gguf"]);
     expect(row.ggufMetadata.architecture).toBe("qwen3");
+  });
+
+  it("touchLastChecked stamps all rows for a repo and leaves others alone", () => {
+    upsertInstalledModel(fixture({ filename: "a-Q4.gguf" }));
+    upsertInstalledModel(fixture({ filename: "a-Q5.gguf" }));
+    upsertInstalledModel(fixture({
+      repoId: "other/repo",
+      filename: "x.gguf",
+      presetId: "hf-other-repo-x",
+    }));
+
+    touchLastChecked("unsloth/Qwen3-8B-GGUF", 9_999);
+
+    const a1 = getInstalledModel("unsloth/Qwen3-8B-GGUF", "a-Q4.gguf")!;
+    const a2 = getInstalledModel("unsloth/Qwen3-8B-GGUF", "a-Q5.gguf")!;
+    const b1 = getInstalledModel("other/repo", "x.gguf")!;
+
+    expect(a1.lastCheckedAt).toBe(9_999);
+    expect(a2.lastCheckedAt).toBe(9_999);
+    expect(b1.lastCheckedAt).toBeNull();
+  });
+
+  it("touchLastChecked is a no-op for unknown repo", () => {
+    upsertInstalledModel(fixture());
+    touchLastChecked("does/not/exist", 9_999);
+    const row = getInstalledModel("unsloth/Qwen3-8B-GGUF", "Qwen3-8B-Q4_K_M.gguf")!;
+    expect(row.lastCheckedAt).toBeNull();
   });
 });
