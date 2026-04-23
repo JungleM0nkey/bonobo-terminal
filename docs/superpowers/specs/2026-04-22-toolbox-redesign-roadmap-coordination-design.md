@@ -72,14 +72,23 @@ This document specifies the **coordination scaffold** that lets those two sessio
 - **shared working directory**: both sessions run in the same `~/bonobo-terminal` checkout. They see each other's filesystem writes in real time. There is **no remote** in play — git commits serialize only locally via `.git/index.lock`. All "push" / "pull" / "remote" concepts from the standard git workflow are irrelevant.
 - **session identity**: each session is named `session-a` or `session-b`, assigned by the human at session start.
 
-### 3.2 Branch strategy
+### 3.2 Branch strategy + worktree isolation
 
 Both sessions commit to a **shared feature branch** named `feat/toolbox-redesign`. The human creates this branch before spawning the sessions (see §10). Sessions never commit to `main`. At the end of the rollout, the human opens a single pull request from `feat/toolbox-redesign` into `main`.
 
-Why a feature branch rather than `main`:
-- Keeps `main` clean during the ~15-hour rollout.
+**CRITICAL: orchestrators run in a dedicated git worktree, not the human's main checkout.** The worktree is a separate working directory (e.g., `~/bonobo-terminal-toolbox/`) pointing at the same `.git/` repo but checked out to `feat/toolbox-redesign`. This isolates:
+
+- The human's in-flight work on other branches (stays in `~/bonobo-terminal/`).
+- The human's uncommitted changes, dev servers, test runners, hot-reload watchers — none of which should interact with orchestrator writes.
+- `.git/index.lock` contention: each worktree has its own `index` file. Orchestrators still share one index (the worktree's), which the Rev 2 retry protocol already handles.
+- Test side-effects: tests that write to `server/data/builtin-tools.json` only mutate the worktree copy, not the human's main checkout.
+- Port conflicts: Playwright / dev-server tests run from the worktree without fighting a dev server already bound in the main checkout.
+
+Why a feature branch + worktree rather than `main`:
+- Keeps `main` clean during the rollout.
 - Enables a single review gate at PR time (catches any self-certification gaps — see §12 MF-1 risk).
-- Allows clean rollback (`git branch -D feat/toolbox-redesign`) if the rollout is abandoned.
+- Allows clean rollback (`git worktree remove ../bonobo-terminal-toolbox && git branch -D feat/toolbox-redesign`).
+- **Lets the human continue their normal development work** on other branches in `~/bonobo-terminal/` in parallel with the rollout.
 
 ### 3.3 Feature scope under coordination
 
@@ -867,6 +876,25 @@ Read AGENTS.md now for the full protocol details, then begin the boot sequence.
 When the human is ready to start:
 
 ```
+0. ISOLATION — create a git worktree so the rollout doesn't disturb concurrent work
+   in the main checkout (see §3.2):
+
+     cd ~/bonobo-terminal
+     # Park any uncommitted work on the current branch so it doesn't follow us.
+     git stash push -u -m "pre-toolbox-rollout WIP"
+     # Create the feature branch + worktree in one step:
+     git worktree add ../bonobo-terminal-toolbox feat/toolbox-redesign
+     # Restore your WIP in the main checkout:
+     git stash pop
+     # Install dependencies in the worktree (node_modules/ is per-tree):
+     cd ../bonobo-terminal-toolbox
+     bun install
+
+   After this step:
+     - ~/bonobo-terminal/ stays on your previous branch with uncommitted work intact.
+     - ~/bonobo-terminal-toolbox/ is checked out to feat/toolbox-redesign.
+     - Both share .git/ so commits made in the worktree show in `git log` from both.
+
 1. Human runs: /superpowers:writing-plans (this design spec as input).
 2. writing-plans generates all 7 files:
      - STATUS.md with 22 tasks + P3-LOCK sentinel row, all status=pending, no owners.
@@ -877,12 +905,13 @@ When the human is ready to start:
      - AGENTS.md matches §9.1 character-for-character.
      - Every AC cited in phase files has its full assertion text inlined, not just the ID.
      - STATUS.md includes the P3-LOCK row.
-4. Human creates the feature branch and commits the scaffold:
-     git checkout -b feat/toolbox-redesign
+4. Human commits the scaffold to feat/toolbox-redesign (from either checkout — they share .git/):
+     cd ~/bonobo-terminal-toolbox
      git add docs/superpowers/plans/2026-04-22-toolbox-builtin-tools-*.md
      git commit -m "docs(toolbox): roadmap coordination scaffold for built-in tools redesign"
-5. Human opens 2 opencode sessions in ~/bonobo-terminal. Both sessions are on the
-   feat/toolbox-redesign branch (the shared working directory carries the branch state).
+5. Human opens 2 opencode sessions in ~/bonobo-terminal-toolbox (NOT ~/bonobo-terminal).
+   Both sessions share this worktree. The human's main checkout at ~/bonobo-terminal
+   is untouched and remains available for other work on other branches.
 6. In session 1: "you are session-a, read AGENTS.md and begin"
    In session 2: "you are session-b, read AGENTS.md and begin"
 7. Both sessions execute §8.1 boot, then enter §8.2 loop.

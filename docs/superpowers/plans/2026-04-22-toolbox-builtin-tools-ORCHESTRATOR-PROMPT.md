@@ -21,9 +21,11 @@ a shared file (STATUS.md) and git commits. You never communicate with your peer 
 ## Boot sequence
 
 1. Verify environment:
-   - `pwd` → must be `~/bonobo-terminal`.
+   - `git rev-parse --is-inside-work-tree` → must print `true` (you're in a valid git working tree).
    - `git branch --show-current` → must be `feat/toolbox-redesign`.
-   - If either check fails, STOP and tell the human.
+   - `git rev-parse --git-common-dir` should NOT equal `git rev-parse --git-dir` (this confirms you're in a **worktree**, not the primary checkout — the human is expected to have isolated you there).
+   - If the worktree check fails (you're in the primary checkout), WARN the human and ask for confirmation before proceeding. Running in the primary checkout risks conflicting with the human's other work on this repo.
+   - If the branch check fails, STOP.
 
 2. Read in this order (don't re-read later unless scope changes):
    a. `docs/superpowers/plans/2026-04-22-toolbox-builtin-tools-AGENTS.md` — the full protocol.

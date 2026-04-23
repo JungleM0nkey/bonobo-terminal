@@ -9,9 +9,12 @@ Read this file once at session start, then drive off STATUS.md and the phase fil
 
 ## Identity & environment
 - Human tells you "you are session-a" or "you are session-b" at session start. Never guess.
-- Verify at boot: `git branch --show-current` must equal `feat/toolbox-redesign`. If not, STOP.
-- Working directory: `~/bonobo-terminal` (shared with the other orchestrator).
-- There is NO remote. All serialization is via local git commits and `.git/index.lock`.
+- Verify at boot:
+  - `git rev-parse --is-inside-work-tree` → `true`.
+  - `git branch --show-current` → `feat/toolbox-redesign` (if not, STOP).
+  - `git rev-parse --git-common-dir` should not equal `git rev-parse --git-dir` — you SHOULD be in a **worktree**, not the primary checkout (see coordination spec §3.2). If you're in the primary checkout, warn the human and pause before proceeding.
+- Working directory: a dedicated git worktree (typically `~/bonobo-terminal-toolbox/`) shared with the other orchestrator. You share `.git/` (so commits propagate between sessions), but your worktree is isolated from the human's main checkout (`~/bonobo-terminal/`).
+- There is NO remote. All serialization is via local git commits and `.git/index.lock` (per-worktree).
 
 ## Files you will work with
 - **Feature spec (read-only reference):** `claudedocs/design_toolbox_builtin_tools_redesign_20260422.md` (Rev 3).
