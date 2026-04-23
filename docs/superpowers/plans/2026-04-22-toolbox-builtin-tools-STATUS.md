@@ -10,7 +10,7 @@
 
 ## 1. Session State (informational — Task Table is authoritative)
 
-- **Session A** — ONLINE — working on P2-T4 (claimed 19:24Z)
+- **Session A** — ONLINE
 - **Session B** — offline
 
 ## 2. Progress (derived; recomputed on write by counting `done` rows in the Task Table)
@@ -34,7 +34,7 @@
 | P2-T1    | 2     | ToolRow.tsx + CSS (pure display, inert toggle)                           | done | session-a | P1-T3           | 19:13Z     |
 | P2-T2    | 2     | ToolCategoryCard.tsx + CSS (collapsible wrapper)                         | done | session-a | P1-T3           | 19:18Z     |
 | P2-T3    | 2     | ToolSchemaModal.tsx + CSS (eager CodeMirror, reactive lookup)            | done | session-a | P1-T3           | 19:23Z     |
-| P2-T4    | 2     | Rewrite BuiltinToolsSection.tsx + CSS (fetch, filter, state machine)     | in_progress | session-a | P2-T1, P2-T2     | 19:24Z     |
+| P2-T4    | 2     | Rewrite BuiltinToolsSection.tsx + CSS (fetch, filter, state machine)     | done | session-a | P2-T1, P2-T2     | 19:28Z     |
 | P2-T5    | 2     | SettingsDrawer.tsx — add refreshKey state + prop threading               | pending | —     | P2-T4                 | —           |
 | P2-T6    | 2     | Playwright e2e suite (AC-F1..F8, F8b, F11..F13, F15)                     | pending | —     | P2-T3, P2-T4          | —           |
 | P2-T7    | 2     | Delete old GroupCard inline code; audit CSS lint baseline                | pending | —     | P2-T4                 | —           |
@@ -101,6 +101,8 @@
 - **CLAIM P2-T4** session-a (19:24Z)
 - **DISPATCH-IMPL P2-T4** session-a (19:25Z)
 - **REVIEW-PASS P2-T4 spec** session-a (19:27Z)
+- **REVIEW-PASS P2-T4 quality** session-a (19:28Z)
+- **DONE P2-T4** session-a (19:28Z) · reviewers: spec ✓ quality ✓
 - **REVIEW-QUALITY P2-T4** session-a (19:27Z)
 - **DONE P2-T3** session-a (19:23Z) · reviewers: spec ✓ quality ✓
 - **REVIEW-QUALITY P2-T3** session-a (19:22Z)
