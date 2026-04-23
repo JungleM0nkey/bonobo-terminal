@@ -28,7 +28,7 @@ import {
 } from "../services/modelPortal.js";
 import { downloadManager, type DownloadEntry } from "../services/downloadManager.js";
 import { saveApiKey } from "../services/apiKeyStore.js";
-import { httpErrorStatus } from "../lib/errors.js";
+import { HttpError, httpErrorStatus } from "../lib/errors.js";
 
 // ---------------------------------------------------------------------------
 // Per-bundle download completion tracker
@@ -149,7 +149,7 @@ modelRoutes.get("/models", async (c) => {
 
 // ── Task 15: Search & inspect ────────────────────────────────────────────────
 
-// GET /api/models/search?q=&sort=&limit=&cursor=
+// GET /api/models/search?q=&sort=&direction=&limit=&cursor=
 modelRoutes.get("/models/search", async (c) => {
   const q = c.req.query("q");
   const sort = c.req.query("sort") as "downloads" | "likes" | "lastModified" | undefined;
@@ -158,10 +158,20 @@ modelRoutes.get("/models/search", async (c) => {
   const limit = Number.isFinite(limitParsed) && limitParsed > 0 ? Math.min(Math.floor(limitParsed), 100) : undefined;
   const cursor = c.req.query("cursor");
 
+  // direction: -1 (desc, default at portal layer) or 1 (asc). Invalid → 400.
+  const directionRaw = c.req.query("direction");
+  let direction: -1 | 1 | undefined;
+  if (directionRaw !== undefined) {
+    if (directionRaw === "-1") direction = -1;
+    else if (directionRaw === "1") direction = 1;
+    else return respondError(c, new HttpError(400, "direction must be -1 or 1"));
+  }
+
   try {
     const results = await searchModels({
       q,
       sort,
+      direction,
       limit,
       cursor,
     });
