@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import type { Context } from "hono";
+import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { LLM_BASE_URL } from "../services/llama/llmService.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
 import {
@@ -27,6 +28,7 @@ import {
 } from "../services/modelPortal.js";
 import { downloadManager, type DownloadEntry } from "../services/downloadManager.js";
 import { saveApiKey } from "../services/apiKeyStore.js";
+import { httpErrorStatus } from "../lib/errors.js";
 
 // ---------------------------------------------------------------------------
 // Per-bundle download completion tracker
@@ -114,6 +116,15 @@ function handleHFAuthError(c: Context, err: HFAuthError) {
   return c.json({ error: err.message }, err.status as 401 | 403 | 429);
 }
 
+/** Shared error responder — HFAuthError sets the token-hint header; HttpError
+ *  (and legacy status-tagged errors) propagate their status; everything else
+ *  falls back to 500. Keeps route catch blocks tidy. */
+function respondError(c: Context, err: unknown) {
+  if (err instanceof HFAuthError) return handleHFAuthError(c, err);
+  const status = httpErrorStatus(err) as ContentfulStatusCode;
+  return c.json({ error: getErrorMessage(err) }, status);
+}
+
 // ---------------------------------------------------------------------------
 // Router
 // ---------------------------------------------------------------------------
@@ -156,8 +167,7 @@ modelRoutes.get("/models/search", async (c) => {
     });
     return c.json(results);
   } catch (err) {
-    if (err instanceof HFAuthError) return handleHFAuthError(c, err);
-    return c.json({ error: getErrorMessage(err) }, 500);
+    return respondError(c, err);
   }
 });
 
@@ -171,8 +181,7 @@ modelRoutes.get("/models/repo/:owner/:repo", async (c) => {
     const info = await getRepoInfo(repoId);
     return c.json(info);
   } catch (err) {
-    if (err instanceof HFAuthError) return handleHFAuthError(c, err);
-    return c.json({ error: getErrorMessage(err) }, 500);
+    return respondError(c, err);
   }
 });
 
@@ -187,8 +196,7 @@ modelRoutes.get("/models/repo/:owner/:repo/tree", async (c) => {
     const tree = await getRepoTree(repoId, rev);
     return c.json(tree);
   } catch (err) {
-    if (err instanceof HFAuthError) return handleHFAuthError(c, err);
-    return c.json({ error: getErrorMessage(err) }, 500);
+    return respondError(c, err);
   }
 });
 
@@ -208,8 +216,7 @@ modelRoutes.get("/models/inspect", async (c) => {
     const metadata = await inspectGgufRemote(repoId, filename, null, false, getHfToken());
     return c.json(metadata);
   } catch (err) {
-    if (err instanceof HFAuthError) return handleHFAuthError(c, err);
-    return c.json({ error: getErrorMessage(err) }, 500);
+    return respondError(c, err);
   }
 });
 
@@ -239,8 +246,7 @@ modelRoutes.post("/models/download", async (c) => {
     const result = await startModelDownload({ repoId, filename, commitSha, includeMmproj });
     return c.json(result, 201);
   } catch (err) {
-    if (err instanceof HFAuthError) return handleHFAuthError(c, err);
-    return c.json({ error: getErrorMessage(err) }, 500);
+    return respondError(c, err);
   }
 });
 
@@ -350,7 +356,7 @@ modelRoutes.delete("/models/installed/:owner/:repo/:filename", async (c) => {
     await deleteInstalled(repoId, filename);
     return c.json({ ok: true });
   } catch (err) {
-    const status = (err as Error & { status?: number }).status ?? 500;
+    const status = httpErrorStatus(err);
     if (status === 404) return c.json({ error: getErrorMessage(err) }, 404);
     if (status === 409) return c.json({ error: getErrorMessage(err) }, 409);
     return c.json({ error: getErrorMessage(err) }, 500);
@@ -363,7 +369,7 @@ modelRoutes.post("/models/scan", async (c) => {
     const result = await scanModelsDir();
     return c.json(result);
   } catch (err) {
-    return c.json({ error: getErrorMessage(err) }, 500);
+    return respondError(c, err);
   }
 });
 
@@ -379,8 +385,7 @@ modelRoutes.post("/models/updates/check", async (c) => {
     const updates = await checkForUpdates(listInstalled(), force);
     return c.json({ updates });
   } catch (err) {
-    if (err instanceof HFAuthError) return handleHFAuthError(c, err);
-    return c.json({ error: getErrorMessage(err) }, 500);
+    return respondError(c, err);
   }
 });
 
@@ -398,7 +403,8 @@ modelRoutes.get("/models/hf-token/status", async (c) => {
       // Token is set but invalid — report as not set (don't leak it)
       return c.json({ set: false });
     }
-    return c.json({ error: getErrorMessage(err) }, 500);
+    const status = httpErrorStatus(err) as ContentfulStatusCode;
+    return c.json({ error: getErrorMessage(err) }, status);
   }
 });
 
@@ -422,8 +428,7 @@ modelRoutes.put("/models/hf-token", async (c) => {
     process.env.HF_TOKEN = token.trim();
     return c.json({ ok: true, username, tier });
   } catch (err) {
-    if (err instanceof HFAuthError) return handleHFAuthError(c, err);
-    return c.json({ error: getErrorMessage(err) }, 500);
+    return respondError(c, err);
   }
 });
 
