@@ -26,6 +26,7 @@ import {
   deleteInstalledModel as storeDelete,
 } from "./stores/modelPortalStore.js";
 import { getActivePresetId } from "../config/presetOverrides.js";
+import { UPDATE_CHECK_DEBOUNCE_MS } from "../config/limits.js";
 
 // Re-export event emitter singleton (other modules subscribe to this).
 export const modelPortalEvents = new EventEmitter();
@@ -775,7 +776,6 @@ export function computeUpdate(installed: InstalledModel, latest: LatestFileStatu
   };
 }
 
-const UPDATE_CHECK_DEBOUNCE_MS = 60 * 60 * 1000;
 const updateCheckedAt = new Map<string, number>();
 let lastResults: UpdateStatus[] = [];
 let inflightUpdateCheck: Promise<UpdateStatus[]> | null = null;

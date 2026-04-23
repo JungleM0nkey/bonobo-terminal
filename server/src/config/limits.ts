@@ -39,6 +39,7 @@ interface LimitsDefaults {
   screenshotsMaxCount: number;
   screenshotsCleanupIntervalHours: number;
   screenshotsFilenamePattern: string;
+  updateCheckDebounceMs?: number;
 }
 
 let defaults: LimitsDefaults;
@@ -94,6 +95,12 @@ export const LIMITS = {
   chainTimeoutMs: envNum("CHAIN_TIMEOUT_MS", defaults.chainTimeoutMs),
   maxChainCodeBytes: envNum("MAX_CHAIN_CODE_BYTES", defaults.maxChainCodeBytes),
 
+  // Model portal: per-repo debounce for HF update checks (default 1h)
+  updateCheckDebounceMs: envNum(
+    "UPDATE_CHECK_DEBOUNCE_MS",
+    defaults.updateCheckDebounceMs ?? 60 * 60 * 1000,
+  ),
+
   // Context compaction (Layer 1: tool result aging)
   staleThresholdChars: envNum("STALE_THRESHOLD_CHARS", defaults.staleThresholdChars),
   truncateTargetChars: envNum("TRUNCATE_TARGET_CHARS", defaults.truncateTargetChars),
@@ -118,3 +125,8 @@ export const CHAIN_TIMEOUT_MS = LIMITS.chainTimeoutMs;
 /** Maximum code size in bytes for exec_tool_chain input.
  *  Override with MAX_CHAIN_CODE_BYTES env var. */
 export const MAX_CHAIN_CODE_BYTES = LIMITS.maxChainCodeBytes;
+
+/** Per-repo debounce window for HF update checks (default 1h).
+ *  Override with UPDATE_CHECK_DEBOUNCE_MS env var — useful when
+ *  debugging or manually forcing more frequent checks. */
+export const UPDATE_CHECK_DEBOUNCE_MS = LIMITS.updateCheckDebounceMs;
