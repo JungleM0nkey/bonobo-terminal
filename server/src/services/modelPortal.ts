@@ -8,8 +8,9 @@
 
 import { EventEmitter } from "events";
 import { gguf } from "@huggingface/gguf";
-import type { GGUFMetadata as OurGGUFMetadata } from "../types/modelPortal.js";
+import type { GGUFMetadata as OurGGUFMetadata, HFSearchResult, TokenHint } from "../types/modelPortal.js";
 import { createLogger } from "../utils/logger.js";
+import { getProxyForUrl } from "../config/proxyConfig.js";
 
 // Re-export event emitter singleton (other modules subscribe to this).
 export const modelPortalEvents = new EventEmitter();
@@ -164,4 +165,219 @@ export function vramFitClassifier(
   if (modelBytes * 1.15 < freeVramBytes) return "green";
   if (modelBytes < freeVramBytes) return "yellow";
   return "red";
+}
+
+// ──────────────────────────────────────────────────────────────────
+// Hugging Face Hub API client
+// ──────────────────────────────────────────────────────────────────
+
+const HF_API = "https://huggingface.co";
+const SEARCH_CACHE_TTL_MS = 5 * 60 * 1000;
+
+type CacheEntry = { data: unknown; expiry: number };
+const searchCache = new Map<string, CacheEntry>();
+
+function getHfToken(): string | undefined {
+  const t = process.env.HF_TOKEN?.trim();
+  return t ? t : undefined;
+}
+
+/** Build fetch headers with optional HF_TOKEN. */
+function hfHeaders(): Record<string, string> {
+  const token = getHfToken();
+  return {
+    "User-Agent": "bonobo-terminal/1.0 (+https://github.com/bonobo)",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+}
+
+/** Error thrown when an HF call hits auth / rate-limit boundaries.
+ *  Carries a `tokenHint` so routes can set the X-Portal-Needs-Token header. */
+export class HFAuthError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly tokenHint: TokenHint,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+async function hfFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  const proxy = getProxyForUrl(url, "llm");
+  const res = await fetch(url, {
+    ...init,
+    headers: { ...hfHeaders(), ...(init.headers ?? {}) },
+    ...(proxy ? { proxy } : {}),
+  } as RequestInit);
+  if (res.status === 429) {
+    throw new HFAuthError(429, "ratelimit", "HF rate limit exceeded");
+  }
+  if (res.status === 401) {
+    throw new HFAuthError(401, "gated", "HF authentication required");
+  }
+  if (res.status === 403) {
+    throw new HFAuthError(403, "gated", "HF access forbidden — license may need acceptance");
+  }
+  return res;
+}
+
+export interface SearchOptions {
+  q?: string;
+  sort?: "downloads" | "likes" | "lastModified";
+  direction?: -1 | 1;
+  limit?: number;
+  cursor?: string;
+}
+
+export async function searchModels(opts: SearchOptions): Promise<HFSearchResult[]> {
+  const params = new URLSearchParams({
+    filter: "gguf",
+    sort: opts.sort ?? "downloads",
+    direction: String(opts.direction ?? -1),
+    limit: String(opts.limit ?? 30),
+    full: "true",
+    expand: "siblings,gated,tags,lastModified,downloads,likes",
+  });
+  if (opts.q) params.set("search", opts.q);
+  if (opts.cursor) params.set("cursor", opts.cursor);
+
+  const key = params.toString();
+  const cached = searchCache.get(key);
+  if (cached && cached.expiry > Date.now()) {
+    return cached.data as HFSearchResult[];
+  }
+
+  const res = await hfFetch(`${HF_API}/api/models?${params}`);
+  if (!res.ok) {
+    throw new Error(`HF search failed: ${res.status}`);
+  }
+  const raw = (await res.json()) as Array<Record<string, unknown>>;
+  const data: HFSearchResult[] = raw.map((r) => ({
+    id: String(r.id ?? ""),
+    author: String(r.author ?? ""),
+    downloads: Number(r.downloads ?? 0),
+    likes: Number(r.likes ?? 0),
+    tags: Array.isArray(r.tags) ? (r.tags as string[]) : [],
+    lastModified: String(r.lastModified ?? ""),
+    gated: (r.gated as HFSearchResult["gated"]) ?? false,
+    siblings: Array.isArray(r.siblings)
+      ? (r.siblings as { rfilename: string; size?: number }[]).filter((s) =>
+          s.rfilename?.endsWith(".gguf"),
+        )
+      : [],
+  }));
+  searchCache.set(key, { data, expiry: Date.now() + SEARCH_CACHE_TTL_MS });
+  return data;
+}
+
+export interface RepoInfo extends HFSearchResult {
+  sha: string; // current repo commit sha
+}
+
+export async function getRepoInfo(repoId: string): Promise<RepoInfo> {
+  const res = await hfFetch(
+    `${HF_API}/api/models/${encodeURIComponent(repoId)}?expand=siblings,gated,tags,lastModified,downloads,likes,sha`,
+  );
+  if (!res.ok) throw new Error(`HF repo-info failed: ${res.status}`);
+  const r = (await res.json()) as Record<string, unknown>;
+  return {
+    id: String(r.id ?? repoId),
+    author: String(r.author ?? ""),
+    downloads: Number(r.downloads ?? 0),
+    likes: Number(r.likes ?? 0),
+    tags: Array.isArray(r.tags) ? (r.tags as string[]) : [],
+    lastModified: String(r.lastModified ?? ""),
+    gated: (r.gated as HFSearchResult["gated"]) ?? false,
+    siblings: Array.isArray(r.siblings)
+      ? (r.siblings as { rfilename: string; size?: number }[]).filter((s) =>
+          s.rfilename?.endsWith(".gguf"),
+        )
+      : [],
+    sha: String(r.sha ?? ""),
+  };
+}
+
+export interface TreeEntry {
+  path: string;
+  size: number;
+  oid: string;
+  lfs?: { sha256: string; size: number };
+}
+
+export async function getRepoTree(repoId: string, rev = "main"): Promise<TreeEntry[]> {
+  const out: TreeEntry[] = [];
+  let cursor: string | null = null;
+  do {
+    const params = new URLSearchParams({ expand: "true", recursive: "true", limit: "1000" });
+    if (cursor) params.set("cursor", cursor);
+    const res = await hfFetch(
+      `${HF_API}/api/models/${encodeURIComponent(repoId)}/tree/${rev}?${params}`,
+    );
+    if (!res.ok) throw new Error(`HF tree failed: ${res.status}`);
+    const rows = (await res.json()) as TreeEntry[];
+    out.push(...rows);
+    // Simplification: stop if < 1000 returned
+    cursor = rows.length === 1000 ? rows[rows.length - 1].oid : null;
+  } while (cursor);
+  return out;
+}
+
+export interface ResolvedFile {
+  commitSha: string;
+  blobSha256: string;
+  sizeBytes: number;
+  downloadUrl: string;
+}
+
+/** HEAD the resolve endpoint and extract commit sha + sha256 + size. */
+export async function resolveFile(
+  repoId: string,
+  filename: string,
+  rev = "main",
+): Promise<ResolvedFile> {
+  const url = `${HF_API}/${repoId}/resolve/${rev}/${encodeURIComponent(filename)}`;
+  const res = await hfFetch(url, { method: "HEAD", redirect: "manual" });
+  if (res.status !== 200 && res.status !== 302) {
+    throw new Error(`HF resolve HEAD failed: ${res.status}`);
+  }
+  const commitSha = res.headers.get("X-Repo-Commit") ?? "";
+  const sizeBytes = Number(
+    res.headers.get("X-Linked-Size") ?? res.headers.get("Content-Length") ?? 0,
+  );
+  const linkedEtag = res.headers.get("X-Linked-Etag") ?? res.headers.get("ETag") ?? "";
+  const blobSha256 = linkedEtag.replace(/^"|"$/g, "");
+  const downloadUrl = res.status === 302 ? (res.headers.get("Location") ?? url) : url;
+  if (!commitSha || !blobSha256 || !sizeBytes) {
+    throw new Error("HF resolve HEAD missing X-Repo-Commit/X-Linked-Etag/X-Linked-Size");
+  }
+  return { commitSha, blobSha256, sizeBytes, downloadUrl };
+}
+
+export interface WhoamiResult {
+  username: string;
+  tier: "free" | "pro" | "enterprise" | "unknown";
+}
+
+/** Validate an HF token via whoami-v2. Throws HFAuthError(401) on bad token. */
+export async function validateToken(token: string): Promise<WhoamiResult> {
+  const res = await fetch(`${HF_API}/api/whoami-v2`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (res.status === 401) {
+    throw new HFAuthError(401, "gated", "Invalid HF token");
+  }
+  if (!res.ok) throw new Error(`HF whoami failed: ${res.status}`);
+  const r = (await res.json()) as Record<string, unknown>;
+  const plan = String(r.plan ?? "").toLowerCase();
+  return {
+    username: String(r.name ?? r.fullname ?? "unknown"),
+    tier: plan.includes("pro")
+      ? "pro"
+      : plan.includes("enterprise")
+        ? "enterprise"
+        : plan === "free"
+          ? "free"
+          : "unknown",
+  };
 }
