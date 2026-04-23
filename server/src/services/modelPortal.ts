@@ -967,7 +967,13 @@ export function computeUpdate(installed: InstalledModel, latest: LatestFileStatu
 
 const updateCheckedAt = new Map<string, number>();
 let lastResults: UpdateStatus[] = [];
-let inflightUpdateCheck: Promise<UpdateStatus[]> | null = null;
+let lastResultsToken = 0;
+/** In-flight update-check slot. `token` is a monotonic id used to gate
+ *  `lastResults` writes: only the highest-token completion is allowed to
+ *  update shared state, so a stale non-force run can't clobber a newer
+ *  force run's result. `force` lets us short-circuit reuse decisions. */
+let inflightUpdateCheck: { promise: Promise<UpdateStatus[]>; force: boolean; token: number } | null = null;
+let updateCheckTokenSeq = 0;
 
 /** Return the last cached update-check results (synchronous). */
 export function getCachedUpdates(): UpdateStatus[] {
@@ -975,15 +981,42 @@ export function getCachedUpdates(): UpdateStatus[] {
 }
 
 /** Walk every installed model, fetch repo info + tree, compute update status.
- *  Per-repo debounced to UPDATE_CHECK_DEBOUNCE_MS; force=true bypasses. */
-export async function checkForUpdates(
+ *  Per-repo debounced to UPDATE_CHECK_DEBOUNCE_MS; force=true bypasses.
+ *
+ *  Concurrency rules (addresses the force-race that previously let two
+ *  runs race and stomp each other's `lastResults`):
+ *    - No in-flight:                            start a fresh run.
+ *    - In-flight force=true:                    reuse it regardless of new
+ *                                               caller's force flag (force
+ *                                               is a strict superset).
+ *    - In-flight force=false, new caller force=false: reuse (old behavior).
+ *    - In-flight force=false, new caller force=true:  start a NEW run. Both
+ *                                               runs will finish; the newer
+ *                                               run's token is higher, so
+ *                                               only its completion writes
+ *                                               `lastResults`. Earlier non-
+ *                                               force callers still get the
+ *                                               first run's resolved value. */
+// Deliberately NOT `async`: an async wrapper would produce a fresh Promise on
+// every call, defeating the single-flight promise-identity invariant (two
+// concurrent callers with the same force semantics must receive the same
+// underlying promise, observable via `p1 === p2`).
+export function checkForUpdates(
   installed: InstalledModel[],
   force = false,
 ): Promise<UpdateStatus[]> {
-  // Reuse any in-flight call unless the caller explicitly wants to force a refresh.
-  if (inflightUpdateCheck && !force) return inflightUpdateCheck;
+  if (inflightUpdateCheck) {
+    // If an in-flight run exists and either the new caller doesn't want force,
+    // or the in-flight run is itself force, reuse it.
+    if (!force || inflightUpdateCheck.force) {
+      return inflightUpdateCheck.promise;
+    }
+    // Otherwise (non-force in-flight + force requested) fall through to start
+    // a second run; token-gating on the lastResults write keeps state sane.
+  }
 
-  inflightUpdateCheck = (async () => {
+  const token = ++updateCheckTokenSeq;
+  const promise = (async () => {
     const out: UpdateStatus[] = [];
     const now = Date.now();
 
@@ -1064,20 +1097,40 @@ export async function checkForUpdates(
       }
     }
 
-    lastResults = out;
-    const withUpdate = out.filter((u) => u.hasUpdate);
-    modelPortalEvents.emit("updates.checked", { total: out.length, withUpdate: withUpdate.length });
-    if (withUpdate.length > 0) {
-      modelPortalEvents.emit("updates.found", { updates: withUpdate });
+    try {
+      // Token-gate the shared-state writes: if a newer run has already landed
+      // its results, drop ours on the floor. This prevents a stale non-force
+      // run from clobbering a fresher force run's output.
+      if (token >= lastResultsToken) {
+        lastResults = out;
+        lastResultsToken = token;
+        const withUpdate = out.filter((u) => u.hasUpdate);
+        modelPortalEvents.emit("updates.checked", { total: out.length, withUpdate: withUpdate.length });
+        if (withUpdate.length > 0) {
+          modelPortalEvents.emit("updates.found", { updates: withUpdate });
+        }
+      }
+      return out;
+    } finally {
+      // Only null the slot if it still points at OUR run — a later force=true
+      // caller may have already replaced it with its own in-flight entry.
+      if (inflightUpdateCheck && inflightUpdateCheck.token === token) {
+        inflightUpdateCheck = null;
+      }
     }
-    return out;
   })();
 
-  try {
-    return await inflightUpdateCheck;
-  } finally {
-    inflightUpdateCheck = null;
-  }
+  inflightUpdateCheck = { promise, force, token };
+  return promise;
+}
+
+/** Test-only reset of the update-check single-flight state. */
+export function _resetUpdateCheckStateForTests(): void {
+  lastResults = [];
+  lastResultsToken = 0;
+  inflightUpdateCheck = null;
+  updateCheckTokenSeq = 0;
+  updateCheckedAt.clear();
 }
 
 // ──────────────────────────────────────────────────────────────────
