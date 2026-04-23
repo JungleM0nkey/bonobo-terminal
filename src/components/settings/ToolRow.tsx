@@ -4,7 +4,7 @@ import classes from "./ToolRow.module.css";
 
 type Availability = "always" | "triggered" | "conditional" | "discoverable";
 
-interface EnrichedTool {
+export interface EnrichedTool {
   name: string;
   description: string;
   riskTier: "read" | "write" | "execute" | "destructive";
