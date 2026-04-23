@@ -8,10 +8,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 # Install dependencies (workspace root — installs server + frontend)
 bun install
 
-# Start both server and frontend (hot-reload)
+# Start both — frontend HMR via Vite, backend NO auto-reload (plain bun run)
 bun run dev
 
-# Server only (hot-reload, port 3000)
+# Start both — frontend HMR via Vite AND backend auto-restart via bun --watch
+# Prefer this during active backend work.
+bun run dev:hot
+
+# Server only (plain, port 3000 — NO auto-reload)
 bun run dev:server
 
 # Frontend only (Vite HMR, port 5173)
