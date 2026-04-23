@@ -116,9 +116,11 @@ Overall wall-clock reduction vs single session: ~40–50%.
 
 **Constraint:** any session with a P3-T* task `in_progress` locks all remaining P3 tasks until done. The other session must skip Phase 3 work. This enforces the spec's single-PR atomicity.
 
+**Operational PR detail:** the owning session works P3-T1 → P3-T2 → P3-T3 → P3-T4 serially (same branch), checks in after each task individually, and opens the feature PR only after P3-T4 is `done`. The 4 tasks share one PR; STATUS.md tracks them separately so progress stays visible.
+
 | ID | Title | Blocked By | Effort |
 |----|-------|------------|--------|
-| P3-T1 | Router filter in `selectToolsWithMeta` + PUT handler orphan-stripping + `reloadDisabledTools()` call | P2 phase complete | 2 h |
+| P3-T1 | Router filter in `selectToolsWithMeta` + PUT handler orphan-stripping + `reloadDisabledTools()` call | P2-T6, P2-T7 | 2 h |
 | P3-T2 | Backend tests `toolRouterDisabled.test.ts` + `toolboxPutValidation.test.ts` (AC-B6..B8, B12) | P3-T1 | 1.5 h |
 | P3-T3 | Activate `ToolRow` toggle + optimistic PUT + rollback + R-E2 timer + refetch-on-focus in `BuiltinToolsSection` | P3-T1 | 2.5 h |
 | P3-T4 | `SettingsDrawer.profileError` state + refactor `applyProfileToFrontend` + extend Playwright with AC-F9, F10, F14, F16, F17 | P3-T3 | 2 h |
