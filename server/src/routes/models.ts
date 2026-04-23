@@ -23,6 +23,7 @@ import {
   checkForUpdates,
   validateToken,
   modelPortalEvents,
+  getHfToken,
 } from "../services/modelPortal.js";
 import { downloadManager, type DownloadEntry } from "../services/downloadManager.js";
 import { saveApiKey } from "../services/apiKeyStore.js";
@@ -201,7 +202,10 @@ modelRoutes.get("/models/inspect", async (c) => {
   }
 
   try {
-    const metadata = await inspectGgufRemote(repoId, filename, null, false, process.env.HF_TOKEN?.trim() || undefined);
+    // Use getHfToken() for consistency with the rest of the HF API client —
+    // all other routes consult this helper rather than reading process.env
+    // directly, so /inspect should too.
+    const metadata = await inspectGgufRemote(repoId, filename, null, false, getHfToken());
     return c.json(metadata);
   } catch (err) {
     if (err instanceof HFAuthError) return handleHFAuthError(c, err);

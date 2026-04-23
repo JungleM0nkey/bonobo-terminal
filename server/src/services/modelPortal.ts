@@ -339,7 +339,10 @@ function cacheSet<T>(
   }
 }
 
-function getHfToken(): string | undefined {
+/** Read the current HF access token. Exported so routes can use the same
+ *  resolution order as the HF API client (env var for now; will consult the
+ *  persistent apiKeyStore once that integration lands for HF_TOKEN). */
+export function getHfToken(): string | undefined {
   const t = process.env.HF_TOKEN?.trim();
   return t ? t : undefined;
 }
