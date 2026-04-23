@@ -17,6 +17,7 @@
   "dependencies": {
     "@codemirror/state": "^6.6.0",
     "@codemirror/view": "^6.41.0",
+    "@huggingface/gguf": "^0.4.2",
     "@modelcontextprotocol/sdk": "^1.27.1",
     "@qdrant/js-client-rest": "^1.17.0",
     "acorn": "^8.16.0",
