@@ -83,7 +83,9 @@ export function ToolRow({ tool, activeTriggers, onClick, onToggleEnable, isPendi
         )}
 
         {tool.estimatedTokens > 0 && (
-          <span className={classes.tokenCost}>~{tool.estimatedTokens} tok</span>
+          <span className={classes.tokenCost} title={`~${tool.estimatedTokens} tokens consumed when this tool's definition is injected into context`}>
+            ~{tool.estimatedTokens} tok
+          </span>
         )}
       </div>
 

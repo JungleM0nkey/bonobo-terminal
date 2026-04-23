@@ -59,8 +59,7 @@
 .categoryBadge,
 .riskBadge,
 .triggerBadge,
-.availBadge,
-.tokenCost {
+.availBadge {
   font-family: var(--font-mono);
   font-size: 7px;
   font-weight: 700;
@@ -69,6 +68,27 @@
   padding: 1px 4px;
   border-radius: 0;
   white-space: nowrap;
+}
+
+.tokenCost {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 2px 6px;
+  border-radius: 0;
+  white-space: nowrap;
+  flex-shrink: 0;
+  min-width: 54px;
+  text-align: right;
+  color: var(--bonobo-color-dimmed);
+  background: transparent;
+}
+
+.availBadge {
+  color: var(--bonobo-color-blue-4);
+  background: color-mix(in srgb, var(--bonobo-color-blue-9) 15%, transparent);
 }
 
 .categoryBadge {
@@ -109,16 +129,6 @@
 .triggerBadge[data-active] {
   color: var(--bonobo-color-green-4);
   background: color-mix(in srgb, var(--bonobo-color-green-9) 15%, transparent);
-}
-
-.availBadge {
-  color: var(--bonobo-color-blue-4);
-  background: color-mix(in srgb, var(--bonobo-color-blue-9) 15%, transparent);
-}
-
-.tokenCost {
-  color: var(--bonobo-color-dimmed);
-  background: transparent;
 }
 
 .toggleZone {

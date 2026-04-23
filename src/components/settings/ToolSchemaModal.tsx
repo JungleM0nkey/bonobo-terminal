@@ -51,7 +51,7 @@ export function ToolSchemaModal({ toolName, tools, onClose }: ToolSchemaModalPro
         )}
 
         {tool.estimatedTokens > 0 && (
-          <span className={classes.tokenCost}>~{tool.estimatedTokens} tok</span>
+          <span className={classes.costBadge}>~{tool.estimatedTokens} tok</span>
         )}
       </div>
 

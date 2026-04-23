@@ -10,13 +10,13 @@
 
 ## 1. Session State (informational — Task Table is authoritative)
 
-- **Session A** — ONLINE — P3 complete; starting P4-T1 (20:02Z)
+- **Session A** — ONLINE — ROLLOUT COMPLETE 22/22 + P3-LOCK done (20:05Z)
 - **Session B** — offline
 
 ## 2. Progress (derived; recomputed on write by counting `done` rows in the Task Table)
 
-- P0: 3/3 · P1: 6/6 · P2: 7/7 · P3: 4/4 · P4: 0/2
-- **Total: 20/22 done**
+- P0: 3/3 · P1: 6/6 · P2: 7/7 · P3: 4/4 · P4: 2/2
+- **Total: 22/22 done**
 
 ## 3. Task Table (authoritative state)
 
@@ -43,11 +43,21 @@
 | P3-T2    | 3     | Backend tests toolRouterDisabled + toolboxPutValidation                  | done | session-a | P3-T1                 | 19:55Z     |
 | P3-T3    | 3     | Activate ToolRow toggle + optimistic PUT + refetch-on-focus              | done | session-a | P3-T1                 | 19:55Z     |
 | P3-T4    | 3     | SettingsDrawer.profileError + Playwright AC-F9, F10, F14, F16, F17       | done | session-a | P3-T3                 | 20:02Z     |
-| P4-T1    | 4     | Inline token cost span on ToolRow + CSS                                  | pending | —     | P3-T4                 | —           |
-| P4-T2    | 4     | Token cost badge in ToolSchemaModal metadata row                         | pending | —     | P3-T4                 | —           |
+| P4-T1    | 4     | Inline token cost span on ToolRow + CSS                                  | done | session-a | P3-T4                 | 20:05Z     |
+| P4-T2    | 4     | Token cost badge in ToolSchemaModal metadata row                         | done | session-a | P3-T4                 | 20:05Z     |
 
 ## 4. Event Log (append-only, newest first)
 
+- **CLAIM P4-T1** session-a (20:03Z)
+- **DISPATCH-IMPL P4-T1** session-a (20:03Z)
+- **REVIEW-PASS P4-T1 spec** session-a (20:05Z)
+- **REVIEW-PASS P4-T1 quality** session-a (20:05Z)
+- **DONE P4-T1** session-a (20:05Z) · reviewers: spec ✓ quality ✓
+- **CLAIM P4-T2** session-a (20:03Z)
+- **DISPATCH-IMPL P4-T2** session-a (20:03Z)
+- **REVIEW-PASS P4-T2 spec** session-a (20:05Z)
+- **REVIEW-PASS P4-T2 quality** session-a (20:05Z)
+- **DONE P4-T2** session-a (20:05Z) · reviewers: spec ✓ quality ✓
 - **CLAIM P3-T4** session-a (19:57Z)
 - **DISPATCH-IMPL P3-T4** session-a (19:57Z)
 - **REVIEW-PASS P3-T4 spec** session-a (20:01Z)

@@ -9,8 +9,7 @@
 .categoryBadge,
 .riskBadge,
 .triggerBadge,
-.availBadge,
-.tokenCost {
+.availBadge {
   font-family: var(--font-mono);
   font-size: 9px;
   font-weight: 700;
@@ -61,7 +60,15 @@
   background: color-mix(in srgb, var(--bonobo-color-blue-9) 15%, transparent);
 }
 
-.tokenCost {
+.costBadge {
+  font-family: var(--font-mono);
+  font-size: 7px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 1px 4px;
+  border-radius: 0;
+  white-space: nowrap;
   color: var(--bonobo-color-dimmed);
   background: transparent;
 }
