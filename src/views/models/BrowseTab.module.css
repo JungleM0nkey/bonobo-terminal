@@ -1,0 +1,29 @@
+.layout {
+  display: flex;
+  gap: var(--space-6);
+  min-height: 0;
+  flex: 1;
+}
+
+.sidebar {
+  width: 200px;
+  flex-shrink: 0;
+  padding: var(--space-3);
+  border-right: 1px solid var(--bonobo-color-border);
+}
+
+.results {
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.searchBar {
+  padding: var(--space-3);
+  border-bottom: 1px solid var(--bonobo-color-border);
+  display: flex;
+  gap: var(--space-2);
+}

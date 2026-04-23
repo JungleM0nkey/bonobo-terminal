@@ -290,11 +290,11 @@ export async function apiDeleteInstalled(
 }
 
 export async function apiScanDir(): Promise<{
-  data: { scanned: number; added: number };
+  data: { adopted: number; orphans: string[] };
   tokenHint: TokenHint | null;
 }> {
   const res = await apiFetch("/api/models/scan", { method: "POST" });
-  return withHint<{ scanned: number; added: number }>(res);
+  return withHint<{ adopted: number; orphans: string[] }>(res);
 }
 
 // ---------------------------------------------------------------------------
