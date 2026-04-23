@@ -1,0 +1,51 @@
+# Toolbox Built-in Tools Redesign — STATUS
+
+**Feature spec:** `claudedocs/design_toolbox_builtin_tools_redesign_20260422.md` (Revision 3)
+**Coordination spec:** `docs/superpowers/specs/2026-04-22-toolbox-redesign-roadmap-coordination-design.md` (Revision 2)
+**Branch:** `feat/toolbox-redesign`
+**Started:** — (bump when first session boots)
+**Total tasks:** 22  (P0: 3 · P1: 6 · P2: 7 · P3: 4 · P4: 2)  +  P3-LOCK sentinel
+
+---
+
+## 1. Session State (informational — Task Table is authoritative)
+
+- **Session A** — offline
+- **Session B** — offline
+
+## 2. Progress (derived; recomputed on write by counting `done` rows in the Task Table)
+
+- P0: 0/3 · P1: 0/6 · P2: 0/7 · P3: 0/4 · P4: 0/2
+- **Total: 0/22 done**
+
+## 3. Task Table (authoritative state)
+
+| ID       | Phase | Title                                                                    | Status  | Owner | Blocked By            | Last Update |
+|----------|-------|--------------------------------------------------------------------------|---------|-------|-----------------------|-------------|
+| P0-T1    | 0     | Create server/src/config/toolDisplay.ts                                  | pending | —     | —                     | —           |
+| P0-T2    | 0     | Add ALL_TOOL_DEFINITIONS aggregate to toolDefs/index.ts                  | pending | —     | —                     | —           |
+| P0-T3    | 0     | Write toolDisplay.test.ts (AC-B1, AC-B14, availability derivation)       | pending | —     | P0-T1, P0-T2          | —           |
+| P1-T1    | 1     | Create server/src/config/builtinToolState.ts (cache + reset hook)        | pending | —     | P0-T3                 | —           |
+| P1-T2    | 1     | Create server/src/types/toolDisplay.ts (EnrichedTool, response types)    | pending | —     | P0-T3                 | —           |
+| P1-T3    | 1     | Add GET /api/toolbox/tools handler to toolbox.ts                         | pending | —     | P1-T1, P1-T2          | —           |
+| P1-T4    | 1     | Write builtinToolState.test.ts (AC-B9 corrupt-JSON recovery)             | pending | —     | P1-T1                 | —           |
+| P1-T5    | 1     | Write toolboxTools.test.ts (AC-B2..B5, B10, B13)                         | pending | —     | P1-T3                 | —           |
+| P1-T6    | 1     | Deprecation comment on /system/tool-groups + update CLAUDE.md API table  | pending | —     | P0-T3                 | —           |
+| P2-T1    | 2     | ToolRow.tsx + CSS (pure display, inert toggle)                           | pending | —     | P1-T3                 | —           |
+| P2-T2    | 2     | ToolCategoryCard.tsx + CSS (collapsible wrapper)                         | pending | —     | P1-T3                 | —           |
+| P2-T3    | 2     | ToolSchemaModal.tsx + CSS (eager CodeMirror, reactive lookup)            | pending | —     | P1-T3                 | —           |
+| P2-T4    | 2     | Rewrite BuiltinToolsSection.tsx + CSS (fetch, filter, state machine)     | pending | —     | P2-T1, P2-T2          | —           |
+| P2-T5    | 2     | SettingsDrawer.tsx — add refreshKey state + prop threading               | pending | —     | P2-T4                 | —           |
+| P2-T6    | 2     | Playwright e2e suite (AC-F1..F8, F8b, F11..F13, F15)                     | pending | —     | P2-T3, P2-T4          | —           |
+| P2-T7    | 2     | Delete old GroupCard inline code; audit CSS lint baseline                | pending | —     | P2-T4                 | —           |
+| P3-LOCK  | 3     | **SENTINEL — must be owned to work any P3-T***                           | pending | —     | P2-T6, P2-T7          | —           |
+| P3-T1    | 3     | Router filter + PUT orphan-stripping + reloadDisabledTools()             | pending | —     | P2-T6, P2-T7          | —           |
+| P3-T2    | 3     | Backend tests toolRouterDisabled + toolboxPutValidation                  | pending | —     | P3-T1                 | —           |
+| P3-T3    | 3     | Activate ToolRow toggle + optimistic PUT + refetch-on-focus              | pending | —     | P3-T1                 | —           |
+| P3-T4    | 3     | SettingsDrawer.profileError + Playwright AC-F9, F10, F14, F16, F17       | pending | —     | P3-T3                 | —           |
+| P4-T1    | 4     | Inline token cost span on ToolRow + CSS                                  | pending | —     | P3-T4                 | —           |
+| P4-T2    | 4     | Token cost badge in ToolSchemaModal metadata row                         | pending | —     | P3-T4                 | —           |
+
+## 4. Event Log (append-only, newest first)
+
+- (no events yet — bump when first session comes online)
