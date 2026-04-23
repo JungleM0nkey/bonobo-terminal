@@ -66,7 +66,7 @@ import { LIMITS } from "./config/limits.js";
 import { ltxService } from "./services/ltxService.js";
 import { initLocalSummarizer, shutdownLocalSummarizer } from "./services/localSummarizerService.js";
 import { initSshHostTriggers } from "./services/tools/toolRouter.js";
-import { scanModelsDir } from "./services/modelPortal.js";
+import { scanModelsDir, migrateModelsToSubdirs } from "./services/modelPortal.js";
 import { loadJson, saveJson } from "./utils/jsonFileStore.js";
 import { USER_DATA_DIR } from "./config/paths.js";
 import { join } from "path";
@@ -147,6 +147,19 @@ ikLlamaUpdater.checkForUpdates().catch((err) =>
 
 // One-time first-boot GGUF adoption from MODELS_DIR
 void seedModelsOnce();
+
+// One-shot migration of pre-B-1 bare-path installs into <owner>_<repo>/ subdirs.
+// Sentinel-guarded (see migrateModelsToSubdirs) so it runs at most once; safe to
+// fire-and-forget because it never blocks boot and never touches unrelated rows.
+migrateModelsToSubdirs()
+  .then((r) => {
+    if (r.migrated || r.failed || r.skipped || r.alreadyMigrated) {
+      log.info(
+        `[models-migrate] done: migrated=${r.migrated} alreadyMigrated=${r.alreadyMigrated} skipped=${r.skipped} failed=${r.failed}`,
+      );
+    }
+  })
+  .catch((err) => log.warn(`[models-migrate] unexpected failure: ${err}`));
 
 // ---------------------------------------------------------------------------
 // Hono app
