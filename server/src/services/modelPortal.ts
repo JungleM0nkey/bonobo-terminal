@@ -9,7 +9,7 @@
 import { EventEmitter } from "events";
 import { join } from "path";
 import { statSync } from "fs";
-import { rename, unlink } from "fs/promises";
+import { rename, unlink, copyFile } from "fs/promises";
 import { createHash } from "crypto";
 import { gguf } from "@huggingface/gguf";
 import type { GGUFMetadata as OurGGUFMetadata, HFSearchResult, TokenHint, HFPreset, InstalledModel } from "../types/modelPortal.js";
@@ -526,7 +526,7 @@ export async function startModelDownload(
     // leave orphan EasyDL instances pulling gigabytes with no bundle record.
     for (const id of downloadIds) {
       try {
-        await downloadManager.cancelDownload(id);
+        downloadManager.cancelDownload(id);
       } catch {
         // best-effort — ignore cancel errors
       }
@@ -618,12 +618,28 @@ export async function finalizeBundle(bundleId: string): Promise<InstalledModel> 
       if (!ok) {
         try { await unlink(sourcePath); } catch { /* best-effort */ }
         const err = `SHA256 mismatch on ${part.filename}`;
-        modelPortalEvents.emit("download.error", { bundleId, error: err, retriable: true });
+        modelPortalEvents.emit("download.error", {
+          bundleId,
+          downloadId: part.downloadId,
+          filename: part.filename,
+          error: err,
+          retriable: true,
+        });
         throw new Error(err);
       }
       // Move (rename) from downloadDir to MODELS_DIR if different
       if (sourcePath !== part.path) {
-        await rename(sourcePath, part.path);
+        try {
+          await rename(sourcePath, part.path);
+        } catch (err) {
+          const code = (err as NodeJS.ErrnoException)?.code;
+          if (code === "EXDEV") {
+            await copyFile(sourcePath, part.path);
+            await unlink(sourcePath);
+          } else {
+            throw err;
+          }
+        }
       }
     }
 
