@@ -29,10 +29,20 @@ export async function startRecording(): Promise<void> {
 
   isStarting = true;
   try {
+    // Chromium-only constraints: `selfBrowserSurface`, `monitorTypeSuppressed`,
+    // and `systemAudio` aren't in the standard MediaTrackConstraints types but
+    // are honoured by Chrome/Edge for a smoother "capture just this tab" UX.
+    // Cast escapes the standard type; Firefox/Safari silently ignore unknown keys.
     mediaStream = await navigator.mediaDevices.getDisplayMedia({
-      video: true,
-      audio: true,
-    });
+      video: {
+        selfBrowserSurface: "include",
+        monitorTypeSuppressed: true,
+        displaySurface: "browser",
+      },
+      audio: {
+        systemAudio: "include",
+      },
+    } as DisplayMediaStreamOptions);
   } catch (err) {
     isStarting = false;
     throw err;

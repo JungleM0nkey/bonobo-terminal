@@ -48,7 +48,7 @@ export function useChatActions({
         return;
       }
       try {
-        await captureScreenshot(chatContentRef.current);
+        await captureScreenshot(chatContentRef.current, conv.title);
         setFlashKey((k) => k + 1);
         showToast("Screenshot saved and copied to clipboard");
         // Auto-open screenshots tab so user sees the new capture (skip if hidden)

@@ -36,6 +36,18 @@ export function AppLayout() {
       .catch(() => {});
   }, []);
 
+  // Global screenshot shortcut: Ctrl+Shift+S (or Cmd+Shift+S on Mac)
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        window.dispatchEvent(new CustomEvent("bonobo:screenshot"));
+      }
+    }
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
   return (
     <AppShell footer={{ height: 32 }} padding={0}>
       <SettingsDrawer />

@@ -24,6 +24,7 @@ function getScreenshotOptions() {
 /** Capture the element as PNG, save to server, and copy to clipboard. */
 export async function captureScreenshot(
   element: HTMLElement,
+  convTitle?: string,
 ): Promise<ScreenshotEntry> {
   const opts = getScreenshotOptions();
 
@@ -45,6 +46,7 @@ export async function captureScreenshot(
 
   const formData = new FormData();
   formData.append("file", blob, "screenshot.png");
+  if (convTitle) formData.append("convTitle", convTitle);
 
   const res = await apiFetch("/api/screenshots", {
     method: "POST",
@@ -88,4 +90,45 @@ export async function fetchThumbBlobUrl(id: string): Promise<string> {
   if (!res.ok) return "";
   const blob = await res.blob();
   return URL.createObjectURL(blob);
+}
+
+declare global {
+  interface Window {
+    showDirectoryPicker?: (options?: { mode?: "read" | "readwrite" }) => Promise<FileSystemDirectoryHandle>;
+  }
+}
+
+/** Export screenshots to a user-selected folder using the File System Access API. */
+export async function exportScreenshotsToFolder(
+  entries: ScreenshotEntry[],
+  onProgress?: (current: number, total: number) => void,
+): Promise<{ exported: number; errors: number }> {
+  if (!window.showDirectoryPicker) {
+    throw new Error("File System Access API not supported in this browser");
+  }
+
+  const dirHandle = await window.showDirectoryPicker({ mode: "readwrite" });
+  let exported = 0;
+  let errors = 0;
+
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i];
+    onProgress?.(i + 1, entries.length);
+    try {
+      const res = await apiFetch(
+        `/api/screenshots/${encodeURIComponent(entry.id)}/download`,
+      );
+      if (!res.ok) { errors++; continue; }
+      const blob = await res.blob();
+      const fileHandle = await dirHandle.getFileHandle(entry.filename, { create: true });
+      const writable = await fileHandle.createWritable();
+      await writable.write(blob);
+      await writable.close();
+      exported++;
+    } catch {
+      errors++;
+    }
+  }
+
+  return { exported, errors };
 }

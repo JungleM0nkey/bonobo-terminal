@@ -36,7 +36,7 @@ export interface UIStore {
   /** SVG string for the diagram currently open in the right panel. */
   diagramPanelSvg: string | null;
   /** Content currently open in the floating code/preview window (null = closed). */
-  htmlPreviewContent: { content: string; language: string; sourceId?: string } | null;
+  htmlPreviewContent: { content: string; language: string; sourceId?: string; filename?: string } | null;
   /** Floating chat windows keyed by conversation ID. Value = initial position. */
   floatingChatWindows: Map<string, { left: number; top: number }>;
   /** Ghost tab shown in the tab bar while a floating window is being dragged over it. */
@@ -85,7 +85,7 @@ export interface UIStore {
   clearToast: () => void;
   openDiagramPanel: (svg: string) => void;
   closeDiagramPanel: () => void;
-  openHtmlPreview: (content: string, language?: string, sourceId?: string) => void;
+  openHtmlPreview: (content: string, language?: string, sourceId?: string, filename?: string) => void;
   closeHtmlPreview: () => void;
   openFloatingChat: (convId: string, pos: { left: number; top: number }) => void;
   closeFloatingChat: (convId: string) => void;
@@ -193,7 +193,7 @@ export const useUIStore = create<UIStore>()(
       diagramPanelSvg: null,
       activeRightTab: s.activeRightTab === "diagram" ? "terminal" : s.activeRightTab,
     })),
-    openHtmlPreview: (content, language = "html", sourceId) => set({ htmlPreviewContent: { content, language, sourceId } }),
+    openHtmlPreview: (content, language = "html", sourceId, filename) => set({ htmlPreviewContent: { content, language, sourceId, filename } }),
     closeHtmlPreview: () => set({ htmlPreviewContent: null }),
     openFloatingChat: (convId, pos) =>
       set((s) => {

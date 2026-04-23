@@ -1,12 +1,14 @@
 import { type MutableRefObject, useCallback, useEffect, useRef, useState } from "react";
 import { ActionIcon, Group, Text, Tooltip } from "@bonobo/ui";
 import { Modal } from "@bonobo/ui";
-import { IconCamera, IconCopy, IconMinus, IconPlus, IconRestore, IconTrash } from "@tabler/icons-react";
+import { IconCamera, IconCopy, IconFolderShare, IconMinus, IconPencil, IconPlus, IconRestore, IconTrash } from "@tabler/icons-react";
 import { useScreenshots } from "../../hooks/useScreenshots";
 import type { ScreenshotEntry } from "../../services/screenshotService";
-import { fetchThumbBlobUrl } from "../../services/screenshotService";
+import { fetchThumbBlobUrl, exportScreenshotsToFolder } from "../../services/screenshotService";
+import { apiFetch } from "../../services/api";
 import { formatBytes, Scrollbar } from "@bonobo/ui";
 import { ScreenshotItemRow } from "./ScreenshotItem";
+import { AnnotationCanvas } from "./AnnotationCanvas";
 import classes from "./ScreenshotsView.module.css";
 
 export interface ScreenshotsRefHandle {
@@ -28,7 +30,12 @@ export function ScreenshotsView({ onRefreshRef, onHandleRef, onCountChange }: Pr
   const [toast, setToast] = useState<string | null>(null);
   const [toastVisible, setToastVisible] = useState(false);
   const [deletingSet, setDeletingSet] = useState<Set<string>>(new Set());
+  const [exportProgress, setExportProgress] = useState<{ current: number; total: number } | null>(null);
+  const [annotatingEntry, setAnnotatingEntry] = useState<ScreenshotEntry | null>(null);
+  const [annotatingUrl, setAnnotatingUrl] = useState<string | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const viewerBlobUrlRef = useRef<string | null>(null);
+  const annotatingBlobUrlRef = useRef<string | null>(null);
 
   const showToast = useCallback((text: string) => {
     clearTimeout(toastTimer.current);
@@ -58,6 +65,14 @@ export function ScreenshotsView({ onRefreshRef, onHandleRef, onCountChange }: Pr
     onCountChange?.(screenshots.length);
   }, [screenshots.length, onCountChange]);
 
+  useEffect(() => {
+    return () => {
+      clearTimeout(toastTimer.current);
+      if (viewerBlobUrlRef.current) URL.revokeObjectURL(viewerBlobUrlRef.current);
+      if (annotatingBlobUrlRef.current) URL.revokeObjectURL(annotatingBlobUrlRef.current);
+    };
+  }, []);
+
   const handleCopyPath = useCallback(async (path: string) => {
     try {
       await navigator.clipboard.writeText(path);
@@ -68,14 +83,22 @@ export function ScreenshotsView({ onRefreshRef, onHandleRef, onCountChange }: Pr
   }, [showToast]);
 
   const handleOpen = useCallback(async (entry: ScreenshotEntry) => {
+    // Revoke prior fresh-fetch blob (if any). Cached thumbUrls are owned by
+    // useScreenshots and must not be revoked here.
+    if (viewerBlobUrlRef.current) {
+      URL.revokeObjectURL(viewerBlobUrlRef.current);
+      viewerBlobUrlRef.current = null;
+    }
     setViewerEntry(entry);
     setViewerOpen(true);
     const existing = thumbUrls[entry.id];
     if (existing) {
       setViewerUrl(existing);
+      // ref stays null — we don't own the cached URL
     } else {
       const url = await fetchThumbBlobUrl(entry.id);
       setViewerUrl(url);
+      viewerBlobUrlRef.current = url;
     }
   }, [thumbUrls]);
 
@@ -84,9 +107,13 @@ export function ScreenshotsView({ onRefreshRef, onHandleRef, onCountChange }: Pr
   const dragState = useRef<{ startX: number; startY: number; startTx: number; startTy: number } | null>(null);
 
   const handleClose = useCallback(() => {
-    // Only close the modal — keep entry/url alive for the close animation.
-    // onTransitionEnd below clears the data after the animation finishes.
+    if (viewerBlobUrlRef.current) {
+      URL.revokeObjectURL(viewerBlobUrlRef.current);
+      viewerBlobUrlRef.current = null;
+    }
     setViewerOpen(false);
+    setViewerUrl(null);
+    setViewerEntry(null);
   }, []);
 
   /** Start delete animation for a screenshot in the list */
@@ -111,6 +138,82 @@ export function ScreenshotsView({ onRefreshRef, onHandleRef, onCountChange }: Pr
     handleCopyPath(viewerEntry.path);
   }, [viewerEntry, handleCopyPath]);
 
+  const handleAnnotate = useCallback(async () => {
+    if (!viewerEntry) return;
+    // Revoke prior fresh-fetch (if any); cached URLs are not owned here.
+    if (annotatingBlobUrlRef.current) {
+      URL.revokeObjectURL(annotatingBlobUrlRef.current);
+      annotatingBlobUrlRef.current = null;
+    }
+    const existing = thumbUrls[viewerEntry.id];
+    if (existing) {
+      setAnnotatingUrl(existing);
+      setAnnotatingEntry(viewerEntry);
+      // ref stays null — caller doesn't own cached URL
+    } else {
+      const url = await fetchThumbBlobUrl(viewerEntry.id);
+      setAnnotatingUrl(url);
+      setAnnotatingEntry(viewerEntry);
+      annotatingBlobUrlRef.current = url;
+    }
+  }, [viewerEntry, thumbUrls]);
+
+  const releaseAnnotatingUrl = useCallback(() => {
+    if (annotatingBlobUrlRef.current) {
+      URL.revokeObjectURL(annotatingBlobUrlRef.current);
+      annotatingBlobUrlRef.current = null;
+    }
+    setAnnotatingUrl(null);
+    setAnnotatingEntry(null);
+  }, []);
+
+  const handleAnnotationSave = useCallback(
+    async (annotatedBlob: Blob) => {
+      const entry = annotatingEntry;
+      releaseAnnotatingUrl();
+      if (!entry) return;
+      try {
+        const formData = new FormData();
+        formData.append("file", annotatedBlob, entry.filename);
+        // apiFetch injects the Bearer token — raw fetch() would 401.
+        const res = await apiFetch("/api/screenshots", {
+          method: "POST",
+          body: formData,
+        });
+        if (!res.ok) throw new Error("Failed to save annotated screenshot");
+        refresh();
+        showToast("Annotated screenshot saved");
+      } catch {
+        showToast("Failed to save annotated screenshot");
+      }
+    },
+    [annotatingEntry, releaseAnnotatingUrl, refresh, showToast],
+  );
+
+  const handleAnnotationCancel = useCallback(() => {
+    releaseAnnotatingUrl();
+  }, [releaseAnnotatingUrl]);
+
+  const handleExportAll = useCallback(async () => {
+    try {
+      const { exported, errors } = await exportScreenshotsToFolder(
+        screenshots,
+        (current, total) => setExportProgress({ current, total }),
+      );
+      setExportProgress(null);
+      showToast(`Exported ${exported} screenshot${exported !== 1 ? "s" : ""}${errors > 0 ? ` (${errors} errors)` : ""}`);
+    } catch (err) {
+      setExportProgress(null);
+      // User dismissed the directory picker — silent, not an error.
+      if (err instanceof Error && err.name === "AbortError") return;
+      if (err instanceof Error && err.message.includes("not supported")) {
+        showToast("Export requires a Chromium-based browser");
+      } else {
+        showToast(`Export failed: ${err instanceof Error ? err.message : "unknown error"}`);
+      }
+    }
+  }, [screenshots, showToast]);
+
   const zoomIn = useCallback(() => setViewerScale((s) => Math.min(5, s * 1.25)), []);
   const zoomOut = useCallback(() => setViewerScale((s) => Math.max(0.2, s / 1.25)), []);
   const zoomReset = useCallback(() => { setViewerScale(1); setViewerTranslate({ x: 0, y: 0 }); }, []);
@@ -130,7 +233,25 @@ export function ScreenshotsView({ onRefreshRef, onHandleRef, onCountChange }: Pr
             </Text>
             <Text size="xs" c="dimmed">&middot;</Text>
             <Text size="xs" c="dimmed">{formatBytes(totalSize)}</Text>
+            {exportProgress && (
+              <>
+                <Text size="xs" c="dimmed">&middot;</Text>
+                <Text size="xs" c="teal">Exporting {exportProgress.current}/{exportProgress.total}...</Text>
+              </>
+            )}
           </Group>
+          <Tooltip label="Export all to folder">
+            <ActionIcon
+              variant="subtle"
+              size="sm"
+              color="teal"
+              onClick={handleExportAll}
+              disabled={!!exportProgress}
+              aria-label="Export all screenshots"
+            >
+              <IconFolderShare size={14} />
+            </ActionIcon>
+          </Tooltip>
         </div>
       )}
       <Scrollbar className={classes.list}>
@@ -181,6 +302,11 @@ export function ScreenshotsView({ onRefreshRef, onHandleRef, onCountChange }: Pr
               <Tooltip label="Copy path">
                 <ActionIcon variant="subtle" size="sm" onClick={handleViewerCopy}>
                   <IconCopy size={14} />
+                </ActionIcon>
+              </Tooltip>
+              <Tooltip label="Annotate">
+                <ActionIcon variant="subtle" size="sm" onClick={handleAnnotate}>
+                  <IconPencil size={14} />
                 </ActionIcon>
               </Tooltip>
               <Tooltip label="Delete">
@@ -234,6 +360,14 @@ export function ScreenshotsView({ onRefreshRef, onHandleRef, onCountChange }: Pr
           </div>
         )}
       </Modal>
+
+      {annotatingUrl && (
+        <AnnotationCanvas
+          imageUrl={annotatingUrl}
+          onSave={handleAnnotationSave}
+          onCancel={handleAnnotationCancel}
+        />
+      )}
     </div>
   );
 }

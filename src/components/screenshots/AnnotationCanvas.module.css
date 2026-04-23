@@ -1,0 +1,70 @@
+.wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--bonobo-color-border);
+}
+
+.colorPicker {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.colorPicker::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.colorPicker::-webkit-color-swatch {
+  border-radius: 4px;
+  border: 1px solid var(--bonobo-color-border);
+}
+
+.canvasWrapper {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  overflow: auto;
+  max-height: 70vh;
+  background: repeating-conic-gradient(#333 0% 25%, #2a2a2a 0% 50%) 50% / 16px 16px;
+}
+
+.canvas {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+
+.textInput {
+  position: absolute;
+  min-width: 120px;
+  background: rgba(0, 0, 0, 0.8);
+}
+
+.textInput input {
+  color: white;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.loadError {
+  padding: 12px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--bonobo-color-red-5);
+  background: color-mix(in srgb, var(--bonobo-color-red-9) 12%, transparent);
+  border: 1px solid var(--bonobo-color-red-5);
+}

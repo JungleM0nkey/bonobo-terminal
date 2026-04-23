@@ -6,6 +6,7 @@ import { ChatMessages } from "../chat/ChatMessages";
 import { ChatTabBar } from "../chat/ChatTabBar";
 import { useConversationStore } from "../../stores/conversationStore.js";
 import { useUIStore } from "../../stores/uiStore.js";
+import { useSettingsStore } from "../../stores/settingsStore.js";
 import { useToolStore } from "../../stores/toolStore.js";
 import { useChat } from "../../hooks/useChat";
 import { useToolApproval } from "../../hooks/useToolApproval";
@@ -24,6 +25,7 @@ export function ChatPanel() {
   const streamingConversations = useUIStore((s) => s.streamingConversations);
   const llamaStatus = useUIStore((s) => s.llamaStatus);
   const presetIsRemote = useUIStore((s) => s.presetIsRemote);
+  const presetLabel = useSettingsStore((s) => s.presetLabel);
   const modelReady = presetIsRemote || llamaStatus === "running";
   const isStreaming = activeConversationId ? streamingConversations.has(activeConversationId) : false;
   const { regenerate, stopStreaming } = useChat();
@@ -134,6 +136,16 @@ export function ChatPanel() {
     setFlashKey,
   });
 
+  // Listen for global screenshot shortcut (Ctrl+Shift+S / Cmd+Shift+S)
+  useEffect(() => {
+    function handleGlobalScreenshot() {
+      const convId = useConversationStore.getState().activeConversationId;
+      if (convId) void handleTabScreenshot(convId);
+    }
+    window.addEventListener("bonobo:screenshot", handleGlobalScreenshot);
+    return () => window.removeEventListener("bonobo:screenshot", handleGlobalScreenshot);
+  }, [handleTabScreenshot]);
+
   const chatInputRef = useRef<ChatInputHandle>(null);
   const onFileDrop = useCallback(
     (file: File) => chatInputRef.current?.attachFile(file),
@@ -175,7 +187,8 @@ export function ChatPanel() {
             <ChatMessages
               messages={messages}
               streamingMessageId={isStreaming ? messages[messages.length - 1]?.id : null}
-              model={activeConversation?.model}
+              model={presetLabel}
+              modelIsRemote={presetIsRemote}
               pendingApprovals={inlineApprovals}
               contentRef={chatContentRef}
               conversationId={activeConversationId ?? undefined}
