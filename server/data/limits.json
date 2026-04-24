@@ -25,5 +25,6 @@
   "screenshotsMaxAgeDays": 7,
   "screenshotsMaxCount": 100,
   "screenshotsCleanupIntervalHours": 6,
-  "screenshotsFilenamePattern": "screenshot-{date}-{time}"
+  "screenshotsFilenamePattern": "screenshot-{date}-{time}",
+  "sandboxBackend": "auto"
 }

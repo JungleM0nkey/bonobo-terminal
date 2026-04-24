@@ -31,7 +31,8 @@
     "screenshotsMaxCount": { "type": "integer", "minimum": 0, "description": "Keep at most N screenshots. 0 = no count limit." },
     "screenshotsCleanupIntervalHours": { "type": "integer", "minimum": 1, "description": "How often to run screenshot cleanup." },
     "screenshotsFilenamePattern": { "type": "string", "description": "Filename pattern for saved screenshots. Tokens: {date}, {time}, {convTitle}, {uuid}. E.g. 'screenshot-{date}-{time}' or 'chat-{convTitle}-{uuid}'" },
-    "updateCheckDebounceMs": { "type": "integer", "minimum": 0, "description": "Per-repo debounce window for HF update checks. Default 1h. Env: UPDATE_CHECK_DEBOUNCE_MS" }
+    "updateCheckDebounceMs": { "type": "integer", "minimum": 0, "description": "Per-repo debounce window for HF update checks. Default 1h. Env: UPDATE_CHECK_DEBOUNCE_MS" },
+    "sandboxBackend": { "type": "string", "enum": ["auto", "smolvm", "bwrap"], "description": "run_code sandbox backend selector. Env SANDBOX_BACKEND beats this. Default 'auto' (prefer smolvm when probe passes, else bwrap)." }
   },
   "required": [
     "maxDownloadSizeBytes", "maxReadFileLines", "maxReadTerminalLines",

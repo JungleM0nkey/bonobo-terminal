@@ -2,12 +2,14 @@
  * run_code — sandboxed code execution tool.
  *
  * Runs user-provided code snippets (Python, Bash, JavaScript, TypeScript)
- * inside a bubblewrap (bwrap) sandbox with:
- *   - Read-only filesystem except /output scratch dir
- *   - Sensitive file masking (.env, credentials, auth tokens)
- *   - Memory + timeout limits via systemd-run + kill timer
- *   - Concurrency cap (max 3 simultaneous sandboxes, FIFO queue depth 2)
- *   - Orphan PID tracking with cleanup on process exit
+ * through a pluggable sandbox backend (bwrap or smolvm — see
+ * services/sandbox/*). Selection per-request via pickBackend(); auto mode
+ * prefers smolvm when probe passes. SmolVM setup errors trigger transparent
+ * fallback to bwrap for the same call so UX stays uninterrupted.
+ *
+ * runCode owns: arg validation, concurrency gate, tmpdir lifecycle, script
+ * write, output-file copy from scratchDir to .bonobo-sandbox-output, stdout
+ * truncation, LLM heartbeat. Backends own everything else.
  */
 
 import {
@@ -23,8 +25,6 @@ import {
 import { join } from "path";
 import { registerTool } from "../../services/tools/toolExecutor.js";
 import {
-  isSandboxAvailable,
-  probeBwrap,
   validateInputPaths,
   clampLimits,
   getAvailableLanguages,
@@ -34,10 +34,8 @@ import type { Language } from "../../config/sandboxPolicy.js";
 import { llamaManager } from "../../services/llama/llamaManager.js";
 import { getErrorMessage } from "../../utils/errorMessage.js";
 import { createLogger } from "../../utils/logger.js";
-import { fireAndForget } from "../../utils/fireAndForget.js";
 import { DOWNLOADS_DIR } from "../../config/paths.js";
-import { BwrapBackend } from "../../services/sandbox/bwrapBackend.js";
-import type { SandboxBackend } from "../../services/sandbox/sandboxBackend.js";
+import { executeWithFallback } from "../../services/sandbox/dispatcher.js";
 
 const log = createLogger("run-code");
 
@@ -99,12 +97,6 @@ function releaseSlot(): void {
 }
 
 // ---------------------------------------------------------------------------
-// Sandbox backend (Phase B: hardcoded; Phase D will route via pickBackend())
-// ---------------------------------------------------------------------------
-
-const backend: SandboxBackend = new BwrapBackend();
-
-// ---------------------------------------------------------------------------
 // Stale output cleanup (best-effort)
 // ---------------------------------------------------------------------------
 
@@ -126,24 +118,12 @@ function sweepStaleOutputs(outputRoot: string): void {
 }
 
 // ---------------------------------------------------------------------------
-// Probe bwrap at module load
-// ---------------------------------------------------------------------------
-
-fireAndForget(probeBwrap(), "bwrap-probe");
-
-// ---------------------------------------------------------------------------
 // Tool registration
 // ---------------------------------------------------------------------------
 
 registerTool("run_code", async (args, context) => {
-  // ---- Validate sandbox availability ----
-  // Await the probe if it hasn't completed yet (first request race)
-  if (!isSandboxAvailable()) {
-    await probeBwrap();
-  }
-  if (!isSandboxAvailable()) {
-    return "Error: Sandbox is not available on this system. bubblewrap (bwrap) is required. Check kernel.unprivileged_userns_clone=1.";
-  }
+  // Backend availability is checked inside executeWithFallback() via
+  // pickBackend(); we only block here if BOTH backends are unavailable.
 
   // ---- Validate language ----
   const language = String(args.language ?? "").toLowerCase() as Language;
@@ -207,13 +187,12 @@ registerTool("run_code", async (args, context) => {
     sweepStaleOutputs(outputRoot);
 
     context.onProgress?.(`Running ${language} code in sandbox...`);
-    log.info(`Sandbox exec: language=${language}, timeout=${limits.timeout_s}s, backend=${backend.name}`);
 
     // ---- Health heartbeat ----
     heartbeat = setInterval(() => llamaManager.markChunkReceived(), 10_000);
 
-    // ---- Execute via backend ----
-    const { stdout: rawStdout, stderr: rawStderr, exitCode, timedOut } = await backend.execute({
+    // ---- Execute via backend (with transparent fallback) ----
+    const outcome = await executeWithFallback({
       language,
       scriptPath: scriptFile,
       scratchDir,
@@ -222,6 +201,10 @@ registerTool("run_code", async (args, context) => {
       memoryLimitMb: limits.memory_mb,
       timeoutMs: limits.timeout_s * 1000,
     });
+    const backendUsed = outcome.backendUsed;
+    const fallbackReason = outcome.fallbackReason;
+    log.info(`Sandbox exec: language=${language}, timeout=${limits.timeout_s}s, backend=${backendUsed}${fallbackReason ? ` (fallback: ${fallbackReason})` : ""}`);
+    const { stdout: rawStdout, stderr: rawStderr, exitCode, timedOut } = outcome.result;
 
     // Truncate output
     let stdout = rawStdout;
@@ -282,7 +265,11 @@ registerTool("run_code", async (args, context) => {
       stderr: stderr || "(empty)",
       duration_ms: durationMs,
       output_files: outputFiles,
+      backend_used: backendUsed,
     };
+    if (fallbackReason) {
+      result.backend_fallback_reason = fallbackReason;
+    }
 
     if (timedOut) {
       result.timeout = true;

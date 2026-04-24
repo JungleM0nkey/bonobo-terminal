@@ -47,3 +47,18 @@ export interface SandboxBackend {
   readonly name: "bwrap" | "smolvm";
   execute(opts: SandboxExecOpts): Promise<SandboxExecResult>;
 }
+
+/**
+ * Thrown by a backend when its OWN setup failed (binary missing, image pull
+ * failed, mount validation failed, agent rootfs missing). The user's code
+ * never ran. Callers may catch this and fall back to a different backend.
+ *
+ * Backends MUST NOT throw this for user-script failures (non-zero exit,
+ * timeout, runtime errors) — those go through SandboxExecResult normally.
+ */
+export class SandboxSetupError extends Error {
+  constructor(message: string, public readonly cause?: unknown) {
+    super(message);
+    this.name = "SandboxSetupError";
+  }
+}

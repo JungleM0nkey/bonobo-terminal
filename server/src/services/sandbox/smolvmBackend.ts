@@ -44,7 +44,9 @@ import { tmpdir } from "os";
 import { createLogger } from "../../utils/logger.js";
 import { LANGUAGE_IMAGES } from "./sandboxImages.js";
 import { trackPid, untrackPid } from "./pidTracker.js";
+import { SandboxSetupError } from "./sandboxBackend.js";
 import type { SandboxBackend, SandboxExecOpts, SandboxExecResult } from "./sandboxBackend.js";
+import { getErrorMessage } from "../../utils/errorMessage.js";
 
 const log = createLogger("sandbox-smolvm");
 
@@ -153,7 +155,13 @@ export class SmolVmBackend implements SandboxBackend {
 
       log.info(`spawn: language=${opts.language} image=${LANGUAGE_IMAGES[opts.language]?.image} timeoutMs=${opts.timeoutMs} memMb=${opts.memoryLimitMb}`);
 
-      const proc = Bun.spawn(argv, { stdout: "pipe", stderr: "pipe" });
+      let proc;
+      try {
+        proc = Bun.spawn(argv, { stdout: "pipe", stderr: "pipe" });
+      } catch (err) {
+        // ENOENT (smolvm not on PATH) or other spawn failure — backend can't run.
+        throw new SandboxSetupError(`smolvm spawn failed: ${getErrorMessage(err)}`, err);
+      }
       const pid = proc.pid;
       trackPid(pid);
 
@@ -180,12 +188,22 @@ export class SmolVmBackend implements SandboxBackend {
         const timedOut = parentTimerFired
           || (exitCode === 124 && /container timed out after \d+ms/.test(rawStderr));
 
-        return {
-          stdout: stripSmolvmStdoutPrefix(rawStdout),
-          stderr: rawStderr,
-          exitCode,
-          timedOut,
-        };
+        const userStdout = stripSmolvmStdoutPrefix(rawStdout);
+
+        // Smolvm-wrapper setup error: non-zero exit, no user stdout, stderr
+        // starts with smolvm's own "Error:" prefix, and not a timeout. Caller
+        // can fall back to bwrap.
+        if (
+          !timedOut &&
+          exitCode !== 0 &&
+          userStdout === "" &&
+          rawStderr.startsWith("Error:")
+        ) {
+          const firstLine = rawStderr.split("\n", 1)[0];
+          throw new SandboxSetupError(`smolvm wrapper error: ${firstLine}`);
+        }
+
+        return { stdout: userStdout, stderr: rawStderr, exitCode, timedOut };
       } finally {
         clearTimeout(parentTimer);
         untrackPid(pid);
