@@ -21,7 +21,7 @@ import {
   IconRefresh,
   IconTrash,
 } from "@tabler/icons-react";
-import type { InstalledModel } from "../../types/modelPortal.js";
+import type { InstalledModel } from "@bonobo/shared-schemas";
 import { useModelsStore } from "../../stores/modelsStore.js";
 import styles from "./InstalledTab.module.css";
 

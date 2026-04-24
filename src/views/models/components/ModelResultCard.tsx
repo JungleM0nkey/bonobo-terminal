@@ -14,7 +14,7 @@ import type {
   HFSearchResult,
   InstalledModel,
   UpdateStatus,
-} from "../../../types/modelPortal.js";
+} from "@bonobo/shared-schemas";
 import { QuantPickerRow } from "./QuantPickerRow.js";
 import classes from "./ModelResultCard.module.css";
 
