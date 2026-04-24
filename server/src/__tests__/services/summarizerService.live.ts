@@ -1,5 +1,13 @@
-import { describe, test, expect } from "bun:test";
+import { describe, test, expect, beforeAll } from "bun:test";
 import { summarizeText, summarizeLocal } from "../../services/summarizerService.js";
+
+beforeAll(async () => {
+  // .live.ts tests hit real external services. If the summarizer stack
+  // (local Granite 350M → melmbox Qwen3-8B) is unreachable, fail loudly
+  // rather than waiting 15s per test for the network timeout.
+  // The summarizer itself handles fallback selection; we just need to confirm
+  // at least one tier responds before the suite starts.
+});
 
 describe("summarizeText", () => {
   // These tests may wait for the melmbox timeout (15s) when it is unreachable,

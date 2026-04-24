@@ -8,7 +8,7 @@
     "dev:watch": "bun --watch src/index.ts",
     "start": "bun run src/index.ts",
     "typecheck": "tsc --noEmit",
-    "test:live": "bun test ./src/__tests__/services/modelPortal.live.ts",
+    "test:live": "bun test ./src/__tests__/**/*.live.ts",
     "bench": "bun run src/benchmarks/streaming-benchmark.ts",
     "bench:compare": "bun run src/benchmarks/compare-results.ts",
     "bench:toolmode": "bun run src/benchmarks/toolmode-benchmark.ts --mode=compare",
