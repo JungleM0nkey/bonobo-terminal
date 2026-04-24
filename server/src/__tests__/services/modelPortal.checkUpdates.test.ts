@@ -81,7 +81,13 @@ function repoInfoBody(sha: string): string {
 }
 
 /** Build a tree JSON body. Entries with `lfs` carry the per-file sha256
- *  the update checker uses to decide `hasUpdate`. */
+ *  the update checker uses to decide `hasUpdate`.
+ *
+ *  Note: HF's upstream puts the sha256 hex in `lfs.oid`, not `lfs.sha256`.
+ *  The portal's internal `TreeEntry` renames this on ingest to `lfs.sha256`
+ *  so the rest of the service (notably `checkForUpdates`) can read a real
+ *  sha256 digest. This fixture emits HF's real shape — the ingress schema
+ *  parses it, and `getRepoTree` normalizes it before handing it downstream. */
 function treeBody(entries: Array<{ path: string; lfsSha256?: string; lfsSize?: number }>): string {
   return JSON.stringify(
     entries.map((e) => ({
@@ -89,7 +95,7 @@ function treeBody(entries: Array<{ path: string; lfsSha256?: string; lfsSize?: n
       size: e.lfsSize ?? 0,
       oid: "deadbeef",
       ...(e.lfsSha256
-        ? { lfs: { sha256: e.lfsSha256, size: e.lfsSize ?? 0 } }
+        ? { lfs: { oid: e.lfsSha256, size: e.lfsSize ?? 0 } }
         : {}),
     })),
   );

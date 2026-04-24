@@ -13,6 +13,13 @@ import { rename, unlink, copyFile, readdir, mkdir, writeFile } from "fs/promises
 import { pipeline } from "stream/promises";
 import { createHash } from "crypto";
 import { gguf } from "@huggingface/gguf";
+import type { ZodIssue, ZodTypeAny, z } from "zod";
+import {
+  HFModelListResponseSchema,
+  HFRepoInfoSchema,
+  HFTreeRowSchema,
+  HFWhoamiResponseSchema,
+} from "@bonobo/shared-schemas";
 import type { GGUFMetadata as OurGGUFMetadata, HFSearchResult, TokenHint, HFPreset, InstalledModel, UpdateStatus } from "../types/modelPortal.js";
 import { createLogger } from "../utils/logger.js";
 import { getProxyForUrl } from "../config/proxyConfig.js";
@@ -164,6 +171,37 @@ export function repoIdToSlug(repoId: string): string {
 // ──────────────────────────────────────────────────────────────────
 
 const log = createLogger("modelPortal");
+
+/**
+ * Parse an HF upstream response body through a shared ingress schema. On
+ * failure, emit a structured `schema-drift` warning AND throw so callers can
+ * fail fast rather than silently shipping a malformed payload to consumers.
+ *
+ * `endpoint` is the logical /api/models/* path the current operation is
+ * servicing — it's what surfaces in the thrown Error and the log line, so
+ * downstream diagnostics can pinpoint the drift without inspecting internals.
+ */
+function parseIngressOrThrow<S extends ZodTypeAny>(
+  schema: S,
+  data: unknown,
+  endpoint: string,
+): z.infer<S> {
+  const result = schema.safeParse(data);
+  if (result.success) return result.data;
+  const issues: ZodIssue[] = result.error.issues;
+  log.warn(
+    JSON.stringify({
+      event: "schema-drift",
+      endpoint,
+      direction: "ingress",
+      issues: issues.slice(0, 3),
+    }),
+  );
+  const first = issues[0];
+  const path = first?.path?.join(".") || "<root>";
+  const msg = first?.message || "unknown";
+  throw new Error(`HF response shape drift at ${endpoint}: ${path} - ${msg}`);
+}
 
 /** Safe-fallback metadata when parsing fails. Filename-derived fields
  *  remain accurate (quantization comes from the filename regardless). */
@@ -512,7 +550,11 @@ export async function searchModels(opts: SearchOptions): Promise<HFSearchResult[
   if (!res.ok) {
     throw new Error(`HF search failed: ${res.status}`);
   }
-  const raw = (await res.json()) as Array<Record<string, unknown>>;
+  const raw = parseIngressOrThrow(
+    HFModelListResponseSchema,
+    await res.json(),
+    "/api/models/search",
+  );
   const data: HFSearchResult[] = raw.map((r) => ({
     id: String(r.id ?? ""),
     author: String(r.author ?? ""),
@@ -544,7 +586,11 @@ export async function getRepoInfo(repoId: string): Promise<RepoInfo> {
   }
   const res = await hfFetch(`${HF_API}/api/models/${encodeRepoId(repoId)}?${params}`);
   if (!res.ok) throw new Error(`HF repo-info failed: ${res.status}`);
-  const r = (await res.json()) as Record<string, unknown>;
+  const r = parseIngressOrThrow(
+    HFRepoInfoSchema,
+    await res.json(),
+    `/api/models/repo/${repoId}`,
+  );
   return {
     id: String(r.id ?? repoId),
     author: String(r.author ?? ""),
@@ -575,7 +621,16 @@ export interface TreeEntry {
   rfilename: string;
   size: number;
   oid: string;
-  lfs?: { sha256: string; size: number };
+  /**
+   * LFS metadata. HF's upstream uses `{oid, size, pointerSize}` where `oid`
+   * carries the raw sha256 hex digest of the blob. We rename that to `sha256`
+   * here so the rest of the portal (and update-checker at `checkForUpdates`)
+   * can read it as a sha256 directly — avoiding a long-standing latent bug
+   * where HF's actual field name (`lfs.oid`) never matched the internal
+   * declared field name (`lfs.sha256`), silently returning `undefined` to the
+   * update checker.
+   */
+  lfs?: { sha256: string; size: number; pointerSize?: number };
 }
 
 /** Extract the `rel="next"` URL from an RFC 5988 Link header, if present. */
@@ -588,36 +643,44 @@ function parseLinkNext(header: string | null): string | null {
   return null;
 }
 
-/**
- * Raw row shape from HF's tree endpoint. HF uses `path` here even though
- * every other portal surface (siblings, installed models, frontend) uses
- * `rfilename`. We normalize at the edge so `TreeEntry` downstream is
- * consistent with the rest of the app.
- */
-interface HFTreeRow {
-  path: string;
-  size: number;
-  oid: string;
-  lfs?: { sha256: string; size: number };
-}
-
 export async function getRepoTree(repoId: string, rev = "main"): Promise<TreeEntry[]> {
   const out: TreeEntry[] = [];
   const safeRev = validateRev(rev);
   const base = `${HF_API}/api/models/${encodeRepoId(repoId)}/tree/${safeRev}`;
-  let nextUrl: string | null = `${base}?expand=true&recursive=true&limit=1000`;
+  // HF's tree endpoint rejects `limit=1000` with 400 — the allowed range tops
+  // out around 50. The `Link` header-driven pagination below handles any repo
+  // bigger than a single page without further tuning here.
+  let nextUrl: string | null = `${base}?expand=true&recursive=true&limit=50`;
   const guardMaxPages = 20; // hard ceiling — no GGUF repo needs > 20k files
   let pageCount = 0;
+  const endpoint = `/api/models/repo/${repoId}/tree`;
   while (nextUrl && pageCount < guardMaxPages) {
     const res = await hfFetch(nextUrl);
     if (!res.ok) throw new Error(`HF tree failed: ${res.status}`);
-    const rows = (await res.json()) as HFTreeRow[];
-    for (const row of rows) {
+    const raw = (await res.json()) as unknown[];
+    // Validate each row via the shared ingress schema. Iterate so a single
+    // malformed row surfaces with its index in the error path.
+    for (let i = 0; i < raw.length; i++) {
+      const row = parseIngressOrThrow(
+        HFTreeRowSchema,
+        raw[i],
+        `${endpoint}[${i}]`,
+      );
+      const lfs = row.lfs
+        ? {
+            // HF's tree endpoint puts the sha256 hex in `lfs.oid` (no prefix),
+            // NOT `lfs.sha256`. Rename on ingest so downstream consumers can
+            // read `entry.lfs.sha256` as the actual sha256 digest.
+            sha256: row.lfs.oid,
+            size: row.lfs.size,
+            ...(row.lfs.pointerSize !== undefined ? { pointerSize: row.lfs.pointerSize } : {}),
+          }
+        : undefined;
       out.push({
         rfilename: row.path,
         size: row.size,
         oid: row.oid,
-        ...(row.lfs ? { lfs: row.lfs } : {}),
+        ...(lfs ? { lfs } : {}),
       });
     }
     nextUrl = parseLinkNext(res.headers.get("Link"));
@@ -673,7 +736,11 @@ export async function validateToken(token: string): Promise<WhoamiResult> {
     throw new HFAuthError(401, "needs-token", "Invalid HF token");
   }
   if (!res.ok) throw new Error(`HF whoami failed: ${res.status}`);
-  const r = (await res.json()) as Record<string, unknown>;
+  const r = parseIngressOrThrow(
+    HFWhoamiResponseSchema,
+    await res.json(),
+    "/api/models/hf-token/status",
+  );
   const plan = String(r.plan ?? "").toLowerCase();
   return {
     username: String(r.name ?? r.fullname ?? "unknown"),
