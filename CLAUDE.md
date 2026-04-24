@@ -109,6 +109,8 @@ Services are organized into domain-specific subdirectories:
 | `knowledge/` | Knowledge & memory — RAG pipeline, embeddings, memory graph | `knowledgeService.ts`, `memoryService.ts`, `embeddingService.ts`, `memoryGraphService.ts`, `knowledgeIndex.ts` |
 | `agents/` | Sub-agent delegation — research, diagrams, vision | `researchAgentService.ts`, `mermaidAgentService.ts`, `visionAgent.ts`, `agentConfigService.ts` |
 | `stores/` | SQLite-backed data persistence | `sqliteStore.ts`, `toolResultStore.ts`, `projectStore.ts`, `benchmarkResultStore.ts`, `speedTestDb.ts` |
+| `skills/` | SKILL.md consumption — explicit import, semantic retrieval, adversarial sanitizer, drift detection | `skillBootstrap.ts`, `skillLoader.ts`, `skillStore.ts`, `skillRetriever.ts`, `skillSanitizer.ts`, `skillBundleHash.ts`, `skillScriptGate.ts`, `skillQdrant.ts`, `circuitBreaker.ts` |
+| `guidance/` | Shared 1,200-token budget enforcer for built-in task patterns + imported skill bodies | `budget.ts` |
 | _(root)_ | Standalone services — auth, session, summarization, system prompt, PTY | `auth.ts`, `sessionState.ts`, `systemPrompt.ts`, `summarizerService.ts`, `localSummarizerService.ts`, `telemetryCollector.ts` |
 
 ### Shape validation — modelPortal routes
@@ -149,6 +151,7 @@ ChatInput → POST /api/chat → chat.ts → chat/chatOrchestrator.ts
   → systemPrompt.ts (build prompt, inject tools or use native API)
   → tools/toolRouter.ts (select tools by keyword matching + trigger carry-forward)
   → taskPatterns.ts (inject step-by-step guides when triggers match)
+  → services/skills/skillRetriever (semantic top-3 → guidance/budget)
   → queryExpander.ts (expand search queries via Granite 350M when web-research fires)
   → PER-ROUND LOOP (up to 10 rounds):
     → chat/toolResultAger.ts (Layer 1: compress stale tool results)
@@ -182,6 +185,7 @@ ChatInput → POST /api/chat → chat.ts → chat/chatOrchestrator.ts
 | `knowledge.ts` | `/api/knowledge` | Document ingestion for RAG knowledge base |
 | `benchmarks.ts` | `/api/benchmarks` | Streaming performance benchmarks |
 | `agents.ts` | `/api/agents` | Sub-agent model config (list/update/reset, Ollama model discovery) |
+| `skills.ts` | `/api/skills` | Import/list/toggle/rescan Claude-Code-format SKILL.md files |
 
 ### LLM Integration
 
@@ -245,6 +249,7 @@ Risk tiers (`tools/commandRisk.ts`): `read` (auto-approved), `write`/`execute`/`
 - `web_scrape`: fallback to `curl -sL` on Crawl4AI errors; scrape failure warning after 3+ consecutive errors
 - `save_memory`: tags `[UNVERIFIED]` during scraping outages
 - Duplicate tool call detection: same `(toolName, args)` short-circuited if already failed
+- `skillScriptGate`: commands touching an imported skill's dir force `execute` risk tier unless the user has set `allowBundledScripts=true` for that skill. Broken/pendingReview skills hard-reject.
 
 ### Sub-Agent Delegation
 
