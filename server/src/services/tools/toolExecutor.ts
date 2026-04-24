@@ -86,7 +86,7 @@ export async function executeTool(
       toolCall.arguments.command ?? toolCall.arguments.cmd ??
       (Array.isArray(toolCall.arguments.commands) ? (toolCall.arguments.commands as unknown[]).join("\n") : "") ?? ""
     );
-    const gateOverride = inferSkillRiskOverride({
+    const gateOverride = await inferSkillRiskOverride({
       command: gateCmd,
       cwd: sessionForGate.cwd,
       importedSkills,
