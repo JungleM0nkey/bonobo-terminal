@@ -19,7 +19,7 @@ export const ALL_TOOL_DEFINITIONS: ToolDefinition[] = ALL;
 // docs/superpowers/specs/2026-04-23-builtin-tool-annotations-design.md §9.
 // ---------------------------------------------------------------------------
 
-const byCategory = (cat: ToolCategory) => ALL.filter((t) => (t as unknown as { category: string }).category === cat);
+const byCategory = (cat: ToolCategory) => ALL.filter((t) => t.category === cat);
 // byName preserves the argument order (NOT ALL's order). Some legacy callers
 // in this file rely on the result order matching the argument list — e.g.
 // CODE_SEARCH_TOOLS expects search_code first because the toolRouter cap

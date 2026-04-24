@@ -19,12 +19,27 @@ export interface ImageContentPart {
 
 export type ContentPart = TextContentPart | ImageContentPart;
 
+export interface ToolAnnotations {
+  readOnlyHint?: boolean;
+  destructiveHint?: boolean;
+  idempotentHint?: boolean;
+  openWorldHint?: boolean;
+  // Open by design — MCP annotation vocabulary is extensible.
+  // Unknown future hints flow through unchanged.
+  [key: string]: unknown;
+}
+
 export interface ToolDefinition {
   name: string;
+  title?: string;          // optional in TS so mcpToolAdapter can omit when MCP server provides no `tool.title`.
+  category?: ToolCategory; // optional in TS so mcpToolAdapter can produce categorised tools without redefining the type.
   description: string;
   parameters: Record<string, unknown>;
-  required?: string[];
   riskTier: RiskTier;
+  deprecated?: boolean;
+  annotations?: ToolAnnotations;
+  // existing optional fields below
+  required?: string[];
 }
 
 export interface ToolCall {

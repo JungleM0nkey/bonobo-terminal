@@ -26,7 +26,7 @@ const CATEGORY_MAP: Record<string, ToolCategoryDef> = Object.fromEntries(
 
 export function getCategoryForTool(name: string): ToolCategoryDef {
   const def = ALL_TOOL_DEFINITIONS.find((t) => t.name === name);
-  const categoryId = (def as unknown as { category?: string })?.category ?? "system";
+  const categoryId = def?.category ?? "system";
   return CATEGORY_MAP[categoryId] ?? CATEGORY_MAP["system"]!;
 }
 

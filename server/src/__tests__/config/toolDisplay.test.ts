@@ -16,7 +16,7 @@ const JSON_PATH = join(__dirname, "../../../data/tool-definitions.json");
 describe("toolDisplay — AC-B1 coverage", () => {
   it("every tool in ALL_TOOL_DEFINITIONS has a non-default category", () => {
     for (const t of ALL_TOOL_DEFINITIONS) {
-      expect((t as unknown as { category?: string }).category).toBeDefined();
+      expect(t.category).toBeDefined();
       // not asserting === "system" specifically — assertion is "engine populates a real category"
     }
   });
@@ -24,7 +24,7 @@ describe("toolDisplay — AC-B1 coverage", () => {
   it("every tool category is a valid TOOL_CATEGORIES id", () => {
     const categoryIds = new Set(TOOL_CATEGORIES.map((c) => c.id));
     for (const t of ALL_TOOL_DEFINITIONS) {
-      const cat = (t as unknown as { category?: string }).category;
+      const cat = t.category;
       expect(categoryIds.has(cat ?? "")).toBe(true);
     }
   });

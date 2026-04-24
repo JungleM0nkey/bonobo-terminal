@@ -21,12 +21,31 @@
           "type": "string",
           "description": "Unique tool name (e.g. exec_command, ssh_run)."
         },
+        "title": {
+          "type": "string",
+          "description": "Human-friendly display name (e.g. 'Run Shell Command'). Optional in schema while backfill in progress; required after Task 4."
+        },
         "category": {
           "enum": ["shell", "file_io", "code_search", "web", "memory", "media", "ssh", "system", "mcp_agents", "meta"]
         },
         "description": { "type": "string" },
         "parameters": { "type": "object" },
-        "riskTier": { "enum": ["read", "write", "execute", "destructive"] }
+        "riskTier": { "enum": ["read", "write", "execute", "destructive"] },
+        "deprecated": {
+          "type": "boolean",
+          "description": "When true, hide from new LLM tool selection. Existing calls still execute. Default false."
+        },
+        "annotations": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "MCP-style hints. additionalProperties: true is intentional — MCP annotation vocabulary is extensible.",
+          "properties": {
+            "readOnlyHint":    { "type": "boolean" },
+            "destructiveHint": { "type": "boolean" },
+            "idempotentHint":  { "type": "boolean" },
+            "openWorldHint":   { "type": "boolean" }
+          }
+        }
       },
       "required": ["name", "category", "description", "parameters", "riskTier"]
     }
