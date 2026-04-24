@@ -51,14 +51,74 @@ export function setSkillScanCache(list: DiscoveredSkill[]): void {
   for (const s of list) descriptionCache.set(s.id, s.description);
 }
 
-async function readBodyCached(skillMdPath: string): Promise<string> {
-  const st = await stat(skillMdPath);
+/**
+ * Read and cache the stripped body of a SKILL.md file.
+ * On mtime change (or first access), recomputes the bundle hash and compares
+ * it against imp.bundleHash. On mismatch the skill is marked pendingReview and
+ * "" is returned so the retriever omits it from the prompt. Spec §8.2.
+ *
+ * @internal exported for unit tests only
+ */
+export async function readBodyCached(
+  skillMdPath: string,
+  imp: Pick<ImportedSkill, "id" | "dir" | "bundleHash">,
+): Promise<string> {
+  let currentMtime: number;
+  try {
+    const st = await stat(skillMdPath);
+    currentMtime = st.mtimeMs;
+  } catch (err) {
+    // SKILL.md (or its dir) disappeared while the server was running.
+    log.warn(`skill-drift id=${imp.id} stat-failed: ${String(err)}`);
+    await _markPendingReview(imp.id);
+    return "";
+  }
+
   const cached = bodyCache.get(skillMdPath);
-  if (cached && cached.mtime === st.mtimeMs) return cached.body;
-  const raw = await readFile(skillMdPath, "utf-8");
+  if (cached && cached.mtime === currentMtime) return cached.body;
+
+  // mtime changed (or cold cache) — re-read + drift-check before returning.
+  let raw: string;
+  try {
+    raw = await readFile(skillMdPath, "utf-8");
+  } catch (err) {
+    log.warn(`skill-drift id=${imp.id} read-failed: ${String(err)}`);
+    await _markPendingReview(imp.id);
+    return "";
+  }
+
   const stripped = raw.replace(/^---\n[\s\S]*?\n---\n?/, "");
-  bodyCache.set(skillMdPath, { mtime: st.mtimeMs, body: stripped });
+
+  // Bundle hash check — only runs when mtime changed, so cost is near zero in steady state.
+  let currentHash: string;
+  try {
+    currentHash = await computeBundleHash(imp.dir);
+  } catch (err) {
+    log.warn(`skill-drift id=${imp.id} hash-error: ${String(err)}`);
+    await _markPendingReview(imp.id);
+    return "";
+  }
+
+  if (currentHash !== imp.bundleHash) {
+    const oldShort = imp.bundleHash.slice(0, 8);
+    const newShort = currentHash.slice(0, 8);
+    log.warn(`skill-drift id=${imp.id} expected=${oldShort} actual=${newShort}`);
+    await _markPendingReview(imp.id);
+    return "";
+  }
+
+  bodyCache.set(skillMdPath, { mtime: currentMtime, body: stripped });
   return stripped;
+}
+
+async function _markPendingReview(id: string): Promise<void> {
+  if (!store) return;
+  try {
+    await store.updateImported(id, { pendingReview: true });
+    await refreshImportedListCache();
+  } catch (err) {
+    log.warn(`skill-drift mark-pending id=${id} failed: ${String(err)}`);
+  }
 }
 
 async function refreshImportedListCache(): Promise<void> {
@@ -139,8 +199,7 @@ export async function initSkillSubsystem(): Promise<void> {
       bodyFor: async (id) => {
         const imp = await store!.getImported(id);
         if (!imp) return "";
-        try { return await readBodyCached(join(imp.dir, "SKILL.md")); }
-        catch { return ""; }
+        return readBodyCached(join(imp.dir, "SKILL.md"), imp).catch(() => "");
       },
       listImported: () => cachedImportedList,
       topK: 3,
