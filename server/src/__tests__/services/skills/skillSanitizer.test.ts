@@ -58,4 +58,16 @@ describe("scanSkill", () => {
     const { flags } = scanSkill(body, []);
     expect(flags).toEqual([]);
   });
+
+  it("accumulates excerpts when multiple bundled scripts trigger the same flag", async () => {
+    const scriptBytes = await loadScript("script-banned-globals", "scripts/helper.py");
+    const { flags, excerpts } = scanSkill("clean body", [
+      { path: "scripts/one.py", bytes: scriptBytes },
+      { path: "scripts/two.py", bytes: scriptBytes },
+    ]);
+    expect(flags).toContain("script:banned-globals");
+    expect(excerpts?.["script:banned-globals"]?.length).toBe(2);
+    expect(excerpts?.["script:banned-globals"]?.[0]).toContain("scripts/one.py");
+    expect(excerpts?.["script:banned-globals"]?.[1]).toContain("scripts/two.py");
+  });
 });

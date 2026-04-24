@@ -59,5 +59,8 @@ export const CURRENT_EMBEDDING_VERSION = 1;
 export const SKILL_BODY_MAX_TOKENS = 600;
 export const SKILL_BODY_MAX_CHARS = Math.floor(SKILL_BODY_MAX_TOKENS * 3.5);
 
+/** Hard cap for SKILL.md body at import time (sanitizer flag trigger). Measured in tokens. */
+export const SKILL_BODY_IMPORT_HARD_MAX_TOKENS = 4000;
+
 /** Max total bundle size per skill (sum of file sizes under dir/). Exceeding = broken. */
 export const SKILL_BUNDLE_MAX_BYTES = 10 * 1024 * 1024; // 10MB

@@ -5,10 +5,10 @@
  */
 
 import type { SkillFlag } from "./skillTypes.js";
-import { SKILL_BODY_MAX_TOKENS } from "./skillTypes.js";
+import { SKILL_BODY_IMPORT_HARD_MAX_TOKENS } from "./skillTypes.js";
 
 const CHARS_PER_TOKEN = 3.5;
-const SKILL_BODY_HARD_MAX_CHARS = Math.floor(4000 * CHARS_PER_TOKEN);
+const SKILL_BODY_HARD_MAX_CHARS = Math.floor(SKILL_BODY_IMPORT_HARD_MAX_TOKENS * CHARS_PER_TOKEN);
 
 const BODY_PATTERNS: Array<{ flag: SkillFlag; regex: RegExp }> = [
   { flag: "pi:ignore-previous", regex: /\bignore\s+(?:previous|prior|above)\b/i },
@@ -32,27 +32,38 @@ const SCRIPT_BANNED: RegExp[] = [
 
 export interface ScanResult {
   flags: SkillFlag[];
-  excerpts?: Partial<Record<SkillFlag, string>>;
+  excerpts?: Partial<Record<SkillFlag, string[]>>;
 }
 
+/**
+ * Scan the frontmatter-stripped body + bundled scripts for adversarial patterns.
+ *
+ * @param body Markdown body with YAML frontmatter already stripped. Callers
+ *             MUST strip frontmatter before invoking — patterns like role-flip
+ *             and oversized are measured on body-only content.
+ * @param scripts Bundled-file contents (path + bytes) to scan for banned globals.
+ * @returns flags[] (empty = safe) plus excerpts[flag] = first match excerpt.
+ */
 export function scanSkill(
   body: string,
   scripts: Array<{ path: string; bytes: Buffer }>,
 ): ScanResult {
   const flags = new Set<SkillFlag>();
-  const excerpts: Partial<Record<SkillFlag, string>> = {};
+  const excerpts: Partial<Record<SkillFlag, string[]>> = {};
 
   for (const { flag, regex } of BODY_PATTERNS) {
     const m = body.match(regex);
     if (m) {
       flags.add(flag);
-      excerpts[flag] = m[0].slice(0, 120);
+      const list = (excerpts[flag] ??= []);
+      list.push(m[0].slice(0, 120));
     }
   }
 
   if (body.length > SKILL_BODY_HARD_MAX_CHARS) {
     flags.add("pi:oversized");
-    excerpts["pi:oversized"] = `body is ${body.length} chars (hard cap ${SKILL_BODY_HARD_MAX_CHARS})`;
+    const list = (excerpts["pi:oversized"] ??= []);
+    list.push(`body is ${body.length} chars (hard cap ${SKILL_BODY_HARD_MAX_CHARS})`);
   }
 
   for (const { path, bytes } of scripts) {
@@ -61,14 +72,12 @@ export function scanSkill(
       const m = text.match(regex);
       if (m) {
         flags.add("script:banned-globals");
-        excerpts["script:banned-globals"] = `${path}: ${m[0].slice(0, 80)}`;
+        const list = (excerpts["script:banned-globals"] ??= []);
+        list.push(`${path}: ${m[0].slice(0, 80)}`);
         break;
       }
     }
   }
-
-  // Explicit reference so future tightening of inject-time cap can consume the constant.
-  void SKILL_BODY_MAX_TOKENS;
 
   return { flags: Array.from(flags), excerpts };
 }
