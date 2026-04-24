@@ -150,7 +150,6 @@ export function useChat() {
 
       try {
         if (file) {
-          // TODO(plan-mode): wire planMode into streamChatWithFile
           await streamChatWithFile(
             message,
             conversationId,
@@ -158,7 +157,8 @@ export function useChat() {
             useSettingsStore.getState().model,
             file,
             callbacks,
-            ctrl.signal
+            ctrl.signal,
+            planMode || undefined
           );
         } else {
           await streamChat(

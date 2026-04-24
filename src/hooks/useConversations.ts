@@ -1,5 +1,6 @@
 import { useEffect, useCallback } from "react";
 import { useConversationStore } from "../stores/conversationStore.js";
+import { useSettingsStore } from "../stores/settingsStore.js";
 import { storageService } from "../services/storageService";
 import { apiFetch } from "../services/api";
 import type { Conversation } from "../types/chat";
@@ -43,6 +44,7 @@ export function useConversations() {
             updatedAt: conv.updatedAt,
             sortOrder: conv.sortOrder ?? 0,
             projectId: conv.projectId,
+            planMode: conv.planMode,
           });
         } catch (err) {
           console.warn(`Failed to load messages for conversation ${conv.id}:`, err);
@@ -70,6 +72,7 @@ export function useConversations() {
 
   const createConversation = useCallback(
     async (title: string = "New Chat") => {
+      const planMode = useSettingsStore.getState().defaultPlanMode || undefined;
       const conv: Conversation = {
         id: crypto.randomUUID(),
         title,
@@ -79,6 +82,7 @@ export function useConversations() {
         createdAt: Date.now(),
         updatedAt: Date.now(),
         sortOrder: Date.now(),
+        planMode,
       };
       addConversation(conv);
       await storageService.saveConversation({
@@ -89,6 +93,7 @@ export function useConversations() {
         createdAt: conv.createdAt,
         updatedAt: conv.updatedAt,
         sortOrder: conv.sortOrder,
+        planMode: conv.planMode,
       });
       // Register with backend so server-side session state is initialized
       apiFetch("/api/conversations", {
@@ -127,6 +132,7 @@ export function useConversations() {
           createdAt: conv.createdAt,
           updatedAt: conv.updatedAt,
           sortOrder: conv.sortOrder,
+          planMode: conv.planMode,
         });
       }
     },
@@ -169,6 +175,7 @@ export function useConversations() {
             createdAt: conv.createdAt,
             updatedAt: conv.updatedAt,
             sortOrder: i + 1,
+            planMode: conv.planMode,
           });
         }
       }

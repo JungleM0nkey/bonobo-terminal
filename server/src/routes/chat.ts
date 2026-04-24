@@ -136,6 +136,8 @@ chatRoutes.post("/chat/upload", async (c) => {
   const model = formData.get("model") as string | null;
   const historyRaw = formData.get("history") as string | null;
   const file = formData.get("file");
+  const planModeRaw = formData.get("planMode");
+  const planMode = planModeRaw === "true";
 
   // Clamp sampling params from FormData (same ranges as the JSON route's Zod schema)
   const samplingParams = clampSamplingParams(formData);
@@ -207,6 +209,7 @@ chatRoutes.post("/chat/upload", async (c) => {
     userContent: nativeVision ? (userContent as ContentPart[]) : undefined,
     samplingParams,
     uploadedImagePath,
+    planMode,
   });
 
   if (!prep.ok) {
@@ -241,6 +244,7 @@ chatRoutes.post("/chat/upload", async (c) => {
           cliToolContextLength,
           uploadedImagePath,
           patternsInjected,
+          planMode,
         });
       } finally {
         releaseLock();

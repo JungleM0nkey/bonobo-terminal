@@ -259,7 +259,8 @@ export async function streamChatWithFile(
   model: string,
   file: File,
   callbacks: SSECallbacks,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  planMode?: boolean
 ): Promise<void> {
   const token = getAuthToken();
   const formData = new FormData();
@@ -268,6 +269,7 @@ export async function streamChatWithFile(
   formData.append("file", file);
   if (model) formData.append("model", model);
   formData.append("history", JSON.stringify(serializeHistory(history)));
+  if (planMode) formData.append("planMode", "true");
 
   const response = await fetch("/api/chat/upload", {
     method: "POST",
