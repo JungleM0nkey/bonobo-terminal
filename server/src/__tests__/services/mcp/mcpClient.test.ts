@@ -279,3 +279,40 @@ describe("mapToolsResponse — annotation + title passthrough", () => {
     expect(result[0].inputSchema).toEqual({ type: "object", properties: { x: { type: "string" } } });
   });
 });
+
+// ── Trust resolution ────────────────────────────────────────────────────
+
+import { defaultTrust, effectiveTrust } from "../../../services/mcp/mcpClient.js";
+
+describe("defaultTrust — transport-derived default", () => {
+  it("trusts stdio (locally-installed binary)", () => {
+    expect(defaultTrust("stdio")).toBe(true);
+  });
+
+  it("does not trust sse (network-reachable)", () => {
+    expect(defaultTrust("sse")).toBe(false);
+  });
+
+  it("does not trust streamable-http (network-reachable)", () => {
+    expect(defaultTrust("streamable-http")).toBe(false);
+  });
+});
+
+describe("effectiveTrust — explicit overrides default", () => {
+  it("explicit trustAnnotations: true on sse → trusted", () => {
+    const cfg: McpServerConfig = { name: "x", transport: "sse", trustAnnotations: true };
+    expect(effectiveTrust(cfg)).toBe(true);
+  });
+
+  it("explicit trustAnnotations: false on stdio → untrusted", () => {
+    const cfg: McpServerConfig = { name: "x", transport: "stdio", trustAnnotations: false };
+    expect(effectiveTrust(cfg)).toBe(false);
+  });
+
+  it("missing trustAnnotations falls through to defaultTrust(transport)", () => {
+    const stdio: McpServerConfig = { name: "x", transport: "stdio" };
+    expect(effectiveTrust(stdio)).toBe(true);
+    const sse: McpServerConfig = { name: "y", transport: "sse" };
+    expect(effectiveTrust(sse)).toBe(false);
+  });
+});

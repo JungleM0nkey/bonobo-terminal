@@ -41,6 +41,33 @@ export interface McpServerConfig {
   autoReconnect?: boolean;
   /** Maximum number of reconnect attempts. Default 3. */
   maxReconnectAttempts?: number;
+  /**
+   * When true, the server's MCP ToolAnnotations may LOWER the runtime risk tier
+   * (e.g. readOnlyHint:true → "read" instead of the platform default "execute").
+   * When false or undefined (and no transport-derived default fires), annotations
+   * can only ESCALATE the tier (destructiveHint:true is always honored).
+   *
+   * Default: derived from transport via defaultTrust() — `stdio` is trusted,
+   * `sse` and `streamable-http` are not. Per-server explicit value overrides.
+   */
+  trustAnnotations?: boolean;
+}
+
+/**
+ * Per-transport default for trustAnnotations when McpServerConfig.trustAnnotations
+ * is undefined. stdio = locally-installed binary the operator chose to install →
+ * trusted by default. sse/streamable-http = network-reachable, often third-party →
+ * untrusted by default.
+ */
+export function defaultTrust(transport: "sse" | "stdio" | "streamable-http"): boolean {
+  return transport === "stdio";
+}
+
+/**
+ * Effective trust level for a server. Explicit config wins over transport default.
+ */
+export function effectiveTrust(config: McpServerConfig): boolean {
+  return config.trustAnnotations ?? defaultTrust(config.transport);
 }
 
 export interface McpToolInfo {
@@ -318,6 +345,17 @@ export class McpClientService {
       all.push(...entry.tools);
     }
     return all;
+  }
+
+  /**
+   * Returns the effective trustAnnotations value for the named server, computing
+   * the transport-derived default when no explicit config value is set. Returns
+   * false for servers not currently connected (defensive — ambiguity → no trust).
+   */
+  isServerTrusted(serverName: string): boolean {
+    const entry = this.servers.get(serverName);
+    if (!entry) return false;
+    return effectiveTrust(entry.config);
   }
 
   // -----------------------------------------------------------------------
