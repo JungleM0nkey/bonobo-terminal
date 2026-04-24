@@ -124,11 +124,20 @@ export async function probeBwrap(): Promise<boolean> {
   if (bwrapProbeResult !== null) return bwrapProbeResult;
 
   try {
-    const proc = Bun.spawn(
-      ["bwrap", "--ro-bind", "/usr", "/usr", "--ro-bind", "/lib", "/lib",
-       "--symlink", "usr/bin", "/bin", "--", "/bin/true"],
-      { stdout: "ignore", stderr: "ignore" },
-    );
+    // Use /usr/bin/true directly — some distros (e.g. Ubuntu 25.10) ship
+    // /usr/bin/true as a symlink to /usr/bin/gnutrue, which can break a
+    // /bin/true probe when --symlink + symlink chains interact.
+    // Also mount /lib64 when present — glibc-based amd64 binaries need
+    // the dynamic linker located there.
+    const probeArgs = [
+      "bwrap",
+      "--ro-bind", "/usr", "/usr",
+      "--ro-bind", "/lib", "/lib",
+    ];
+    if (existsSync("/lib64")) probeArgs.push("--ro-bind", "/lib64", "/lib64");
+    probeArgs.push("--symlink", "usr/bin", "/bin", "--", "/usr/bin/true");
+
+    const proc = Bun.spawn(probeArgs, { stdout: "ignore", stderr: "ignore" });
     const exitCode = await proc.exited;
     bwrapProbeResult = exitCode === 0;
   } catch { /* expected: bwrap binary missing or namespace denied */
@@ -310,6 +319,153 @@ export function buildSystemdRunPrefix(memoryLimitMb: number): string[] {
     "systemd-run", "--scope", "--quiet",
     "-p", `MemoryMax=${memoryLimitMb}M`,
   ];
+}
+
+// ---------------------------------------------------------------------------
+// exec_profile — bwrap profile + cgroup limits for exec_command/exec_script
+// ---------------------------------------------------------------------------
+
+/**
+ * Default cgroup limits applied to commands routed through `runShell` /
+ * `runAsUserSandboxed`. MemoryHigh triggers reclaim, not OOM-kill, so a
+ * legitimate `bun install` won't be hard-killed at the boundary.
+ *
+ * CPUQuota=200% allows 2 cores; TasksMax=256 prevents fork bombs while
+ * tolerating typical tool subprocesses (git+ssh+gpg, npm worker pools).
+ */
+export const EXEC_PROFILE_DEFAULTS = {
+  memoryHighMb: 1024,
+  cpuQuotaPct: 200,
+  tasksMax: 256,
+} as const;
+
+/**
+ * Allowlisted paths under $HOME exposed read-only to the sandbox.
+ * Everything else under $HOME is invisible (tmpfs HOME). This is an
+ * allowlist (not a blocklist) so credential paths are blocked by absence
+ * — adding a new ~/.foo-credentials file does not require updating any
+ * mask list to be safe.
+ */
+export const EXEC_HOME_ALLOWLIST = [
+  ".gitconfig",
+  ".bun",
+  ".config/bun",
+] as const;
+
+export interface ExecProfileLimits {
+  memoryHighMb: number;
+  cpuQuotaPct: number;
+  tasksMax: number;
+}
+
+/**
+ * Build systemd-run prefix for the exec_profile cgroup scope.
+ * Generalises buildSystemdRunPrefix with CPU quota, task count, and a
+ * soft memory ceiling instead of a hard kill.
+ *
+ * Returns empty array when systemd-run is not available — the bwrap
+ * sandbox still applies; only the cgroup ceiling is best-effort.
+ */
+export function buildSystemdRunPrefixExec(limits: ExecProfileLimits = EXEC_PROFILE_DEFAULTS): string[] {
+  if (!systemdRunAvailable) return [];
+  return [
+    "systemd-run", "--scope", "--quiet",
+    "-p", `MemoryHigh=${limits.memoryHighMb}M`,
+    "-p", `CPUQuota=${limits.cpuQuotaPct}%`,
+    "-p", `TasksMax=${limits.tasksMax}`,
+  ];
+}
+
+export interface ExecBwrapOpts {
+  /** Project working directory — rw-bound at the same path inside the sandbox. */
+  cwd: string;
+  /** Network access. Default true (most exec_command/script invocations need git/curl/apt). */
+  network?: boolean;
+  /** Override $HOME used for allowlist resolution. Defaults to process.env.HOME. */
+  home?: string;
+}
+
+/**
+ * Build the bwrap argument array for the exec_profile sandbox used by
+ * `exec_command`, `exec_script`, and the projects script-runner.
+ *
+ * Mount strategy (allowlist, not blocklist):
+ *  - $HOME is a fresh tmpfs — every dotfile is invisible by default.
+ *  - cwd is rw-bound at its real path so tools that resolve paths see the truth.
+ *  - Three explicit ro-binds: $HOME/.gitconfig, $HOME/.bun, $HOME/.config/bun
+ *    so git, bun, and node tools work without leaking creds or other state.
+ *  - In-cwd .env files and .auth-token are masked AFTER the cwd bind (load-bearing order).
+ *
+ * **CRITICAL ORDERING:** bwrap processes mounts sequentially. Late mounts
+ * overlay earlier ones. The cwd bind must come AFTER the tmpfs $HOME (when
+ * cwd is under HOME), and sensitive masks must come AFTER both binds.
+ *
+ * Isolation:
+ *  - --unshare-user/pid/ipc/uts always.
+ *  - --unshare-net only when `network: false`.
+ *  - --cap-drop ALL (incompatible with sudo — caller must route sudo via runAsUser).
+ *  - --die-with-parent so the sandbox cannot outlive the bonobo-terminal process.
+ */
+export function buildExecBwrapArgs(opts: ExecBwrapOpts): string[] {
+  const home = opts.home ?? process.env.HOME ?? "";
+  const network = opts.network ?? true;
+
+  const args: string[] = [];
+
+  // System mounts (read-only)
+  args.push("--ro-bind", "/usr", "/usr");
+  args.push("--ro-bind", "/lib", "/lib");
+  if (existsSync("/lib64")) {
+    args.push("--ro-bind", "/lib64", "/lib64");
+  }
+  args.push("--ro-bind", "/etc", "/etc");
+  args.push("--symlink", "usr/bin", "/bin");
+  args.push("--proc", "/proc");
+  args.push("--dev", "/dev");
+  args.push("--tmpfs", "/tmp");
+
+  // tmpfs $HOME — every dotfile invisible by default
+  if (home) {
+    args.push("--tmpfs", home);
+  }
+
+  // Allowlisted home paths (ro overlays on top of tmpfs HOME)
+  if (home) {
+    for (const rel of EXEC_HOME_ALLOWLIST) {
+      const full = join(home, rel);
+      if (existsSync(full)) {
+        args.push("--ro-bind", full, full);
+      }
+    }
+  }
+
+  // cwd rw-bind at real path — overlays HOME's tmpfs view of cwd back to writable
+  // when cwd is under HOME. When cwd is outside HOME, this is a standalone bind.
+  args.push("--bind", opts.cwd, opts.cwd);
+
+  // Mask in-cwd sensitive files AFTER cwd bind (existing pattern from buildBwrapArgs)
+  for (const pattern of SENSITIVE_PATTERNS) {
+    const fullPath = join(opts.cwd, pattern);
+    if (existsSync(fullPath)) {
+      args.push("--ro-bind", "/dev/null", fullPath);
+    }
+  }
+
+  args.push("--chdir", opts.cwd);
+
+  // Isolation flags
+  args.push("--unshare-user");
+  args.push("--unshare-pid");
+  args.push("--unshare-ipc");
+  args.push("--unshare-uts");
+  if (!network) {
+    args.push("--unshare-net");
+  }
+  args.push("--die-with-parent");
+  args.push("--new-session");
+  args.push("--cap-drop", "ALL");
+
+  return args;
 }
 
 // ---------------------------------------------------------------------------

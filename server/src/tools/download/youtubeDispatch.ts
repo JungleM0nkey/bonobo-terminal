@@ -4,7 +4,7 @@
  * dispatchYoutube(url, options, ctx) is the callable entry point.
  */
 import { mcpClient } from "../../services/mcp/mcpClient.js";
-import { runAsUser } from "../../services/tools/sandbox.js";
+import { runAsUser } from "../../services/tools/runAsUser.js";
 import { getErrorMessage } from "../../utils/errorMessage.js";
 import { extractMcpText } from "../../utils/mcpHelpers.js";
 import { createLogger } from "../../utils/logger.js";

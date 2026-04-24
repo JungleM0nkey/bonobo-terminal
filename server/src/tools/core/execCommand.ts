@@ -1,12 +1,9 @@
 import { registerTool } from "../../services/tools/toolExecutor.js";
-import { runAsUser } from "../../services/tools/sandbox.js";
+import { runAsUser, runShell, looksLikeSudo } from "../../services/tools/runAsUser.js";
 import { ptyManager } from "../../services/ptyManager.js";
 import { sudoCache } from "../../services/sudoCache.js";
 import { requestSudoPassword } from "../../ws/approvalHandler.js";
 import { DIM, CYAN, RED, RESET } from "../../utils/ansi.js";
-
-/** Detect commands that use sudo. */
-const SUDO_RE = /\bsudo\b/;
 
 /**
  * Rewrite a command to use `sudo -S` so the password can be piped via stdin.
@@ -79,7 +76,7 @@ registerTool(
     }
 
     const timeoutMs = Math.min(Number(args.timeout_ms) || 30000, 300_000);
-    const needsSudo = SUDO_RE.test(command);
+    const needsSudo = looksLikeSudo(command);
 
     let stdinData: string | undefined;
 
@@ -102,7 +99,11 @@ registerTool(
 
     const actualCommand = needsSudo ? rewriteSudoForStdin(command) : command;
 
-    const result = await runAsUser(actualCommand, {
+    // Sudo path stays on runAsUser directly (cap-drop ALL is incompatible
+    // with sudo). Non-sudo commands route through runShell, which auto-picks
+    // the bwrap exec_profile sandbox when available.
+    const runner = needsSudo ? runAsUser : runShell;
+    const result = await runner(actualCommand, {
       cwd: context.cwd,
       timeout: timeoutMs,
       stdin: stdinData,

@@ -3,7 +3,7 @@
  *
  * dispatchDeviantart(url, options, ctx) is the callable entry point.
  */
-import { runAsUser } from "../../services/tools/sandbox.js";
+import { runAsUser } from "../../services/tools/runAsUser.js";
 import { getErrorMessage } from "../../utils/errorMessage.js";
 import { createLogger } from "../../utils/logger.js";
 import { downloadManager } from "../../services/downloadManager.js";

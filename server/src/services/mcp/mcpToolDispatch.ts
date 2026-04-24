@@ -13,7 +13,7 @@ import { getSessionState } from "../sessionState.js";
 import { mcpClient } from "./mcpClient.js";
 import { getErrorMessage } from "../../utils/errorMessage.js";
 import { extractMcpText } from "../../utils/mcpHelpers.js";
-import { runAsUser } from "../tools/sandbox.js";
+import { runAsUser } from "../tools/runAsUser.js";
 import { createLogger } from "../../utils/logger.js";
 
 const log = createLogger("mcp-dispatch");
