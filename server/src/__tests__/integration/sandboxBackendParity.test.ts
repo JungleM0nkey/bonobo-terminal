@@ -17,10 +17,33 @@ import { probeSmolvm } from "../../services/sandbox/probe.js";
 // Probe at module load so skipIf reads the right values.
 const bwrapAvailable = await probeBwrap();
 const smolvmAvailable = await probeSmolvm();
-const bothAvailable = bwrapAvailable && smolvmAvailable;
+
+// Bonus check: BwrapBackend uses systemd-run --scope when available, which
+// requires a working user-level systemd D-Bus connection. On hosts where the
+// user session is degraded ("Failed to start transient scope unit: Access
+// denied"), bwrap runs fail at the systemd layer. Detect by trying a trivial
+// scope and skip if denied — the parity assertion is meaningless without a
+// working bwrap path.
+async function systemdScopeWorks(): Promise<boolean> {
+  // Mirror buildSystemdRunPrefix exactly (no --user, with -p MemoryMax) so we
+  // catch the same DBus permission state the real backend would hit.
+  try {
+    const proc = Bun.spawn(
+      ["systemd-run", "--scope", "--quiet", "-p", "MemoryMax=64M", "--", "/usr/bin/true"],
+      { stdout: "ignore", stderr: "ignore" },
+    );
+    const exit = await proc.exited;
+    return exit === 0;
+  } catch {
+    return false;
+  }
+}
+const systemdOk = await systemdScopeWorks();
+
+const bothAvailable = bwrapAvailable && smolvmAvailable && systemdOk;
 
 if (!bothAvailable) {
-  console.log(`[parity.test] skipping — bwrap=${bwrapAvailable} smolvm=${smolvmAvailable}`);
+  console.log(`[parity.test] skipping — bwrap=${bwrapAvailable} smolvm=${smolvmAvailable} systemd-scope=${systemdOk}`);
 }
 
 function makeTmp(ext: string, body: string) {
