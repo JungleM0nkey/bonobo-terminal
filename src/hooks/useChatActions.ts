@@ -220,6 +220,7 @@ export function useChatActions({
             createdAt: now,
             updatedAt: now,
             sortOrder: now,
+            planMode: useSettingsStore.getState().defaultPlanMode || undefined,
           };
           convState.addConversation(conv);
           convState.setActiveConversation(convId);
@@ -250,6 +251,7 @@ export function useChatActions({
           createdAt: now,
           updatedAt: now,
           sortOrder: now,
+          planMode: useSettingsStore.getState().defaultPlanMode || undefined,
         };
         convState.addConversation(conv);
         convState.setActiveConversation(convId);

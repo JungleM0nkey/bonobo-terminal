@@ -94,6 +94,9 @@ export interface Conversation {
   /** Project this conversation is associated with.
    *  undefined = not yet prompted. "none" = user skipped. Otherwise a project UUID. */
   projectId?: string;
+  /** When true, the backend enters plan-mode (generates a TODO before executing).
+   *  Sticky per conversation. New conversations inherit settingsStore.defaultPlanMode. */
+  planMode?: boolean;
 }
 
 export interface ConversationMeta {

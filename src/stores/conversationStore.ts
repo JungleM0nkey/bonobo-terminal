@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { Conversation, ChatMessage, InlineToolCall, TokenStats, SourceCitation } from "../types/chat.js";
+import { storageService } from "../services/storageService.js";
 
 export interface ConversationStore {
   activeConversationId: string | null;
@@ -14,6 +15,8 @@ export interface ConversationStore {
   reorderConversations: (orderedIds: string[]) => void;
   /** Set the project association for a conversation (use "none" for explicit skip). */
   setConversationProject: (id: string, projectId: string) => void;
+  /** Toggle plan mode for a conversation. Persists to Dexie. */
+  setPlanMode: (id: string, enabled: boolean) => void;
   addMessage: (conversationId: string, message: ChatMessage) => void;
   updateLastMessage: (conversationId: string, content: string) => void;
   updateLastMessageThinking: (conversationId: string, thinking: string) => void;
@@ -113,6 +116,26 @@ export const useConversationStore = create<ConversationStore>()(
         if (!conv) return state;
         const next = new Map(state.conversations);
         next.set(id, { ...conv, projectId });
+        return { conversations: next };
+      }),
+    setPlanMode: (id, enabled) =>
+      set((state) => {
+        const conv = state.conversations.get(id);
+        if (!conv) return state;
+        const next = new Map(state.conversations);
+        next.set(id, { ...conv, planMode: enabled });
+        // Persist to Dexie — fire-and-forget
+        void storageService.saveConversation({
+          id: conv.id,
+          title: conv.title,
+          model: conv.model,
+          cwd: conv.cwd,
+          createdAt: conv.createdAt,
+          updatedAt: conv.updatedAt,
+          sortOrder: conv.sortOrder,
+          projectId: conv.projectId,
+          planMode: enabled,
+        });
         return { conversations: next };
       }),
     addMessage: (conversationId, message) =>
