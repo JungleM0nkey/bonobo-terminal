@@ -48,7 +48,7 @@ export const RISK_TIERS: Record<string, RiskTier> = {
   ssh_tunnel: "execute",
   download_file: "execute",
   download_media: "execute",
-  generate_video: "read",
+  generate_video: "execute",
   run_code: "execute",
   find_tool: "read",
   call_tool: "execute",
