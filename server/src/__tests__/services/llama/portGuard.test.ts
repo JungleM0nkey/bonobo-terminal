@@ -174,7 +174,7 @@ describe("killByPort", () => {
   it("returns null when no PIDs found on port", async () => {
     spawnSpy = mockSpawn("");
 
-    const result = await killByPort(8080);
+    const result = await killByPort(8080, { graceMs: 0 });
     expect(result).toBeNull();
     expect(killSpy).not.toHaveBeenCalled();
   });
@@ -182,14 +182,14 @@ describe("killByPort", () => {
   it("returns the first PID after killing", async () => {
     spawnSpy = mockSpawn("1234\n");
 
-    const result = await killByPort(8080);
+    const result = await killByPort(8080, { graceMs: 0 });
     expect(result).toBe(1234);
   }, 10_000);
 
   it("sends SIGTERM to all discovered PIDs", async () => {
     spawnSpy = mockSpawn("111\n222\n");
 
-    await killByPort(8080);
+    await killByPort(8080, { graceMs: 0 });
 
     // SIGTERM calls
     const sigtermCalls = killSpy.mock.calls.filter(
@@ -210,7 +210,7 @@ describe("killByPort", () => {
 
     spawnSpy = mockSpawn("555\n");
 
-    await killByPort(8080);
+    await killByPort(8080, { graceMs: 0 });
 
     // Should have: SIGTERM(555), kill(555, 0) alive-check, SIGKILL(555)
     const sigkillCalls = killSpy.mock.calls.filter(
@@ -229,7 +229,7 @@ describe("killByPort", () => {
     spawnSpy = mockSpawn("777\n");
 
     // Should not throw even though kill(pid, 0) throws
-    const result = await killByPort(8080);
+    const result = await killByPort(8080, { graceMs: 0 });
     expect(result).toBe(777);
   }, 10_000);
 });
@@ -271,10 +271,10 @@ describe("waitForPortFree", () => {
       new Response("OK", { status: 200 }),
     );
 
-    await expect(waitForPortFree(8080)).rejects.toThrow(
-      /Port 8080 still in use/,
-    );
-  }, 15_000); // PORT_FREE_TIMEOUT_MS is 10s
+    await expect(
+      waitForPortFree(8080, { pollMs: 1, timeoutMs: 50 }),
+    ).rejects.toThrow(/Port 8080 still in use/);
+  }, 15_000); // injected timeoutMs is 50ms, large test timeout kept as safety margin
 });
 
 // ---------------------------------------------------------------------------
@@ -297,7 +297,7 @@ describe("ensurePortFree", () => {
       new Error("Connection refused"),
     );
 
-    await ensurePortFree(8080); // should resolve without killing anything
+    await ensurePortFree(8080, { graceMs: 0, pollMs: 1, timeoutMs: 50 }); // should resolve without killing anything
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 
@@ -317,7 +317,7 @@ describe("ensurePortFree", () => {
       if (sig === 0) throw new Error("ESRCH");
     }) as any);
 
-    await ensurePortFree(8080);
+    await ensurePortFree(8080, { graceMs: 0, pollMs: 1, timeoutMs: 50 });
 
     // verify process.kill was called with SIGTERM
     const sigtermCalls = killSpy.mock.calls.filter(
@@ -337,9 +337,9 @@ describe("ensurePortFree", () => {
       if (sig === 0) throw new Error("ESRCH"); // dead after SIGKILL phase
     }) as any);
 
-    // killByPort has a 6s grace period + waitForPortFree has a 10s timeout
-    await expect(ensurePortFree(8080)).rejects.toThrow(
-      /Port 8080 still in use/,
-    );
-  }, 25_000); // 25s timeout to account for killByPort 6s grace + waitForPortFree 10s poll
+    // Injected fast timers: 0ms grace + 50ms wait timeout
+    await expect(
+      ensurePortFree(8080, { graceMs: 0, pollMs: 1, timeoutMs: 50 }),
+    ).rejects.toThrow(/Port 8080 still in use/);
+  }, 25_000); // large test timeout kept as safety margin
 });
