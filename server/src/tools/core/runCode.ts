@@ -2,12 +2,14 @@
  * run_code — sandboxed code execution tool.
  *
  * Runs user-provided code snippets (Python, Bash, JavaScript, TypeScript)
- * inside a bubblewrap (bwrap) sandbox with:
- *   - Read-only filesystem except /output scratch dir
- *   - Sensitive file masking (.env, credentials, auth tokens)
- *   - Memory + timeout limits via systemd-run + kill timer
- *   - Concurrency cap (max 3 simultaneous sandboxes, FIFO queue depth 2)
- *   - Orphan PID tracking with cleanup on process exit
+ * through a pluggable sandbox backend (bwrap or smolvm — see
+ * services/sandbox/*). Selection per-request via pickBackend(); auto mode
+ * prefers smolvm when probe passes. SmolVM setup errors trigger transparent
+ * fallback to bwrap for the same call so UX stays uninterrupted.
+ *
+ * runCode owns: arg validation, concurrency gate, tmpdir lifecycle, script
+ * write, output-file copy from scratchDir to .bonobo-sandbox-output, stdout
+ * truncation, LLM heartbeat. Backends own everything else.
  */
 
 import {
@@ -23,11 +25,7 @@ import {
 import { join } from "path";
 import { registerTool } from "../../services/tools/toolExecutor.js";
 import {
-  isSandboxAvailable,
-  probeBwrap,
   validateInputPaths,
-  buildBwrapArgs,
-  buildSystemdRunPrefix,
   clampLimits,
   getAvailableLanguages,
   getExtension,
@@ -36,8 +34,8 @@ import type { Language } from "../../config/sandboxPolicy.js";
 import { llamaManager } from "../../services/llama/llamaManager.js";
 import { getErrorMessage } from "../../utils/errorMessage.js";
 import { createLogger } from "../../utils/logger.js";
-import { fireAndForget } from "../../utils/fireAndForget.js";
 import { DOWNLOADS_DIR } from "../../config/paths.js";
+import { executeWithFallback } from "../../services/sandbox/dispatcher.js";
 
 const log = createLogger("run-code");
 
@@ -99,20 +97,6 @@ function releaseSlot(): void {
 }
 
 // ---------------------------------------------------------------------------
-// Orphan PID tracking
-// ---------------------------------------------------------------------------
-
-const activePids = new Set<number>();
-
-process.on("exit", () => {
-  for (const pid of activePids) {
-    try {
-      process.kill(pid, "SIGKILL");
-    } catch { /* expected: process already dead */ }
-  }
-});
-
-// ---------------------------------------------------------------------------
 // Stale output cleanup (best-effort)
 // ---------------------------------------------------------------------------
 
@@ -134,24 +118,12 @@ function sweepStaleOutputs(outputRoot: string): void {
 }
 
 // ---------------------------------------------------------------------------
-// Probe bwrap at module load
-// ---------------------------------------------------------------------------
-
-fireAndForget(probeBwrap(), "bwrap-probe");
-
-// ---------------------------------------------------------------------------
 // Tool registration
 // ---------------------------------------------------------------------------
 
 registerTool("run_code", async (args, context) => {
-  // ---- Validate sandbox availability ----
-  // Await the probe if it hasn't completed yet (first request race)
-  if (!isSandboxAvailable()) {
-    await probeBwrap();
-  }
-  if (!isSandboxAvailable()) {
-    return "Error: Sandbox is not available on this system. bubblewrap (bwrap) is required. Check kernel.unprivileged_userns_clone=1.";
-  }
+  // Backend availability is checked inside executeWithFallback() via
+  // pickBackend(); we only block here if BOTH backends are unavailable.
 
   // ---- Validate language ----
   const language = String(args.language ?? "").toLowerCase() as Language;
@@ -201,8 +173,6 @@ registerTool("run_code", async (args, context) => {
   const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const tmpDir = `/tmp/bonobo-sandbox-${stamp}`;
   let heartbeat: ReturnType<typeof setInterval> | undefined;
-  let killTimer: ReturnType<typeof setTimeout> | undefined;
-  let proc: ReturnType<typeof Bun.spawn> | undefined;
 
   try {
     // ---- Tmpdir setup ----
@@ -216,58 +186,25 @@ registerTool("run_code", async (args, context) => {
     const outputRoot = join(context.cwd, OUTPUT_DIR_NAME);
     sweepStaleOutputs(outputRoot);
 
-    // ---- Build bwrap args ----
-    const bwrapArgs = buildBwrapArgs({
-      language,
-      scriptPath: scriptFile,
-      scratchDir,
-      inputs: validInputs.length > 0 ? validInputs : undefined,
-      cwd: context.cwd,
-      memoryLimitMb: limits.memory_mb,
-    });
-
-    const systemdPrefix = buildSystemdRunPrefix(limits.memory_mb);
-
-    const fullCmd = [...systemdPrefix, "bwrap", ...bwrapArgs];
-
     context.onProgress?.(`Running ${language} code in sandbox...`);
-    log.info(`Sandbox exec: language=${language}, timeout=${limits.timeout_s}s, cmd=${fullCmd[0]}`);
-
-    // ---- Spawn ----
-    proc = Bun.spawn(fullCmd, {
-      stdout: "pipe",
-      stderr: "pipe",
-      env: { PATH: "/usr/bin:/bin", HOME: "/tmp", LANG: "C.UTF-8", USER: "nobody" },
-    });
-
-    const pid = proc.pid;
-    activePids.add(pid);
 
     // ---- Health heartbeat ----
     heartbeat = setInterval(() => llamaManager.markChunkReceived(), 10_000);
 
-    // ---- Timeout kill ----
-    let timedOut = false;
-    killTimer = setTimeout(() => {
-      timedOut = true;
-      try {
-        proc?.kill("SIGKILL");
-      } catch { /* expected: process already dead */ }
-      log.warn(`Sandbox PID ${pid} killed after ${limits.timeout_s}s timeout`);
-    }, limits.timeout_s * 1000);
-
-    // ---- Read stdout/stderr ----
-    const stdoutStream = proc.stdout as ReadableStream<Uint8Array>;
-    const stderrStream = proc.stderr as ReadableStream<Uint8Array>;
-    const [rawStdout, rawStderr] = await Promise.all([
-      new Response(stdoutStream).text(),
-      new Response(stderrStream).text(),
-    ]);
-
-    const exitCode = await proc.exited;
-
-    // Untrack PID
-    activePids.delete(pid);
+    // ---- Execute via backend (with transparent fallback) ----
+    const outcome = await executeWithFallback({
+      language,
+      scriptPath: scriptFile,
+      scratchDir,
+      inputs: validInputs,
+      cwd: context.cwd,
+      memoryLimitMb: limits.memory_mb,
+      timeoutMs: limits.timeout_s * 1000,
+    });
+    const backendUsed = outcome.backendUsed;
+    const fallbackReason = outcome.fallbackReason;
+    log.info(`Sandbox exec: language=${language}, timeout=${limits.timeout_s}s, backend=${backendUsed}${fallbackReason ? ` (fallback: ${fallbackReason})` : ""}`);
+    const { stdout: rawStdout, stderr: rawStderr, exitCode, timedOut } = outcome.result;
 
     // Truncate output
     let stdout = rawStdout;
@@ -328,7 +265,11 @@ registerTool("run_code", async (args, context) => {
       stderr: stderr || "(empty)",
       duration_ms: durationMs,
       output_files: outputFiles,
+      backend_used: backendUsed,
     };
+    if (fallbackReason) {
+      result.backend_fallback_reason = fallbackReason;
+    }
 
     if (timedOut) {
       result.timeout = true;
@@ -355,8 +296,6 @@ registerTool("run_code", async (args, context) => {
   } finally {
     // ---- Cleanup ----
     if (heartbeat) clearInterval(heartbeat);
-    if (killTimer) clearTimeout(killTimer);
-    if (proc?.pid) activePids.delete(proc.pid);
 
     // Remove tmpdir (not output dir)
     try {

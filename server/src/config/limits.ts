@@ -40,6 +40,8 @@ interface LimitsDefaults {
   screenshotsCleanupIntervalHours: number;
   screenshotsFilenamePattern: string;
   updateCheckDebounceMs?: number;
+  /** "auto" (default) | "smolvm" | "bwrap". Env var SANDBOX_BACKEND overrides. */
+  sandboxBackend?: string;
 }
 
 let defaults: LimitsDefaults;
@@ -116,6 +118,10 @@ export const LIMITS = {
   screenshotsMaxCount: defaults.screenshotsMaxCount,
   screenshotsCleanupIntervalHours: defaults.screenshotsCleanupIntervalHours,
   screenshotsFilenamePattern: defaults.screenshotsFilenamePattern,
+
+  // Sandbox backend selector for run_code (auto | smolvm | bwrap).
+  // SANDBOX_BACKEND env var beats limits.json beats "auto".
+  sandboxBackend: defaults.sandboxBackend ?? "auto",
 } as const;
 
 /** Maximum wall-clock time for a single exec_tool_chain run.

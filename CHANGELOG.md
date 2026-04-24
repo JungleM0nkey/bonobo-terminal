@@ -2,6 +2,42 @@
 
 All notable changes to this project are recorded here. Entries are grouped by bundle/date.
 
+## 2026-04-24 — SmolVM backend for run_code (Phase 2 pilot, full migration)
+
+### Added
+
+- `scripts/install-smolvm.sh` — pinned SmolVM v0.5.20 installer with SHA256 verification. Installs the full bundle (wrapper + smolvm-bin + libkrun shared libs + ext4 templates + agent-rootfs, ~1 GiB) to `~/.local/share/smolvm/`; symlinks the wrapper at `~/.local/bin/smolvm`. Idempotent. Refuses on checksum mismatch.
+- `scripts/warmup-sandbox-images.sh` — pre-pulls the three OCI images SmolVM needs so subsequent `run_code` invocations hit warm cache and don't need network access.
+- `services/sandbox/sandboxBackend.ts` — `SandboxBackend` interface + `SandboxExecOpts` / `SandboxExecResult` + `SandboxSetupError` exception class.
+- `services/sandbox/bwrapBackend.ts` — extracted from runCode.ts, satisfies `SandboxBackend`.
+- `services/sandbox/smolvmBackend.ts` — libkrun microVM backend. Per-invocation staging dir to satisfy virtiofs's directory-only mount constraint (`$stage/sandbox/script.<ext>`, `$stage/input/<basename>`). Maps to `smolvm machine run -v ... --mem ... --timeout {ms}ms`. No `--net` flag → default no outbound. Strips smolvm's 2-line stdout prologue. Throws `SandboxSetupError` on smolvm-wrapper failures (binary missing, image pull, mount validation).
+- `services/sandbox/sandboxImages.ts` — per-language OCI image map: `python:3.12-alpine`, `bash:latest`, `oven/bun:alpine` (handles js + ts).
+- `services/sandbox/probe.ts` — unified `probeSmolvm()` + `pickBackend(limitsOverride)`. Override precedence: `SANDBOX_BACKEND` env > `limits.json.sandboxBackend` > `auto` (smolvm preferred when probe passes). Forced overrides do NOT silently fall back — return null so operators see the failure loudly.
+- `services/sandbox/dispatcher.ts` — `executeWithFallback()`: picks the primary backend, transparently retries through bwrap on `SandboxSetupError` from smolvm. User-script failures (non-zero exit, timeouts) propagate as normal results — no fallback.
+- `services/sandbox/pidTracker.ts` — shared orphan-PID killer registered lazily on first `trackPid()` call. Both backends use it.
+- `limits.json.sandboxBackend` — operator-tunable backend selector (`auto` / `smolvm` / `bwrap`). Schema enum-validated.
+- `server/.env.example` — `SANDBOX_BACKEND`, `SMOLVM_BIN`, `SMOLVM_BUNDLE_DIR`.
+- `docs/sandbox-smolvm.md` — operator-facing install / usage / override / revert guide.
+- `docs/superpowers/plans/2026-04-24-smolvm-run-code-migration.md` — five-phase plan with six-point Phase E decision checklist.
+- Tests: 6 dispatcher tests, 9 probe-gated SmolVM-execution tests, 4 cross-backend parity tests (bwrap == smolvm stdout for hello-world per language), 19 pure argv/layout tests, 15 probe selection tests. **123/123 sandbox-area tests pass.**
+
+### Changed
+
+- `tools/core/runCode.ts` — backend dispatch via `executeWithFallback()` instead of inline bwrap argv/spawn. Concurrency gate, tmpdir lifecycle, output-file copy, stdout truncation, LLM heartbeat all stay here. Result JSON now includes `backend_used` and `backend_fallback_reason` fields.
+- Default `run_code` backend on hosts with both available: **SmolVM**. SmolVM unavailable → silent fallback to bwrap. Both unavailable → user-visible error.
+
+### Known divergence (documented in `services/sandbox/smolvmBackend.ts` header)
+
+- bwrap masks `.env` / `.auth-token` / `credentials.json` in the project cwd by overlaying `/dev/null`. SmolVM's virtiofs cannot do per-file overlays, so when SmolVM mode mounts cwd ro at `/workspace`, those files are readable inside the guest. Mitigations: no outbound network by default, single-user system, user-visible chat stream where any leak would surface. **Phase E observation gate decides whether to add a pre-staged sanitized CWD mirror or accept.**
+
+### Out of scope (Phase F+)
+
+- Custom combined OCI image baked with all 3 interpreters (one pull instead of three).
+- Pre-warmed SmolVM pool (~50ms warm vs ~200ms cold).
+- CI image-build pipeline / registry artifact.
+- macOS host support (SmolVM upstream does Hypervisor.framework; bonobo is Linux-first).
+- `exec_*` migration to microVM — research §4 excludes (breaks host-path identity).
+
 ## 2026-04-24 — exec_* tools brought under bwrap exec_profile
 
 ### Added
