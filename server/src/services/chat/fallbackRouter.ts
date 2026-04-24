@@ -93,6 +93,10 @@ export interface FallbackContext {
   userMessage: string;
   /** Path to user-uploaded image (for analyze_image hint in system prompt). */
   uploadedImagePath?: string;
+  /** Mirror of PreOrchestrationParams.planMode — must survive remote→local fallback. */
+  planMode?: boolean;
+  /** Preset-provided system prompt extra. Was silently dropped on fallback pre-2026-04-24. */
+  systemPromptExtra?: string;
 }
 
 /** Result of an LLM request attempt, including fallback. */
@@ -368,6 +372,8 @@ async function attemptLocalFallback(
     memoryContext: fallbackCtx.memoryContext,
     cliToolContext: fallbackCliContext || undefined,
     uploadedImagePath: fallbackCtx.uploadedImagePath,
+    planMode: fallbackCtx.planMode,
+    systemPromptExtra: fallbackCtx.systemPromptExtra,
   });
   messages[0] = { role: "system", content: fallbackPrompt };
 

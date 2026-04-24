@@ -421,6 +421,8 @@ export interface PreOrchestrationParams {
   /** Explicit project ID selected by the user in the chat UI.
    *  When set, artifact-producing tools link files/scripts to this project. */
   projectId?: string;
+  /** Enable Plan-First Workflow instruction injection. Frontend is source of truth; not persisted server-side. */
+  planMode?: boolean;
 }
 
 export interface PreOrchestrationResult {
@@ -534,6 +536,7 @@ export async function prepareOrchestration(
     taskPatterns: taskPatternSection.length > 0 ? taskPatternSection : undefined,
     skillBodies: skillSection.length > 0 ? skillSection : undefined,
     systemPromptExtra: preset?.systemPromptExtra,
+    planMode: params.planMode,
   });
 
   // --- Prepare user content (resize images, expand queries) ---

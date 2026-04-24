@@ -457,6 +457,8 @@ export interface ChatOrchestrationParams {
   uploadedImagePath?: string;
   /** Task pattern IDs injected into the system prompt (for telemetry). */
   patternsInjected?: string[];
+  /** Plan-First Workflow flag — threaded to FallbackContext for remote→local fallback. */
+  planMode?: boolean;
 }
 
 /**
@@ -490,6 +492,7 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
     toolSelectionMeta,
     cliToolContextLength,
     uploadedImagePath,
+    planMode,
   } = params;
 
   const softBudget = (preset && !preset.remote)
@@ -626,6 +629,8 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
         memoryContext,
         userMessage,
         uploadedImagePath,
+        planMode,
+        systemPromptExtra: preset?.systemPromptExtra,
       },
       writeSSE,
       logTag,
