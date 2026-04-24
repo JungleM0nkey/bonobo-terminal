@@ -13,7 +13,7 @@
     "test:server": "cd server && bun test",
     "test:e2e": "npx playwright test"
   },
-  "workspaces": ["server", "src"],
+  "workspaces": ["shared", "server", "src"],
   "devDependencies": {
     "@playwright/test": "^1.58.2"
   },
