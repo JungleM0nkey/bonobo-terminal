@@ -1,6 +1,7 @@
 import { apiFetch, getAuthToken } from "./api.js";
 import { z } from "zod";
 import {
+  AuthorAvatarSchema,
   DownloadProgressSchema,
   HFSearchResponseSchema,
   InspectResponseSchema,
@@ -12,6 +13,7 @@ import {
   TokenHintSchema,
   TokenStatusSchema,
   UpdateStatusListSchema,
+  type AuthorAvatar,
   type DownloadProgress,
   type HFSearchResult,
   type InstalledModel,
@@ -31,6 +33,7 @@ import {
 // of truth moves to @bonobo/shared-schemas.
 // ---------------------------------------------------------------------------
 export type {
+  AuthorAvatar,
   DownloadProgress,
   HFSearchResult,
   InstalledModel,
@@ -207,6 +210,13 @@ export async function apiGetRepoTree(
     `/api/models/repo/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/tree${qs}`,
   );
   return withHint(res, RepoTreeResponseSchema);
+}
+
+export async function apiGetAuthor(
+  author: string,
+): Promise<{ data: AuthorAvatar; tokenHint: TokenHint | null }> {
+  const res = await apiFetch(`/api/models/author/${encodeURIComponent(author)}`);
+  return withHint(res, AuthorAvatarSchema);
 }
 
 // ---------------------------------------------------------------------------

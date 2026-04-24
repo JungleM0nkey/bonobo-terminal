@@ -31,9 +31,7 @@ export function SavePathStrip() {
   const sourceLabel =
     paths.modelsDirSource === "env"
       ? " (pinned by MODELS_DIR env var)"
-      : paths.modelsDirSource === "default"
-        ? " (default)"
-        : "";
+      : "";
 
   return (
     <>

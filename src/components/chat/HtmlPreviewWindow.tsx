@@ -53,20 +53,22 @@ export function HtmlPreviewWindow() {
 
   const isHtml = entry !== null && HTML_LANGS.has(entry.language);
 
-  // Code pane: hidden by default in HTML mode (preview-first), visible by default for non-HTML.
-  const [codeVisible, setCodeVisible] = useState(false);
+  // Code pane: visible by default — both source + preview side-by-side, matching ProjectCodeEditor.
+  const [codeVisible, setCodeVisible] = useState(true);
   const [codeWidth, setCodeWidth] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
+  const [wrapLines, setWrapLines] = useState(false);
 
   const bodyRef = useRef<HTMLDivElement>(null);
   const codePaneRef = useRef<HTMLDivElement>(null);
   const resizeRef = useRef<{ startX: number; origWidth: number; bodyWidth: number } | null>(null);
 
-  // Reset on new entry.
+  // Reset on new entry. HTML shows both panes (code + preview); non-HTML is code-only.
   useEffect(() => {
     if (entry !== null) {
-      setCodeVisible(!isHtml); // non-HTML defaults to code-only view
+      setCodeVisible(true);
       setCodeWidth(null);
+      setWrapLines(false);
     }
   }, [entry, isHtml]);
 
@@ -143,6 +145,17 @@ export function HtmlPreviewWindow() {
               </ActionIcon>
             </Tooltip>
           )}
+          <Tooltip label={wrapLines ? "No wrap" : "Wrap lines"} position="bottom" openDelay={600}>
+            <ActionIcon
+              variant="subtle"
+              size="xs"
+              color={wrapLines ? "teal" : "gray"}
+              onClick={() => setWrapLines((v) => !v)}
+              className={utilClasses.fwBtn}
+            >
+              <IconCode size={12} />
+            </ActionIcon>
+          </Tooltip>
           <Tooltip label="Close" position="bottom" openDelay={600}>
             <ActionIcon variant="subtle" size="xs" color="red" onClick={close} className={utilClasses.fwBtn}>
               <IconTrash size={12} />
@@ -168,7 +181,7 @@ export function HtmlPreviewWindow() {
                   <CodeMirror
                     value={content}
                     theme={oneDark}
-                    extensions={[themeOverrides, langExtension(language), EditorState.readOnly.of(true)]}
+                    extensions={[themeOverrides, langExtension(language), EditorState.readOnly.of(true), wrapLines ? EditorView.lineWrapping : []]}
                     height="100%"
                     basicSetup={{
                       lineNumbers: true,
@@ -201,7 +214,7 @@ export function HtmlPreviewWindow() {
             <CodeMirror
               value={content}
               theme={oneDark}
-              extensions={[themeOverrides, langExtension(language), EditorState.readOnly.of(true)]}
+              extensions={[themeOverrides, langExtension(language), EditorState.readOnly.of(true), wrapLines ? EditorView.lineWrapping : []]}
               height="100%"
               basicSetup={{
                 lineNumbers: true,

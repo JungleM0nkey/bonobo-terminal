@@ -13,7 +13,7 @@
  * live under `MODELS_DIR/<owner>_<repo>/<filename>` for new downloads. Existing
  * rows with bare-filename paths keep working (migration is a separate task).
  *
- * `scanModelsDir` has to walk BOTH the top-level (legacy layout) and one level
+ * `reconcileModels` has to walk BOTH the top-level (legacy layout) and one level
  * of subdirs (new layout) so legacy-installed rows remain discoverable.
  */
 import { describe, it, expect, beforeEach, afterEach, spyOn } from "bun:test";
@@ -21,7 +21,7 @@ import { mkdtempSync, writeFileSync, mkdirSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import {
-  scanModelsDir,
+  reconcileModels,
   startModelDownload,
   repoIdToSlug,
   HFFileError,
@@ -185,7 +185,7 @@ describe("startModelDownload — namespaced path shape", () => {
     expect(bundle!.parts).toHaveLength(1);
 
     // startModelDownload uses the module-level MODELS_DIR constant directly
-    // (not the _scanModelsDirOverride — that's only consulted by scanModelsDir).
+    // (not the _reconcileModelsOverride — that's only consulted by reconcileModels).
     // So the resulting path is under the real MODELS_DIR, namespaced by the
     // <owner>_<repo> subdir.
     const expected = join(MODELS_DIR, "Qwen_Qwen3-0.6B-GGUF", "Qwen3-0.6B-Q4_K_M.gguf");
@@ -224,7 +224,7 @@ describe("startModelDownload — namespaced path shape", () => {
   });
 });
 
-describe("scanModelsDir — two-layout discovery", () => {
+describe("reconcileModels — two-layout discovery", () => {
   let tmp: string;
   let modelsDir: string;
   let presetsPath: string;
@@ -246,10 +246,16 @@ describe("scanModelsDir — two-layout discovery", () => {
 
   it("finds legacy bare-filename .gguf files at MODELS_DIR top level", async () => {
     const legacyPath = touch(modelsDir, "old-bare.gguf");
-    const { orphans } = await scanModelsDir();
-    // It's an orphan because no preset/row matches — but the critical point
-    // is that it's DISCOVERED (not silently skipped by a subdir-only walk).
-    expect(orphans).toContain(legacyPath);
+    const { autoRegistered } = await reconcileModels();
+    // It's AUTO-REGISTERED (not silently skipped by a subdir-only walk).
+    // The critical point is the walker still discovers top-level bare files;
+    // auto-register proves discovery happened.
+    expect(autoRegistered).toBe(1);
+    // Sanity: the new installed row points at the legacy path.
+    const { listInstalledModels } = await import(
+      "../../services/stores/modelPortalStore.js"
+    );
+    expect(listInstalledModels().some((r) => r.modelPath === legacyPath)).toBe(true);
   });
 
   it("finds nested .gguf files under MODELS_DIR/<owner>_<repo>/", async () => {
@@ -257,8 +263,12 @@ describe("scanModelsDir — two-layout discovery", () => {
     mkdirSync(repoDir, { recursive: true });
     const nestedPath = touch(repoDir, "new-nested.gguf");
 
-    const { orphans } = await scanModelsDir();
-    expect(orphans).toContain(nestedPath);
+    const { autoRegistered } = await reconcileModels();
+    expect(autoRegistered).toBe(1);
+    const { listInstalledModels } = await import(
+      "../../services/stores/modelPortalStore.js"
+    );
+    expect(listInstalledModels().some((r) => r.modelPath === nestedPath)).toBe(true);
   });
 
   it("surfaces both legacy and nested files in a single scan", async () => {
@@ -267,10 +277,14 @@ describe("scanModelsDir — two-layout discovery", () => {
     mkdirSync(repoDir, { recursive: true });
     const nestedPath = touch(repoDir, "nested.gguf");
 
-    const { orphans } = await scanModelsDir();
-    expect(orphans).toContain(legacyPath);
-    expect(orphans).toContain(nestedPath);
-    expect(orphans).toHaveLength(2);
+    const { autoRegistered } = await reconcileModels();
+    expect(autoRegistered).toBe(2);
+    const { listInstalledModels } = await import(
+      "../../services/stores/modelPortalStore.js"
+    );
+    const paths = listInstalledModels().map((r) => r.modelPath);
+    expect(paths).toContain(legacyPath);
+    expect(paths).toContain(nestedPath);
   });
 
   it("adopts nested files whose path matches a preset's modelPath", async () => {
@@ -290,7 +304,7 @@ describe("scanModelsDir — two-layout discovery", () => {
     };
     saveJson<HFPreset[]>(presetsPath, [preset]);
 
-    const { adopted, orphans } = await scanModelsDir();
+    const { adopted, orphans } = await reconcileModels();
     expect(adopted).toBe(1);
     expect(orphans).toEqual([]);
   });

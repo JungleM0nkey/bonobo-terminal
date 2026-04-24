@@ -13,6 +13,7 @@ import {
   createProject,
   updateProject,
   deleteProject,
+  reorderProjects,
   listProjectFiles,
   addFileToProject,
   removeProjectFile,
@@ -27,8 +28,9 @@ import {
   unlinkConversation,
   readProjectFileContent,
   getProjectsForConversation,
+  findScriptByPath,
 } from "../services/stores/projectStore.js";
-import { runAsUser } from "../services/tools/sandbox.js";
+import { runAsUser } from "../services/tools/runAsUser.js";
 import { extToLanguage } from "../config/languageMap.js";
 import { existsSync, mkdirSync, readdirSync } from "fs";
 import { extname, relative, basename, resolve } from "path";
@@ -38,6 +40,18 @@ const projectRoutes = new Hono();
 // ---------------------------------------------------------------------------
 // Directory listing (for working-directory picker)
 // ---------------------------------------------------------------------------
+
+// GET /api/projects/script-by-path?path=/abs/path
+// Resolves a filesystem path to (projectId, scriptId) for editor routing
+// from chat tool-call results. Must be declared before the `:id` routes
+// so Hono doesn't treat "script-by-path" as a project id.
+projectRoutes.get("/projects/script-by-path", (c) => {
+  const path = c.req.query("path");
+  if (!path) return c.json({ error: "Missing path" }, 400);
+  const match = findScriptByPath(path);
+  if (!match) return c.json({ error: "Not found" }, 404);
+  return c.json(match);
+});
 
 // GET /api/projects/list-dirs?path=/some/path
 projectRoutes.get("/projects/list-dirs", (c) => {
@@ -128,6 +142,22 @@ projectRoutes.patch("/projects/:id", async (c) => {
 projectRoutes.delete("/projects/:id", (c) => {
   deleteProject(c.req.param("id"));
   return c.body(null, 204);
+});
+
+// PATCH /api/projects/reorder
+const reorderSchema = z.object({
+  orderedIds: z.array(z.string().min(1)),
+});
+
+projectRoutes.patch("/projects/reorder", async (c) => {
+  let body: unknown;
+  try { body = await c.req.json(); } catch { return c.json({ error: "Invalid JSON" }, 400); }
+
+  const parsed = reorderSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: "Invalid request", details: parsed.error.flatten() }, 400);
+
+  reorderProjects(parsed.data.orderedIds);
+  return c.json(listProjects());
 });
 
 // ---------------------------------------------------------------------------

@@ -1,19 +1,28 @@
-import { Badge, Button, Group, Text } from "@bonobo/ui";
+import { ActionIcon, Badge, Tooltip } from "@bonobo/ui";
+import { IconDownload } from "@tabler/icons-react";
 import type { HFSearchResult } from "@bonobo/shared-schemas";
 import { useModelsStore } from "../../../stores/modelsStore.js";
+import classes from "./QuantPickerRow.module.css";
 
 type FitColor = "green" | "yellow" | "red" | "gray";
 
-function fitLabel(fit: FitColor): string {
-  if (fit === "green") return "FITS";
-  if (fit === "yellow") return "TIGHT";
-  if (fit === "red") return "WON'T FIT";
-  return "?";
-}
+const FIT_LABEL: Record<FitColor, string> = {
+  green: "Fits comfortably in free VRAM",
+  yellow: "Tight fit — may swap",
+  red: "Will not fit in free VRAM",
+  gray: "VRAM unknown",
+};
+
+const DOT_CLASS: Record<FitColor, string> = {
+  green: classes.dotGreen,
+  yellow: classes.dotYellow,
+  red: classes.dotRed,
+  gray: classes.dotGray,
+};
 
 function quantFromFilename(filename: string): string {
   const m = filename.match(
-    /(?:^|[.\-_])(IQ\d(?:_[A-Z0-9]+)*|Q\d(?:_[A-Z0-9]+)*|MXFP\d)(?=\.gguf$|[.\-_])/i,
+    /(?:^|[.\-_])(IQ\d(?:_[A-Z0-9]+)*|Q\d(?:_[A-Z0-9]+)*|MXFP\d|BF16|FP16|F16|F32)(?=\.gguf$|[.\-_])/i,
   );
   return m ? m[1].toUpperCase() : "?";
 }
@@ -30,36 +39,48 @@ interface Props {
   sibling: HFSearchResult["siblings"][number];
   repoId: string;
   freeVramMB: number | null;
+  /** Size in bytes hydrated lazily by ModelResultCard after an apiGetRepoTree
+   *  fetch — HF's search endpoint doesn't include sibling sizes, so we fall
+   *  back to this when `sibling.size` is missing. */
+  sizeOverride?: number;
 }
 
-export function QuantPickerRow({ sibling, repoId, freeVramMB }: Props) {
+export function QuantPickerRow({ sibling, repoId, freeVramMB, sizeOverride }: Props) {
   const startDownload = useModelsStore((s) => s.startDownload);
   const quant = quantFromFilename(sibling.rfilename);
-  const fit = classifyFit(sibling.size ?? 0, freeVramMB);
-  const sizeGB = sibling.size ? (sibling.size / 1_000_000_000).toFixed(1) : "?";
+  const size = sibling.size ?? sizeOverride;
+  const fit = classifyFit(size ?? 0, freeVramMB);
+  const hasSize = typeof size === "number" && size > 0;
+  const sizeText = hasSize ? `${(size! / 1_000_000_000).toFixed(1)} GB` : "—";
 
   return (
-    <Group gap="xs" wrap="nowrap" justify="space-between">
-      <Badge variant="light" color="blue" style={{ minWidth: 78 }}>
+    <div className={classes.row}>
+      <Badge variant="outline" color="gray" className={classes.quantBadge}>
         {quant}
       </Badge>
-      <Text size="xs" c="dimmed" style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+      <span className={classes.filename} title={sibling.rfilename}>
         {sibling.rfilename}
-      </Text>
-      <Text size="xs" style={{ minWidth: 60, textAlign: "right" }}>
-        {sizeGB} GB
-      </Text>
-      <Badge variant="light" color={fit} style={{ minWidth: 80 }}>
-        {fitLabel(fit)}
-      </Badge>
-      <Button
-        variant="subtle"
-        size="xs"
-        disabled={fit === "red"}
-        onClick={() => void startDownload({ repoId, filename: sibling.rfilename })}
+      </span>
+      <span className={`${classes.size}${hasSize ? "" : ` ${classes.sizeUnknown}`}`}>
+        {sizeText}
+      </span>
+      <Tooltip label={FIT_LABEL[fit]} position="top">
+        <span className={`${classes.dot} ${DOT_CLASS[fit]}`} aria-label={FIT_LABEL[fit]} />
+      </Tooltip>
+      <Tooltip
+        label={fit === "red" ? "Won't fit in free VRAM" : `Install ${sibling.rfilename}`}
+        position="top"
       >
-        Install
-      </Button>
-    </Group>
+        <ActionIcon
+          variant="subtle"
+          size="sm"
+          disabled={fit === "red"}
+          aria-label={`Install ${sibling.rfilename}`}
+          onClick={() => void startDownload({ repoId, filename: sibling.rfilename })}
+        >
+          <IconDownload size={14} />
+        </ActionIcon>
+      </Tooltip>
+    </div>
   );
 }

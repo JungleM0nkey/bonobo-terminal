@@ -56,6 +56,8 @@ export interface UIStore {
   diagramPanelSvg: string | null;
   /** Content currently open in the floating code/preview window (null = closed). */
   htmlPreviewContent: { content: string; language: string; sourceId?: string; filename?: string } | null;
+  /** Project script currently open in the global editor window (null = closed). */
+  projectEditorTarget: { projectId: string; scriptId: string } | null;
   /** Floating chat windows keyed by conversation ID. Value = initial position. */
   floatingChatWindows: Map<string, { left: number; top: number }>;
   /** Screenshot currently open in the floating viewer (null = closed). */
@@ -109,6 +111,8 @@ export interface UIStore {
   closeDiagramPanel: () => void;
   openHtmlPreview: (content: string, language?: string, sourceId?: string, filename?: string) => void;
   closeHtmlPreview: () => void;
+  openProjectEditor: (projectId: string, scriptId: string) => void;
+  closeProjectEditor: () => void;
   openFloatingChat: (convId: string, pos: { left: number; top: number }) => void;
   closeFloatingChat: (convId: string) => void;
   openScreenshotViewer: (entry: ScreenshotEntry) => void;
@@ -157,6 +161,7 @@ export const useUIStore = create<UIStore>()(
     presetSynced: false,
     diagramPanelSvg: null,
     htmlPreviewContent: null,
+    projectEditorTarget: null,
     floatingChatWindows: new Map(),
     screenshotViewerEntry: null,
     dockGhost: null,
@@ -223,6 +228,8 @@ export const useUIStore = create<UIStore>()(
     })),
     openHtmlPreview: (content, language = "html", sourceId, filename) => set({ htmlPreviewContent: { content, language, sourceId, filename } }),
     closeHtmlPreview: () => set({ htmlPreviewContent: null }),
+    openProjectEditor: (projectId, scriptId) => set({ projectEditorTarget: { projectId, scriptId } }),
+    closeProjectEditor: () => set({ projectEditorTarget: null }),
     openFloatingChat: (convId, pos) =>
       set((s) => {
         const next = new Map(s.floatingChatWindows);

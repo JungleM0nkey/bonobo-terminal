@@ -10,7 +10,7 @@ import {
   apiCancelDownload,
   apiCheckUpdates,
   apiDeleteInstalled,
-  apiGetRepo,
+  apiGetRepoTree,
   apiGetUpdates,
   apiListInstalled,
   apiScanDir,
@@ -82,9 +82,17 @@ function routePortalError(err: unknown, sink: PortalErrorSink): void {
 export interface ModelsStore {
   // Search
   searchQuery: string;
-  searchSort: "downloads" | "likes" | "lastModified";
+  searchSort: "trendingScore" | "downloads" | "likes" | "lastModified";
   searchResults: HFSearchResult[];
   searchLoading: boolean;
+  /**
+   * HF search failure, surfaced as a banner at the top of the Models panel.
+   * Cleared on dismiss or on the next successful search. Shape-drift failures
+   * still go to `shapeDriftError`; auth-hint failures still open the token
+   * prompt — this channel only catches generic network / http errors.
+   */
+  searchError: { message: string; sort: ModelsStore["searchSort"] } | null;
+  clearSearchError: () => void;
   setSearchQuery: (q: string) => void;
   setSearchSort: (s: ModelsStore["searchSort"]) => void;
   runSearch: () => Promise<void>;
@@ -116,12 +124,19 @@ export interface ModelsStore {
   openTokenPrompt: (reason: TokenHint) => void;
   closeTokenPrompt: () => void;
 
-  // Orphan files (on-disk GGUFs not indexed in installed_models)
-  orphans: string[];
-  scanningOrphans: boolean;
-  lastScanAdopted: number | null;
-  scanOrphans: () => Promise<void>;
-  clearOrphans: () => void;
+  // Manual rescan — the backend also reconciles automatically on boot and
+  // via an fs.watch on MODELS_DIR, so this is now an escape hatch. `lastScan`
+  // carries the counts from the most recent rescan so the UI can toast only
+  // when something actually changed.
+  scanning: boolean;
+  lastScan: {
+    adopted: number;
+    autoRegistered: number;
+    prunedPresets: number;
+    residual: number;
+  } | null;
+  rescan: () => Promise<void>;
+  clearLastScan: () => void;
 
   // mmproj companion prompt (fires when backend detects a vision sibling on
   // the first download attempt for a vision model and no includeMmproj flag
@@ -155,12 +170,14 @@ export const useModelsStore = create<ModelsStore>()((set, get) => ({
   // Search
   // -------------------------------------------------------------------------
   searchQuery: "",
-  searchSort: "downloads",
+  searchSort: "trendingScore",
   searchResults: [],
   searchLoading: false,
+  searchError: null,
 
   setSearchQuery: (q) => set({ searchQuery: q }),
   setSearchSort: (s) => set({ searchSort: s }),
+  clearSearchError: () => set({ searchError: null }),
 
   runSearch: async () => {
     const { searchQuery, searchSort } = get();
@@ -172,13 +189,24 @@ export const useModelsStore = create<ModelsStore>()((set, get) => ({
         limit: 20,
       });
       if (tokenHint) get().openTokenPrompt(tokenHint);
-      set({ searchResults: data });
+      set({ searchResults: data, searchError: null });
     } catch (err) {
       console.error("[modelsStore] search error:", err);
+      // Auth-hint + shape-drift failures keep their existing surfaces
+      // (token prompt / <ShapeDriftBanner>). Everything else — network
+      // outage, HF 5xx, invalid sort — gets a visible banner instead of
+      // silently falling back to a different sort.
       routePortalError(err, {
         openTokenPrompt: get().openTokenPrompt,
         setShapeDrift: (d) => set({ shapeDriftError: d }),
       });
+      if (err instanceof PortalError) {
+        if (err.kind !== "shape-drift" && !err.tokenHint) {
+          set({ searchError: { message: err.detail, sort: searchSort } });
+        }
+      } else {
+        set({ searchError: { message: String(err), sort: searchSort } });
+      }
     } finally {
       set({ searchLoading: false });
     }
@@ -292,8 +320,14 @@ export const useModelsStore = create<ModelsStore>()((set, get) => ({
           console.debug("[modelsStore] mmproj-prompt cancel error:", cancelErr);
         }
         try {
-          const { data: repo } = await apiGetRepo(repoId);
-          const mmproj = findMmprojSibling(repo.siblings);
+          // Use the tree endpoint, not repo-info: HF's repo-info doesn't
+          // populate sibling sizes, which means the mmproj prompt would
+          // always show "0 B". The tree endpoint returns real byte counts
+          // (via `lfs.size` or `size`).
+          const { data: tree } = await apiGetRepoTree(repoId);
+          const mmproj = findMmprojSibling(
+            tree.map((f) => ({ rfilename: f.rfilename, size: f.lfs?.size ?? f.size })),
+          );
           if (mmproj) {
             set({
               pendingMmprojPrompt: {
@@ -426,34 +460,40 @@ export const useModelsStore = create<ModelsStore>()((set, get) => ({
   closeTokenPrompt: () => set({ tokenPromptOpen: false, tokenPromptReason: null }),
 
   // -------------------------------------------------------------------------
-  // Orphan files
+  // Manual rescan
   // -------------------------------------------------------------------------
-  orphans: [],
-  scanningOrphans: false,
-  lastScanAdopted: null,
+  scanning: false,
+  lastScan: null,
 
-  scanOrphans: async () => {
-    set({ scanningOrphans: true });
+  rescan: async () => {
+    set({ scanning: true });
     try {
       const { data, tokenHint } = await apiScanDir();
       if (tokenHint) get().openTokenPrompt(tokenHint);
-      set({ orphans: data.orphans ?? [], lastScanAdopted: data.adopted ?? 0 });
-      // If the scan adopted any files, the installed list is stale
-      if ((data.adopted ?? 0) > 0) {
-        void get().loadInstalled();
-      }
+      set({
+        lastScan: {
+          adopted: data.adopted,
+          autoRegistered: data.autoRegistered,
+          prunedPresets: data.prunedPresets,
+          residual: data.orphans.length,
+        },
+      });
+      // Always refresh — between the last loadInstalled and this rescan the
+      // watcher may have run a reconcile of its own, so even "no changes
+      // from my rescan" can mean "state changed in the background".
+      void get().loadInstalled();
     } catch (err) {
-      console.error("[modelsStore] scanOrphans error:", err);
+      console.error("[modelsStore] rescan error:", err);
       routePortalError(err, {
         openTokenPrompt: get().openTokenPrompt,
         setShapeDrift: (d) => set({ shapeDriftError: d }),
       });
     } finally {
-      set({ scanningOrphans: false });
+      set({ scanning: false });
     }
   },
 
-  clearOrphans: () => set({ orphans: [], lastScanAdopted: null }),
+  clearLastScan: () => set({ lastScan: null }),
 
   // -------------------------------------------------------------------------
   // mmproj companion prompt

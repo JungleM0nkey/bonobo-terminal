@@ -115,6 +115,15 @@ export async function deleteProject(id: string): Promise<void> {
   await apiFetch(`/api/projects/${id}`, { method: "DELETE" });
 }
 
+export async function reorderProjects(orderedIds: string[]): Promise<ProjectSummary[]> {
+  const res = await apiFetch("/api/projects/reorder", {
+    method: "PATCH",
+    body: JSON.stringify({ orderedIds }),
+  });
+  if (!res.ok) throw new Error(`Reorder failed: ${res.status}`);
+  return res.json();
+}
+
 export async function fetchProjectFiles(id: string): Promise<ProjectFileWithStatus[]> {
   return (await fetchJson<ProjectFileWithStatus[]>(`/api/projects/${id}/files`)) ?? [];
 }
@@ -141,6 +150,19 @@ export async function saveFileContent(projectId: string, fileId: string, content
     body: JSON.stringify({ content }),
   });
   if (!res.ok) throw new Error(`Save failed: ${res.status}`);
+}
+
+/**
+ * Resolve an absolute filesystem path to (projectId, scriptId), for opening
+ * a project script from chat tool-call results. Returns null when no project
+ * owns the path or no script within the owning project matches.
+ */
+export async function resolveScriptByPath(
+  path: string,
+): Promise<{ projectId: string; scriptId: string } | null> {
+  return fetchJson<{ projectId: string; scriptId: string }>(
+    `/api/projects/script-by-path?path=${encodeURIComponent(path)}`,
+  );
 }
 
 export async function fetchProjectScripts(id: string): Promise<ProjectScript[]> {

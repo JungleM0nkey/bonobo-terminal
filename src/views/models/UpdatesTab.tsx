@@ -1,6 +1,7 @@
 import { Alert, Button, Code, Group, PresetCard, Scrollbar, Stack, Text, Tooltip, formatBytes, formatRelativeTime } from "@bonobo/ui";
 import { useModelsStore } from "../../stores/modelsStore.js";
 import { SavePathStrip } from "./components/SavePathStrip.js";
+import { AuthorAvatar } from "./components/AuthorAvatar.js";
 
 export function UpdatesTab() {
   const updates = useModelsStore((s) => s.updates.filter((u) => u.hasUpdate));
@@ -28,7 +29,8 @@ export function UpdatesTab() {
               <PresetCard.Card key={`${u.repoId}/${u.filename}`} variant="attention">
                 <PresetCard.Header>
                   <PresetCard.Title>
-                    {u.repoId}
+                    <AuthorAvatar author={u.repoId.split("/")[0]} size={20} />
+                    <span style={{ marginLeft: 8 }}>{u.repoId}</span>
                     <PresetCard.Badge color="yellow">UPDATE AVAILABLE</PresetCard.Badge>
                   </PresetCard.Title>
                   <PresetCard.Meta>

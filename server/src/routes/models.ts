@@ -14,6 +14,7 @@ import {
   TokenStatusSchema,
   DownloadRequestSchema,
   HFTokenSetRequestSchema,
+  AuthorAvatarSchema,
 } from "@bonobo/shared-schemas";
 import { LLM_BASE_URL } from "../services/llama/llmService.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
@@ -21,6 +22,7 @@ import {
   searchModels,
   getRepoInfo,
   getRepoTree,
+  getAuthorAvatar,
   inspectGgufRemote,
   HFAuthError,
   startModelDownload,
@@ -32,7 +34,7 @@ import {
   findBundleByDownloadId,
   listInstalled,
   deleteInstalled,
-  scanModelsDir,
+  reconcileModels,
   getCachedUpdates,
   checkForUpdates,
   validateToken,
@@ -164,9 +166,15 @@ modelRoutes.get("/models", async (c) => {
 // ── Task 15: Search & inspect ────────────────────────────────────────────────
 
 // GET /api/models/search?q=&sort=&direction=&limit=&cursor=
+const VALID_SORTS = new Set(["trendingScore", "downloads", "likes", "lastModified"]);
+
 modelRoutes.get("/models/search", async (c) => {
   const q = c.req.query("q");
-  const sort = c.req.query("sort") as "downloads" | "likes" | "lastModified" | undefined;
+  const sortRaw = c.req.query("sort");
+  if (sortRaw !== undefined && !VALID_SORTS.has(sortRaw)) {
+    return respondError(c, new HttpError(400, `sort must be one of: ${[...VALID_SORTS].join(", ")}`));
+  }
+  const sort = sortRaw as "trendingScore" | "downloads" | "likes" | "lastModified" | undefined;
   const limitRaw = c.req.query("limit");
   const limitParsed = limitRaw ? Number(limitRaw) : NaN;
   const limit = Number.isFinite(limitParsed) && limitParsed > 0 ? Math.min(Math.floor(limitParsed), 100) : undefined;
@@ -204,6 +212,19 @@ modelRoutes.get("/models/repo/:owner/:repo", async (c) => {
   try {
     const info = await getRepoInfo(repoId);
     return jsonValidated(c, RepoDetailSchema, info);
+  } catch (err) {
+    return respondError(c, err);
+  }
+});
+
+// GET /api/models/author/:author — author avatar + metadata. Falls back to
+// {avatarUrl:null, type:"unknown"} if HF knows neither an org nor a user by
+// that name, so the frontend always has a deterministic shape to render.
+modelRoutes.get("/models/author/:author", async (c) => {
+  const author = c.req.param("author");
+  try {
+    const info = await getAuthorAvatar(author);
+    return jsonValidated(c, AuthorAvatarSchema, info);
   } catch (err) {
     return respondError(c, err);
   }
@@ -414,7 +435,7 @@ modelRoutes.delete("/models/installed/:owner/:repo/:filename", async (c) => {
 // POST /api/models/scan
 modelRoutes.post("/models/scan", async (c) => {
   try {
-    const result = await scanModelsDir();
+    const result = await reconcileModels();
     return jsonValidated(c, ScanResponseSchema, result);
   } catch (err) {
     return respondError(c, err);

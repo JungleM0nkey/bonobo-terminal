@@ -27,11 +27,18 @@ const FloatingScreenshotViewer = lazy(() =>
   })),
 );
 
+const GlobalProjectScriptEditor = lazy(() =>
+  import("../projects/GlobalProjectScriptEditor").then((m) => ({
+    default: m.GlobalProjectScriptEditor,
+  })),
+);
+
 export function AppLayout() {
   const authToken = useSettingsStore((s) => s.authToken);
   const htmlPreviewOpen = useUIStore((s) => s.htmlPreviewContent !== null);
   const floatingChats = useUIStore((s) => s.floatingChatWindows);
   const screenshotViewerEntry = useUIStore((s) => s.screenshotViewerEntry);
+  const projectEditorOpen = useUIStore((s) => s.projectEditorTarget !== null);
   useLlamaStatus(authToken);
   usePresetSync(authToken);
 
@@ -73,6 +80,11 @@ export function AppLayout() {
       {screenshotViewerEntry && (
         <Suspense fallback={null}>
           <FloatingScreenshotViewer />
+        </Suspense>
+      )}
+      {projectEditorOpen && (
+        <Suspense fallback={null}>
+          <GlobalProjectScriptEditor />
         </Suspense>
       )}
 

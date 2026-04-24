@@ -80,11 +80,21 @@ function killProcessTree(pid: number): void {
   }
 }
 
+/** `\bsudo\b` — used by both runAsUser callers and the runShell auto-picker. */
+export const SUDO_RE = /\bsudo\b/;
+
+/** True if the command invokes sudo. Sudo bypasses the bwrap sandbox path because `--cap-drop ALL` is incompatible with sudo's privilege escalation. */
+export function looksLikeSudo(command: string): boolean {
+  return SUDO_RE.test(command);
+}
+
 /**
- * Execute a command directly as the current user (no sandbox).
+ * Direct (unsandboxed) command execution.
  *
- * Execute a command as the current user with timeout and output limiting.
- * The approval flow in toolExecutor.ts is the safety gate.
+ * Used directly only when sudo is required (cap-drop incompatible) or bwrap is unavailable.
+ * Otherwise prefer `runShell()`, which auto-picks between this path and `runAsUserSandboxed`.
+ *
+ * The approval flow in toolExecutor.ts is the safety gate for both paths.
  */
 export async function runAsUser(
   command: string,

@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "$id": "https://bonobo.local/schemas/paths.schema.json",
+  "title": "User-overridable filesystem paths",
+  "description": "Per-install overrides for paths that default to env vars or HOME-relative locations. Fields left null fall back to their default resolution in server/src/config/paths.ts.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "modelsDir": {
+      "description": "Absolute path to the directory where downloaded GGUF model weights are stored. Null = use $MODELS_DIR env var or ~/models default.",
+      "oneOf": [
+        { "type": "string", "pattern": "^/" },
+        { "type": "null" }
+      ]
+    }
+  },
+  "required": ["modelsDir"]
+}

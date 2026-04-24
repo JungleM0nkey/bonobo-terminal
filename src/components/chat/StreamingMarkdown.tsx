@@ -1,21 +1,24 @@
 import { StreamingMarkdown as BaseStreamingMarkdown } from "@bonobo/ui";
 import { useUIStore } from "../../stores/uiStore.js";
 import { useSettingsStore } from "../../stores/settingsStore.js";
+import { resolveScriptByPath } from "../../services/projectApi";
 import "./codeBlockOverrides.css";
 
 const showToast = (msg: string) => useUIStore.getState().showToast(msg);
 
 const HTML_LANGS = new Set(["html", "xml", "svg", "xhtml"]);
 
-const EYE_PATHS = [
-  "M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12z",
-  "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6",
+// Tabler "edit-2" pencil outline.
+const PENCIL_PATHS = [
+  "M4 20h4L18.5 9.5a1.5 1.5 0 0 0 0-2.121l-1.879-1.879a1.5 1.5 0 0 0-2.121 0L4 16v4z",
+  "M13.5 6.5l4 4",
 ];
 
 function makeIconButton(): HTMLButtonElement {
   const btn = document.createElement("button");
-  btn.title = "Open in viewer";
-  btn.setAttribute("data-html-preview-btn", "");
+  btn.title = "Open in editor";
+  btn.setAttribute("data-html-editor-btn", "");
+  btn.setAttribute("type", "button");
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
   svg.setAttribute("width", "14");
@@ -26,7 +29,7 @@ function makeIconButton(): HTMLButtonElement {
   svg.setAttribute("stroke-width", "2");
   svg.setAttribute("stroke-linecap", "round");
   svg.setAttribute("stroke-linejoin", "round");
-  for (const d of EYE_PATHS) {
+  for (const d of PENCIL_PATHS) {
     const path = document.createElementNS(ns, "path");
     path.setAttribute("d", d);
     svg.appendChild(path);
@@ -35,21 +38,44 @@ function makeIconButton(): HTMLButtonElement {
   return btn;
 }
 
-// Inject an "Open in viewer" button into the toolbar of every HTML/XML/SVG
-// code block in the document. Scoped-per-component MutationObservers proved
-// unreliable because:
-//   - @bonobo/ui's own observer adds the toolbar asynchronously relative to
-//     React's effect cycle, so a scoped observer may miss late mutations.
-//   - Hot-Module-Reload swaps the component code but keeps existing instances
-//     mounted, so new effects never re-run on the already-rendered DOM.
-// A single document-level observer sidesteps both problems: it scans the
-// entire DOM on install, and picks up every subsequent mutation regardless
-// of which component produced it. Idempotent via `data-html-preview-btn`.
+/** Walk up from the code block looking for a ToolCallInline wrapper that
+ *  stamped the originating file path on itself (see ToolCallInline.tsx). */
+function findToolPath(el: Element): string | null {
+  let cur: Element | null = el.parentElement;
+  while (cur) {
+    const p = cur.getAttribute("data-tool-path");
+    if (p) return p;
+    cur = cur.parentElement;
+  }
+  return null;
+}
+
+async function openEditorForPath(path: string) {
+  try {
+    const match = await resolveScriptByPath(path);
+    if (match) {
+      useUIStore.getState().openProjectEditor(match.projectId, match.scriptId);
+    } else {
+      showToast("File is not tracked in any project");
+    }
+  } catch {
+    showToast("Failed to open editor");
+  }
+}
+
+// Inject an "Open in editor" button into the toolbar of every HTML/XML/SVG
+// code block rendered inside a tool-call wrapper that carries a path. Uses a
+// single document-level observer (see history note below for rationale).
+// Idempotent via `data-html-editor-btn`.
 function enhanceAll(root: ParentNode) {
   const blocks = root.querySelectorAll('[data-streamdown="code-block"]');
   for (const block of blocks) {
     const lang = block.getAttribute("data-language") ?? "";
     if (!HTML_LANGS.has(lang)) continue;
+
+    const path = findToolPath(block);
+    if (!path) continue; // raw chat code blocks have no file — skip
+
     const header = block.querySelector('[data-streamdown="code-block-header"]');
     if (!header) continue;
     // Locate the bonobo-ui toolbar — last header child that contains a button.
@@ -62,20 +88,21 @@ function enhanceAll(root: ParentNode) {
     }
     if (!toolbar) continue;
 
-    // 1. Ensure eye button is present (first child). Idempotent.
-    if (!block.querySelector("[data-html-preview-btn]")) {
-      const btn = makeIconButton();
+    // 1. Ensure the edit button exists (first child). Always refresh its path
+    //    attribute — the code block may be re-bound to a different tool call
+    //    across React renders.
+    let btn = block.querySelector<HTMLButtonElement>("[data-html-editor-btn]");
+    if (!btn) {
+      btn = makeIconButton();
       btn.addEventListener("click", () => {
-        const code = block.querySelector('[data-streamdown="code-block-body"] pre code');
-        const text = code?.textContent ?? "";
-        if (text.trim()) useUIStore.getState().openHtmlPreview(text);
+        const p = btn!.getAttribute("data-path");
+        if (p) openEditorForPath(p);
       });
       toolbar.insertBefore(btn, toolbar.firstChild);
     }
+    btn.setAttribute("data-path", path);
 
-    // 2. Move the bonobo-ui Copy button to slot 2 (immediately after the eye).
-    //    bonobo-ui may add the copy button after this pass; re-runs on every
-    //    mutation, so we always re-check position.
+    // 2. Move the bonobo-ui Copy button to slot 2 (immediately after the edit).
     const copy = toolbar.querySelector<HTMLElement>('button[title="Copy code"]');
     if (copy && copy !== toolbar.children[1]) {
       toolbar.insertBefore(copy, toolbar.children[1] ?? null);

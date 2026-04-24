@@ -1,48 +1,14 @@
 import type { Node, Edge } from "@xyflow/react";
+import type {
+  KnowledgeMapResponse,
+  KnowledgeMapToolGroup,
+  EmbeddingStats,
+  QdrantStats,
+} from "@bonobo/shared-schemas";
 
-export interface QdrantStats {
-  collectionName: string;
-  host: string;
-  pointCount: number;
-  segmentCount: number;
-  vectorSize: number;
-  distance: string;
-  diskUsageBytes: number;
-}
-
-export interface EmbeddingStatsData {
-  model: string;
-  host: string;
-  dimensions: number;
-  quantization: string | null;
-  parameterSize: string | null;
-  family: string | null;
-  cache: { size: number; maxSize: number; hits: number; misses: number; hitRate: number };
-}
-
-export interface KnowledgeMapResponse {
-  llm: {
-    status: string;
-    preset: string | null;
-    presetLabel: string | null;
-    remote: boolean;
-    contextSize: number | null;
-    nativeToolCalling: boolean;
-  };
-  melmbox: {
-    embedding: boolean;
-    summarizer: boolean;
-    embeddingModel: string;
-    summarizerModel: string;
-    embeddingStats?: EmbeddingStatsData;
-    qdrantStats?: QdrantStats;
-  };
-  mcp: Array<{ name: string; tools: string[] }>;
-  tools: {
-    registered: string[];
-    count: number;
-  };
-}
+// Re-export for consumers that already import from this module.
+export type { KnowledgeMapResponse, QdrantStats };
+export type EmbeddingStatsData = EmbeddingStats;
 
 export type NodeCategory = "llm" | "system" | "context" | "tools" | "mcp";
 
@@ -215,6 +181,93 @@ interface NodeOpts {
   badge?: string;
 }
 
+/**
+ * Per-tool-group presentation metadata. `id` matches the `id` field emitted
+ * by the backend's buildToolGroups(). Additions on the backend need a
+ * matching entry here or they fall back to DEFAULT_TOOL_GROUP_DECORATION.
+ */
+const TOOL_GROUP_DECORATION: Record<string, { icon: string; description: string; label?: string }> = {
+  core: {
+    icon: "terminal",
+    description: "Always-available tools for execution, file I/O, and web access",
+    label: "Core Tools",
+  },
+  search: {
+    icon: "search",
+    description: "Code analysis tools injected when messages mention code, files, or search patterns",
+    label: "Code Search",
+  },
+  web: {
+    icon: "world",
+    description: "Extended web capabilities injected when messages mention URLs, research, or browsing",
+    label: "Web Tools",
+  },
+  research: {
+    icon: "world",
+    description: "Autonomous research agent + web tools injected on research/investigate triggers",
+    label: "Research",
+  },
+  "internet-search": {
+    icon: "search",
+    description: "SearXNG-backed internet search injected when the message asks to search online",
+    label: "Internet Search",
+  },
+  discover: {
+    icon: "plug",
+    description: "Tool-discovery and MCP server tools injected on find-a-tool intent",
+    label: "Discover",
+  },
+  browser: {
+    icon: "browser",
+    description: "Browser automation via agent-browser CLI for web interaction",
+    label: "Browser",
+  },
+  knowledge: {
+    icon: "search",
+    description: "Search uploaded documents in the local knowledge base",
+    label: "Knowledge",
+  },
+  "tool-results": {
+    icon: "history",
+    description: "Recall prior tool results by semantic or literal search",
+    label: "Tool Results",
+  },
+  mcp: {
+    icon: "plug",
+    description: "MCP server management — discover and connect external tool providers",
+    label: "MCP",
+  },
+  ssh: {
+    icon: "server-2",
+    description: "Remote server management tools injected when SSH context is detected",
+    label: "SSH Tools",
+  },
+  meta: {
+    icon: "tool",
+    description: "Meta-tools for dynamic tool discovery (remote presets only)",
+    label: "Meta",
+  },
+  "sub-agent": {
+    icon: "robot",
+    description: "Sub-agent delegation tools — injected when the active preset lacks vision",
+    label: "Sub-agent",
+  },
+  discoverable: {
+    icon: "eye",
+    description: "Tools reachable via find_tool/call_tool, not injected into <tools>",
+    label: "Discoverable",
+  },
+};
+
+const DEFAULT_TOOL_GROUP_DECORATION = {
+  icon: "tool",
+  description: "Tool group",
+} as const;
+
+function labelFor(group: KnowledgeMapToolGroup): string {
+  return TOOL_GROUP_DECORATION[group.id]?.label ?? group.label;
+}
+
 export function buildGraph(data: KnowledgeMapResponse): {
   nodes: Node<KMapNodeData>[];
   edges: Edge[];
@@ -305,7 +358,7 @@ export function buildGraph(data: KnowledgeMapResponse): {
     category: "tools",
     description: `${data.tools.count} tools with risk-tier approval system (read, write, execute, destructive)`,
     detail: `${data.tools.count} tools`,
-    items: ["Core (8)", "Code Search (4)", "Memory (2)", "Web (4)", "SSH (7)", "Download", "YouTube", "Video", "System Info", "Browser", "MCP servers"],
+    items: data.tools.groups.map((g) => `${g.label} (${g.tools.length})`),
   });
   edge("model", "system");
   edge("model", "context");
@@ -428,103 +481,23 @@ export function buildGraph(data: KnowledgeMapResponse): {
   edge("context", "embed");
   edge("context", "knowledgebase");
 
-  // ---- Ring 2: Tool System children ----
-  add("core", "Core Tools", "online", {
-    icon: "terminal",
-    category: "tools",
-    detail: "6 tools",
-    description: "Always-available tools for execution, file I/O, and web access",
-    items: ["exec_command", "read_terminal", "read_file", "write_file", "web_scrape", "query_url"],
-  });
-  add("search", "Code Search", "idle", {
-    icon: "search",
-    category: "tools",
-    detail: "Keyword-triggered",
-    description: "Code analysis tools injected when messages mention code, files, or search patterns",
-    items: ["search_code (ripgrep)", "find_files (fd)", "list_symbols (ctags)", "search_code_structural (ast-grep)"],
-  });
-  add("memory", "Memory", "idle", {
-    icon: "device-sd-card",
-    category: "tools",
-    detail: "Qdrant",
-    description: "Semantic memory via Qdrant for persistent knowledge across conversations",
-    items: ["save_memory", "search_memory"],
-  });
-  add("web", "Web Tools", "idle", {
-    icon: "world",
-    category: "tools",
-    detail: "Keyword-triggered",
-    description: "Extended web capabilities injected when messages mention URLs, research, or browsing",
-    items: ["web_crawl", "internet_search (SearXNG)", "discover_tools", "search_web_index"],
-  });
-  add("browser", "Browser", "idle", {
-    icon: "browser",
-    category: "tools",
-    detail: "agent-browser",
-    description: "Browser automation via agent-browser CLI for web interaction",
-    items: ["browse_web"],
-  });
-  add("sshtools", "SSH Tools", "idle", {
-    icon: "server-2",
-    category: "tools",
-    detail: "Keyword-triggered",
-    description: "Remote server management tools injected when SSH context is detected",
-    items: ["ssh_connect", "ssh_run", "ssh_read_file", "ssh_write_file", "ssh_tunnel", "ssh_disconnect", "ssh_list_connections"],
-  });
-  add("download", "Download", "idle", {
-    icon: "file-description",
-    category: "tools",
-    detail: "Keyword-triggered",
-    description: "File download with chunked resume support to ~/Downloads",
-    items: ["download_file"],
-  });
-  add("download-media", "Media Download", "idle", {
-    icon: "world",
-    category: "tools",
-    detail: "yt-dlp / gallery-dl",
-    description: "Media download from YouTube and DeviantArt via URL-based site detection",
-    items: ["download_media"],
-  });
-  add("sysinfo", "System Info", "idle", {
-    icon: "terminal-2",
-    category: "tools",
-    detail: "Keyword-triggered",
-    description: "Live hardware, network, services, and OS details for local and remote hosts",
-    items: ["get_system_info"],
-  });
-  add("videogen", "Video Gen", "idle", {
-    icon: "world",
-    category: "tools",
-    detail: "LTX-2.3",
-    description: "Image-to-video generation via ComfyUI + LTX-2.3 on melmbox",
-    items: ["generate_video"],
-  });
-  add("diagram", "Diagram", "idle", {
-    icon: "world",
-    category: "tools",
-    detail: "Mermaid",
-    description: "Network topology diagram generation with Docker bridge and service details",
-    items: ["generate_network_diagram"],
-  });
-  add("knowledge", "Knowledge", "idle", {
-    icon: "search",
-    category: "tools",
-    detail: "Keyword-triggered",
-    description: "Search uploaded documents in the local knowledge base",
-    items: ["search_knowledge"],
-  });
-  edge("tools", "core");
-  edge("tools", "search");
-  edge("tools", "memory");
-  edge("tools", "web");
-  edge("tools", "browser");
-  edge("tools", "sshtools");
-  edge("tools", "download");
-  edge("tools", "youtube");
-  edge("tools", "sysinfo");
-  edge("tools", "videogen");
-  edge("tools", "diagram");
-  edge("tools", "knowledge");
+  // ---- Ring 2: Tool System children (data-driven from data.tools.groups) ----
+  for (const group of data.tools.groups) {
+    if (group.tools.length === 0) continue; // e.g. SUB_AGENT_TOOLS may be empty
+    const decoration = TOOL_GROUP_DECORATION[group.id] ?? DEFAULT_TOOL_GROUP_DECORATION;
+    const nodeId = `toolgroup-${group.id}`;
+    const detail = group.alwaysOn
+      ? `${group.tools.length} tool${group.tools.length !== 1 ? "s" : ""}`
+      : group.condition ?? "Keyword-triggered";
+    add(nodeId, labelFor(group), group.alwaysOn ? "online" : "idle", {
+      icon: decoration.icon,
+      category: "tools",
+      detail,
+      description: decoration.description,
+      items: group.tools,
+    });
+    edge("tools", nodeId);
+  }
 
   // ---- Ring 2: MCP servers ----
   for (const server of data.mcp) {

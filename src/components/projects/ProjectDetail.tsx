@@ -3,7 +3,7 @@
  * for a selected project. Scripts open in an inline code editor.
  */
 
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ActionIcon, Text, Tooltip, Tabs, notify } from "@bonobo/ui";
 import {
   IconCode,
@@ -16,20 +16,14 @@ import type { ProjectSummary } from "../../services/projectApi";
 import {
   fetchProjectScripts,
   fetchProjectConversations,
-  runProjectScript,
   removeProjectScript,
   openFolderInExplorer,
-  updateProjectScript,
 } from "../../services/projectApi";
 import { useUIStore } from "../../stores/uiStore";
 import { useConversationStore } from "../../stores/conversationStore";
 import type { ProjectScript, ProjectConversation } from "../../services/projectApi";
 import { formatDate } from "@bonobo/ui";
 import classes from "./ProjectsView.module.css";
-
-const ProjectCodeEditor = lazy(() =>
-  import("./ProjectCodeEditor").then((m) => ({ default: m.ProjectCodeEditor })),
-);
 
 interface Props {
   project: ProjectSummary;
@@ -44,16 +38,8 @@ export function ProjectDetail({ project, onRefresh }: Props) {
 
   const conversationsById = useConversationStore((s) => s.conversations);
   const setActiveConversation = useConversationStore((s) => s.setActiveConversation);
-
-  // Inline editor state
-  const [editorTarget, setEditorTarget] = useState<
-    | { scriptId: string; title: string; content: string; language: string | null }
-    | null
-  >(null);
-
-  // Script run output
-  const [runningScript, setRunningScript] = useState<string | null>(null);
-  const [scriptOutput, setScriptOutput] = useState<{ output: string; exitCode: number } | null>(null);
+  const openProjectEditor = useUIStore((s) => s.openProjectEditor);
+  const projectsUpdatedSeq = useUIStore((s) => s.projectsUpdatedSeq);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -75,79 +61,27 @@ export function ProjectDetail({ project, onRefresh }: Props) {
     loadData();
   }, [loadData]);
 
+  // Re-fetch when the global editor signals a save/run/delete.
+  useEffect(() => {
+    if (projectsUpdatedSeq > 0) loadData();
+  }, [projectsUpdatedSeq, loadData]);
+
   const handleOpenScript = useCallback((script: ProjectScript) => {
-    setEditorTarget({
-      scriptId: script.id,
-      title: script.name || `${script.language} script`,
-      content: script.content,
-      language: script.language,
-    });
-  }, []);
-
-  const handleEditorSave = useCallback(async (content: string) => {
-    if (!editorTarget) return;
-    await updateProjectScript(project.id, editorTarget.scriptId, { content });
-    loadData();
-  }, [editorTarget, project.id, loadData]);
-
-  const handleEditorDelete = useCallback(async () => {
-    if (!editorTarget) return;
-    await removeProjectScript(project.id, editorTarget.scriptId);
-    setScripts((prev) => prev.filter((s) => s.id !== editorTarget.scriptId));
-    onRefresh();
-  }, [editorTarget, project.id, onRefresh]);
-
-  const handleRunScript = useCallback(async (script: ProjectScript) => {
-    setRunningScript(script.id);
-    setScriptOutput(null);
-    try {
-      const result = await runProjectScript(project.id, script.id);
-      setScriptOutput(result);
-      loadData();
-    } catch (err) {
-      notify({ title: "Run failed", message: String(err), color: "red" });
-    } finally {
-      setRunningScript(null);
-    }
-  }, [project.id, loadData]);
+    openProjectEditor(project.id, script.id);
+  }, [project.id, openProjectEditor]);
 
   const handleDeleteScript = useCallback(async (scriptId: string) => {
     try {
       await removeProjectScript(project.id, scriptId);
       setScripts((prev) => prev.filter((s) => s.id !== scriptId));
-      if (editorTarget?.scriptId === scriptId) {
-        setEditorTarget(null);
-      }
       onRefresh();
     } catch {
       notify({ title: "Delete failed", message: "Could not remove script", color: "red" });
     }
-  }, [project.id, onRefresh, editorTarget]);
+  }, [project.id, onRefresh]);
 
   return (
     <>
-      {/* Floating editor — portal-rendered, draggable */}
-      {editorTarget && (
-        <Suspense fallback={null}>
-          <ProjectCodeEditor
-            key={editorTarget.scriptId}
-            title={editorTarget.title}
-            content={editorTarget.content}
-            language={editorTarget.language}
-            onSave={handleEditorSave}
-            onClose={() => setEditorTarget(null)}
-            onDelete={handleEditorDelete}
-            onRun={async () => {
-              const script = scripts.find((s) => s.id === editorTarget.scriptId);
-              if (script) await handleRunScript(script);
-            }}
-            running={runningScript === editorTarget.scriptId}
-            output={scriptOutput}
-            onClearOutput={() => setScriptOutput(null)}
-          />
-        </Suspense>
-      )}
-
       {/* Header */}
       <div className={classes.detailHeader}>
         <div className={classes.detailCwdRow}>

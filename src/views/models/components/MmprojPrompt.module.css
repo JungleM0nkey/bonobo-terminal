@@ -1,28 +1,30 @@
 .row {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: var(--bonobo-spacing-sm);
-  padding: var(--bonobo-spacing-xs) var(--bonobo-spacing-sm);
-  background: color-mix(in srgb, var(--bonobo-color-surface-fg) 4%, transparent);
+  display: grid;
+  grid-template-columns: 96px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  background: var(--bonobo-color-dark-6);
   border: 1px solid var(--bonobo-color-border);
   border-radius: var(--bonobo-radius-sm);
 }
 
 .rowLabel {
   color: var(--bonobo-color-dimmed);
-  flex-shrink: 0;
 }
 
 .rowFile {
-  font-family: var(--bonobo-font-mono, monospace);
-  word-break: break-all;
-  text-align: right;
-  flex: 1;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--bonobo-color-text);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .rowSize {
   color: var(--bonobo-color-dimmed);
-  flex-shrink: 0;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }

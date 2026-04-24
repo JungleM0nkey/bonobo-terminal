@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { PageHeader, Tabs } from "@bonobo/ui";
+import { Tabs } from "@bonobo/ui";
 import { BrowseTab } from "./BrowseTab.js";
 import { InstalledTab } from "./InstalledTab.js";
 import { UpdatesTab } from "./UpdatesTab.js";
 import { HFTokenPrompt } from "./components/HFTokenPrompt.js";
 import { MmprojPrompt } from "./components/MmprojPrompt.js";
 import { ShapeDriftBanner } from "./components/ShapeDriftBanner.js";
+import { SearchErrorBanner } from "./components/SearchErrorBanner.js";
 import { useModelsStore } from "../../stores/modelsStore.js";
 import { useModelDownloads } from "./hooks/useModelDownloads.js";
 import classes from "./ModelsPage.module.css";
@@ -22,11 +23,12 @@ export function ModelsPage() {
 
   return (
     <div className={classes.page}>
-      <PageHeader title="Models" />
       <ShapeDriftBanner />
+      <SearchErrorBanner />
       <Tabs
         value={tab}
         onChange={(v) => setTab(v)}
+        variant="subtle"
         className={classes.tabs}
       >
         <Tabs.List>

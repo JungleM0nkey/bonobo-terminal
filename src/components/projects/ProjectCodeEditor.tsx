@@ -13,6 +13,7 @@ import { ActionIcon, Tooltip, notify } from "@bonobo/ui";
 import {
   IconDeviceFloppy,
   IconArrowBack,
+  IconEye,
   IconPlayerPlay,
   IconTerminal2,
   IconTrash,
@@ -154,12 +155,32 @@ export function ProjectCodeEditor({
   const [langExt, setLangExt] = useState<Extension | null>(null);
   const initialContent = useRef(content);
 
+  const isHtml = language === "html";
+
+  // HTML preview pane: visible by default when editing HTML; updates with a 400ms debounce.
+  const [previewVisible, setPreviewVisible] = useState(isHtml);
+  const [previewWidth, setPreviewWidth] = useState<number | null>(null);
+  const [debouncedValue, setDebouncedValue] = useState(content);
+  const previewPaneRef = useRef<HTMLDivElement | null>(null);
+
   // Output side-pane: closed by default; auto-opens when a run produces output.
   const [outputVisible, setOutputVisible] = useState(false);
   const [outputWidth, setOutputWidth] = useState<number | null>(null);
   const outputPaneRef = useRef<HTMLDivElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
-  const resizeRef = useRef<{ startX: number; origWidth: number; bodyWidth: number } | null>(null);
+  const resizeRef = useRef<{
+    startX: number;
+    origWidth: number;
+    bodyWidth: number;
+    target: "output" | "preview";
+  } | null>(null);
+
+  // Debounce the iframe srcDoc so typing doesn't remount the iframe per keystroke.
+  useEffect(() => {
+    if (!isHtml || !previewVisible) return;
+    const t = setTimeout(() => setDebouncedValue(value), 400);
+    return () => clearTimeout(t);
+  }, [value, isHtml, previewVisible]);
 
   // Auto-reveal the pane when a fresh run produces output.
   useEffect(() => {
@@ -167,27 +188,36 @@ export function ProjectCodeEditor({
   }, [output]);
 
   const showOutput = outputVisible && !!onRun;
+  const showPreview = isHtml && previewVisible;
 
-  const onDividerDown = useCallback((e: React.PointerEvent) => {
-    if (e.button !== 0) return;
-    e.preventDefault();
-    (e.target as HTMLElement).setPointerCapture(e.pointerId);
-    const paneRect = outputPaneRef.current?.getBoundingClientRect();
-    const bodyRect = bodyRef.current?.getBoundingClientRect();
-    if (!paneRect || !bodyRect) return;
-    resizeRef.current = {
-      startX: e.clientX,
-      origWidth: paneRect.width,
-      bodyWidth: bodyRect.width,
-    };
-  }, []);
+  const onDividerDown = useCallback(
+    (target: "output" | "preview") => (e: React.PointerEvent) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      (e.target as HTMLElement).setPointerCapture(e.pointerId);
+      const paneRect =
+        target === "output"
+          ? outputPaneRef.current?.getBoundingClientRect()
+          : previewPaneRef.current?.getBoundingClientRect();
+      const bodyRect = bodyRef.current?.getBoundingClientRect();
+      if (!paneRect || !bodyRect) return;
+      resizeRef.current = {
+        startX: e.clientX,
+        origWidth: paneRect.width,
+        bodyWidth: bodyRect.width,
+        target,
+      };
+    },
+    [],
+  );
 
   const onDividerMove = useCallback((e: React.PointerEvent) => {
     if (!resizeRef.current) return;
     const dx = e.clientX - resizeRef.current.startX;
     const maxWidth = Math.max(200, resizeRef.current.bodyWidth - 244);
     const newWidth = Math.max(200, Math.min(maxWidth, resizeRef.current.origWidth - dx));
-    setOutputWidth(newWidth);
+    if (resizeRef.current.target === "output") setOutputWidth(newWidth);
+    else setPreviewWidth(newWidth);
   }, []);
 
   const onDividerUp = useCallback(() => {
@@ -324,6 +354,19 @@ export function ProjectCodeEditor({
                 </ActionIcon>
               </Tooltip>
             )}
+            {isHtml && (
+              <Tooltip label={previewVisible ? "Hide preview" : "Show preview"}>
+                <ActionIcon
+                  variant="subtle"
+                  size="xs"
+                  color={previewVisible ? "teal" : "gray"}
+                  onClick={() => setPreviewVisible((v) => !v)}
+                  className={utilClasses.fwBtn}
+                >
+                  <IconEye size={12} />
+                </ActionIcon>
+              </Tooltip>
+            )}
             {onDelete && (
               <Tooltip label="Delete">
                 <ActionIcon variant="subtle" size="xs" color="red" onClick={handleDelete} className={utilClasses.fwBtn}>
@@ -353,11 +396,36 @@ export function ProjectCodeEditor({
             }}
           />
         </div>
+        {showPreview && (
+          <>
+            <div
+              className={classes.outputDivider}
+              onPointerDown={onDividerDown("preview")}
+              onPointerMove={onDividerMove}
+              onPointerUp={onDividerUp}
+              onPointerCancel={onDividerUp}
+              title="Drag to resize"
+            />
+            <div
+              ref={previewPaneRef}
+              className={classes.previewPane}
+              style={previewWidth != null ? { flex: `0 0 ${previewWidth}px`, maxWidth: "none" } : undefined}
+            >
+              <iframe
+                key={debouncedValue}
+                className={classes.previewFrame}
+                srcDoc={debouncedValue}
+                sandbox="allow-scripts"
+                title="HTML preview"
+              />
+            </div>
+          </>
+        )}
         {showOutput && (
           <>
             <div
               className={classes.outputDivider}
-              onPointerDown={onDividerDown}
+              onPointerDown={onDividerDown("output")}
               onPointerMove={onDividerMove}
               onPointerUp={onDividerUp}
               onPointerCancel={onDividerUp}

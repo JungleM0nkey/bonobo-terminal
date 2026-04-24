@@ -17,9 +17,8 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { Loader, Text } from "@bonobo/ui";
-import { useUIStore } from "../../stores/uiStore.js";
-import { apiFetch } from "../../services/api";
-import { buildGraph, type KnowledgeMapResponse, type KMapNodeData } from "./knowledgeMapData";
+import { buildGraph, type KMapNodeData } from "./knowledgeMapData";
+import { useKnowledgeMapStream } from "./useKnowledgeMapStream";
 import { KMapNode } from "./KMapNode";
 import { KMapLegend, CATEGORY_COLOR } from "./KMapLegend";
 import { KMapDetailPanel } from "./KMapDetailPanel";
@@ -33,13 +32,14 @@ const FIT_VIEW_OPTS = { padding: 0.25, duration: 400 };
 function KnowledgeMapInner({ legendOpen }: { legendOpen: boolean }) {
   const [nodes, setNodes, onNodesChange] = useNodesState([] as Node[]);
   const [edges, setEdges, onEdgesChange] = useEdgesState([] as Edge[]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const hasFitRef = useRef(false);
   const baseEdgesRef = useRef<Edge[]>([]);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const rfInstanceRef = useRef<ReactFlowInstance | null>(null);
+
+  const { data, error, status, refresh } = useKnowledgeMapStream();
+  const loading = data === null && status !== "error";
 
   // Robust fitView
   const doFitView = useCallback(() => {
@@ -69,41 +69,20 @@ function KnowledgeMapInner({ legendOpen }: { legendOpen: boolean }) {
     return () => ro.disconnect();
   }, [doFitView]);
 
-  const fetchData = useCallback(async () => {
-    try {
-      const res = await apiFetch("/api/system/knowledge-map");
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data: KnowledgeMapResponse = await res.json();
-      const graph = buildGraph(data);
-      setNodes(graph.nodes);
-      setEdges(graph.edges);
-      baseEdgesRef.current = graph.edges;
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load");
-    } finally {
-      setLoading(false);
-    }
-  }, [setNodes, setEdges]);
+  // Rebuild the graph whenever the SSE stream delivers new data. Kept as an
+  // effect (not inside the hook) so the ReactFlow state machines own their
+  // own node/edge updates.
+  useEffect(() => {
+    if (!data) return;
+    const graph = buildGraph(data);
+    setNodes(graph.nodes);
+    setEdges(graph.edges);
+    baseEdgesRef.current = graph.edges;
+  }, [data, setNodes, setEdges]);
 
   useEffect(() => {
     if (nodes.length > 0) doFitView();
   }, [nodes, doFitView]);
-
-  useEffect(() => {
-    fetchData();
-    // No polling — data fetched once on mount, then via manual refresh button
-    // or on model state changes (llamaOnlineSeq / presetChangedSeq signals below).
-  }, [fetchData]);
-
-  // ── Instant refresh on model state changes ──
-  const llamaOnlineSeq = useUIStore((s) => s.llamaOnlineSeq);
-  const presetChangedSeq = useUIStore((s) => s.presetChangedSeq);
-  useEffect(() => {
-    if (llamaOnlineSeq > 0 || presetChangedSeq > 0) {
-      fetchData();
-    }
-  }, [llamaOnlineSeq, presetChangedSeq, fetchData]);
 
   // ── Node click → select + show detail panel ──
   const onNodeClick = useCallback(
@@ -278,8 +257,10 @@ function KnowledgeMapInner({ legendOpen }: { legendOpen: boolean }) {
 
       {legendOpen && <KMapLegend />}
 
+      <StreamStatusPill status={status} />
+
       {selectedNodeData && (
-        <KMapDetailPanel nodeData={selectedNodeData} onClose={closeDetail} onRefresh={fetchData} />
+        <KMapDetailPanel nodeData={selectedNodeData} onClose={closeDetail} onRefresh={refresh} />
       )}
     </div>
   );
@@ -290,5 +271,22 @@ export function KnowledgeMapView({ legendOpen = false }: { legendOpen?: boolean 
     <ReactFlowProvider>
       <KnowledgeMapInner legendOpen={legendOpen} />
     </ReactFlowProvider>
+  );
+}
+
+/** Small top-left pill showing SSE connection state. `live` = healthy stream,
+ *  `polling` = falling back to 30s refetch, `connecting` = initial handshake
+ *  or reconnect in flight, `error` = schema drift or fatal network error. */
+function StreamStatusPill({ status }: { status: "connecting" | "live" | "polling" | "error" }) {
+  const dotClass =
+    status === "live" ? classes.streamStatusDotLive
+    : status === "polling" ? classes.streamStatusDotPolling
+    : status === "error" ? classes.streamStatusDotError
+    : classes.streamStatusDotConnecting;
+  return (
+    <div className={classes.streamStatus}>
+      <span className={`${classes.streamStatusDot} ${dotClass}`} />
+      <span>{status}</span>
+    </div>
   );
 }

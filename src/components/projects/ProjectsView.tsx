@@ -3,7 +3,7 @@
  * and project detail (right).
  */
 
-import { type MutableRefObject, useCallback, useEffect, useState } from "react";
+import { type MutableRefObject, useCallback, useEffect, useRef, useState } from "react";
 import { ActionIcon, Text, Tooltip, notify } from "@bonobo/ui";
 import {
   IconFolderCode,
@@ -13,13 +13,21 @@ import {
   IconCheck,
   IconX,
   IconSearch,
+  IconGripVertical,
 } from "@tabler/icons-react";
 import { ModalPortal } from "@bonobo/ui";
 import { useProjects } from "../../hooks/useProjects";
 import { ProjectDetail } from "./ProjectDetail";
 import { CreateProjectModal } from "./CreateProjectModal";
-import type { ProjectSummary } from "../../services/projectApi";
+
 import classes from "./ProjectsView.module.css";
+
+interface DragState {
+  draggingId: string;
+  startX: number;
+  startY: number;
+  currentY: number;
+}
 
 interface Props {
   onCreateRef?: MutableRefObject<(() => void) | null>;
@@ -36,6 +44,7 @@ export function ProjectsView({ onCreateRef }: Props) {
     create,
     update,
     remove,
+    reorder,
   } = useProjects();
 
   const [createOpen, setCreateOpen] = useState(false);
@@ -43,6 +52,10 @@ export function ProjectsView({ onCreateRef }: Props) {
   const [deleting, setDeleting] = useState<Set<string>>(new Set());
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+  const [dragState, setDragState] = useState<DragState | null>(null);
+  const [dropTargetId, setDropTargetId] = useState<string | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const pendingCaptureRef = useRef<{ el: HTMLElement; pointerId: number } | null>(null);
 
   // Expose create trigger to parent tab bar
   const handleCreateClick = useCallback(() => setCreateOpen(true), []);
@@ -81,18 +94,88 @@ export function ProjectsView({ onCreateRef }: Props) {
     setRenaming(null);
   }, [renaming, update]);
 
+  const computeDropTarget = useCallback(
+    (pointerY: number): string | null => {
+      const container = listRef.current;
+      if (!container) return null;
+      const rows = container.querySelectorAll<HTMLElement>("[data-project-id]");
+      for (const row of rows) {
+        const rect = row.getBoundingClientRect();
+        if (pointerY >= rect.top && pointerY <= rect.bottom) {
+          return row.dataset.projectId!;
+        }
+      }
+      return null;
+    },
+    [],
+  );
+
+  const handleGripPointerDown = useCallback(
+    (e: React.PointerEvent, projectId: string) => {
+      if (e.button !== 0) return;
+      e.stopPropagation();
+      pendingCaptureRef.current = { el: e.currentTarget as HTMLElement, pointerId: e.pointerId };
+      setDragState({ draggingId: projectId, startX: e.clientX, startY: e.clientY, currentY: e.clientY });
+      setDropTargetId(null);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (!dragState) return;
+
+    const onMove = (e: PointerEvent) => {
+      setDragState((prev) => prev ? { ...prev, currentY: e.clientY } : null);
+      const target = computeDropTarget(e.clientY);
+      setDropTargetId(target ?? null);
+    };
+
+    const onUp = async (e: PointerEvent) => {
+      pendingCaptureRef.current = null;
+      const dx = Math.abs(e.clientX - dragState.startX);
+      const dy = Math.abs(e.clientY - dragState.startY);
+
+      if (dx < 4 && dy < 4) {
+        setDragState(null);
+        setDropTargetId(null);
+        return;
+      }
+
+      if (dropTargetId && dropTargetId !== dragState.draggingId) {
+        const ids = projects.map((p) => p.id);
+        const dragIdx = ids.indexOf(dragState.draggingId);
+        const dropIdx = ids.indexOf(dropTargetId);
+        if (dragIdx !== -1 && dropIdx !== -1 && dragIdx !== dropIdx) {
+          ids.splice(dragIdx, 1);
+          const insertIdx = dropIdx > dragIdx ? dropIdx - 1 : dropIdx;
+          ids.splice(insertIdx, 0, dragState.draggingId);
+          try {
+            await reorder(ids);
+          } catch {
+            notify({ title: "Reorder failed", message: "Could not save project order", color: "red" });
+          }
+        }
+      }
+      setDragState(null);
+      setDropTargetId(null);
+    };
+
+    document.addEventListener("pointermove", onMove);
+    document.addEventListener("pointerup", onUp);
+    document.addEventListener("pointercancel", onUp);
+    return () => {
+      document.removeEventListener("pointermove", onMove);
+      document.removeEventListener("pointerup", onUp);
+      document.removeEventListener("pointercancel", onUp);
+    };
+  }, [dragState, dropTargetId, projects, reorder, computeDropTarget]);
+
   const filtered = filter
     ? projects.filter((p) =>
         p.name.toLowerCase().includes(filter.toLowerCase()) ||
         p.tags.some((t) => t.toLowerCase().includes(filter.toLowerCase())),
       )
     : projects;
-
-  const topLanguages = (p: ProjectSummary) =>
-    Object.entries(p.languageCounts)
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 3)
-      .map(([lang]) => lang);
 
   return (
     <div className={classes.container}>
@@ -117,7 +200,7 @@ export function ProjectsView({ onCreateRef }: Props) {
               )}
             </div>
           ) : (
-            <div className={classes.listContent}>
+            <div ref={listRef} className={classes.listContent}>
               {projects.length > 3 && (
                 <div className={classes.filterWrapper}>
                   <IconSearch size={12} className={classes.filterIcon} />
@@ -131,67 +214,79 @@ export function ProjectsView({ onCreateRef }: Props) {
                 </div>
               )}
               {filtered.map((project) => (
-              <div
-                key={project.id}
-                className={classes.projectRow}
-                data-selected={selectedProjectId === project.id || undefined}
-                data-deleting={deleting.has(project.id) || undefined}
-                onClick={() => setSelectedProject(project.id)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => e.key === "Enter" && setSelectedProject(project.id)}
-              >
-                <div className={classes.projectIcon} data-auto={project.autoDetected || undefined}>
-                  {project.autoDetected ? <IconFolderCode size={16} /> : <IconFolder size={16} />}
-                </div>
-                <div className={classes.projectInfo}>
-                  {renaming?.id === project.id ? (
-                    <div style={{ display: "flex", gap: 4, alignItems: "center" }} onClick={(e) => e.stopPropagation()}>
-                      <input
-                        type="text"
-                        className={classes.renameInput}
-                        value={renaming.name}
-                        onChange={(e) => setRenaming({ ...renaming, name: e.currentTarget.value })}
-                        onKeyDown={(e) => { if (e.key === "Enter") handleRenameSubmit(); if (e.key === "Escape") setRenaming(null); }}
-                        autoFocus
-                      />
-                      <ActionIcon variant="subtle" size="xs" color="green" onClick={handleRenameSubmit}>
-                        <IconCheck size={10} />
-                      </ActionIcon>
-                      <ActionIcon variant="subtle" size="xs" onClick={() => setRenaming(null)}>
-                        <IconX size={10} />
-                      </ActionIcon>
-                    </div>
-                  ) : (
-                    <>
-                      <Text size="xs" fw={500} truncate>{project.name}</Text>
-                      <div className={classes.projectMeta}>
-                        <Text size="xs" c="dimmed">
-                          {project.fileCount}f &middot; {project.scriptCount}s
-                        </Text>
-                        {topLanguages(project).map((lang) => (
-                          <span key={lang} className={classes.langPill}>{lang}</span>
-                        ))}
-                      </div>
-                    </>
+                <div
+                  key={project.id}
+                  className={classes.projectRowWrapper}
+                  data-dragging={dragState?.draggingId === project.id || undefined}
+                >
+                  {dropTargetId === project.id && dragState?.draggingId !== project.id && (
+                    <div className={classes.dropIndicator} />
                   )}
-                </div>
-                {!renaming && (
-                  <div className={classes.projectActions} onClick={(e) => e.stopPropagation()}>
-                    <Tooltip label="Rename">
-                      <ActionIcon variant="subtle" size="xs" onClick={() => setRenaming({ id: project.id, name: project.name })}>
-                        <IconEdit size={10} />
-                      </ActionIcon>
-                    </Tooltip>
-                    <Tooltip label="Delete">
-                      <ActionIcon variant="subtle" size="xs" color="red" onClick={() => setDeleteTarget(project.id)}>
-                        <IconTrash size={10} />
-                      </ActionIcon>
-                    </Tooltip>
+                  <div
+                    data-project-id={project.id}
+                    className={classes.projectRow}
+                    data-selected={selectedProjectId === project.id || undefined}
+                    data-deleting={deleting.has(project.id) || undefined}
+                    onClick={() => setSelectedProject(project.id)}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => e.key === "Enter" && setSelectedProject(project.id)}
+                  >
+                    <div
+                      className={classes.gripHandle}
+                      onPointerDown={(e) => handleGripPointerDown(e, project.id)}
+                    >
+                      <IconGripVertical size={12} />
+                    </div>
+                    <div className={classes.projectIcon} data-auto={project.autoDetected || undefined}>
+                      {project.autoDetected ? <IconFolderCode size={16} /> : <IconFolder size={16} />}
+                    </div>
+                    <div className={classes.projectInfo}>
+                      {renaming?.id === project.id ? (
+                        <div style={{ display: "flex", gap: 4, alignItems: "center" }} onClick={(e) => e.stopPropagation()}>
+                          <input
+                            type="text"
+                            className={classes.renameInput}
+                            value={renaming.name}
+                            onChange={(e) => setRenaming({ ...renaming, name: e.currentTarget.value })}
+                            onKeyDown={(e) => { if (e.key === "Enter") handleRenameSubmit(); if (e.key === "Escape") setRenaming(null); }}
+                            autoFocus
+                          />
+                          <ActionIcon variant="subtle" size="xs" color="green" onClick={handleRenameSubmit}>
+                            <IconCheck size={10} />
+                          </ActionIcon>
+                          <ActionIcon variant="subtle" size="xs" onClick={() => setRenaming(null)}>
+                            <IconX size={10} />
+                          </ActionIcon>
+                        </div>
+                      ) : (
+                        <>
+                          <Text size="xs" fw={500} truncate>{project.name}</Text>
+                          <div className={classes.projectMeta}>
+                            <Text size="xs" c="dimmed" truncate title={project.cwd}>
+                              {project.cwd}
+                            </Text>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                    {!renaming && (
+                      <div className={classes.projectActions} onClick={(e) => e.stopPropagation()}>
+                        <Tooltip label="Rename">
+                          <ActionIcon variant="subtle" size="xs" onClick={() => setRenaming({ id: project.id, name: project.name })}>
+                            <IconEdit size={10} />
+                          </ActionIcon>
+                        </Tooltip>
+                        <Tooltip label="Delete">
+                          <ActionIcon variant="subtle" size="xs" color="red" onClick={() => setDeleteTarget(project.id)}>
+                            <IconTrash size={10} />
+                          </ActionIcon>
+                        </Tooltip>
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
-            ))}
+                </div>
+              ))}
             </div>
           )}
         </div>

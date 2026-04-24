@@ -339,15 +339,28 @@ describe("InstalledModelSchema", () => {
 describe("ScanResponseSchema", () => {
   test("valid round-trips", () => {
     expect(() =>
-      ScanResponseSchema.parse({ adopted: 3, orphans: ["/tmp/a.gguf"] }),
+      ScanResponseSchema.parse({
+        adopted: 3,
+        autoRegistered: 1,
+        prunedPresets: 0,
+        orphans: ["/tmp/a.gguf"],
+      }),
     ).not.toThrow();
   });
 
   test("invalid: orphans wrong element type", () => {
     expectZodError(
       ScanResponseSchema,
-      { adopted: 3, orphans: [123] },
+      { adopted: 3, autoRegistered: 0, prunedPresets: 0, orphans: [123] },
       ["orphans"],
+    );
+  });
+
+  test("invalid: missing autoRegistered field", () => {
+    expectZodError(
+      ScanResponseSchema,
+      { adopted: 3, prunedPresets: 0, orphans: [] },
+      ["autoRegistered"],
     );
   });
 });

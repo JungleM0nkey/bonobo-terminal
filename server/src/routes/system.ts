@@ -6,7 +6,9 @@
  */
 
 import { Hono } from "hono";
+import { streamSSE } from "hono/streaming";
 import { z } from "zod";
+import { knowledgeMapEvents } from "../services/knowledgeMapEvents.js";
 import { chatMessageSchema } from "../schemas/chatMessage.js";
 import { getLocalDistro } from "../services/distroDetector.js";
 import { collectAllMetrics, getVramUsage, getProcessMemory } from "../services/llama/resourceCollector.js";
@@ -23,7 +25,7 @@ import { computePromptBudget } from "../services/chat/contextManager.js";
 import { getRegisteredToolNames } from "../services/tools/toolExecutor.js";
 import { getLastToolSelection } from "../services/sessionState.js";
 import { buildMemoryGraph } from "../services/knowledge/memoryGraphService.js";
-import { TOOL_TRIGGERS } from "../services/tools/toolRouter.js";
+import { TOOL_TRIGGERS, DISCOVERABLE_TOOL_NAMES } from "../services/tools/toolRouter.js";
 import {
   CORE_TOOL_DEFINITIONS,
   MEMORY_TOOLS,
@@ -31,14 +33,213 @@ import {
   SUB_AGENT_TOOLS,
   META_TOOLS,
 } from "../config/toolDefinitions.js";
+import { jsonValidated } from "../lib/jsonValidated.js";
+import {
+  KnowledgeMapResponseSchema,
+  type KnowledgeMapResponse,
+  type KnowledgeMapToolGroup,
+} from "@bonobo/shared-schemas";
+import { createLogger } from "../utils/logger.js";
 import {
   VIDEO_MODELS,
   getActiveVideoModelId,
   setActiveVideoModel,
 } from "../config/videoModels.js";
+import { getPathsStatus, setModelsDir, PathsConfigError } from "../config/paths.js";
+import { restartModelsWatcher } from "../services/modelsWatcher.js";
+import { reconcileModels } from "../services/modelPortal.js";
 import type { ChatMessage } from "../types/index.js";
 
+const log = createLogger("knowledgeMap");
+
 export const systemRoutes = new Hono();
+
+/**
+ * Compose the tool taxonomy that drives the knowledge-map tool nodes.
+ *
+ * The taxonomy is a projection of the runtime tool-router configuration:
+ *   - `core`: always-on tools (CORE_TOOL_DEFINITIONS + memory always-on subset + run-code)
+ *   - one group per TOOL_TRIGGERS entry (keyword-triggered)
+ *   - `meta`: always-on meta tools (find_tool/call_tool/exec_tool_chain)
+ *   - `sub-agent`: conditional on !preset.vision
+ *   - `discoverable`: tools exposed via find_tool/call_tool but not injected in <tools>
+ *
+ * Dev assertion: in non-production builds, every tool name emitted here must
+ * be in `registeredNames` — a missed `registerTool()` call in a new tool file
+ * would surface as a schema-drift warning via the validator downstream.
+ */
+function buildToolGroups(registeredNames: Set<string>): KnowledgeMapToolGroup[] {
+  const alwaysOnMemory = MEMORY_TOOLS.filter(
+    (t) => t.name === "save_memory" || t.name === "search_memory",
+  );
+  const coreTools = [...CORE_TOOL_DEFINITIONS, ...alwaysOnMemory, ...RUN_CODE_TOOLS];
+
+  const groups: KnowledgeMapToolGroup[] = [
+    {
+      id: "core",
+      label: "Core",
+      tools: dedupeNames(coreTools),
+      alwaysOn: true,
+    },
+    ...TOOL_TRIGGERS.map((trigger) => ({
+      id: trigger.label,
+      label: trigger.label,
+      tools: dedupeNames(trigger.tools),
+      alwaysOn: false,
+    })),
+    {
+      id: "meta",
+      label: "Meta",
+      tools: dedupeNames(META_TOOLS),
+      alwaysOn: true,
+      condition: "remote presets only",
+    },
+    {
+      id: "sub-agent",
+      label: "Sub-agent",
+      tools: dedupeNames(SUB_AGENT_TOOLS),
+      alwaysOn: false,
+      condition: "when active preset lacks vision",
+    },
+    {
+      id: "discoverable",
+      label: "Discoverable",
+      tools: [...DISCOVERABLE_TOOL_NAMES],
+      alwaysOn: false,
+      condition: "via find_tool / call_tool",
+    },
+  ];
+
+  if (process.env.NODE_ENV !== "production") {
+    for (const g of groups) {
+      for (const name of g.tools) {
+        if (!registeredNames.has(name)) {
+          log.warn(
+            JSON.stringify({
+              event: "knowledge-map-unregistered-tool",
+              group: g.id,
+              tool: name,
+            }),
+          );
+        }
+      }
+    }
+  }
+
+  return groups;
+}
+
+function dedupeNames(tools: Array<{ name: string }>): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const t of tools) {
+    if (!seen.has(t.name)) {
+      seen.add(t.name);
+      out.push(t.name);
+    }
+  }
+  return out;
+}
+
+/**
+ * Shared payload builder used by the one-shot `GET /system/knowledge-map`
+ * handler and (in Phase B) the SSE subscription endpoint. Returns the full
+ * wire shape validated against KnowledgeMapResponseSchema.
+ */
+export async function buildKnowledgeMapPayload(): Promise<KnowledgeMapResponse> {
+  const [embedding, summarizer, embeddingStats, qdrantStats] = await Promise.all([
+    isEmbeddingAvailable(),
+    isSummarizerAvailable(),
+    getEmbeddingStats(),
+    memoryService.getCollectionStats(),
+  ]);
+
+  const mcpServers = mcpClient.getConnectedServers();
+  const mcpTools = mcpClient.getCachedTools();
+  const llamaConfig = llamaManager.getConfig();
+  const llamaStatus = llamaManager.status;
+  const activePreset = llamaConfig.activePresetId
+    ? findPreset(llamaConfig.activePresetId)
+    : null;
+
+  let nativeToolCalling = false;
+  if (activePreset?.remote) {
+    nativeToolCalling = isNativeToolCalling(activePreset);
+  } else if (llamaStatus === "running") {
+    nativeToolCalling = await llamaManager.supportsNativeTools();
+  }
+
+  const registeredTools = getRegisteredToolNames();
+  const toolGroups = buildToolGroups(new Set(registeredTools));
+
+  return {
+    llm: {
+      status: llamaStatus,
+      preset: llamaConfig.activePresetId ?? null,
+      presetLabel: activePreset?.label ?? null,
+      remote: activePreset?.remote ?? false,
+      contextSize: activePreset?.contextSize ?? null,
+      nativeToolCalling,
+    },
+    melmbox: {
+      embedding,
+      summarizer,
+      embeddingModel: process.env.EMBEDDING_MODEL ?? "argus-ai/pplx-embed-v1-0.6b:q8_0",
+      summarizerModel: process.env.SUMMARIZER_MODEL ?? "qwen3:8b-q4_K_M",
+      embeddingStats: embeddingStats ?? undefined,
+      qdrantStats: qdrantStats ?? undefined,
+    },
+    mcp: mcpServers.map((name) => ({
+      name,
+      tools: mcpTools.filter((t) => t.serverName === name).map((t) => t.name),
+    })),
+    tools: {
+      registered: registeredTools,
+      count: registeredTools.length,
+      groups: toolGroups,
+    },
+    lastToolSelection: getLastToolSelection(),
+  };
+}
+
+// ── Runtime-configurable paths ─────────────────────────────────────
+
+const SetModelsDirBody = z.object({
+  modelsDir: z.string().min(1),
+});
+
+/** Current effective models directory + where the value is coming from (env
+ *  pin / user config / HOME default). `modelsDirConfigured=false` means the
+ *  UI should disable the "Change" action (env var takes precedence). */
+systemRoutes.get("/system/paths", (c) => {
+  return c.json(getPathsStatus());
+});
+
+/** Update the models directory. Validates the path is absolute, not a
+ *  protected system location, and is writable; persists to paths.json and
+ *  returns the new status. Existing installed models are not relocated —
+ *  their modelPath rows continue pointing at the old on-disk location. */
+systemRoutes.put("/system/paths/models-dir", async (c) => {
+  const parsed = SetModelsDirBody.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) {
+    return c.json({ error: "Invalid body. Expected { modelsDir: string }." }, 400);
+  }
+  try {
+    setModelsDir(parsed.data.modelsDir);
+  } catch (err) {
+    if (err instanceof PathsConfigError) {
+      return c.json({ error: err.message, code: err.code }, 400);
+    }
+    throw err;
+  }
+  // Point the fs.watch at the new dir and reconcile its contents into
+  // hf-presets.json + installed_models. Both are fire-and-forget — the
+  // response returns immediately with the new status, and the watcher /
+  // reconcile surface their own errors via the logger.
+  restartModelsWatcher();
+  void reconcileModels().catch(() => { /* logged inside reconcileModels */ });
+  return c.json(getPathsStatus());
+});
 
 systemRoutes.get("/system/distro", (c) => {
   return c.json({ distro: getLocalDistro() });
@@ -60,60 +261,92 @@ systemRoutes.get("/system/services", async (c) => {
 
 /** Knowledge map: aggregated view of all knowledge sources and their status. */
 systemRoutes.get("/system/knowledge-map", async (c) => {
-  const [embedding, summarizer, embeddingStats, qdrantStats] = await Promise.all([
-    isEmbeddingAvailable(),
-    isSummarizerAvailable(),
-    getEmbeddingStats(),
-    memoryService.getCollectionStats(),
-  ]);
+  const payload = await buildKnowledgeMapPayload();
+  return jsonValidated(c, KnowledgeMapResponseSchema, payload);
+});
 
-  const mcpServers = mcpClient.getConnectedServers();
-  const mcpTools = mcpClient.getCachedTools();
-  const llamaConfig = llamaManager.getConfig();
-  const llamaStatus = llamaManager.status;
-  const activePreset = llamaConfig.activePresetId
-    ? findPreset(llamaConfig.activePresetId)
-    : null;
+/** SSE subscription: sends an initial `snapshot` event, then an `update`
+ *  event whenever knowledgeMapEvents fires (debounced 200ms), plus a
+ *  `heartbeat` comment every 25s to keep intermediaries alive. A coarse
+ *  60s refresh re-emits `update` regardless of events — covers state
+ *  that can change without an explicit emit (embedding/Qdrant stats). */
+systemRoutes.get("/system/knowledge-map/subscribe", (c) => {
+  return streamSSE(c, async (stream) => {
+    const DEBOUNCE_MS = 200;
+    const HEARTBEAT_MS = 25_000;
+    const REFRESH_MS = 60_000;
 
-  // Resolve native tool calling: remote presets always support it;
-  // local presets need a runtime check against the running server.
-  let nativeToolCalling = false;
-  if (activePreset?.remote) {
-    nativeToolCalling = isNativeToolCalling(activePreset);
-  } else if (llamaStatus === "running") {
-    nativeToolCalling = await llamaManager.supportsNativeTools();
-  }
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+    let refreshTimer: ReturnType<typeof setInterval> | null = null;
+    let closed = false;
 
-  const registeredTools = getRegisteredToolNames();
+    async function sendPayload(event: "snapshot" | "update") {
+      if (closed) return;
+      try {
+        const payload = await buildKnowledgeMapPayload();
+        const parsed = KnowledgeMapResponseSchema.safeParse(payload);
+        if (!parsed.success) {
+          log.warn(
+            JSON.stringify({
+              event: "schema-drift",
+              endpoint: "/system/knowledge-map/subscribe",
+              direction: "egress",
+              issues: parsed.error.issues.slice(0, 3),
+            }),
+          );
+          return; // skip this emission; next event will retry
+        }
+        await stream.writeSSE({ event, data: JSON.stringify(parsed.data) });
+      } catch (err) {
+        // If writeSSE throws, the client has disconnected — swallow and let
+        // onAbort clean up.
+        if (!closed) {
+          log.debug(`SSE write failed: ${err instanceof Error ? err.message : String(err)}`);
+        }
+      }
+    }
 
-  return c.json({
-    llm: {
-      status: llamaStatus,
-      preset: llamaConfig.activePresetId ?? null,
-      presetLabel: activePreset?.label ?? null,
-      remote: activePreset?.remote ?? false,
-      contextSize: activePreset?.contextSize ?? null,
-      nativeToolCalling,
-    },
-    melmbox: {
-      embedding,
-      summarizer,
-      embeddingModel: process.env.EMBEDDING_MODEL ?? "argus-ai/pplx-embed-v1-0.6b:q8_0",
-      summarizerModel: process.env.SUMMARIZER_MODEL ?? "qwen3:8b-q4_K_M",
-      embeddingStats: embeddingStats ?? undefined,
-      qdrantStats: qdrantStats ?? undefined,
-    },
-    mcp: mcpServers.map((name) => ({
-      name,
-      tools: mcpTools
-        .filter((t) => t.serverName === name)
-        .map((t) => t.name),
-    })),
-    tools: {
-      registered: registeredTools,
-      count: registeredTools.length,
-    },
-    lastToolSelection: getLastToolSelection(),
+    function scheduleUpdate() {
+      if (closed) return;
+      if (debounceTimer) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        debounceTimer = null;
+        void sendPayload("update");
+      }, DEBOUNCE_MS);
+    }
+
+    const onChange = () => scheduleUpdate();
+    knowledgeMapEvents.on("changed", onChange);
+
+    heartbeatTimer = setInterval(() => {
+      if (closed) return;
+      // SSE comment — ignored by EventSource but keeps proxies from timing out.
+      void stream.writeSSE({ data: "", event: "heartbeat" }).catch(() => { /* client gone */ });
+    }, HEARTBEAT_MS);
+
+    refreshTimer = setInterval(() => scheduleUpdate(), REFRESH_MS);
+
+    function cleanup() {
+      if (closed) return;
+      closed = true;
+      if (debounceTimer) clearTimeout(debounceTimer);
+      if (heartbeatTimer) clearInterval(heartbeatTimer);
+      if (refreshTimer) clearInterval(refreshTimer);
+      knowledgeMapEvents.off("changed", onChange);
+    }
+
+    // Initial snapshot so the client has state to render immediately.
+    await sendPayload("snapshot");
+
+    // Keep the handler alive until the client aborts. Cleanup runs exactly
+    // once regardless of whether onAbort fires before or after the await.
+    await new Promise<void>((resolve) => {
+      stream.onAbort(() => {
+        cleanup();
+        resolve();
+      });
+    });
   });
 });
 

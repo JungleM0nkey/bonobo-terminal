@@ -214,15 +214,22 @@ export function disposeGpuResources(res: GpuResources): void {
 /**
  * Build the complete Three.js Group for a graph node:
  * solid core mesh + wireframe halo + icon sprite.
+ *
+ * When `isOriginalPrompt` is true, the node is styled as the conversation's
+ * seed: warm amber instead of the default user blue, a softly emissive core,
+ * and a larger wireframe halo so it reads as "where this turn started."
  */
 export function buildNodeObject(
   node: MemoryGraphNode,
   radius: number,
   gpu: GpuResources,
+  isOriginalPrompt = false,
 ): { group: Group; coreMesh: Mesh } {
-  const baseColor = (
-    { system: "#a855f7", user: "#3b82f6", assistant: "#14b8a6", tool: "#10b981", memory: "#06b6d4" } as Record<string, string>
-  )[node.type] ?? "#64748b";
+  const baseColor = isOriginalPrompt
+    ? "#f59e0b" // amber — the seed of the conversation
+    : (
+        { system: "#a855f7", user: "#3b82f6", assistant: "#14b8a6", tool: "#10b981", memory: "#06b6d4" } as Record<string, string>
+      )[node.type] ?? "#64748b";
   const opacity = node.kept || node.type === "memory" ? 0.9 : 0.3;
   const color = new Color(baseColor);
 
@@ -234,19 +241,20 @@ export function buildNodeObject(
     transparent: true,
     opacity,
     emissive: color,
-    emissiveIntensity: 0,
+    emissiveIntensity: isOriginalPrompt ? 0.35 : 0,
     shininess: 30,
   });
   gpu.materials.add(mat);
   const core = new Mesh(geo, mat);
 
-  // Wireframe halo -- slightly larger, semi-transparent
-  const haloGeo = makeGeometry(node.type, radius * 1.25);
+  // Wireframe halo -- larger and brighter on the original prompt.
+  const haloScale = isOriginalPrompt ? 1.55 : 1.25;
+  const haloGeo = makeGeometry(node.type, radius * haloScale);
   gpu.geometries.add(haloGeo);
   const haloMat = new MeshPhongMaterial({
     color,
     transparent: true,
-    opacity: opacity * 0.15,
+    opacity: opacity * (isOriginalPrompt ? 0.35 : 0.15),
     wireframe: true,
   });
   gpu.materials.add(haloMat);
