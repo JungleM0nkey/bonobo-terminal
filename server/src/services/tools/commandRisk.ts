@@ -4,6 +4,14 @@ import { isOcliReadOnlyActive } from "./cliToolLayer.js";
 /** Curl flags that indicate data mutation — reject auto-approval if any are present */
 const CURL_WRITE_FLAGS = /(?:\s-[a-zA-Z]*[XdFToO]\b|\s--(?:request|data(?:-\w+)?|form|upload-file|output)\b)/;
 
+/**
+ * Default risk tier applied to MCP tools whose names are not explicitly mapped in RISK_TIERS.
+ * Matches the chain-executor's existing inner-call default. Set to "execute" so the standard
+ * approval prompt fires once per call. Annotation-derived tiers (P1 — see
+ * docs/superpowers/specs/2026-04-23-mcp-default-tier-fix-design.md §9) may override.
+ */
+export const MCP_UNKNOWN_DEFAULT_TIER: RiskTier = "execute";
+
 // Risk classification for approval decisions
 export const RISK_TIERS: Record<string, RiskTier> = {
   read_terminal: "read",
@@ -155,7 +163,7 @@ export function getRiskTier(
   toolName: string,
   args?: Record<string, unknown>
 ): RiskTier {
-  const baseTier = RISK_TIERS[toolName] ?? "execute";
+  const baseTier = RISK_TIERS[toolName] ?? MCP_UNKNOWN_DEFAULT_TIER;
 
   // call_tool: delegate risk to the inner tool (max 1 level, no recursion).
   // Only used by call_tool — skipApproval in executeTool handles the approval gate.
@@ -219,10 +227,16 @@ export function getRiskTier(
 /**
  * Check if a tool needs user approval before execution.
  * When args are provided, safe commands (like `ls`) can be auto-approved.
- * Unknown tools default to read tier (auto-approved, e.g. MCP tools).
+ * Unknown built-in tools default to read tier (auto-approved). Unknown MCP
+ * tools (any `mcp_*` name not in RISK_TIERS) require approval — see
+ * MCP_UNKNOWN_DEFAULT_TIER. The function body is the source of truth.
  */
 export function needsApproval(toolName: string, args?: Record<string, unknown>): boolean {
-  // Unknown tools default to auto-approved (read tier)
+  // Unknown MCP tools require approval — see MCP_UNKNOWN_DEFAULT_TIER. This
+  // closes the historical fail-open where any newly-discovered mcp_* name
+  // bypassed the prompt entirely.
+  if (toolName.startsWith("mcp_") && !(toolName in RISK_TIERS)) return true;
+  // Unknown built-in tools default to auto-approved (read tier).
   if (!(toolName in RISK_TIERS)) return false;
   const tier = getRiskTier(toolName, args);
   return tier !== "read";

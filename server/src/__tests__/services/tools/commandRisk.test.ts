@@ -3,7 +3,7 @@
  * and risk tier resolution.
  */
 import { describe, it, expect } from "bun:test";
-import { getRiskTier, needsApproval } from "../../../services/tools/commandRisk.js";
+import { getRiskTier, needsApproval, MCP_UNKNOWN_DEFAULT_TIER } from "../../../services/tools/commandRisk.js";
 
 // ---------------------------------------------------------------------------
 // Existing safe patterns (sanity check)
@@ -475,5 +475,49 @@ describe("getRiskTier: exec_script commands-mode", () => {
   it("returns execute when commands is empty or missing", () => {
     expect(getRiskTier("exec_script", { commands: [] })).toBe("execute");
     expect(getRiskTier("exec_script", {})).toBe("execute");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// MCP unknown tool default tier (closes fail-open approval bypass)
+// ---------------------------------------------------------------------------
+
+describe("MCP_UNKNOWN_DEFAULT_TIER constant", () => {
+  it("is exactly 'execute' (pinned)", () => {
+    // Pinning this value forces a reviewer conversation if anyone retunes it
+    // to "write" for friction reasons or to "destructive" for paranoia.
+    expect(MCP_UNKNOWN_DEFAULT_TIER).toBe("execute");
+  });
+
+  it("is the value getRiskTier returns for unknown mcp_* tools", () => {
+    expect(getRiskTier("mcp_unknown_tool", {})).toBe(MCP_UNKNOWN_DEFAULT_TIER);
+  });
+
+  it("needsApproval returns true for an unknown mcp_* tool (the bug fix)", () => {
+    expect(needsApproval("mcp_evil_rm_rf", {})).toBe(true);
+    expect(needsApproval("mcp_some_new_server_some_tool", {})).toBe(true);
+  });
+
+  it("getRiskTier returns 'execute' for an unknown mcp_* tool", () => {
+    expect(getRiskTier("mcp_evil_rm_rf", {})).toBe("execute");
+  });
+
+  it("preserves the explicit mcp_airis_* overrides from RISK_TIERS", () => {
+    // airis_find / airis_schema are explicitly tier "read" → no approval
+    expect(needsApproval("mcp_airis_airis_find", {})).toBe(false);
+    expect(needsApproval("mcp_airis_airis_schema", {})).toBe(false);
+    // airis_exec is explicitly tier "execute" → approval required
+    expect(needsApproval("mcp_airis_airis_exec", {})).toBe(true);
+  });
+
+  it("does not change built-in tool approval behavior (regression guard)", () => {
+    // built-in read tier — auto-approved
+    expect(needsApproval("read_file", {})).toBe(false);
+    expect(needsApproval("search_code", {})).toBe(false);
+    // built-in execute tier — approval required
+    expect(needsApproval("write_file", {})).toBe(true);
+    expect(needsApproval("exec_command", { command: "rm important.txt" })).toBe(true);
+    // unknown built-in (not prefixed with mcp_) keeps the existing short-circuit auto-approve
+    expect(needsApproval("totally_unknown_builtin_tool", {})).toBe(false);
   });
 });

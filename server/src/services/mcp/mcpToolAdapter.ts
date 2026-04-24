@@ -52,7 +52,11 @@ function mcpToolToDefinition(tool: McpToolInfo): ToolDefinition {
     name: "mcp_" + tool.qualifiedName.replace(/\./g, "_"), // e.g., "mcp_crawl4ai_md"
     description: truncateDescription(tool.description ?? `MCP tool: ${tool.qualifiedName}`),
     parameters: compactSchema(tool.inputSchema),
-    riskTier: "read", // MCP tools default to read; can be overridden via RISK_TIERS
+    // Display tier mirrors the runtime default in commandRisk for unknown MCP tools.
+    // Runtime authority is commandRisk.getRiskTier(); this stamp surfaces in the
+    // toolbox UI EnrichedTool payload only.
+    // TODO(P1): replace with annotation-derived tier (mcpAnnotationTier).
+    riskTier: "execute",
   };
 }
 
