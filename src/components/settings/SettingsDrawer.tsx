@@ -11,6 +11,7 @@ import {
   IconVideo,
   IconBrain,
   IconDatabase,
+  IconWand,
 } from "@tabler/icons-react";
 import { ModelPanel } from "./ModelPanel";
 import { ExternalSourceSettings } from "./ExternalSourceSettings";
@@ -21,6 +22,7 @@ import { VideoModelSelector } from "./VideoModelSelector";
 import { AgentsPanel } from "./AgentsPanel";
 import { GeneralSettingsTab } from "./GeneralSettingsTab";
 import { KbPanel } from "./KbPanel";
+import { SkillsTab } from "./skills/SkillsTab.js";
 import { SettingSection, SettingSectionAddBtn } from "./SettingSection";
 import { ProfilesFooter } from "./ProfilesFooter.js";
 import { ProfilesModal } from "./ProfilesModal.js";
@@ -31,7 +33,7 @@ import { apiFetch } from "../../services/api.js";
 import { useProfileSnapshot } from "../../hooks/useProfileSnapshot.js";
 import classes from "./SettingsDrawer.module.css";
 
-type TabDef = { id: SettingsTab; label: string; icon: React.ReactNode };
+type TabDef = { id: SettingsTab; label: React.ReactNode; icon: React.ReactNode };
 
 const INFERENCE_TABS: TabDef[] = [
   { id: "local", label: "Local", icon: <IconCpu size={13} /> },
@@ -42,6 +44,7 @@ const OTHER_TABS: TabDef[] = [
   { id: "toolbox", label: "Toolbox", icon: <IconTools size={14} /> },
   { id: "agents", label: "Agents", icon: <IconBrain size={14} /> },
   { id: "kb", label: "KB", icon: <IconDatabase size={14} /> },
+  { id: "skills", label: "Skills", icon: <IconWand size={14} /> },
   { id: "general", label: "General", icon: <IconSettings size={14} /> },
 ];
 
@@ -90,6 +93,16 @@ export function SettingsDrawer() {
   const [infraModalOpen, setInfraModalOpen] = useState(false);
   const [activeTriggers, setActiveTriggers] = useState<string[]>([]);
   const [builtinToolsRefreshKey, setBuiltinToolsRefreshKey] = useState(0);
+  const [skillNewCount, setSkillNewCount] = useState(0);
+
+  // Fetch skills newCount once when drawer opens
+  useEffect(() => {
+    if (!settingsOpen) return;
+    apiFetch("/api/skills")
+      .then((r) => (r?.ok ? r.json() : null))
+      .then((d: { newCount?: number } | null) => { if (d) setSkillNewCount(d.newCount ?? 0); })
+      .catch(() => {});
+  }, [settingsOpen]);
 
   // ── Config Profiles (Phase 4) ──────────────────────────────
   const [profilesModalOpened, setProfilesModalOpened] = useState(false);
@@ -342,10 +355,16 @@ export function SettingsDrawer() {
             type="button"
             className={classes.tab}
             data-active={activeTab === tab.id || undefined}
-            onClick={() => { selectTab(tab.id); setInferenceDropdownOpen(false); }}
+            onClick={() => {
+              selectTab(tab.id);
+              setInferenceDropdownOpen(false);
+              if (tab.id === "skills") setSkillNewCount(0);
+            }}
           >
             <span className={classes.tabIcon}>{tab.icon}</span>
-            {tab.label}
+            {tab.id === "skills" && skillNewCount > 0
+              ? <>{tab.label} <span className={classes.tabBadge}>{skillNewCount}</span></>
+              : tab.label}
           </button>
         ))}
       </div>
@@ -408,6 +427,8 @@ export function SettingsDrawer() {
         {activeTab === "agents" && <AgentsPanel />}
 
         {activeTab === "kb" && <KbPanel />}
+
+        {activeTab === "skills" && <SkillsTab />}
 
         {activeTab === "general" && <GeneralSettingsTab />}
       </div>
