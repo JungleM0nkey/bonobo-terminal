@@ -28,9 +28,9 @@
 
 .name {
   font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--bonobo-color-text);
+  font-size: 9px;
+  font-weight: 500;
+  color: var(--bonobo-color-dimmed);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -153,4 +153,56 @@
   font-size: 8px;
   color: var(--bonobo-color-red-4);
   white-space: nowrap;
+}
+
+/* ---- Task 6: title label + annotation badges ---- */
+
+.title {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--bonobo-color-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.annotationBadges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: 2px;
+}
+
+.badgeRO,
+.badgeDestructive,
+.badgeIdempotent,
+.badgeOpenWorld {
+  font-family: var(--font-mono);
+  font-size: 7px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 1px 4px;
+  border-radius: 2px;
+  white-space: nowrap;
+}
+
+.badgeRO {
+  color: var(--bonobo-color-blue-4);
+  background: color-mix(in srgb, var(--bonobo-color-blue-9) 15%, transparent);
+}
+
+.badgeDestructive {
+  color: var(--bonobo-color-red-4);
+  background: color-mix(in srgb, var(--bonobo-color-red-9) 15%, transparent);
+}
+
+.badgeIdempotent {
+  color: var(--bonobo-color-gray-4);
+  background: color-mix(in srgb, var(--bonobo-color-gray-9) 15%, transparent);
+}
+
+.badgeOpenWorld {
+  color: var(--bonobo-color-yellow-4);
+  background: color-mix(in srgb, var(--bonobo-color-yellow-9) 15%, transparent);
 }

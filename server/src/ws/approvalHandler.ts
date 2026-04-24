@@ -14,6 +14,11 @@ export type ApprovalDecision = "approve" | "approve-all-remaining" | "reject";
 export interface RequestApprovalOptions {
   chainContext?: { chainId: string; kind: "inner" };
   allowApproveAllRemaining?: boolean;
+  /**
+   * Optional human-friendly label sent to the frontend's approval modal.
+   * When omitted, frontend falls back to tool.title or tool.name via displayLabel().
+   */
+  displayName?: string;
 }
 
 export function parseApprovalDecision(
@@ -165,6 +170,8 @@ export async function requestApproval(
       name: toolCall.name,
       arguments: sanitizedArgs,
       riskTier,
+      // `!== undefined` not `&&` — empty string is "explicitly absent" not "falsy missing".
+      ...(options?.displayName !== undefined && { displayName: options.displayName }),
     },
     ...(batchInfo && batchInfo.total > 1 && {
       approvalIndex: batchInfo.index,

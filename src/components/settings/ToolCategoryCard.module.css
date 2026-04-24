@@ -61,3 +61,30 @@
     color-mix(in srgb, var(--bonobo-color-dark-7) 70%, var(--bonobo-color-dark-8))
   );
 }
+
+.deprecatedSection {
+  margin-top: 2px;
+}
+
+.deprecatedSummary {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--bonobo-color-dimmed);
+  cursor: pointer;
+  padding: 3px 6px;
+  user-select: none;
+  list-style: none;
+
+  &::-webkit-details-marker {
+    display: none;
+  }
+}
+
+.deprecatedSummary::before {
+  content: "▶ ";
+  font-size: 7px;
+}
+
+details[open] > .deprecatedSummary::before {
+  content: "▼ ";
+}

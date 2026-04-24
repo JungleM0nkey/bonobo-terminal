@@ -28,6 +28,11 @@ export interface ChainApprovalFields {
   chainContext?: { chainId: string; kind: "inner" };
   /** When true, the approval UI shows an "Approve all remaining" button. */
   allowApproveAllRemaining?: boolean;
+  /**
+   * Human-friendly label from the backend approval payload. Populated when the
+   * tool has a JSON catalog `title`. Frontend falls back to tool.name via displayLabel().
+   */
+  displayName?: string;
 }
 
 /** ToolCall with optional chain-approval extensions. */
