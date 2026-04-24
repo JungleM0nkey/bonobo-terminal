@@ -42,7 +42,7 @@ describe("conversationArchiver", () => {
         0,
       );
 
-      await archiveConversation(CONV_ID, "My Deploy Session");
+      await archiveConversation(CONV_ID, "My Deploy Session", { summaryTimeoutMs: 0 });
 
       expect(saveCalls).toHaveLength(1);
       const saved = saveCalls[0];
@@ -68,7 +68,7 @@ describe("conversationArchiver", () => {
       const state = getSessionState(CONV_ID, "/home/user");
       state.setTask("Working on something important for the project");
 
-      await archiveConversation(CONV_ID);
+      await archiveConversation(CONV_ID, undefined, { summaryTimeoutMs: 0 });
 
       expect(saveCalls).toHaveLength(1);
       const saved = saveCalls[0];
@@ -83,7 +83,7 @@ describe("conversationArchiver", () => {
       // Fresh session with no actions -- serialize() returns ""
       getSessionState(CONV_ID, "/tmp");
 
-      await archiveConversation(CONV_ID);
+      await archiveConversation(CONV_ID, undefined, { summaryTimeoutMs: 0 });
 
       // memoryService.save should not be called
       expect(saveCalls).toHaveLength(0);
@@ -94,7 +94,7 @@ describe("conversationArchiver", () => {
       const state = getSessionState(CONV_ID, "/tmp");
       state.setTask("x");
 
-      await archiveConversation(CONV_ID);
+      await archiveConversation(CONV_ID, undefined, { summaryTimeoutMs: 0 });
 
       // "Current task: x" is 15 chars -- should be skipped
       expect(saveCalls).toHaveLength(0);
@@ -113,7 +113,7 @@ describe("conversationArchiver", () => {
       state.recordAction("run_command", { cmd: "ls -la" }, "files", 0);
 
       // Should NOT throw
-      await archiveConversation(CONV_ID, "Unreachable Session");
+      await archiveConversation(CONV_ID, "Unreachable Session", { summaryTimeoutMs: 0 });
     });
 
     it("does not throw when memoryService.save returns a server error", async () => {
@@ -126,7 +126,7 @@ describe("conversationArchiver", () => {
       state.recordAction("run_command", { cmd: "ls -la" }, "files", 0);
 
       // Should NOT throw
-      await archiveConversation(CONV_ID, "Error Session");
+      await archiveConversation(CONV_ID, "Error Session", { summaryTimeoutMs: 0 });
     });
   });
 
@@ -135,7 +135,7 @@ describe("conversationArchiver", () => {
       const state = getSessionState(CONV_ID, "/home/user");
       state.setTask("Timestamp validation task with enough content here");
 
-      await archiveConversation(CONV_ID, "Timestamp Test");
+      await archiveConversation(CONV_ID, "Timestamp Test", { summaryTimeoutMs: 0 });
 
       expect(saveCalls).toHaveLength(1);
       const saved = saveCalls[0];
