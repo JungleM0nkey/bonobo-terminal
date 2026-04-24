@@ -6,6 +6,8 @@ import { createLogger } from "../utils/logger.js";
 
 const log = createLogger("archiver");
 
+export const ARCHIVE_SUMMARY_TIMEOUT_MS = 5000;
+
 const ARCHIVE_SUMMARY_PROMPT =
   "Summarize this conversation session in 2-3 sentences. " +
   "Focus on: what was accomplished, key decisions made, files/services touched, " +
@@ -28,6 +30,7 @@ const ARCHIVE_SUMMARY_PROMPT =
 export async function archiveConversation(
   conversationId: string,
   title?: string,
+  { summaryTimeoutMs = ARCHIVE_SUMMARY_TIMEOUT_MS }: { summaryTimeoutMs?: number } = {},
 ): Promise<void> {
   try {
     const state = getSessionState(conversationId);
@@ -42,7 +45,7 @@ export async function archiveConversation(
     try {
       summary = await Promise.race([
         summarizeText(serialized, ARCHIVE_SUMMARY_PROMPT, 256),
-        new Promise<null>((r) => setTimeout(() => r(null), 5000)),
+        new Promise<null>((r) => setTimeout(() => r(null), summaryTimeoutMs)),
       ]);
     } catch {
       // Summarization failed — use raw content

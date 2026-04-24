@@ -35,3 +35,7 @@ playwright-report/
 claudedocs/
 .superpowers/
 src/.__mf__temp/
+
+# TypeScript incremental build info
+.tsbuildinfo
+**/.tsbuildinfo

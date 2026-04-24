@@ -11,10 +11,27 @@ const log = createLogger("port-guard");
 
 /** Max time to wait for the port to become free after killing a stale process.
  *  Must exceed worst-case NVIDIA GPU memory release time (3-10s). */
-const PORT_FREE_TIMEOUT_MS = 10_000;
-const PORT_FREE_POLL_MS = 200;
+export const PORT_FREE_TIMEOUT_MS = 10_000;
+export const PORT_FREE_POLL_MS = 200;
 /** Grace period between SIGTERM and SIGKILL for GPU memory cleanup (ms). */
-const KILL_GRACE_MS = 6000;
+export const KILL_GRACE_MS = 6000;
+
+/** Options for tuning killByPort timing (injected by tests). */
+export interface KillByPortOptions {
+  /** Grace period between SIGTERM and SIGKILL, in ms. Default 6000. */
+  graceMs?: number;
+}
+
+/** Options for tuning waitForPortFree timing (injected by tests). */
+export interface WaitForPortFreeOptions {
+  /** Poll interval in ms. Default 200. */
+  pollMs?: number;
+  /** Overall timeout in ms. Default 10000. */
+  timeoutMs?: number;
+}
+
+/** Options for ensurePortFree — intersection of kill + wait options. */
+export type EnsurePortFreeOptions = KillByPortOptions & WaitForPortFreeOptions;
 
 /** Check if a llama-server is responding on the given port (HTTP /health probe). */
 export async function isLlamaPortActive(port: number): Promise<boolean> {
@@ -71,7 +88,10 @@ export async function findPidsOnPort(port: number): Promise<number[]> {
  * Find and kill all processes listening on the given TCP port.
  * Returns the first PID that was killed, or null if nothing was found.
  */
-export async function killByPort(port: number): Promise<number | null> {
+export async function killByPort(
+  port: number,
+  { graceMs = KILL_GRACE_MS }: KillByPortOptions = {},
+): Promise<number | null> {
   const pids = await findPidsOnPort(port);
   if (pids.length === 0) return null;
 
@@ -82,7 +102,7 @@ export async function killByPort(port: number): Promise<number | null> {
   }
 
   // Grace period for GPU memory cleanup, then SIGKILL survivors
-  await new Promise<void>((r) => setTimeout(r, KILL_GRACE_MS));
+  await new Promise<void>((r) => setTimeout(r, graceMs));
   for (const p of pids) {
     try {
       process.kill(p, 0); // test if alive
@@ -98,11 +118,17 @@ export async function killByPort(port: number): Promise<number | null> {
  * Wait until the port is free, polling every PORT_FREE_POLL_MS.
  * Throws if the port is still in use after PORT_FREE_TIMEOUT_MS.
  */
-export async function waitForPortFree(port: number): Promise<void> {
-  const deadline = Date.now() + PORT_FREE_TIMEOUT_MS;
+export async function waitForPortFree(
+  port: number,
+  {
+    pollMs = PORT_FREE_POLL_MS,
+    timeoutMs = PORT_FREE_TIMEOUT_MS,
+  }: WaitForPortFreeOptions = {},
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (!(await isLlamaPortActive(port))) return;
-    await new Promise<void>((r) => setTimeout(r, PORT_FREE_POLL_MS));
+    await new Promise<void>((r) => setTimeout(r, pollMs));
   }
   throw new Error(
     `Port ${port} still in use after killing stale process — cannot start`,
@@ -113,16 +139,19 @@ export async function waitForPortFree(port: number): Promise<void> {
  * Ensure the port is free before spawning. If a stale process is detected,
  * kill it and wait for the port to become available.
  */
-export async function ensurePortFree(port: number): Promise<boolean> {
+export async function ensurePortFree(
+  port: number,
+  { graceMs, pollMs, timeoutMs }: EnsurePortFreeOptions = {},
+): Promise<boolean> {
   if (!(await isLlamaPortActive(port))) return false;
 
   // Something is on our port that we didn't spawn
   log.warn(`port ${port} is in use — cleaning up stale process`);
-  const killed = await killByPort(port);
+  const killed = await killByPort(port, { graceMs });
   if (killed != null) {
     log.info(`killed stale PID ${killed}, waiting for port to free`);
   }
-  await waitForPortFree(port);
+  await waitForPortFree(port, { pollMs, timeoutMs });
   log.info(`port ${port} is now free`);
   return true;
 }
