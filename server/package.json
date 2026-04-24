@@ -16,6 +16,7 @@
     "bench:xml": "bun run src/benchmarks/toolmode-benchmark.ts --mode=xml"
   },
   "dependencies": {
+    "@bonobo/shared-schemas": "workspace:*",
     "@codemirror/state": "^6.6.0",
     "@codemirror/view": "^6.41.0",
     "@huggingface/gguf": "^0.4.2",
