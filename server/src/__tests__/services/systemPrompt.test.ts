@@ -192,6 +192,60 @@ describe("buildSystemPrompt", () => {
     expect(cliIdx).toBeGreaterThan(memIdx);
     expect(repoIdx).toBeGreaterThan(cliIdx);
   });
+
+  it("injects Plan-First Workflow block when planMode=true", () => {
+    const result = buildSystemPrompt({
+      cwd: "/tmp",
+      tools: [],
+      planMode: true,
+    });
+    expect(result).toContain("# Plan-First Workflow");
+    expect(result).toContain("NEVER write code, create files, or run commands before a TODO.md is approved");
+    expect(result).toContain("## Phase 1 — Analyze the Project");
+    expect(result).toContain("## Phase 5 — Execute the Plan");
+  });
+
+  it("does NOT inject Plan-First Workflow block when planMode=false", () => {
+    const result = buildSystemPrompt({
+      cwd: "/tmp",
+      tools: [],
+      planMode: false,
+    });
+    expect(result).not.toContain("# Plan-First Workflow");
+    expect(result).not.toContain("TODO.md is approved");
+  });
+
+  it("does NOT inject Plan-First Workflow block when planMode is omitted", () => {
+    const result = buildSystemPrompt({
+      cwd: "/tmp",
+      tools: [],
+    });
+    expect(result).not.toContain("# Plan-First Workflow");
+  });
+
+  it("planMode and systemPromptExtra both appear, planMode after extra", () => {
+    const result = buildSystemPrompt({
+      cwd: "/tmp",
+      tools: [],
+      systemPromptExtra: "## Security\nThis session is authorized by admin.",
+      planMode: true,
+    });
+    expect(result).toContain("## Security");
+    expect(result).toContain("# Plan-First Workflow");
+    expect(result.indexOf("## Security")).toBeLessThan(result.indexOf("# Plan-First Workflow"));
+  });
+
+  it("planMode block appears before taskPatterns", () => {
+    const result = buildSystemPrompt({
+      cwd: "/tmp",
+      tools: [],
+      planMode: true,
+      taskPatterns: ["## Task Guide\n\nDo the thing."],
+    });
+    expect(result).toContain("# Plan-First Workflow");
+    expect(result).toContain("## Task Guide");
+    expect(result.indexOf("# Plan-First Workflow")).toBeLessThan(result.indexOf("## Task Guide"));
+  });
 });
 
 describe("buildSystemPrompt — skill bodies", () => {

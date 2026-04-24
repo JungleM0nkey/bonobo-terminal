@@ -1,5 +1,6 @@
 import type { ToolDefinition } from "../types/index.js";
 import { platform, release } from "os";
+import { PLAN_FIRST_PROMPT } from "../config/planFirstPrompt.js";
 
 interface SystemPromptOpts {
   cwd: string;
@@ -23,6 +24,8 @@ interface SystemPromptOpts {
   skillBodies?: string[];
   /** Preset-specific extra system prompt text (e.g. security authorization context). */
   systemPromptExtra?: string;
+  /** When true, inject the Plan-First Workflow instruction block. */
+  planMode?: boolean;
 }
 
 /**
@@ -140,6 +143,10 @@ ${TOOL_GUIDELINES}`;
 
   if (opts.systemPromptExtra) {
     parts.push(`\n${opts.systemPromptExtra}`);
+  }
+
+  if (opts.planMode) {
+    parts.push(`\n${PLAN_FIRST_PROMPT}`);
   }
 
   if (opts.taskPatterns?.length) {
