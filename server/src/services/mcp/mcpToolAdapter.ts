@@ -1,6 +1,8 @@
 import type { ToolDefinition } from "../../types/index.js";
 import { mcpClient } from "./mcpClient.js";
 import type { McpToolInfo } from "./mcpClient.js";
+import { mcpAnnotationTier } from "./mcpAnnotationTier.js";
+import { MCP_UNKNOWN_DEFAULT_TIER } from "../tools/commandRisk.js";
 
 // ---------------------------------------------------------------------------
 // Dynamic MCP tool injection
@@ -48,15 +50,18 @@ function compactSchema(schema: Record<string, unknown>): Record<string, unknown>
  * Applies description truncation and schema compaction to reduce token overhead.
  */
 function mcpToolToDefinition(tool: McpToolInfo): ToolDefinition {
+  const trusted = mcpClient.isServerTrusted(tool.serverName);
+  const tier = mcpAnnotationTier(tool.annotations, trusted) ?? MCP_UNKNOWN_DEFAULT_TIER;
   return {
     name: "mcp_" + tool.qualifiedName.replace(/\./g, "_"), // e.g., "mcp_crawl4ai_md"
+    title: tool.title,                              // populated when MCP server provides it
     description: truncateDescription(tool.description ?? `MCP tool: ${tool.qualifiedName}`),
     parameters: compactSchema(tool.inputSchema),
-    // Display tier mirrors the runtime default in commandRisk for unknown MCP tools.
-    // Runtime authority is commandRisk.getRiskTier(); this stamp surfaces in the
-    // toolbox UI EnrichedTool payload only.
-    // TODO(P1): replace with annotation-derived tier (mcpAnnotationTier).
-    riskTier: "execute",
+    riskTier: tier,                                 // annotation-derived (was hardcoded "execute" — P2's TODO(P1))
+    annotations: tool.annotations,                  // flows through for ToolRow badges
+    // Display tier mirrors commandRisk.getRiskTier resolution. Annotations flow
+    // through for UI badges; the runtime tier is computed by mcpAnnotationTier
+    // (see services/mcp/mcpAnnotationTier.ts).
   };
 }
 

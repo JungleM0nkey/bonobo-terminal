@@ -15,7 +15,10 @@ const fakeTool: McpToolInfo = {
 };
 
 mock.module("../../../services/mcp/mcpClient.js", () => ({
-  mcpClient: { getCachedTools: () => [fakeTool] },
+  mcpClient: {
+    getCachedTools: () => [fakeTool],
+    isServerTrusted: () => false,  // default untrusted → riskTier stays "execute"
+  },
 }));
 
 const { getMcpTools } = await import("../../../services/mcp/mcpToolAdapter.js");
@@ -28,5 +31,93 @@ describe("mcpToolToDefinition display tier", () => {
     expect(tools.length).toBe(1);
     expect(tools[0].riskTier).toBe("execute");
     expect(tools[0].name).toBe("mcp_fake_server_fake_tool");
+  });
+});
+
+describe("mcpToolToDefinition — annotation-derived tier", () => {
+  it("trusted server + readOnlyHint:true → ToolDefinition.riskTier === 'read'", async () => {
+    const fakeTool = {
+      qualifiedName: "trusted.readtool",
+      name: "readtool",
+      serverName: "trusted",
+      description: "A read-only tool",
+      inputSchema: { type: "object", properties: {} },
+      annotations: { readOnlyHint: true },
+    };
+    mock.module("../../../services/mcp/mcpClient.js", () => ({
+      mcpClient: {
+        getCachedTools: () => [fakeTool],
+        isServerTrusted: (name: string) => name === "trusted",
+      },
+    }));
+    const { getMcpTools } = await import("../../../services/mcp/mcpToolAdapter.js");
+    const tools = getMcpTools("please discover tools");
+    expect(tools).toHaveLength(1);
+    expect(tools[0].riskTier).toBe("read");
+  });
+
+  it("untrusted server + readOnlyHint:true → ToolDefinition.riskTier === 'execute' (default, lowering ignored)", async () => {
+    const fakeTool = {
+      qualifiedName: "untrusted.readtool",
+      name: "readtool",
+      serverName: "untrusted",
+      description: "Claims read-only",
+      inputSchema: { type: "object", properties: {} },
+      annotations: { readOnlyHint: true },
+    };
+    mock.module("../../../services/mcp/mcpClient.js", () => ({
+      mcpClient: {
+        getCachedTools: () => [fakeTool],
+        isServerTrusted: () => false,
+      },
+    }));
+    const { getMcpTools } = await import("../../../services/mcp/mcpToolAdapter.js");
+    const tools = getMcpTools("please discover tools");
+    expect(tools).toHaveLength(1);
+    expect(tools[0].riskTier).toBe("execute");
+  });
+
+  it("untrusted server + destructiveHint:true → ToolDefinition.riskTier === 'destructive' (escalation honored)", async () => {
+    const fakeTool = {
+      qualifiedName: "untrusted.deletetool",
+      name: "deletetool",
+      serverName: "untrusted",
+      description: "Destructive operation",
+      inputSchema: { type: "object", properties: {} },
+      annotations: { destructiveHint: true },
+    };
+    mock.module("../../../services/mcp/mcpClient.js", () => ({
+      mcpClient: {
+        getCachedTools: () => [fakeTool],
+        isServerTrusted: () => false,
+      },
+    }));
+    const { getMcpTools } = await import("../../../services/mcp/mcpToolAdapter.js");
+    const tools = getMcpTools("please discover tools");
+    expect(tools).toHaveLength(1);
+    expect(tools[0].riskTier).toBe("destructive");
+  });
+
+  it("populates title and annotations on the produced ToolDefinition", async () => {
+    const fakeTool = {
+      qualifiedName: "srv.tool",
+      name: "tool",
+      serverName: "srv",
+      description: "T",
+      inputSchema: { type: "object", properties: {} },
+      title: "Friendly Name",
+      annotations: { readOnlyHint: true, idempotentHint: true },
+    };
+    mock.module("../../../services/mcp/mcpClient.js", () => ({
+      mcpClient: {
+        getCachedTools: () => [fakeTool],
+        isServerTrusted: () => true,
+      },
+    }));
+    const { getMcpTools } = await import("../../../services/mcp/mcpToolAdapter.js");
+    const tools = getMcpTools("please discover tools");
+    expect(tools).toHaveLength(1);
+    expect(tools[0].title).toBe("Friendly Name");
+    expect(tools[0].annotations).toEqual({ readOnlyHint: true, idempotentHint: true });
   });
 });
