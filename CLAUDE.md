@@ -27,7 +27,12 @@ cd server && bun test
 # Run a single test file
 cd server && bun test src/__tests__/config/modelPresets.test.ts
 
-# Run live HF integration tests (hit real HuggingFace; fail loudly if HF_TOKEN unset)
+# Inner-loop scripts (added 2026-04-24)
+cd server && bun run test:fast        # bun test --bail (stops on first failure)
+cd server && bun run test:watch       # bun test --watch
+cd server && bun run test:changed     # tests whose files appear in `git diff`
+
+# Run live integration tests (real HuggingFace + melmbox Ollama; fail loudly if unreachable)
 cd server && bun run test:live
 
 # Run shared-schema tests (Zod round-trip against live HF fixtures)
@@ -410,7 +415,7 @@ Use at the **start of any codebase exploration**. Best for semantic queries, NOT
 - **Auth**: All API/WS requests require `Authorization: Bearer <token>`. Token is in `server/.auth-token`.
 - **No emojis** in LLM output — enforced in system prompt.
 - **SSE event types**: `tools`, `content`, `content_rollback`, `thinking`, `tool_calls`, `tool_call_delta`, `tool_result`, `tool_executing`, `usage`, `fallback`, `rate_limit`, `auth_error`, `error`, `[DONE]`. `tool_call_delta` carries the live in-flight value of an authored-content arg (write_file/exec_script/exec_tool_chain) so the frontend can render it as it streams.
-- **Test naming**: `*.test.ts` = deterministic unit tests; runs every `bun test`. `*.live.ts` = tag-gated integration tests that hit real external services (HF, etc.); run via `bun run test:live`; must throw loudly (`beforeAll` guard) if required env vars are missing — no silent early-return. The `.live.` infix evades Bun 1.3.10's `.test.` / `.spec.` auto-discovery.
+- **Test naming**: `*.test.ts` = deterministic unit tests; runs every `bun test`; each suite must complete in <1s or inject its timers via an exported constant + optional param (see `portGuard.ts`, `conversationArchiver.ts` for the pattern — Bun 1.3.10 has no `useFakeTimers`). `*.live.ts` = tag-gated integration tests that hit real external services (HF, melmbox Ollama); run via `bun run test:live` (globs `./src/__tests__/**/*.live.ts`); must throw loudly (`beforeAll` guard) if required env vars or services are unreachable — no silent early-return. The `.live.` infix evades Bun 1.3.10's `.test.` / `.spec.` auto-discovery. Current live files: `modelPortal.live.ts`, `summarizerService.live.ts`.
 - **Shape validation** (modelPortal only today): HTTP trust boundaries use `.parse()` / `.safeParse` on Zod schemas from `@bonobo/shared-schemas`. Backend: `jsonValidated(c, schema, body)` helper for egress + `.parse()` in service functions for ingress. Frontend: `withHint(res, schema)` via `.safeParse`. On drift, `<ShapeDriftBanner>` surfaces a dev-facing banner; silent swallow is forbidden. Pattern extends to other routes in future work. See `shared/README.md`.
 
 ## Known Issues
