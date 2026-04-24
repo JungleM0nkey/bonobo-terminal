@@ -69,4 +69,13 @@ describe("computeBundleHash", () => {
 
     await rm(outsideTarget, { recursive: true, force: true });
   });
+
+  it("throws when total bundle size exceeds SKILL_BUNDLE_MAX_BYTES", async () => {
+    const { SKILL_BUNDLE_MAX_BYTES } = await import("../../../services/skills/skillTypes.js");
+    await writeFile(join(dir, "SKILL.md"), "x");
+    // Write a file that by itself exceeds the cap
+    const big = Buffer.alloc(SKILL_BUNDLE_MAX_BYTES + 1, 0x42);
+    await writeFile(join(dir, "big.bin"), big);
+    await expect(computeBundleHash(dir)).rejects.toThrow(/exceeds SKILL_BUNDLE_MAX_BYTES/);
+  });
 });
