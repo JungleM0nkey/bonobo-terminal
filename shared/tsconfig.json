@@ -5,7 +5,6 @@
     "lib": ["ES2023"],
     "module": "ESNext",
     "moduleResolution": "bundler",
-    "types": ["bun"],
     "rootDir": "."
   },
   "include": ["./**/*.ts"],
