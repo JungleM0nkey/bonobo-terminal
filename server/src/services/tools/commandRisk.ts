@@ -227,7 +227,9 @@ export function getRiskTier(
 /**
  * Check if a tool needs user approval before execution.
  * When args are provided, safe commands (like `ls`) can be auto-approved.
- * Unknown tools default to read tier (auto-approved, e.g. MCP tools).
+ * Unknown built-in tools default to read tier (auto-approved). Unknown MCP
+ * tools (any `mcp_*` name not in RISK_TIERS) require approval — see
+ * MCP_UNKNOWN_DEFAULT_TIER. The function body is the source of truth.
  */
 export function needsApproval(toolName: string, args?: Record<string, unknown>): boolean {
   // Unknown MCP tools require approval — see MCP_UNKNOWN_DEFAULT_TIER. This
