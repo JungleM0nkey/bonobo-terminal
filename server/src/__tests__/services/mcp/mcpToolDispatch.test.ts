@@ -10,11 +10,11 @@ import type { ToolCall } from "../../../types/index.js";
 // dependencies that are exclusively used by mcpToolDispatch.
 // ---------------------------------------------------------------------------
 
-// Mock sandbox.runAsUser — used by ytdlpFallback
+// Mock runAsUser — used by ytdlpFallback
 const mockRunAsUser = mock(() =>
   Promise.resolve({ stdout: "", stderr: "", exitCode: 0 }),
 );
-mock.module("../../../services/tools/sandbox.js", () => ({ runAsUser: mockRunAsUser }));
+mock.module("../../../services/tools/runAsUser.js", () => ({ runAsUser: mockRunAsUser }));
 
 // Mock mcpClient — used by tryMcpTool
 const mockGetCachedTools = mock(() => [] as any[]);

@@ -28,7 +28,7 @@ import {
   readProjectFileContent,
   getProjectsForConversation,
 } from "../services/stores/projectStore.js";
-import { runAsUser } from "../services/tools/sandbox.js";
+import { runShell } from "../services/tools/runAsUser.js";
 import { extToLanguage } from "../config/languageMap.js";
 import { existsSync, mkdirSync, readdirSync } from "fs";
 import { extname, relative, basename, resolve } from "path";
@@ -275,7 +275,7 @@ projectRoutes.post("/projects/:id/scripts/:scriptId/run", async (c) => {
   if (!script || script.projectId !== project.id) return c.json({ error: "Script not found" }, 404);
 
   try {
-    const result = await runAsUser(script.content, { cwd: project.cwd, timeout: 120_000 });
+    const result = await runShell(script.content, { cwd: project.cwd, timeout: 120_000 });
     const exitCode = result.exitCode ?? 0;
     updateScriptRun(script.id, exitCode);
     return c.json({
