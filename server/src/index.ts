@@ -30,6 +30,8 @@ import { projectRoutes } from "./routes/projects.js";
 import { bonoboUiRoutes } from "./routes/bonoboUi.js";
 import { profilesRoutes } from "./routes/profiles.js";
 import { toolboxRoutes } from "./routes/toolbox.js";
+import { skillsRoutes } from "./routes/skills.js";
+import { initSkillSubsystem } from "./services/skills/skillBootstrap.js";
 import { llamaManager } from "./services/llama/llamaManager.js";
 import { ikLlamaUpdater } from "./services/llama/ikLlamaUpdater.js";
 import { downloadManager } from "./services/downloadManager.js";
@@ -135,6 +137,11 @@ initLocalSummarizer().catch((err) =>
   log.warn(`local summarizer init failed: ${err}`),
 );
 
+// Skill subsystem (SKILL.md loader + Qdrant import registry) — fire-and-forget
+initSkillSubsystem().catch((err) => {
+  console.error("skill subsystem init error (already caught internally):", err);
+});
+
 // Load SSH host aliases from ~/.ssh/config for dynamic tool triggers
 initSshHostTriggers().catch((err) =>
   log.warn(`SSH host trigger init failed: ${err}`),
@@ -225,6 +232,7 @@ app.route("/api", projectRoutes);
 app.route("/api", bonoboUiRoutes);
 app.route("/api", profilesRoutes);
 app.route("/api", toolboxRoutes);
+app.route("/api", skillsRoutes);
 
 // Serve frontend static files in production (Docker build copies dist → server/public)
 app.use("/*", serveStatic({ root: "./public" }));
