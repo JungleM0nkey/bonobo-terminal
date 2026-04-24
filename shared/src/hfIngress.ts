@@ -83,9 +83,19 @@ export type HFRepoInfo = z.infer<typeof HFRepoInfoSchema>;
  *
  * Server source: server/src/services/modelPortal.ts:HFTreeRow
  */
+/**
+ * NOTE: HF's tree endpoint actually returns `{ oid, size, pointerSize }` for
+ * an LFS-backed file — NOT `{ sha256 }`. The sha256 digest is usually encoded
+ * in the `oid` field for LFS pointers (`sha256:<hex>` or just the hex). The
+ * server's internal `HFTreeRow` interface currently mislabels this field as
+ * `sha256`, producing `lfs.oid` on the wire but typing it as `lfs.sha256` —
+ * a latent shape-drift bug this roadmap's Cluster C is designed to surface.
+ *
+ * Ingress here matches REALITY, not the server's declared interface.
+ */
 export const HFTreeLfsSchema = z
   .object({
-    sha256: z.string(),
+    oid: z.string(),
     size: z.number(),
     pointerSize: z.number().optional(),
   })
