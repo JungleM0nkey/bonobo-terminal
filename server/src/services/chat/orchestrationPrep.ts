@@ -44,6 +44,8 @@ import {
   buildMemoryContextSection,
 } from "../contextBuilders.js";
 import { getMatchedPatterns } from "../../config/taskPatterns.js";
+import { enforceGuidanceBudget } from "../guidance/budget.js";
+import { getSkillRetriever, getSkillSubsystemAvailable } from "../skills/skillBootstrap.js";
 import { expandSearchQueries, formatQueryHints } from "../queryExpander.js";
 import type { ModelPreset } from "../../config/modelPresets.js";
 import type { ChatMessage, ToolDefinition, ContentPart } from "../../types/index.js";
@@ -493,11 +495,24 @@ export async function prepareOrchestration(
   const { sshContext, terminalContext } = gatherConditionalContext(message, conversationId);
   const memoryContext = await buildMemoryContextSection(message);
 
-  // --- Task patterns + query expansion ---
-  const patternResult = await getMatchedPatterns(message, toolSelectionMeta.triggersFired);
+  // --- Task patterns + skill retrieval (parallel) + query expansion ---
+  const [patternResult, skillBodies] = await Promise.all([
+    getMatchedPatterns(message, toolSelectionMeta.triggersFired),
+    getSkillSubsystemAvailable()
+      ? getSkillRetriever().retrieve(message).catch((err) => {
+          log.warn(`skill retrieval error: ${String(err)}`);
+          return [] as string[];
+        })
+      : Promise.resolve([] as string[]),
+  ]);
   if (patternResult.ids.length > 0) {
     log.info(`Task patterns matched: ${patternResult.ids.join(", ")}`);
   }
+
+  const { taskPatternSection, skillSection } = enforceGuidanceBudget(
+    patternResult.prompts,
+    skillBodies,
+  );
 
   // --- Build system prompt ---
   const nativeTools = await useNativeToolCalling(preset);
@@ -516,7 +531,8 @@ export async function prepareOrchestration(
     memoryContext,
     cliToolContext: cliToolContext || undefined,
     uploadedImagePath: params.uploadedImagePath,
-    taskPatterns: patternResult.prompts.length > 0 ? patternResult.prompts : undefined,
+    taskPatterns: taskPatternSection.length > 0 ? taskPatternSection : undefined,
+    skillBodies: skillSection.length > 0 ? skillSection : undefined,
     systemPromptExtra: preset?.systemPromptExtra,
   });
 
