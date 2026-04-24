@@ -1,5 +1,5 @@
 import React, { memo, useMemo } from "react";
-import { Paper, Group, Text, ThemeIcon, Box, Image, Stack, Badge, Button } from "@bonobo/ui";
+import { Paper, Group, Text, ThemeIcon, Box, Image, Stack, Badge, Button, Alert } from "@bonobo/ui";
 import { IconUser } from "@tabler/icons-react";
 import { StreamingMarkdown } from "./StreamingMarkdown";
 import { ThinkingBlock } from "./ThinkingBlock";
@@ -275,6 +275,11 @@ export const ChatMessage = memo(function ChatMessage({ message, isStreaming = fa
                           {pa.toolCall.name}
                         </span>
                       </Group>
+                    )}
+                    {pa.toolCall.riskTier === "destructive" && (
+                      <Alert color="red" variant="light" className={classes.destructiveWarning}>
+                        This tool reports itself as <strong>destructive</strong> — it may permanently delete or overwrite data. Review the arguments carefully before approving.
+                      </Alert>
                     )}
                     <ToolCallInline
                       toolCall={pa.toolCall}

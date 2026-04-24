@@ -126,3 +126,7 @@
   font-size: 10px;
   color: var(--bonobo-color-dimmed);
 }
+
+.destructiveWarning {
+  margin-bottom: var(--bonobo-space-3, 12px);
+}
