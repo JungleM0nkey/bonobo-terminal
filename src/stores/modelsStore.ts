@@ -1,5 +1,11 @@
 import { create } from "zustand";
-import type { DownloadProgress, HFSearchResult, InstalledModel, TokenHint, UpdateStatus } from "../types/modelPortal.js";
+import type {
+  DownloadProgress,
+  HFSearchResult,
+  InstalledModel,
+  TokenHint,
+  UpdateStatus,
+} from "@bonobo/shared-schemas";
 import {
   apiCancelDownload,
   apiCheckUpdates,
@@ -11,6 +17,7 @@ import {
   apiSearch,
   apiStreamProgress,
   apiStartDownload,
+  PortalError,
 } from "../services/modelPortalApi.js";
 
 // ---------------------------------------------------------------------------
@@ -35,6 +42,38 @@ function findMmprojSibling(
 // serialization issues with AbortController.
 // ---------------------------------------------------------------------------
 const sseCtrls = new Map<string, AbortController>();
+
+// ---------------------------------------------------------------------------
+// PortalError → store-side reaction. Every action's catch block routes the
+// error here so we have a single place that decides: (a) is this a shape
+// drift? surface the banner; (b) does it carry a tokenHint? open the prompt.
+// Legacy plain Error values fall through with the tokenHint-compat read kept
+// intact so the migration doesn't regress any flow.
+// ---------------------------------------------------------------------------
+type PortalErrorSink = {
+  openTokenPrompt: (reason: TokenHint) => void;
+  setShapeDrift: (detail: { endpoint: string; detail: string }) => void;
+};
+
+function routePortalError(err: unknown, sink: PortalErrorSink): void {
+  if (err instanceof PortalError) {
+    if (err.kind === "shape-drift") {
+      sink.setShapeDrift({ endpoint: err.endpoint, detail: err.detail });
+      return;
+    }
+    if (err.tokenHint) {
+      sink.openTokenPrompt(err.tokenHint);
+      return;
+    }
+    // http-error / network / unknown — intentionally silent; each caller
+    // already console.error's before reaching here.
+    return;
+  }
+  // Legacy compat: plain Error with `.tokenHint` attached (pre-PortalError
+  // call sites). Preserves existing behaviour until those sites are gone.
+  const hint = (err as { tokenHint?: TokenHint }).tokenHint;
+  if (hint) sink.openTokenPrompt(hint);
+}
 
 // ---------------------------------------------------------------------------
 // Store interface
@@ -96,6 +135,15 @@ export interface ModelsStore {
   } | null;
   resolveMmprojPrompt: (include: boolean) => Promise<void>;
   dismissMmprojPrompt: () => void;
+
+  // Backend-emits-a-shape-we-didn't-expect — surfaced via `PortalError`
+  // thrown out of any of the apiXXX calls above. Set from every catch block
+  // in this store; read by `<ShapeDriftBanner>` at the top of the Models
+  // panel. Dismiss-only — the banner explicitly DOES NOT auto-clear, since
+  // the drift is a developer-facing warning and silent retry would mask the
+  // underlying contract violation.
+  shapeDriftError: { endpoint: string; detail: string } | null;
+  clearShapeDriftError: () => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -127,9 +175,10 @@ export const useModelsStore = create<ModelsStore>()((set, get) => ({
       set({ searchResults: data });
     } catch (err) {
       console.error("[modelsStore] search error:", err);
-      // Surface token hint from the thrown error if present
-      const hint = (err as { tokenHint?: TokenHint }).tokenHint;
-      if (hint) get().openTokenPrompt(hint);
+      routePortalError(err, {
+        openTokenPrompt: get().openTokenPrompt,
+        setShapeDrift: (d) => set({ shapeDriftError: d }),
+      });
     } finally {
       set({ searchLoading: false });
     }
@@ -149,8 +198,10 @@ export const useModelsStore = create<ModelsStore>()((set, get) => ({
       set({ installed: data });
     } catch (err) {
       console.error("[modelsStore] loadInstalled error:", err);
-      const hint = (err as { tokenHint?: TokenHint }).tokenHint;
-      if (hint) get().openTokenPrompt(hint);
+      routePortalError(err, {
+        openTokenPrompt: get().openTokenPrompt,
+        setShapeDrift: (d) => set({ shapeDriftError: d }),
+      });
     } finally {
       set({ installedLoading: false });
     }
@@ -168,8 +219,10 @@ export const useModelsStore = create<ModelsStore>()((set, get) => ({
       }));
     } catch (err) {
       console.error("[modelsStore] removeInstalled error:", err);
-      const hint = (err as { tokenHint?: TokenHint }).tokenHint;
-      if (hint) get().openTokenPrompt(hint);
+      routePortalError(err, {
+        openTokenPrompt: get().openTokenPrompt,
+        setShapeDrift: (d) => set({ shapeDriftError: d }),
+      });
     }
   },
 
@@ -186,8 +239,10 @@ export const useModelsStore = create<ModelsStore>()((set, get) => ({
       set({ updates: data });
     } catch (err) {
       console.error("[modelsStore] loadUpdatesCached error:", err);
-      const hint = (err as { tokenHint?: TokenHint }).tokenHint;
-      if (hint) get().openTokenPrompt(hint);
+      routePortalError(err, {
+        openTokenPrompt: get().openTokenPrompt,
+        setShapeDrift: (d) => set({ shapeDriftError: d }),
+      });
     }
   },
 
@@ -198,8 +253,10 @@ export const useModelsStore = create<ModelsStore>()((set, get) => ({
       set({ updates: data, lastUpdateCheckAt: Date.now() });
     } catch (err) {
       console.error("[modelsStore] runUpdateCheck error:", err);
-      const hint = (err as { tokenHint?: TokenHint }).tokenHint;
-      if (hint) get().openTokenPrompt(hint);
+      routePortalError(err, {
+        openTokenPrompt: get().openTokenPrompt,
+        setShapeDrift: (d) => set({ shapeDriftError: d }),
+      });
     }
   },
 
@@ -332,8 +389,10 @@ export const useModelsStore = create<ModelsStore>()((set, get) => ({
       return bundleId;
     } catch (err) {
       console.error("[modelsStore] startDownload error:", err);
-      const hint = (err as { tokenHint?: TokenHint }).tokenHint;
-      if (hint) get().openTokenPrompt(hint);
+      routePortalError(err, {
+        openTokenPrompt: get().openTokenPrompt,
+        setShapeDrift: (d) => set({ shapeDriftError: d }),
+      });
       return null;
     }
   },
@@ -385,8 +444,10 @@ export const useModelsStore = create<ModelsStore>()((set, get) => ({
       }
     } catch (err) {
       console.error("[modelsStore] scanOrphans error:", err);
-      const hint = (err as { tokenHint?: TokenHint }).tokenHint;
-      if (hint) get().openTokenPrompt(hint);
+      routePortalError(err, {
+        openTokenPrompt: get().openTokenPrompt,
+        setShapeDrift: (d) => set({ shapeDriftError: d }),
+      });
     } finally {
       set({ scanningOrphans: false });
     }
@@ -417,4 +478,14 @@ export const useModelsStore = create<ModelsStore>()((set, get) => ({
   },
 
   dismissMmprojPrompt: () => set({ pendingMmprojPrompt: null }),
+
+  // -------------------------------------------------------------------------
+  // Schema-drift surface — set by `routePortalError` when any apiXXX call
+  // throws `PortalError{kind:"shape-drift"}`. Cleared only when the user
+  // dismisses the `<ShapeDriftBanner>`. Left persistent on purpose: drift is
+  // a developer-facing signal that the server and frontend schemas are out
+  // of sync; silently retrying is the bug this roadmap exists to prevent.
+  // -------------------------------------------------------------------------
+  shapeDriftError: null,
+  clearShapeDriftError: () => set({ shapeDriftError: null }),
 }));

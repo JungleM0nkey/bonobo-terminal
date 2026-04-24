@@ -5,6 +5,7 @@ import { InstalledTab } from "./InstalledTab.js";
 import { UpdatesTab } from "./UpdatesTab.js";
 import { HFTokenPrompt } from "./components/HFTokenPrompt.js";
 import { MmprojPrompt } from "./components/MmprojPrompt.js";
+import { ShapeDriftBanner } from "./components/ShapeDriftBanner.js";
 import { useModelsStore } from "../../stores/modelsStore.js";
 import { useModelDownloads } from "./hooks/useModelDownloads.js";
 import classes from "./ModelsPage.module.css";
@@ -22,6 +23,7 @@ export function ModelsPage() {
   return (
     <div className={classes.page}>
       <PageHeader title="Models" />
+      <ShapeDriftBanner />
       <Tabs
         value={tab}
         onChange={(v) => setTab(v)}

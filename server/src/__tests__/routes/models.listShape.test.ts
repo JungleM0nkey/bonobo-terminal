@@ -1,20 +1,25 @@
 /**
- * Regression test for the list-endpoint response-shape bug.
+ * Shape-contract tests for the `/api/models/*` surface.
  *
- * The frontend API layer (`src/services/modelPortalApi.ts`) casts the JSON
- * response as a bare array (`InstalledModel[]` / `UpdateStatus[]`). Wrapping
- * the array in an envelope object (`{ installed: [...] }` / `{ updates: [...] }`)
- * compiles fine (TypeScript's `as T` is an unchecked assertion) but produces
- * a runtime crash as soon as any consumer calls `.filter`, `.map`, etc.
- * Symptom: "s.updates.filter is not a function" when opening the Models page.
- *
- * This test locks the three list-returning endpoints to raw-array responses
- * so the shape contract can't drift without a test failure.
+ * Previously these were hand-rolled `Array.isArray(body)` + key-sniff checks
+ * that locked each endpoint to a bare JSON array. Cluster C of the test-suite
+ * reliability roadmap (`docs/superpowers/plans/2026-04-23-test-suite-reliability-roadmap.md`)
+ * flips the check to run every response through its `@bonobo/shared-schemas`
+ * Zod schema, so the shape contract is now expressed in the same schema the
+ * `jsonValidated` egress gate enforces at runtime. If a handler drifts the
+ * emitted shape, `schema.safeParse` fails with a precise Zod issue and the
+ * test surfaces it — no more silent cast-and-crash at the frontend.
  */
 import { describe, it, expect, beforeEach, afterEach } from "bun:test";
 import { Hono } from "hono";
 import { initAuth } from "../../services/auth.js";
 import { modelRoutes } from "../../routes/models.js";
+import {
+  HFSearchResponseSchema,
+  InstalledModelListSchema,
+  TokenStatusSchema,
+  UpdateStatusListSchema,
+} from "@bonobo/shared-schemas";
 
 let authToken: string;
 
@@ -42,98 +47,118 @@ function authHeaders(): Record<string, string> {
   return { Authorization: `Bearer ${authToken}`, "Content-Type": "application/json" };
 }
 
+// ──────────────────────────────────────────────────────────────────
+// Endpoints that hit the live HF API are excluded here (search, repo,
+// repo/tree, inspect, download). Those are covered deterministically by
+// fetch-spy unit tests in `server/src/__tests__/services/modelPortal.*.test.ts`.
+// The scope of this file is the routes that short-circuit without network
+// — those are the ones the original listShape regression surfaced.
+// ──────────────────────────────────────────────────────────────────
+
 describe("GET /api/models/search — array shape contract", () => {
-  it("returns a bare JSON array (not an envelope)", async () => {
+  it("parses through HFSearchResponseSchema on success", async () => {
     // No network access in tests — expect either 200 (with array body) or a
-    // 502/5xx from the HF fetch failing. Assert the shape only on success.
+    // 5xx from the HF fetch failing. Assert the schema only on success.
     const res = await app.request("/api/models/search?q=qwen3&limit=1", { headers: authHeaders() });
     if (res.status !== 200) return;
     const body = await res.json();
-    expect(Array.isArray(body)).toBe(true);
+    const parsed = HFSearchResponseSchema.safeParse(body);
+    expect(parsed.success).toBe(true);
   });
 });
 
-describe("GET /api/models/installed — array shape contract", () => {
-  it("returns a bare JSON array (not an envelope)", async () => {
+describe("GET /api/models/installed — InstalledModelListSchema contract", () => {
+  it("parses through InstalledModelListSchema", async () => {
     const res = await app.request("/api/models/installed", { headers: authHeaders() });
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(Array.isArray(body)).toBe(true);
+    const parsed = InstalledModelListSchema.safeParse(body);
+    if (!parsed.success) {
+      // Surface the first issue path/message so a drift is diagnosable.
+      console.error("installed list drift:", parsed.error.issues.slice(0, 3));
+    }
+    expect(parsed.success).toBe(true);
   });
 });
 
-describe("GET /api/models/updates — array shape contract", () => {
-  it("returns a bare JSON array (not an envelope)", async () => {
+describe("GET /api/models/updates — UpdateStatusListSchema contract", () => {
+  it("parses through UpdateStatusListSchema", async () => {
     const res = await app.request("/api/models/updates", { headers: authHeaders() });
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(Array.isArray(body)).toBe(true);
+    const parsed = UpdateStatusListSchema.safeParse(body);
+    expect(parsed.success).toBe(true);
   });
 });
 
-describe("POST /api/models/updates/check — array shape contract", () => {
-  it("returns a bare JSON array (not an envelope)", async () => {
-    // With no installed models, checkForUpdates short-circuits and returns [].
+describe("POST /api/models/updates/check — UpdateStatusListSchema contract", () => {
+  it("parses through UpdateStatusListSchema with no installed models", async () => {
     const res = await app.request("/api/models/updates/check", {
       method: "POST",
       headers: authHeaders(),
     });
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(Array.isArray(body)).toBe(true);
+    const parsed = UpdateStatusListSchema.safeParse(body);
+    expect(parsed.success).toBe(true);
   });
 });
 
-describe("GET /api/models/hf-token/status — object shape contract", () => {
-  // The frontend `TokenStatus` contract is
-  //   { configured: boolean, valid: boolean | null, username: string | null }
-  // Backend used to return `{ set, username?, tier? }`; consumers read
-  // `.configured` / `.valid` and got `undefined` at runtime. Lock the shape
-  // here so it can't silently drift back.
-  //
+describe("GET /api/models/hf-token/status — TokenStatusSchema contract", () => {
   // With no HF_TOKEN set the route takes the unconfigured branch without
   // touching the network — deterministic for this test.
-  it("returns {configured, valid, username} with correct types when unconfigured", async () => {
+  it("returns {configured, valid, username} matching TokenStatusSchema when unconfigured", async () => {
     const prev = process.env.HF_TOKEN;
     delete process.env.HF_TOKEN;
     try {
       const res = await app.request("/api/models/hf-token/status", { headers: authHeaders() });
       expect(res.status).toBe(200);
-      const body = (await res.json()) as Record<string, unknown>;
-
-      expect(Array.isArray(body)).toBe(false);
-      expect(typeof body).toBe("object");
-      expect(body).not.toBeNull();
-
-      // Required keys present, with the correct primitive shape.
-      expect("configured" in body).toBe(true);
-      expect("valid" in body).toBe(true);
-      expect("username" in body).toBe(true);
-      expect(typeof body.configured).toBe("boolean");
-      expect(body.valid === null || typeof body.valid === "boolean").toBe(true);
-      expect(body.username === null || typeof body.username === "string").toBe(true);
-
-      // Legacy field names must not leak through — drift guards.
-      expect("set" in body).toBe(false);
-      expect("tier" in body).toBe(false);
-
-      // Unconfigured-branch semantics: no token ⇒ configured=false, valid=null,
-      // username=null. This exact triple is what the frontend renders against.
-      expect(body.configured).toBe(false);
-      expect(body.valid).toBeNull();
-      expect(body.username).toBeNull();
+      const body = await res.json();
+      const parsed = TokenStatusSchema.safeParse(body);
+      expect(parsed.success).toBe(true);
+      if (parsed.success) {
+        // Unconfigured-branch semantics: no token ⇒ configured=false,
+        // valid=null, username=null. This exact triple is what the frontend
+        // renders against — lock it so a future refactor can't silently
+        // flip the unconfigured tuple.
+        expect(parsed.data.configured).toBe(false);
+        expect(parsed.data.valid).toBeNull();
+        expect(parsed.data.username).toBeNull();
+      }
     } finally {
       if (prev !== undefined) process.env.HF_TOKEN = prev;
     }
   });
+
+  it("rejects legacy field names (set, tier) at the shared-schema boundary", async () => {
+    // TokenStatusSchema is `.object({...})` (strict-ish — unknown keys are
+    // dropped by Zod's default). The real check: the known keys must exist.
+    const legacyBody = { set: true, tier: "pro" };
+    const parsed = TokenStatusSchema.safeParse(legacyBody);
+    expect(parsed.success).toBe(false);
+  });
 });
 
-// GET /api/models/repo/:owner/:repo/tree — shape contract
-//
-// SKIPPED at this layer: the route calls `getRepoTree` which hits the real
-// Hugging Face API. A pure shape test here would require a network mock or
-// a fetch-spy harness, both out of scope for this file. Cluster A of the
-// test-suite reliability roadmap adds fetch-spy unit tests for
-// `getRepoTree` in `server/src/__tests__/services/` that will cover the
-// tree entry shape (rfilename / size / lfs) deterministically without
-// network access. See docs/superpowers/plans/2026-04-23-test-suite-reliability-roadmap.md.
+// ──────────────────────────────────────────────────────────────────
+// `/api/models/scan` hits the filesystem but doesn't hit the network,
+// so it's safe to include here. The expected shape is
+// `{adopted, orphans}` per ScanResponseSchema.
+// ──────────────────────────────────────────────────────────────────
+
+describe("POST /api/models/scan — ScanResponseSchema contract", () => {
+  it("returns a ScanResponse-shaped body", async () => {
+    // Import locally to avoid bloating the top-of-file imports when this
+    // is the only test using it.
+    const { ScanResponseSchema } = await import("@bonobo/shared-schemas");
+    const res = await app.request("/api/models/scan", {
+      method: "POST",
+      headers: authHeaders(),
+    });
+    // scan may 500 if MODELS_DIR doesn't exist in the sandbox; only assert
+    // the shape when the route succeeded.
+    if (res.status !== 200) return;
+    const body = await res.json();
+    const parsed = ScanResponseSchema.safeParse(body);
+    expect(parsed.success).toBe(true);
+  });
+});

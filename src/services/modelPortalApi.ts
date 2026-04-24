@@ -1,31 +1,161 @@
 import { apiFetch, getAuthToken } from "./api.js";
-import type {
+import { z } from "zod";
+import {
+  DownloadProgressSchema,
+  HFSearchResponseSchema,
+  InspectResponseSchema,
+  InstalledModelListSchema,
+  RepoDetailSchema,
+  RepoTreeResponseSchema,
+  ScanResponseSchema,
+  StartDownloadResponseSchema,
+  TokenHintSchema,
+  TokenStatusSchema,
+  UpdateStatusListSchema,
+  type DownloadProgress,
+  type HFSearchResult,
+  type InstalledModel,
+  type RepoDetail,
+  type RepoTreeFile,
+  type InspectResponse,
+  type ScanResponse,
+  type StartDownloadResponse,
+  type TokenHint,
+  type TokenStatus,
+  type UpdateStatus,
+} from "@bonobo/shared-schemas";
+
+// ---------------------------------------------------------------------------
+// Re-export types so existing consumers (`src/stores/modelsStore.ts`, modal
+// components, etc.) keep their import surface intact while the single source
+// of truth moves to @bonobo/shared-schemas.
+// ---------------------------------------------------------------------------
+export type {
   DownloadProgress,
   HFSearchResult,
   InstalledModel,
+  RepoDetail,
+  RepoTreeFile,
+  InspectResponse,
+  StartDownloadResponse,
   TokenHint,
+  TokenStatus,
   UpdateStatus,
-} from "../types/modelPortal.js";
+};
+
+// ---------------------------------------------------------------------------
+// PortalError — first-class error class for every failure path out of the
+// modelPortal client. `kind` is a discriminator the store branches on to
+// decide whether to open the HF-token modal, surface a shape-drift banner,
+// or render a generic toast.
+//
+// Silent `console.error` + swallow is explicitly the anti-pattern Cluster C
+// prevents — every catch site that reaches the UI inspects `kind` and routes
+// accordingly.
+// ---------------------------------------------------------------------------
+
+export type PortalErrorKind =
+  | "shape-drift"
+  | "needs-token"
+  | "gated"
+  | "ratelimit"
+  | "http-error"
+  | "network";
+
+export class PortalError extends Error {
+  readonly kind: PortalErrorKind;
+  readonly endpoint: string;
+  readonly detail: string;
+  readonly status?: number;
+  /**
+   * Preserved for legacy callers. The store's older `try/catch` branches read
+   * `err.tokenHint` directly — keep it populated on the auth-error kinds so
+   * those call sites keep working during the migration.
+   */
+  readonly tokenHint: TokenHint | null;
+
+  constructor(init: {
+    kind: PortalErrorKind;
+    endpoint: string;
+    detail: string;
+    status?: number;
+    tokenHint?: TokenHint | null;
+  }) {
+    super(`${init.kind} @ ${init.endpoint}: ${init.detail}`);
+    this.name = "PortalError";
+    this.kind = init.kind;
+    this.endpoint = init.endpoint;
+    this.detail = init.detail;
+    this.status = init.status;
+    // Auth-error kinds populate tokenHint automatically so legacy store
+    // branches that still read `err.tokenHint` keep behaving.
+    this.tokenHint =
+      init.tokenHint ??
+      (init.kind === "needs-token" || init.kind === "gated" || init.kind === "ratelimit"
+        ? (init.kind as TokenHint)
+        : null);
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Internal helpers
 // ---------------------------------------------------------------------------
 
-/** Wraps a Response, extracts the optional token hint header, and parses JSON. */
-async function withHint<T>(res: Response): Promise<{ data: T; tokenHint: TokenHint | null }> {
+function pathnameOf(url: string): string {
+  try {
+    return new URL(url, window.location.origin).pathname;
+  } catch {
+    return url;
+  }
+}
+
+/**
+ * Wraps a Response, extracts the optional token hint header, and validates
+ * the JSON body against the passed schema. On shape drift throws
+ * `PortalError{kind:"shape-drift"}`; on HTTP failure throws
+ * `PortalError{kind:"needs-token"|"gated"|"ratelimit"|"http-error"}`.
+ *
+ * The schema parameter replaces the previous `<T>` type argument — types are
+ * now inferred from the schema so the wire-level shape and the frontend
+ * type can't silently disagree.
+ */
+async function withHint<S extends z.ZodTypeAny>(
+  res: Response,
+  schema: S,
+): Promise<{ data: z.infer<S>; tokenHint: TokenHint | null }> {
+  const endpoint = pathnameOf(res.url);
   const raw = res.headers.get("X-Portal-Needs-Token");
-  const tokenHint: TokenHint | null =
-    raw === "needs-token" || raw === "gated" || raw === "ratelimit" ? raw : null;
+  const hintResult = TokenHintSchema.safeParse(raw);
+  const tokenHint: TokenHint | null = hintResult.success ? hintResult.data : null;
 
   if (!res.ok) {
-    const body = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
-    const err = new Error((body as { error?: string }).error ?? `HTTP ${res.status}`);
-    (err as Error & { tokenHint: TokenHint | null }).tokenHint = tokenHint;
-    throw err;
+    // Best-effort body parse for the error message. If the body isn't JSON
+    // the Error falls back to the HTTP status.
+    const body = (await res.json().catch(() => ({ error: `HTTP ${res.status}` }))) as {
+      error?: string;
+    };
+    const detail = body.error ?? `HTTP ${res.status}`;
+    const kind: PortalErrorKind = tokenHint ?? "http-error";
+    throw new PortalError({ kind, endpoint, detail, status: res.status, tokenHint });
   }
 
-  const data = (await res.json()) as T;
-  return { data, tokenHint };
+  const parsed = schema.safeParse(await res.json());
+  if (!parsed.success) {
+    const first = parsed.error.issues[0];
+    const path = first?.path?.join(".") || "<root>";
+    const detail = `${path}: ${first?.message ?? "unknown"}`;
+    // Structured log so `grep schema-drift` in browser console surfaces the
+    // same record shape the backend emits.
+    console.warn({
+      event: "schema-drift",
+      endpoint,
+      direction: "consume",
+      issues: parsed.error.issues.slice(0, 3),
+    });
+    throw new PortalError({ kind: "shape-drift", endpoint, detail, tokenHint });
+  }
+
+  return { data: parsed.data, tokenHint };
 }
 
 // ---------------------------------------------------------------------------
@@ -40,7 +170,7 @@ export interface SearchParams {
 }
 
 export async function apiSearch(
-  params: SearchParams
+  params: SearchParams,
 ): Promise<{ data: HFSearchResult[]; tokenHint: TokenHint | null }> {
   const qs = new URLSearchParams();
   if (params.q) qs.set("q", params.q);
@@ -48,72 +178,48 @@ export async function apiSearch(
   if (params.limit !== undefined) qs.set("limit", String(params.limit));
   if (params.cursor) qs.set("cursor", params.cursor);
   const res = await apiFetch(`/api/models/search?${qs}`);
-  return withHint<HFSearchResult[]>(res);
+  return withHint(res, HFSearchResponseSchema);
 }
 
 // ---------------------------------------------------------------------------
 // Repo
 // ---------------------------------------------------------------------------
 
-export interface RepoDetail {
-  id: string;
-  author: string;
-  downloads: number;
-  likes: number;
-  tags: string[];
-  lastModified: string;
-  gated: false | "auto" | "manual";
-  siblings: { rfilename: string; size?: number }[];
-  description?: string;
-}
-
 export async function apiGetRepo(
-  repoId: string
+  repoId: string,
 ): Promise<{ data: RepoDetail; tokenHint: TokenHint | null }> {
   const [owner, ...rest] = repoId.split("/");
   const repo = rest.join("/");
-  const res = await apiFetch(`/api/models/repo/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`);
-  return withHint<RepoDetail>(res);
-}
-
-export interface RepoTreeFile {
-  rfilename: string;
-  size?: number;
-  lfs?: { sha256: string; size: number; pointerSize: number };
+  const res = await apiFetch(
+    `/api/models/repo/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`,
+  );
+  return withHint(res, RepoDetailSchema);
 }
 
 export async function apiGetRepoTree(
   repoId: string,
-  rev?: string
+  rev?: string,
 ): Promise<{ data: RepoTreeFile[]; tokenHint: TokenHint | null }> {
   const [owner, ...rest] = repoId.split("/");
   const repo = rest.join("/");
   const qs = rev ? `?rev=${encodeURIComponent(rev)}` : "";
   const res = await apiFetch(
-    `/api/models/repo/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/tree${qs}`
+    `/api/models/repo/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/tree${qs}`,
   );
-  return withHint<RepoTreeFile[]>(res);
+  return withHint(res, RepoTreeResponseSchema);
 }
 
 // ---------------------------------------------------------------------------
 // Inspect
 // ---------------------------------------------------------------------------
 
-export interface InspectResponse {
-  repoId: string;
-  filename: string;
-  metadata: import("../types/modelPortal.js").GGUFMetadata;
-  suggestedPreset: import("../types/modelPortal.js").HFPreset;
-  mmprojCandidates: string[];
-}
-
 export async function apiInspect(
   repoId: string,
-  filename: string
+  filename: string,
 ): Promise<{ data: InspectResponse; tokenHint: TokenHint | null }> {
   const qs = new URLSearchParams({ repoId, filename });
   const res = await apiFetch(`/api/models/inspect?${qs}`);
-  return withHint<InspectResponse>(res);
+  return withHint(res, InspectResponseSchema);
 }
 
 // ---------------------------------------------------------------------------
@@ -127,51 +233,49 @@ export interface StartDownloadInput {
   includeMmproj?: boolean;
 }
 
-export interface StartDownloadResponse {
-  bundleId: string;
-  /** downloadManager IDs for every part enqueued (split + optional mmproj). */
-  downloadIds?: string[];
-  /** Backend sets this to `true` when a vision sibling is present but the
-   *  caller did not specify `includeMmproj`. The UI then shows a confirmation
-   *  modal and re-issues the download with an explicit choice. */
-  mmprojPrompt?: boolean;
-}
-
 export async function apiStartDownload(
-  input: StartDownloadInput
+  input: StartDownloadInput,
 ): Promise<{ data: StartDownloadResponse; tokenHint: TokenHint | null }> {
   const res = await apiFetch("/api/models/download", {
     method: "POST",
     body: JSON.stringify(input),
   });
-  return withHint<StartDownloadResponse>(res);
+  return withHint(res, StartDownloadResponseSchema);
 }
 
+// "ok" endpoints return a `{ ok: true }` / `{ error }` shape; no declared
+// schema, and callers don't read the body (just success/fail). Use a permissive
+// passthrough so drift on these endpoints doesn't spuriously fire a banner —
+// the auth hint header still gets extracted and the HTTP status still propagates.
+const OkResponseSchema = z.unknown();
+
 export async function apiPauseDownload(
-  bundleId: string
+  bundleId: string,
 ): Promise<{ data: unknown; tokenHint: TokenHint | null }> {
-  const res = await apiFetch(`/api/models/download/${encodeURIComponent(bundleId)}/pause`, {
-    method: "POST",
-  });
-  return withHint<unknown>(res);
+  const res = await apiFetch(
+    `/api/models/download/${encodeURIComponent(bundleId)}/pause`,
+    { method: "POST" },
+  );
+  return withHint(res, OkResponseSchema);
 }
 
 export async function apiResumeDownload(
-  bundleId: string
+  bundleId: string,
 ): Promise<{ data: unknown; tokenHint: TokenHint | null }> {
-  const res = await apiFetch(`/api/models/download/${encodeURIComponent(bundleId)}/resume`, {
-    method: "POST",
-  });
-  return withHint<unknown>(res);
+  const res = await apiFetch(
+    `/api/models/download/${encodeURIComponent(bundleId)}/resume`,
+    { method: "POST" },
+  );
+  return withHint(res, OkResponseSchema);
 }
 
 export async function apiCancelDownload(
-  bundleId: string
+  bundleId: string,
 ): Promise<{ data: unknown; tokenHint: TokenHint | null }> {
   const res = await apiFetch(`/api/models/download/${encodeURIComponent(bundleId)}`, {
     method: "DELETE",
   });
-  return withHint<unknown>(res);
+  return withHint(res, OkResponseSchema);
 }
 
 // ---------------------------------------------------------------------------
@@ -201,7 +305,7 @@ export interface ProgressCallbacks {
  */
 export function apiStreamProgress(
   bundleId: string,
-  callbacks: ProgressCallbacks
+  callbacks: ProgressCallbacks,
 ): AbortController {
   const controller = new AbortController();
   const token = getAuthToken();
@@ -249,23 +353,39 @@ export function apiStreamProgress(
           if (!raw) continue;
 
           try {
-            const parsed = JSON.parse(raw) as DownloadProgress;
-            const evt = currentEvent || parsed.status;
+            // Best-effort parse. SSE frames are not the same reliability
+            // surface as JSON response bodies — the schema's enum-of-states
+            // catches obvious drift, but we keep the parse permissive so one
+            // malformed frame doesn't kill the stream.
+            const parsedJson = JSON.parse(raw);
+            const parsed = DownloadProgressSchema.safeParse(parsedJson);
+            if (!parsed.success) {
+              console.warn({
+                event: "schema-drift",
+                endpoint: "/api/models/download/:id/progress",
+                direction: "consume",
+                issues: parsed.error.issues.slice(0, 3),
+              });
+              // Fall through with the raw JSON cast — lets a UI keep updating
+              // if a non-critical field drifts — but the warn line flags it.
+            }
+            const progress = (parsed.success ? parsed.data : parsedJson) as DownloadProgress;
+            const evt = currentEvent || progress.status;
 
-            if (evt === "complete" || parsed.status === "complete") {
-              callbacks.onComplete(parsed);
+            if (evt === "complete" || progress.status === "complete") {
+              callbacks.onComplete(progress);
               controller.abort();
               return;
             }
-            if (evt === "error" || parsed.status === "error") {
-              callbacks.onError(parsed.error ?? "Download error", parsed);
+            if (evt === "error" || progress.status === "error") {
+              callbacks.onError(progress.error ?? "Download error", progress);
               controller.abort();
               return;
             }
-            if (evt === "verifying" || parsed.status === "verifying") {
-              callbacks.onVerifying(parsed);
+            if (evt === "verifying" || progress.status === "verifying") {
+              callbacks.onVerifying(progress);
             } else {
-              callbacks.onProgress(parsed);
+              callbacks.onProgress(progress);
             }
             currentEvent = "";
           } catch (e) {
@@ -305,28 +425,28 @@ export async function apiListInstalled(): Promise<{
   tokenHint: TokenHint | null;
 }> {
   const res = await apiFetch("/api/models/installed");
-  return withHint<InstalledModel[]>(res);
+  return withHint(res, InstalledModelListSchema);
 }
 
 export async function apiDeleteInstalled(
   repoId: string,
-  filename: string
+  filename: string,
 ): Promise<{ data: unknown; tokenHint: TokenHint | null }> {
   const [owner, ...rest] = repoId.split("/");
   const repo = rest.join("/");
   const res = await apiFetch(
     `/api/models/installed/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${encodeURIComponent(filename)}`,
-    { method: "DELETE" }
+    { method: "DELETE" },
   );
-  return withHint<unknown>(res);
+  return withHint(res, OkResponseSchema);
 }
 
 export async function apiScanDir(): Promise<{
-  data: { adopted: number; orphans: string[] };
+  data: ScanResponse;
   tokenHint: TokenHint | null;
 }> {
   const res = await apiFetch("/api/models/scan", { method: "POST" });
-  return withHint<{ adopted: number; orphans: string[] }>(res);
+  return withHint(res, ScanResponseSchema);
 }
 
 // ---------------------------------------------------------------------------
@@ -338,7 +458,7 @@ export async function apiGetUpdates(): Promise<{
   tokenHint: TokenHint | null;
 }> {
   const res = await apiFetch("/api/models/updates");
-  return withHint<UpdateStatus[]>(res);
+  return withHint(res, UpdateStatusListSchema);
 }
 
 export async function apiCheckUpdates(force = false): Promise<{
@@ -347,25 +467,19 @@ export async function apiCheckUpdates(force = false): Promise<{
 }> {
   const qs = force ? "?force=1" : "";
   const res = await apiFetch(`/api/models/updates/check${qs}`, { method: "POST" });
-  return withHint<UpdateStatus[]>(res);
+  return withHint(res, UpdateStatusListSchema);
 }
 
 // ---------------------------------------------------------------------------
 // HF token management
 // ---------------------------------------------------------------------------
 
-export interface TokenStatus {
-  configured: boolean;
-  valid: boolean | null;
-  username: string | null;
-}
-
 export async function apiTokenStatus(): Promise<{
   data: TokenStatus;
   tokenHint: TokenHint | null;
 }> {
   const res = await apiFetch("/api/models/hf-token/status");
-  return withHint<TokenStatus>(res);
+  return withHint(res, TokenStatusSchema);
 }
 
 export async function apiSetToken(token: string): Promise<{
@@ -376,7 +490,7 @@ export async function apiSetToken(token: string): Promise<{
     method: "PUT",
     body: JSON.stringify({ token }),
   });
-  return withHint<unknown>(res);
+  return withHint(res, OkResponseSchema);
 }
 
 export async function apiDeleteToken(): Promise<{
@@ -384,5 +498,5 @@ export async function apiDeleteToken(): Promise<{
   tokenHint: TokenHint | null;
 }> {
   const res = await apiFetch("/api/models/hf-token", { method: "DELETE" });
-  return withHint<unknown>(res);
+  return withHint(res, OkResponseSchema);
 }

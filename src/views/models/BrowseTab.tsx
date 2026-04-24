@@ -6,7 +6,7 @@ import { useModelsStore } from "../../stores/modelsStore.js";
 import { useVram } from "../../hooks/useVram.js";
 import { ModelResultCard } from "./components/ModelResultCard.js";
 import { useModelSearch } from "./hooks/useModelSearch.js";
-import type { HFSearchResult } from "../../types/modelPortal.js";
+import type { HFSearchResult } from "@bonobo/shared-schemas";
 import classes from "./BrowseTab.module.css";
 
 // ---------------------------------------------------------------------------

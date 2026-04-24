@@ -1,5 +1,5 @@
 import { Badge, Button, Group, Text } from "@bonobo/ui";
-import type { HFSearchResult } from "../../../types/modelPortal.js";
+import type { HFSearchResult } from "@bonobo/shared-schemas";
 import { useModelsStore } from "../../../stores/modelsStore.js";
 
 type FitColor = "green" | "yellow" | "red" | "gray";
