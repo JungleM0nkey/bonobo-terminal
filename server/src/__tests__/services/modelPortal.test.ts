@@ -5,7 +5,6 @@ import {
   detectMmprojSibling,
   vramFitClassifier,
   parseGgufLocal,
-  searchModels,
   computeUpdate,
 } from "../../services/modelPortal.js";
 import { writeFileSync, mkdtempSync } from "fs";
@@ -112,21 +111,19 @@ describe("computeUpdate", () => {
   });
 });
 
-const RUN_INTEGRATION = !!process.env.HF_TEST_TOKEN;
-
-describe("HF client integration", () => {
-  it("searchModels returns GGUF-filtered shape", async () => {
-    if (!RUN_INTEGRATION) return;
-    const results = await searchModels({ q: "qwen3", limit: 3 });
-    expect(results.length).toBeGreaterThan(0);
-    expect(results[0]).toHaveProperty("id");
-    expect(results[0].siblings.every((s) => s.rfilename.endsWith(".gguf"))).toBe(true);
-  });
-  // NOTE: the `resolveFile` integration test that previously lived here was
-  // removed on 2026-04-23 as part of Cluster 0 of the test-suite reliability
-  // roadmap. Its hardcoded fixture (`Qwen/Qwen3-0.6B-GGUF` +
-  // `Qwen3-0.6B-Q4_K_M.gguf`) no longer exists upstream — the repo now only
-  // publishes `Qwen3-0.6B-Q8_0.gguf` — so the test 404'd against live HF.
-  // Cluster A rebuilds proper coverage for resolveFile via fetch-spy unit
-  // tests (see docs/superpowers/plans/2026-04-23-test-suite-reliability-roadmap.md).
-});
+// The `HF client integration` describe block that previously lived here
+// (gated behind `RUN_INTEGRATION = !!process.env.HF_TEST_TOKEN` with silent
+// `if (!RUN_INTEGRATION) return;` guards inside each test body) was removed
+// on 2026-04-23 as part of Cluster A of the test-suite reliability roadmap.
+//
+// That gating pattern is the reason the searchModels expand-param bug
+// shipped to main despite the suite reporting green: the test that should
+// have caught it silently short-circuited when HF_TEST_TOKEN was unset.
+//
+// Coverage is now split across two files:
+//   - modelPortal.searchModels.test.ts / modelPortal.resolveFile.test.ts —
+//     deterministic fetch-spy unit tests that run on every `bun test`.
+//   - modelPortal.live.ts — opt-in live HF integration tests that fail
+//     loudly when HF_TOKEN is unset. Run via `bun run test:live`.
+//
+// See docs/superpowers/plans/2026-04-23-test-suite-reliability-roadmap.md.
