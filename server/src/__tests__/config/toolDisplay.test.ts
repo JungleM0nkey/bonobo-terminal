@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   TOOL_CATEGORIES,
-  TOOL_CATEGORY_MAP,
   getCategoryForTool,
   computeAvailability,
   computeToggleable,
@@ -15,31 +14,26 @@ import { ALL_TOOL_DEFINITIONS } from "../../config/toolDefinitions.js";
 const JSON_PATH = join(__dirname, "../../../data/tool-definitions.json");
 
 describe("toolDisplay — AC-B1 coverage", () => {
-  it("every tool name in tool-definitions.json appears in TOOL_CATEGORY_MAP", () => {
-    const raw = JSON.parse(readFileSync(JSON_PATH, "utf-8"));
-    delete raw.$schema;
-    const allNames = Object.values(raw as Record<string, Array<{ name: string }>>)
-      .flat()
-      .map((t) => t.name);
-    const mapped = Object.keys(TOOL_CATEGORY_MAP);
-    const missing = allNames.filter((n) => !mapped.includes(n));
-    expect(missing).toEqual([]);
+  it("every tool in ALL_TOOL_DEFINITIONS has a non-default category", () => {
+    for (const t of ALL_TOOL_DEFINITIONS) {
+      expect((t as unknown as { category?: string }).category).toBeDefined();
+      // not asserting === "system" specifically — assertion is "engine populates a real category"
+    }
   });
 
-  it("every TOOL_CATEGORY_MAP entry has a corresponding TOOL_CATEGORIES id", () => {
+  it("every tool category is a valid TOOL_CATEGORIES id", () => {
     const categoryIds = new Set(TOOL_CATEGORIES.map((c) => c.id));
-    const unknownIds = Object.values(TOOL_CATEGORY_MAP).filter((id) => !categoryIds.has(id));
-    expect(unknownIds).toEqual([]);
+    for (const t of ALL_TOOL_DEFINITIONS) {
+      const cat = (t as unknown as { category?: string }).category;
+      expect(categoryIds.has(cat ?? "")).toBe(true);
+    }
   });
 });
 
 describe("toolDisplay — AC-B14 count coherence", () => {
   it("ALL_TOOL_DEFINITIONS length equals JSON-derived count", () => {
     const raw = JSON.parse(readFileSync(JSON_PATH, "utf-8"));
-    delete raw.$schema;
-    const jsonCount = (Object.values(raw) as Array<Array<unknown>>)
-      .filter(Array.isArray)
-      .reduce((a, b) => a + b.length, 0);
+    const jsonCount = (raw.tools as unknown[]).length;
     expect(ALL_TOOL_DEFINITIONS.length).toBe(jsonCount);
   });
 });

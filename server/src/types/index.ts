@@ -2,6 +2,10 @@
 
 export type RiskTier = "read" | "write" | "execute" | "destructive";
 
+export type ToolCategory =
+  | "shell" | "file_io" | "code_search" | "web" | "memory"
+  | "media" | "ssh" | "system" | "mcp_agents" | "meta";
+
 // Vision content parts (OpenAI format)
 export interface TextContentPart {
   type: "text";
