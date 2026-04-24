@@ -31,6 +31,44 @@ Prior research confirmed:
 
 ---
 
+## 2.5. Functional requirements
+
+Numbered, traceable. Every test in Section 11 and every piece of the implementation plan will cite one of these IDs.
+
+### Import lifecycle
+
+- **R-IMPORT-01** User imports a discovered skill via `POST /api/skills/import { id }`. A successful import persists to `imported-skills.json`, upserts to the Qdrant `skills` collection, and appears in the next `GET /api/skills` response's `imported` array.
+- **R-IMPORT-02** On first server boot, if `imported-skills.json` does not exist and `~/.claude/skills/` contains at least one valid SKILL.md, all personal-origin skills are auto-imported with `enabled=true, allowBundledScripts=false`. No other origins are ever auto-imported.
+- **R-IMPORT-03** Imported skills persist across server restart via `imported-skills.json`; startup reconciliation restores the Qdrant collection if it is missing.
+- **R-IMPORT-04** Import is idempotent: re-importing an already-imported `id` returns `200` with the existing `ImportedSkill` and produces no writes to JSON or Qdrant.
+- **R-IMPORT-05** Import for a skill flagged by the sanitizer returns `409 { flags: string[] }` unless the request includes `confirmSuspicious: true`.
+
+### Turn-time retrieval
+
+- **R-RETRIEVAL-01** On every chat turn, `skillRetriever` returns up to 3 imported skills, ranked by cosine similarity between the user message and skill description embeddings, filtered to `enabled=true AND pendingReview!=true AND broken!=true`.
+- **R-RETRIEVAL-02** When the embedding or Qdrant circuit breaker is open, retrieval returns up to 3 imported skills ranked by substring match against in-memory cached descriptions, with zero external calls.
+- **R-RETRIEVAL-03** Retrieval completes within a 250ms p95 budget. On exceedance, the turn proceeds with empty retrieval result and a warn-level log fires — chat is never blocked.
+- **R-RETRIEVAL-04** Returned skill bodies are each prefixed with `### Skill: <name> (imported, not authoritative)` and injected into the `## Imported Skills` system-prompt block, not the `## Task Guide` block.
+
+### Security
+
+- **R-SECURITY-01** SKILL.md bodies are injected only in the `## Imported Skills` block preceded by the advisory preamble defined in Section 4.4. Under no circumstances do skill bodies appear in `## Task Guide`, base instructions, or any block that the model treats as authoritative.
+- **R-SECURITY-02** `bundleHash` drift detected at scan or boot time sets `pendingReview=true` and excludes the skill from retrieval. A skill marked `pendingReview` cannot be cleared automatically — only an explicit UI re-approval clears it.
+- **R-SECURITY-03** Tool calls that execute bundled skill scripts run at minimum `execute` risk tier regardless of `commandRisk.ts` classification, unless `allowBundledScripts=true` for the specific skill. A skill with `broken=true` or `pendingReview=true` rejects all bundled-script tool calls outright.
+- **R-SECURITY-04** The sanitizer flags (`pi:ignore-previous`, `pi:role-flip`, `pi:tool-call`, `pi:oversized`, `script:banned-globals`) are surfaced in the import response with `409` status; the frontend must show all flags to the user before a confirmation can be submitted.
+
+### New-skill badge
+
+- **R-BADGE-01** `newCount` = count of discovered skills where `fileMtimeMs > scanState.lastViewedAt` AND `id` is not in `imported-skills.json`.
+- **R-BADGE-02** `POST /api/skills/mark-viewed` sets `scanState.lastViewedAt = Date.now()` and persists to `skill-scan-state.json`. The subsequent `GET /api/skills` returns `newCount=0` until new files appear.
+
+### Operational
+
+- **R-OPS-01** Orphan Qdrant points (present in `skills` collection with no matching entry in `imported-skills.json`) are deleted during server-boot reconciliation. A weekly Qdrant optimizer vacuum runs on the `skills` collection.
+- **R-OPS-02** When any skill-subsystem initialization step fails, the chat server continues to boot. `GET /api/skills` returns `503` until the subsystem recovers; system-prompt assembly skips the `## Imported Skills` block; chat behaves as if the feature is not installed.
+
+---
+
 ## 3. User-facing behavior
 
 ### Settings → Skills tab
@@ -59,13 +97,20 @@ User's message goes through retrieval in parallel with the existing tool trigger
 
 ```
 server/src/services/skills/
-├── skillTypes.ts         # Shared types (DiscoveredSkill, ImportedSkill)
-├── skillLoader.ts        # FS scan of configured paths → DiscoveredSkill[]
-├── skillStore.ts         # Persistence: imported-skills.json + scan state
-├── skillRetriever.ts     # Turn-time semantic retrieval (reuses embeddingService + Qdrant)
+├── skillTypes.ts         # Shared types + CURRENT_EMBEDDING_VERSION const
+├── skillScanner.ts       # FS scan of configured paths → DiscoveredSkill[]
+│                           (renamed from skillLoader.ts to avoid confusion with skillStore.load)
+├── skillStore.ts         # Persistence: imported-skills.json + skill-scan-state.json
+├── skillRetriever.ts     # Orchestrator — ties together ranker + bodyReader + breaker
+├── skillRanker.ts        # Pure: given (message, importedSkills) → ranked SkillId[]
+│                           Embedding path uses embeddingService + Qdrant;
+│                           fallback path uses substring match on cached descriptions.
+├── skillBodyReader.ts    # Disk read + mtime-keyed in-memory cache; applies
+│                           ${CLAUDE_SKILL_DIR} resolution + per-skill prefix.
 ├── skillSanitizer.ts     # Adversarial-content scanning at import time
 ├── skillBundleHash.ts    # Full-bundle hashing for drift detection
-└── circuitBreaker.ts     # Embedding/Qdrant resilience wrapper
+├── skillBootstrap.ts     # Boot-time orchestration wrapped in subsystem-isolation catch
+└── circuitBreaker.ts     # Generic breaker wrapper; instantiated once per external service
 
 server/src/services/guidance/
 └── budget.ts             # Shared 1,200-tok budget enforcer (task-patterns + skills)
@@ -73,6 +118,8 @@ server/src/services/guidance/
 server/src/routes/
 └── skills.ts             # /api/skills/* endpoints
 ```
+
+**Responsibility split rationale:** `skillRetriever.ts` is now a thin orchestrator (~40 LOC) — takes the user message, asks the ranker for ordered skill IDs, asks the body reader to hydrate the top-K. `skillRanker.ts` is pure-ish (side effects only in embedding service calls) and independently unit-testable with fixtures. `skillBodyReader.ts` owns the mtime cache in isolation. This prevents the "5-concerns-in-one-file" pattern the initial draft had.
 
 ### 4.2 Touched existing code
 
@@ -202,7 +249,7 @@ export const CURRENT_EMBEDDING_VERSION = 1;
 ```
 start
 ├─ skillStore.load()                    # parse imported-skills.json
-├─ skillLoader.scanAll()                # walk all three source paths
+├─ skillScanner.scan()                  # walk all three source paths
 ├─ reconcile():
 │    for each imported:
 │      ├─ re-read SKILL.md, recompute bundleHash
@@ -286,7 +333,7 @@ output: { builtinSection: string, skillSection: string }
 
 ```
 POST /api/skills/rescan
-  1. skillLoader.scanAll()
+  1. skillScanner.scan()
   2. For each imported:
        re-read SKILL.md, recompute bundleHash
        drift → set pendingReview=true (excluded from retrieval)
@@ -347,14 +394,28 @@ Flag list:
 
 ### 8.3 Bundle hashing (`skillBundleHash.ts`)
 
+**Definition of "bundled file":** any regular file under `skill.dir/` other than `SKILL.md` itself — *regardless of extension*. This includes `scripts/`, `references/`, `assets/`, any loose files at the skill root. Rationale: every file the skill body can reference is a potential attack surface. Malicious `references/*.md` can exfil data when the model reads it; a swapped `assets/*.png` can be misleading; a `scripts/*.py` can be weaponized. Hashing all of them catches silent mutation of any attack path. If the cost of hashing unused files ever proves measurable, measure before narrowing.
+
+Walker contract:
+
+- Recursive: walks the entire subtree under `skill.dir/` excluding `SKILL.md`
+- Symlinks: followed only within `skill.dir/`; symlinks pointing outside the subtree are recorded as zero-byte entries with their target path (prevents exfil-via-symlink-swap)
+- Ordering: files sorted by relative path using POSIX `localeCompare` — deterministic across platforms
+- Size cap per skill: 10MB total bundle; exceeds → skill flagged `broken` with reason `bundle_too_large`
+
 ```ts
 // Pseudo-code
-function computeBundleHash(skillMdBytes: Buffer, scripts: Array<{path: string, bytes: Buffer}>): string {
+function computeBundleHash(skillDir: string): string {
   const h = createHash("sha256");
-  h.update(skillMdBytes);
-  for (const { path, bytes } of [...scripts].sort((a, b) => a.path.localeCompare(b.path))) {
+  const skillMd = readFileSync(join(skillDir, "SKILL.md"));
+  h.update(skillMd);
+
+  const files = walkExceptSkillMd(skillDir)
+    .sort((a, b) => a.relPath.localeCompare(b.relPath));
+
+  for (const { relPath, bytes } of files) {
     h.update("\0");
-    h.update(path);
+    h.update(relPath);
     h.update("\0");
     h.update(bytes);
   }
@@ -362,7 +423,7 @@ function computeBundleHash(skillMdBytes: Buffer, scripts: Array<{path: string, b
 }
 ```
 
-Hashing `name + description` alone is a named anti-pattern (rug-pull vulnerable). Full-bundle hashing catches silent body or script mutations.
+Hashing `name + description` alone is a named anti-pattern (rug-pull vulnerable). Full-bundle hashing catches silent body or script mutations. The "all files, not just scripts" scope closes the reference-markdown and asset-swap attack paths.
 
 ---
 
@@ -459,10 +520,44 @@ POST   /api/skills/mark-viewed
 
 ### Circuit breaker (`circuitBreaker.ts`)
 
-- States: `closed` → `open` (after 2 retries fail) → `half-open` (after 30s) → `closed` (on success) / `open` (on fail)
-- Reset on server boot
-- Per-service: one breaker for embedding, one for Qdrant
-- Observability: state transitions emit `log.info` with `{from, to, reason}`
+One breaker per external service (`embedding`, `qdrant`). Explicit state machine:
+
+```
+                       ┌──────────────────┐
+                       │  closed (start)  │
+                       └───┬──────────────┘
+                           │
+                 on client-call result:
+                   success → stay closed, failureCount = 0
+                   failure (after internal retries exhausted):
+                     failureCount++
+                     push timestamp to rollingWindow
+                     if rollingWindow(10s).size ≥ 3 → transition to OPEN
+                           │
+                           ▼
+                       ┌──────────────┐
+                       │    open      │  (duration: 30s)
+                       └───┬──────────┘
+                           │  all client calls bypass
+                           │  to fallback (keyword match).
+                           │  No external calls made.
+                           │
+                  after 30s → transition to HALF-OPEN
+                           │
+                           ▼
+                       ┌──────────────┐
+                       │  half-open   │
+                       └───┬──────────┘
+                           │  next client call proxied:
+                           │    success → CLOSED, failureCount=0
+                           │    failure → OPEN (reset 30s timer)
+                           ▼
+```
+
+- **Retry policy (internal, before breaker counts a failure):** 2 retries, 100ms + 300ms backoff. Only after all 3 attempts (1 + 2 retries) fail does `failureCount` increment.
+- **Threshold:** breaker opens when `failureCount` reaches 3 within a 10-second rolling window. This means 3 independent client calls each exhausting their retries — not 3 internal retries of a single call.
+- **Reset on server boot:** all breakers start in `closed` with empty rolling window.
+- **Observability:** every state transition emits `log.info` with `{ service, from, to, reason, failureCount }`. Additionally, a `skill-breaker:` log fires on every call that short-circuits to fallback while open.
 
 ### Orphan vector reaper
 
@@ -470,6 +565,26 @@ POST   /api/skills/mark-viewed
 - Diff Qdrant skill point ids vs imported-skills.json ids
 - Delete orphans (batched)
 - Weekly Qdrant optimizer vacuum on the `skills` collection (cron-style timer)
+
+### Subsystem isolation (R-OPS-02)
+
+All skill-subsystem boot steps run inside a single top-level try/catch in `services/skills/skillBootstrap.ts`. The sequence — load JSON → scan filesystem → reconcile → orphan reaper → first-run import — is wrapped such that any exception:
+
+1. Logs an error with full stack trace under `skill-bootstrap:` prefix
+2. Sets a global `skillSubsystemAvailable = false` flag
+3. Allows the rest of chat-server boot to continue unimpeded
+
+While `skillSubsystemAvailable` is `false`:
+
+- `GET /api/skills` returns `503 { error: "skill_subsystem_unavailable", detail: <last error msg> }`
+- `POST /api/skills/*` endpoints return the same 503
+- `orchestrationPrep.ts` skips the `skillRetriever.retrieve` call entirely
+- `systemPrompt.ts` omits the `## Imported Skills` block — chat behaves as if the feature is not installed
+- The frontend Skills tab renders a red banner: *"Skills subsystem unavailable — check server logs. [Retry]"*
+
+A manual `POST /api/skills/retry-init` endpoint re-runs the bootstrap sequence from scratch. If it succeeds, `skillSubsystemAvailable` flips to `true` and normal service resumes without a server restart.
+
+This matches the existing pattern from `llamaManager` (graceful degrade on process-spawn failures) and `localSummarizerService` (continues without summarization if Ollama is unreachable).
 
 ### Observability
 
@@ -493,7 +608,7 @@ POST   /api/skills/mark-viewed
 
 ### Unit tests (`server/src/__tests__/services/skills/`)
 
-- `skillLoader.test.ts` — frontmatter parsing happy + sad paths; directory walking; symlink dedup
+- `skillScanner.test.ts` — frontmatter parsing happy + sad paths; directory walking; symlink dedup
 - `skillBundleHash.test.ts` — hash determinism and sensitivity to SKILL.md, script additions/removals, script byte changes, sort order stability
 - `skillStore.test.ts` — JSON round-trip; concurrent-write mutex; corruption recovery
 - `skillRetriever.test.ts` — budget enforcement, keyword fallback correctness, top-K merge-dedupe, filter for `enabled=false` / `broken` / `pendingReview`
