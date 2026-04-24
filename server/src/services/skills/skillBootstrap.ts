@@ -161,6 +161,28 @@ export async function initSkillSubsystem(): Promise<void> {
       }
     }
 
+    // M2b bootstrap reconcile: sync enabled/pendingReview/broken flags from store → Qdrant.
+    // Runs once per server start; cheap because the payload is tiny.
+    try {
+      const qdrantRef = qdrant; // narrow away null for async callbacks below
+      const importedForSync = await store.listImported();
+      await Promise.all(importedForSync.map(async (imp) => {
+        try {
+          await qdrantRef.setPayload(imp.id, {
+            enabled: imp.enabled,
+            ...(imp.pendingReview !== undefined ? { pendingReview: imp.pendingReview } : {}),
+          });
+        } catch (err) {
+          log.warn(`qdrant payload sync failed id=${imp.id} (non-fatal): ${String(err)}`);
+        }
+      }));
+      if (importedForSync.length > 0) {
+        log.debug(`reconciled Qdrant payload for ${importedForSync.length} imported skills`);
+      }
+    } catch (err) {
+      log.warn(`bootstrap Qdrant payload reconcile failed (non-fatal): ${String(err)}`);
+    }
+
     // Orphan reaper
     try {
       const points = await qdrant.listAllIds();

@@ -65,6 +65,12 @@ export function createSkillRetriever(deps: SkillRetrieverDeps): SkillRetriever {
         imported.filter((s) => s.enabled && !s.broken && !s.pendingReview).map((s) => s.id),
       );
 
+      // M2a: skip embedding + Qdrant entirely when nothing is active
+      if (activeIds.size === 0) {
+        log.debug("no active skills, skipping retrieval");
+        return [];
+      }
+
       let cosineHits: SearchHit[] = [];
       let usedFallback = false;
       try {

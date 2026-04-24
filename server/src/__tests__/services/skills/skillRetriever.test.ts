@@ -87,4 +87,28 @@ describe("skillRetriever", () => {
     });
     expect(await retriever.retrieve("msg")).toEqual([]);
   });
+
+  it("M2a: early-returns [] without embedding when all imported skills are disabled", async () => {
+    // All imported skills are disabled — activeIds will be empty after filtering.
+    const embedCalls: string[] = [];
+    const searchCalls: number[][] = [];
+
+    const retriever = createSkillRetriever({
+      embedMessage: async (msg) => { embedCalls.push(msg); return new Array(1024).fill(0); },
+      searchByVector: async (vec) => { searchCalls.push(vec); return []; },
+      descriptionFor: (id) => fixtureData.get(id)?.description ?? "",
+      bodyFor,
+      listImported: () => [
+        mk("c", { enabled: false }),
+        mk("d", { broken: true }),
+      ],
+      topK: 3,
+    });
+
+    const result = await retriever.retrieve("any query");
+
+    expect(result).toEqual([]);
+    expect(embedCalls).toHaveLength(0); // must not hit the embedding service
+    expect(searchCalls).toHaveLength(0); // must not hit Qdrant
+  });
 });

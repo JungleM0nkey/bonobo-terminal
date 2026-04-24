@@ -9,6 +9,7 @@ import { createLogger } from "../utils/logger.js";
 import {
   getSkillSubsystemAvailable,
   getSkillStore,
+  getSkillQdrant,
   getSkillScanCache,
   importOneSkill,
   unimportSkill,
@@ -108,17 +109,35 @@ skillsRoutes.patch("/skills/import/:id", async (c) => {
   const body = (await c.req.json().catch(() => ({}))) as {
     enabled?: boolean;
     allowBundledScripts?: boolean;
+    pendingReview?: boolean;
   };
   const patch: Partial<ImportedSkill> = {};
   if (typeof body.enabled === "boolean") patch.enabled = body.enabled;
   if (typeof body.allowBundledScripts === "boolean") patch.allowBundledScripts = body.allowBundledScripts;
+  if (typeof body.pendingReview === "boolean") patch.pendingReview = body.pendingReview;
 
+  let skill: ImportedSkill;
   try {
-    const skill = await getSkillStore().updateImported(c.req.param("id"), patch);
-    return c.json({ ok: true, skill });
+    skill = await getSkillStore().updateImported(c.req.param("id"), patch);
   } catch (err) {
     return c.json({ error: "not_imported", detail: String(err) }, 404);
   }
+
+  // Sync mutable flags to Qdrant payload (Spec §6 Invariant 1).
+  // Non-fatal: store is authoritative; the retriever's app-layer filter
+  // masks any residual drift until the next upsert.
+  const qdrantPayload: Record<string, boolean> = {};
+  if (typeof body.enabled === "boolean") qdrantPayload.enabled = body.enabled;
+  if (typeof body.pendingReview === "boolean") qdrantPayload.pendingReview = body.pendingReview;
+  if (Object.keys(qdrantPayload).length > 0) {
+    try {
+      await getSkillQdrant().setPayload(skill.id, qdrantPayload);
+    } catch (err) {
+      log.warn(`qdrant payload drift id=${skill.id}: ${String(err)}`);
+    }
+  }
+
+  return c.json({ ok: true, skill });
 });
 
 skillsRoutes.post("/skills/rescan", async (c) => {

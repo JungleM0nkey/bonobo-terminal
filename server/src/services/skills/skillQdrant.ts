@@ -18,7 +18,7 @@ const PORT = Number(process.env.QDRANT_PORT || 6333);
  * (xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx). We take the first 32 hex chars of
  * the sha1 and format them as a UUID — deterministic, reversible for logging.
  */
-function toQdrantId(skillId: string): string {
+export function toQdrantId(skillId: string): string {
   const h = skillId.replace(/-/g, "").slice(0, 32).padEnd(32, "0");
   return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20,32)}`;
 }
@@ -37,8 +37,8 @@ export interface SkillPayload {
 export class SkillQdrantAdapter {
   private client: QdrantClient;
 
-  constructor() {
-    this.client = new QdrantClient({ url: `http://${HOST}:${PORT}`, timeout: 5_000 });
+  constructor(baseUrl?: string) {
+    this.client = new QdrantClient({ url: baseUrl ?? `http://${HOST}:${PORT}`, timeout: 5_000 });
   }
 
   async ensureCollection(): Promise<void> {
@@ -70,6 +70,14 @@ export class SkillQdrantAdapter {
       const payloadId = (r.payload as Record<string, unknown> | null | undefined)?.id;
       return { id: typeof payloadId === "string" ? payloadId : String(r.id), score: r.score };
     });
+  }
+
+  /**
+   * Update mutable payload fields on an existing Qdrant point.
+   * Called after store.updateImported to keep the vector store in sync (Spec §6 Invariant 1).
+   */
+  async setPayload(id: string, payload: Partial<SkillPayload>): Promise<void> {
+    await this.client.setPayload(COLLECTION, { wait: true, payload, points: [toQdrantId(id)] });
   }
 
   async listAllIds(): Promise<string[]> {
