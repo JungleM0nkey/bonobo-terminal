@@ -230,7 +230,11 @@ export function getRiskTier(
  * Unknown tools default to read tier (auto-approved, e.g. MCP tools).
  */
 export function needsApproval(toolName: string, args?: Record<string, unknown>): boolean {
-  // Unknown tools default to auto-approved (read tier)
+  // Unknown MCP tools require approval — see MCP_UNKNOWN_DEFAULT_TIER. This
+  // closes the historical fail-open where any newly-discovered mcp_* name
+  // bypassed the prompt entirely.
+  if (toolName.startsWith("mcp_") && !(toolName in RISK_TIERS)) return true;
+  // Unknown built-in tools default to auto-approved (read tier).
   if (!(toolName in RISK_TIERS)) return false;
   const tier = getRiskTier(toolName, args);
   return tier !== "read";

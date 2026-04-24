@@ -123,7 +123,7 @@ export function buildToolBindings(
       }
       // Per-call approval gate for non-read, non-destructive tiers.
       // read → auto-run. destructive → already blocked above.
-      // MCP tools with unknown tiers default to execute (intentionally stricter).
+      // MCP tools with unknown tiers default to execute on both paths — see MCP_UNKNOWN_DEFAULT_TIER in commandRisk.ts.
       if (tier !== "read" && !state.approveAllRemaining) {
         const gateToolCall: ToolCall = { id: crypto.randomUUID(), name: fnName, arguments: argObj };
         const decision = await requestApproval(
