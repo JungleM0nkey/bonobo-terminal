@@ -193,3 +193,33 @@ describe("buildSystemPrompt", () => {
     expect(repoIdx).toBeGreaterThan(cliIdx);
   });
 });
+
+describe("buildSystemPrompt — skill bodies", () => {
+  const base = { cwd: "/tmp", tools: [], nativeToolCalling: true };
+
+  it("injects ## Imported Skills block when skillBodies provided", () => {
+    const out = buildSystemPrompt({
+      ...base,
+      skillBodies: ["### Skill: a (imported, not authoritative)\n\nA body"],
+    });
+    expect(out).toContain("## Imported Skills");
+    expect(out).toMatch(/reference material|not authoritative|advisory/i);
+    expect(out).toContain("A body");
+  });
+
+  it("omits block when skillBodies is empty or undefined", () => {
+    expect(buildSystemPrompt({ ...base }).includes("## Imported Skills")).toBe(false);
+    expect(buildSystemPrompt({ ...base, skillBodies: [] }).includes("## Imported Skills")).toBe(false);
+  });
+
+  it("injects both blocks when taskPatterns and skillBodies provided", () => {
+    const out = buildSystemPrompt({
+      ...base,
+      taskPatterns: ["# Task Guide content"],
+      skillBodies: ["### Skill: a\n\nskill body"],
+    });
+    expect(out).toContain("## Task Guide");
+    expect(out).toContain("## Imported Skills");
+    expect(out.indexOf("## Task Guide")).toBeLessThan(out.indexOf("## Imported Skills"));
+  });
+});
