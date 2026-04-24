@@ -21,11 +21,17 @@ bun run dev:server
 # Frontend only (Vite HMR, port 5173)
 bun run dev:client
 
-# Run server tests
+# Run server tests (deterministic; *.test.ts only — *.live.ts skipped by filename convention)
 cd server && bun test
 
 # Run a single test file
 cd server && bun test src/__tests__/config/modelPresets.test.ts
+
+# Run live HF integration tests (hit real HuggingFace; fail loudly if HF_TOKEN unset)
+cd server && bun run test:live
+
+# Run shared-schema tests (Zod round-trip against live HF fixtures)
+cd shared && bun test
 
 # Type check
 cd server && bun run typecheck        # backend
@@ -50,9 +56,10 @@ bun run build
 
 ## Architecture
 
-**Monorepo** with two Bun workspaces:
+**Monorepo** with three Bun workspaces:
 - `server/` — Backend (Bun + Hono + TypeScript). Entry: `server/src/index.ts`
 - `src/` — Frontend (React 19 + Mantine 8 + Vite 6). Entry: `src/main.tsx`
+- `shared/` — `@bonobo/shared-schemas` (workspace-local, not published). Zod schemas + live HuggingFace fixtures for the modelPortal API surface. Both `server/` and `src/` depend on it via `workspace:*`. See `shared/README.md`.
 
 The `@bonobo/ui` component library lives in its own repo at `http://192.168.20.2:3032/m0nkey/bonobo-ui` (Gitea). The host resolves it from Verdaccio (`@bonobo/ui@^0.7.14`) for build-time imports, and from Gitea release assets via `/api/bonobo-ui/*` proxy for the runtime `/components` federation viewer. See Component Library section.
 
@@ -98,6 +105,16 @@ Services are organized into domain-specific subdirectories:
 | `agents/` | Sub-agent delegation — research, diagrams, vision | `researchAgentService.ts`, `mermaidAgentService.ts`, `visionAgent.ts`, `agentConfigService.ts` |
 | `stores/` | SQLite-backed data persistence | `sqliteStore.ts`, `toolResultStore.ts`, `projectStore.ts`, `benchmarkResultStore.ts`, `speedTestDb.ts` |
 | _(root)_ | Standalone services — auth, session, summarization, system prompt, PTY | `auth.ts`, `sessionState.ts`, `systemPrompt.ts`, `summarizerService.ts`, `localSummarizerService.ts`, `telemetryCollector.ts` |
+
+### Shape validation — modelPortal routes
+
+All modelPortal routes (`server/src/routes/models.ts`) emit bodies through `jsonValidated(c, schema, body)` at `server/src/lib/jsonValidated.ts`. The helper `.safeParse`s the body against the matching `@bonobo/shared-schemas` schema before it hits the wire. On failure: structured `{"event":"schema-drift","endpoint":"...","direction":"egress","issues":[...]}` log line + `HttpError(500)` — there is no path that silently ships a malformed body.
+
+Service functions (`searchModels`, `getRepoInfo`, `getRepoTree`) also `.parse()` HuggingFace responses against the ingress schemas in `@bonobo/shared-schemas/hfIngress`. Ingress and egress schemas are deliberately separate — HF adding a field doesn't force a coordinated client bump.
+
+Frontend `src/services/modelPortalApi.ts` mirrors this: every `withHint(res, schema)` call runs `.safeParse` on the response; on failure throws `PortalError{kind:"shape-drift"}` which the store catches and surfaces via `<ShapeDriftBanner>` at the top of the Models panel. The pattern is modelPortal-only today; other routes (`/api/llama/*`, `/api/ssh/*`, etc.) still use the `fetchJson<T>` unchecked cast at `src/services/api.ts:56` — deferred.
+
+Full history + extension recipe: `docs/superpowers/plans/2026-04-23-test-suite-reliability-roadmap.md` + `shared/README.md`.
 
 ### Tools Directory (`server/src/tools/`)
 
@@ -393,6 +410,8 @@ Use at the **start of any codebase exploration**. Best for semantic queries, NOT
 - **Auth**: All API/WS requests require `Authorization: Bearer <token>`. Token is in `server/.auth-token`.
 - **No emojis** in LLM output — enforced in system prompt.
 - **SSE event types**: `tools`, `content`, `content_rollback`, `thinking`, `tool_calls`, `tool_call_delta`, `tool_result`, `tool_executing`, `usage`, `fallback`, `rate_limit`, `auth_error`, `error`, `[DONE]`. `tool_call_delta` carries the live in-flight value of an authored-content arg (write_file/exec_script/exec_tool_chain) so the frontend can render it as it streams.
+- **Test naming**: `*.test.ts` = deterministic unit tests; runs every `bun test`. `*.live.ts` = tag-gated integration tests that hit real external services (HF, etc.); run via `bun run test:live`; must throw loudly (`beforeAll` guard) if required env vars are missing — no silent early-return. The `.live.` infix evades Bun 1.3.10's `.test.` / `.spec.` auto-discovery.
+- **Shape validation** (modelPortal only today): HTTP trust boundaries use `.parse()` / `.safeParse` on Zod schemas from `@bonobo/shared-schemas`. Backend: `jsonValidated(c, schema, body)` helper for egress + `.parse()` in service functions for ingress. Frontend: `withHint(res, schema)` via `.safeParse`. On drift, `<ShapeDriftBanner>` surfaces a dev-facing banner; silent swallow is forbidden. Pattern extends to other routes in future work. See `shared/README.md`.
 
 ## Known Issues
 
