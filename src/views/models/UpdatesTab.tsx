@@ -1,5 +1,6 @@
-import { Alert, Button, Code, Group, ScrollArea, Stack, Text, formatBytes, formatRelativeTime } from "@bonobo/ui";
+import { Alert, Button, Code, Group, PresetCard, Scrollbar, Stack, Text, Tooltip, formatBytes, formatRelativeTime } from "@bonobo/ui";
 import { useModelsStore } from "../../stores/modelsStore.js";
+import { SavePathStrip } from "./components/SavePathStrip.js";
 
 export function UpdatesTab() {
   const updates = useModelsStore((s) => s.updates.filter((u) => u.hasUpdate));
@@ -7,45 +8,50 @@ export function UpdatesTab() {
   const check = useModelsStore((s) => s.runUpdateCheck);
 
   return (
-    <Stack gap="xs" p="sm" style={{ flex: 1, minHeight: 0 }}>
-      <Group justify="space-between">
-        <Text size="xs" c="dimmed">
-          {lastCheck ? `Last checked ${formatRelativeTime(lastCheck)}` : "Never checked"}
-        </Text>
-        <Button variant="subtle" size="xs" onClick={() => void check(true)}>Check now</Button>
-      </Group>
+    <Stack gap={0} style={{ flex: 1, minHeight: 0 }}>
+      <SavePathStrip />
+      <Stack gap="xs" p="sm" style={{ flex: 1, minHeight: 0 }}>
+        <Group justify="space-between">
+          <Text size="xs" c="dimmed">
+            {lastCheck ? `Last checked ${formatRelativeTime(lastCheck)}` : "Never checked"}
+          </Text>
+          <Button variant="subtle" size="xs" onClick={() => void check(true)}>Check now</Button>
+        </Group>
 
-      {updates.length === 0 && (
-        <Alert color="blue" variant="light">All installed models are up to date.</Alert>
-      )}
+        {updates.length === 0 && (
+          <Alert color="blue" variant="light">All installed models are up to date.</Alert>
+        )}
 
-      <ScrollArea style={{ flex: 1 }}>
-        <Stack gap="xs">
-          {updates.map((u) => (
-            <Group
-              key={`${u.repoId}/${u.filename}`}
-              justify="space-between"
-              wrap="nowrap"
-              style={{
-                padding: "8px 12px",
-                border: "1px solid var(--bonobo-color-yellow-5)",
-                borderRadius: "var(--bonobo-radius-sm)",
-              }}
-            >
-              <Stack gap={2} style={{ flex: 1, minWidth: 0 }}>
-                <Text size="sm" fw={500} truncate>{u.repoId} · {u.filename}</Text>
-                <Text size="xs" c="dimmed">
-                  <Code>{u.currentBlobSha256.slice(0, 7)}</Code>
-                  {" → "}
-                  <Code>{u.latestBlobSha256.slice(0, 7)}</Code>
-                  {u.sizeDelta != null && ` · ${u.sizeDelta > 0 ? "+" : ""}${formatBytes(Math.abs(u.sizeDelta))}`}
-                </Text>
-              </Stack>
-              <Button variant="subtle" size="xs" disabled>Update (coming in v2.1)</Button>
-            </Group>
-          ))}
-        </Stack>
-      </ScrollArea>
+        <Scrollbar variant="thin" style={{ flex: 1 }}>
+          <Stack gap="xs">
+            {updates.map((u) => (
+              <PresetCard.Card key={`${u.repoId}/${u.filename}`} variant="attention">
+                <PresetCard.Header>
+                  <PresetCard.Title>
+                    {u.repoId}
+                    <PresetCard.Badge color="yellow">UPDATE AVAILABLE</PresetCard.Badge>
+                  </PresetCard.Title>
+                  <PresetCard.Meta>
+                    {u.sizeDelta != null && (
+                      <PresetCard.MetaItem color={u.sizeDelta > 0 ? "accent" : "dimmed"}>
+                        {u.sizeDelta > 0 ? "+" : "−"}{formatBytes(Math.abs(u.sizeDelta))}
+                      </PresetCard.MetaItem>
+                    )}
+                  </PresetCard.Meta>
+                  <Tooltip label="Coming in v2.1" position="top">
+                    <div style={{ display: "inline-flex" }}>
+                      <Button variant="subtle" size="xs" disabled>Update</Button>
+                    </div>
+                  </Tooltip>
+                </PresetCard.Header>
+                <PresetCard.Description>
+                  {u.filename} · <Code>{u.currentBlobSha256.slice(0, 7)}</Code> → <Code>{u.latestBlobSha256.slice(0, 7)}</Code>
+                </PresetCard.Description>
+              </PresetCard.Card>
+            ))}
+          </Stack>
+        </Scrollbar>
+      </Stack>
     </Stack>
   );
 }

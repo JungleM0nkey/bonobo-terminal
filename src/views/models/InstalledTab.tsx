@@ -3,17 +3,18 @@ import {
   ActionIcon,
   Alert,
   Button,
-  Group,
   Loader,
   Menu,
   Modal,
-  ScrollArea,
+  PresetCard,
+  Scrollbar,
   Stack,
   Text,
   Tooltip,
   formatBytes,
   notify,
 } from "@bonobo/ui";
+import { SavePathStrip } from "./components/SavePathStrip.js";
 import {
   IconCopy,
   IconDotsVertical,
@@ -113,6 +114,7 @@ export function InstalledTab() {
 
   return (
     <div className={styles.tab}>
+      <SavePathStrip />
       <div className={styles.toolbar}>
         <Text size="sm" c="dimmed">
           {installed.length} installed model{installed.length === 1 ? "" : "s"}
@@ -130,7 +132,7 @@ export function InstalledTab() {
         </Button>
       </div>
 
-      <ScrollArea className={styles.scrollArea}>
+      <Scrollbar variant="thin" className={styles.scrollArea}>
         {loading ? (
           <div style={{ padding: "var(--space-3)" }}>
             <Text c="dimmed">Loading...</Text>
@@ -142,46 +144,38 @@ export function InstalledTab() {
         ) : (
           <Stack gap="xs" p="sm">
             {installed.map((m) => (
-              <Group
-                key={`${m.repoId}/${m.filename}`}
-                justify="space-between"
-                wrap="nowrap"
-                style={{
-                  padding: "8px 12px",
-                  border: "1px solid var(--bonobo-color-border)",
-                  borderRadius: "var(--bonobo-radius-sm)",
-                }}
-              >
-                <Stack gap={2} style={{ flex: 1, minWidth: 0 }}>
-                  <Text size="sm" fw={500} truncate>
+              <PresetCard.Card key={`${m.repoId}/${m.filename}`}>
+                <PresetCard.Header>
+                  <PresetCard.Title>
                     {m.repoId}
-                    <Text span c="dimmed"> · {m.filename}</Text>
-                  </Text>
-                  <Text size="xs" c="dimmed">
-                    {m.ggufMetadata.architecture} · {m.ggufMetadata.quantization} ·
-                    {" "}ctx {m.ggufMetadata.contextLength} · {formatBytes(m.sizeBytes)}
-                    {m.ggufMetadata.hasVision && " · vision"}
-                  </Text>
-                </Stack>
-                <Menu>
-                  <Menu.Target>
-                    <div style={{ display: "inline-flex" }}>
-                      <Button variant="subtle" size="xs" style={{ padding: "4px" }}>
+                    <PresetCard.Badge color="blue">INSTALLED</PresetCard.Badge>
+                    {m.ggufMetadata.hasVision && <PresetCard.Badge color="teal">VISION</PresetCard.Badge>}
+                  </PresetCard.Title>
+                  <PresetCard.Meta>
+                    <PresetCard.MetaItem>{formatBytes(m.sizeBytes)}</PresetCard.MetaItem>
+                    <PresetCard.MetaItem>ctx {m.ggufMetadata.contextLength}</PresetCard.MetaItem>
+                  </PresetCard.Meta>
+                  <Menu>
+                    <Menu.Target>
+                      <ActionIcon variant="subtle" size="sm" aria-label={`Actions for ${m.repoId}`}>
                         <IconDotsVertical size={14} />
-                      </Button>
-                    </div>
-                  </Menu.Target>
-                  <Menu.Dropdown>
-                    <Menu.Item
-                      leftIcon={<IconTrash size={14} />}
-                      onSelect={() => setPendingDelete(m)}
-                      color="red"
-                    >
-                      Delete
-                    </Menu.Item>
-                  </Menu.Dropdown>
-                </Menu>
-              </Group>
+                      </ActionIcon>
+                    </Menu.Target>
+                    <Menu.Dropdown>
+                      <Menu.Item
+                        leftIcon={<IconTrash size={14} />}
+                        onSelect={() => setPendingDelete(m)}
+                        color="red"
+                      >
+                        Delete
+                      </Menu.Item>
+                    </Menu.Dropdown>
+                  </Menu>
+                </PresetCard.Header>
+                <PresetCard.Description>
+                  {m.filename} · {m.ggufMetadata.architecture} · {m.ggufMetadata.quantization}
+                </PresetCard.Description>
+              </PresetCard.Card>
             ))}
           </Stack>
         )}
@@ -254,7 +248,7 @@ export function InstalledTab() {
             </Stack>
           </>
         )}
-      </ScrollArea>
+      </Scrollbar>
 
       <Modal
         opened={!!pendingDelete}

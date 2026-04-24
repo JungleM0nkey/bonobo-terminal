@@ -1,0 +1,28 @@
+.strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px var(--space-3);
+  border-bottom: 1px solid var(--bonobo-color-border);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--bonobo-color-dimmed);
+  background: var(--bonobo-color-dark-7);
+}
+
+.path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--bonobo-color-text);
+  background: transparent;
+  padding: 0;
+}
+
+.source {
+  flex-shrink: 0;
+  font-size: 10px;
+  color: color-mix(in srgb, var(--bonobo-color-text) 45%, transparent);
+}
