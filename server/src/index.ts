@@ -72,6 +72,7 @@ import { scanModelsDir, migrateModelsToSubdirs } from "./services/modelPortal.js
 import { loadJson, saveJson } from "./utils/jsonFileStore.js";
 import { USER_DATA_DIR } from "./config/paths.js";
 import { join } from "path";
+import { assertNoToolTierDrift } from "./config/toolDefs/driftAssertion.js";
 
 const log = createLogger("server");
 
@@ -251,6 +252,24 @@ function asTerminalWS(ws: ServerWebSocket<WSData>): ServerWebSocket<TerminalWSDa
 }
 function asApprovalWS(ws: ServerWebSocket<WSData>): ServerWebSocket<ApprovalWSData> {
   return ws as unknown as ServerWebSocket<ApprovalWSData>;
+}
+
+// Drift assertion: validates JSON riskTier vs commandRisk.RISK_TIERS for every
+// built-in tool. Must run AFTER ./tools/index.js registration (so all tools are
+// loaded) and BEFORE Bun.serve (so a config-broken server never accepts traffic).
+// Escape hatch is checked first so the failure log only fires on genuine drift.
+const skipDriftCheck =
+  process.env.NODE_ENV !== "production" &&
+  process.env.BONOBO_SKIP_TIER_DRIFT_CHECK === "1";
+if (skipDriftCheck) {
+  log.warn(`Drift check bypassed via BONOBO_SKIP_TIER_DRIFT_CHECK (dev only) — set NODE_ENV=production or unset BONOBO_SKIP_TIER_DRIFT_CHECK to re-enable`);
+} else {
+  try {
+    assertNoToolTierDrift();
+  } catch (err) {
+    process.stderr.write(`\n${(err as Error).message}\n\n`);
+    process.exit(78); // sysexits.h EX_CONFIG — distinguishes config error from generic crash.
+  }
 }
 
 const server = Bun.serve<WSData>({
