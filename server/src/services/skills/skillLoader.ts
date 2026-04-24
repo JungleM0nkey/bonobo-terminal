@@ -85,7 +85,7 @@ async function scanPluginCache(
         const skills = await readdir(candidate, { withFileTypes: true }).catch(() => []);
         for (const skillEntry of skills) {
           if (!skillEntry.isDirectory()) continue;
-          const skill = await loadSkillDir(join(candidate, skillEntry.name), "plugin-cache", market.name);
+          const skill = await loadSkillDir(join(candidate, skillEntry.name), "plugin-cache", plugin.name);
           if (skill) await addIfUnseen(skill, out, seen);
         }
         if (innerEntry.name === "skills") break;
