@@ -1,0 +1,72 @@
+/**
+ * Thin wrapper around the Qdrant client for the `skills` collection.
+ * Pattern mirrors services/knowledge/memoryService.ts. Spec §6.4.
+ */
+
+import { QdrantClient } from "@qdrant/js-client-rest";
+import { createLogger } from "../../utils/logger.js";
+
+const log = createLogger("skill-qdrant");
+
+const COLLECTION = process.env.SKILL_QDRANT_COLLECTION || "skills";
+const HOST = process.env.MELMBOX_HOST || "melmbox";
+const PORT = Number(process.env.QDRANT_PORT || 6333);
+
+export interface SkillPayload {
+  origin: string;
+  pluginNamespace?: string;
+  name: string;
+  description: string;
+  dir: string;
+  skillMdPath: string;
+  enabled: boolean;
+  [key: string]: unknown;
+}
+
+export class SkillQdrantAdapter {
+  private client: QdrantClient;
+
+  constructor() {
+    this.client = new QdrantClient({ url: `http://${HOST}:${PORT}`, timeout: 5_000 });
+  }
+
+  async ensureCollection(): Promise<void> {
+    try { await this.client.getCollection(COLLECTION); }
+    catch {
+      log.info(`creating Qdrant collection "${COLLECTION}" (1024-dim cosine)`);
+      await this.client.createCollection(COLLECTION, {
+        vectors: { size: 1024, distance: "Cosine" },
+      });
+    }
+  }
+
+  async upsert(id: string, vector: number[], payload: SkillPayload): Promise<void> {
+    await this.client.upsert(COLLECTION, { wait: true, points: [{ id, vector, payload }] });
+  }
+
+  async delete(id: string): Promise<void> {
+    await this.client.delete(COLLECTION, { wait: true, points: [id] });
+  }
+
+  async search(vec: number[], topK: number): Promise<Array<{ id: string; score: number }>> {
+    const res = await this.client.search(COLLECTION, {
+      vector: vec, limit: topK, with_payload: false,
+      filter: { must: [{ key: "enabled", match: { value: true } }] },
+    });
+    return res.map((r) => ({ id: String(r.id), score: r.score }));
+  }
+
+  async listAllIds(): Promise<string[]> {
+    const ids: string[] = [];
+    let nextPage: string | number | undefined = undefined;
+    for (let i = 0; i < 100; i++) {
+      const res = await this.client.scroll(COLLECTION, {
+        with_payload: false, with_vector: false, limit: 1000, offset: nextPage,
+      });
+      for (const p of res.points) ids.push(String(p.id));
+      if (!res.next_page_offset) break;
+      nextPage = res.next_page_offset as string | number;
+    }
+    return ids;
+  }
+}
