@@ -4,6 +4,14 @@ import { isOcliReadOnlyActive } from "./cliToolLayer.js";
 /** Curl flags that indicate data mutation — reject auto-approval if any are present */
 const CURL_WRITE_FLAGS = /(?:\s-[a-zA-Z]*[XdFToO]\b|\s--(?:request|data(?:-\w+)?|form|upload-file|output)\b)/;
 
+/**
+ * Default risk tier applied to MCP tools whose names are not explicitly mapped in RISK_TIERS.
+ * Matches the chain-executor's existing inner-call default. Set to "execute" so the standard
+ * approval prompt fires once per call. Annotation-derived tiers (P1 — see
+ * docs/superpowers/specs/2026-04-23-mcp-default-tier-fix-design.md §9) may override.
+ */
+export const MCP_UNKNOWN_DEFAULT_TIER: RiskTier = "execute";
+
 // Risk classification for approval decisions
 export const RISK_TIERS: Record<string, RiskTier> = {
   read_terminal: "read",
@@ -155,7 +163,7 @@ export function getRiskTier(
   toolName: string,
   args?: Record<string, unknown>
 ): RiskTier {
-  const baseTier = RISK_TIERS[toolName] ?? "execute";
+  const baseTier = RISK_TIERS[toolName] ?? MCP_UNKNOWN_DEFAULT_TIER;
 
   // call_tool: delegate risk to the inner tool (max 1 level, no recursion).
   // Only used by call_tool — skipApproval in executeTool handles the approval gate.
