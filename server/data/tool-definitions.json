@@ -3,6 +3,8 @@
   "tools": [
     {
       "name": "find_files",
+      "title": "Find Files",
+      "category": "code_search",
       "description": "Find files by name or glob pattern.",
       "parameters": {
         "type": "object",
@@ -39,10 +41,16 @@
         ]
       },
       "riskTier": "read",
-      "category": "code_search"
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
     },
     {
       "name": "list_symbols",
+      "title": "List Symbols",
+      "category": "code_search",
       "description": "List symbols (functions, classes, types) via ctags.",
       "parameters": {
         "type": "object",
@@ -73,10 +81,16 @@
         ]
       },
       "riskTier": "read",
-      "category": "code_search"
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
     },
     {
       "name": "search_code",
+      "title": "Search Code",
+      "category": "code_search",
       "description": "Search file contents with ripgrep. Default mode: files.",
       "parameters": {
         "type": "object",
@@ -127,10 +141,16 @@
         ]
       },
       "riskTier": "read",
-      "category": "code_search"
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
     },
     {
       "name": "search_code_structural",
+      "title": "Search Code Structurally",
+      "category": "code_search",
       "description": "AST pattern search via ast-grep. $VAR=single node, $$$=multiple.",
       "parameters": {
         "type": "object",
@@ -155,10 +175,16 @@
         ]
       },
       "riskTier": "read",
-      "category": "code_search"
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
     },
     {
       "name": "add_script_to_project",
+      "title": "Add Script To Project",
+      "category": "file_io",
       "description": "Add a script to an existing project. Use this when the user asks to save a script to a specific project. The project must already exist -- use project_name or project_id to identify it. Returns an error if the project doesn't exist.",
       "parameters": {
         "type": "object",
@@ -189,10 +215,17 @@
         ]
       },
       "riskTier": "write",
-      "category": "file_io"
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
     },
     {
       "name": "read_file",
+      "title": "Read File",
+      "category": "file_io",
       "description": "Read file contents.",
       "parameters": {
         "type": "object",
@@ -210,10 +243,16 @@
         ]
       },
       "riskTier": "read",
-      "category": "file_io"
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
     },
     {
       "name": "write_file",
+      "title": "Write File",
+      "category": "file_io",
       "description": "Write content to a file.",
       "parameters": {
         "type": "object",
@@ -231,10 +270,17 @@
         ]
       },
       "riskTier": "write",
-      "category": "file_io"
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
     },
     {
       "name": "connect_mcp_server",
+      "title": "Connect MCP Server",
+      "category": "mcp_agents",
       "description": "Connect to an MCP server to add new tools. Supports stdio (npx/docker/python), streamable-http, and sse transports.",
       "parameters": {
         "type": "object",
@@ -277,10 +323,17 @@
         ]
       },
       "riskTier": "execute",
-      "category": "mcp_agents"
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
     },
     {
       "name": "discover_tools",
+      "title": "Discover Tools",
+      "category": "mcp_agents",
       "description": "List available tools from connected MCP servers.",
       "parameters": {
         "type": "object",
@@ -292,10 +345,16 @@
         }
       },
       "riskTier": "read",
-      "category": "mcp_agents"
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
     },
     {
       "name": "analyze_image",
+      "title": "Analyze Image",
+      "category": "media",
       "description": "Analyze an image using a vision-capable AI model. Use this when the user uploads or references an image and you need to understand its contents. A separate vision model processes the image and returns a text description. Use the uploaded image (no image_path needed) unless analyzing a specific file on disk.",
       "parameters": {
         "type": "object",
@@ -311,10 +370,16 @@
         }
       },
       "riskTier": "read",
-      "category": "media"
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
     },
     {
       "name": "generate_network_diagram",
+      "title": "Generate Network Diagram",
+      "category": "media",
       "description": "Generate a mermaid network diagram of known hosts, services, and local interfaces. Returns valid mermaid markup ready to render.",
       "parameters": {
         "type": "object",
@@ -330,10 +395,16 @@
         }
       },
       "riskTier": "read",
-      "category": "media"
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
     },
     {
       "name": "generate_video",
+      "title": "Generate Video",
+      "category": "media",
       "description": "Generate video from a local image. Takes 2-15 min depending on model (LTX-2.3 fast, FramePack high quality). Download URL images first.",
       "parameters": {
         "type": "object",
@@ -377,10 +448,17 @@
         ]
       },
       "riskTier": "execute",
-      "category": "media"
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
     },
     {
       "name": "save_memory",
+      "title": "Save Memory",
+      "category": "memory",
       "description": "Store or update knowledge for future recall. Automatically replaces existing memories on the same topic.",
       "parameters": {
         "type": "object",
@@ -404,10 +482,17 @@
         ]
       },
       "riskTier": "read",
-      "category": "memory"
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
     },
     {
       "name": "search_memory",
+      "title": "Search Memory",
+      "category": "memory",
       "description": "Search saved knowledge and past conversations.",
       "parameters": {
         "type": "object",
@@ -424,10 +509,16 @@
         ]
       },
       "riskTier": "read",
-      "category": "memory"
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
     },
     {
       "name": "call_tool",
+      "title": "Call Tool",
+      "category": "meta",
       "description": "Execute any registered tool by name. Use this to invoke tools found via find_tool, or any tool not in your current tool list. Pass the exact tool_name and args.",
       "parameters": {
         "type": "object",
@@ -447,10 +538,17 @@
         ]
       },
       "riskTier": "execute",
-      "category": "meta"
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
     },
     {
       "name": "exec_tool_chain",
+      "title": "Run Tool Chain",
+      "category": "meta",
       "description": "Write a JavaScript async function body that chains multiple tool calls in one shot. Use when a task requires 3+ sequential or parallel tool calls. All built-in and MCP tools are pre-injected as named async functions returning Promise<string>. Call listTools() inside your code to see available function names. Use return to provide the final result string. Note: destructive-tier operations (file deletion with rm -rf, git force-push, disk formatting, etc.) are not available inside chains — they are blocked for safety.",
       "parameters": {
         "type": "object",
@@ -470,10 +568,17 @@
         ]
       },
       "riskTier": "execute",
-      "category": "meta"
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
     },
     {
       "name": "find_tool",
+      "title": "Find Tool",
+      "category": "meta",
       "description": "Search available built-in tools by name or capability. Returns matching tool names, descriptions, and parameter schemas.",
       "parameters": {
         "type": "object",
@@ -488,10 +593,16 @@
         ]
       },
       "riskTier": "read",
-      "category": "meta"
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
     },
     {
       "name": "run_code",
+      "title": "Run Sandboxed Code",
+      "category": "meta",
       "description": "Execute a script in a sandboxed environment. Supports python, bash, javascript, typescript. Inputs at /input/, outputs at /output/.",
       "parameters": {
         "type": "object",
@@ -531,10 +642,17 @@
         ]
       },
       "riskTier": "execute",
-      "category": "meta"
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
     },
     {
       "name": "search_tool_results",
+      "title": "Search Tool Results",
+      "category": "meta",
       "description": "Recall details from earlier tool results in this conversation without re-fetching.",
       "parameters": {
         "type": "object",
@@ -548,10 +666,16 @@
         ]
       },
       "riskTier": "read",
-      "category": "meta"
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
     },
     {
       "name": "exec_command",
+      "title": "Run Shell Command",
+      "category": "shell",
       "description": "Execute a shell command.",
       "parameters": {
         "type": "object",
@@ -569,10 +693,17 @@
         ]
       },
       "riskTier": "execute",
-      "category": "shell"
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
     },
     {
       "name": "exec_script",
+      "title": "Run Shell Script",
+      "category": "shell",
       "description": "Run bash in one of two modes. Script mode: pass a multi-line string via `script`; runs under `set -euo pipefail` with unified stdout/stderr. Commands mode: pass an array via `commands`; each runs sequentially with per-command output. Provide exactly one of `script` or `commands`. No sudo support -- use exec_command for sudo.",
       "parameters": {
         "type": "object",
@@ -599,10 +730,17 @@
         }
       },
       "riskTier": "execute",
-      "category": "shell"
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
     },
     {
       "name": "read_terminal",
+      "title": "Read Terminal Output",
+      "category": "shell",
       "description": "Read terminal scrollback.",
       "parameters": {
         "type": "object",
@@ -614,10 +752,16 @@
         }
       },
       "riskTier": "read",
-      "category": "shell"
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
     },
     {
       "name": "ssh_connect",
+      "title": "Connect Over SSH",
+      "category": "ssh",
       "description": "Connect to remote host via SSH.",
       "parameters": {
         "type": "object",
@@ -646,10 +790,17 @@
         ]
       },
       "riskTier": "execute",
-      "category": "ssh"
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
     },
     {
       "name": "ssh_disconnect",
+      "title": "Disconnect SSH",
+      "category": "ssh",
       "description": "Close SSH connection and its tunnels.",
       "parameters": {
         "type": "object",
@@ -663,20 +814,33 @@
         ]
       },
       "riskTier": "write",
-      "category": "ssh"
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
     },
     {
       "name": "ssh_list_connections",
+      "title": "List SSH Connections",
+      "category": "ssh",
       "description": "List active SSH connections.",
       "parameters": {
         "type": "object",
         "properties": {}
       },
       "riskTier": "read",
-      "category": "ssh"
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
     },
     {
       "name": "ssh_read_file",
+      "title": "Read File Over SSH",
+      "category": "ssh",
       "description": "Read file on remote host.",
       "parameters": {
         "type": "object",
@@ -694,10 +858,16 @@
         ]
       },
       "riskTier": "read",
-      "category": "ssh"
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
     },
     {
       "name": "ssh_run",
+      "title": "Run Command Over SSH",
+      "category": "ssh",
       "description": "Run command on remote SSH host. Do not run interactive or long-running commands (tail -f, watch, top, etc.) -- they will timeout after 30s.",
       "parameters": {
         "type": "object",
@@ -718,10 +888,17 @@
         ]
       },
       "riskTier": "execute",
-      "category": "ssh"
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
     },
     {
       "name": "ssh_script",
+      "title": "Run Script Over SSH",
+      "category": "ssh",
       "description": "Execute a multi-line bash script on a remote SSH host in a single call. Use this instead of chaining multiple ssh_run calls -- it requires only one approval for the entire script. By default, scripts run with `set -euo pipefail` (stop on first error). Set stop_on_error=false for audit-style scripts where some commands may fail. Do not use for interactive commands.",
       "parameters": {
         "type": "object",
@@ -749,10 +926,17 @@
         ]
       },
       "riskTier": "execute",
-      "category": "ssh"
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
     },
     {
       "name": "ssh_tunnel",
+      "title": "Open SSH Tunnel",
+      "category": "ssh",
       "description": "Create SSH port-forwarding tunnel.",
       "parameters": {
         "type": "object",
@@ -778,10 +962,17 @@
         ]
       },
       "riskTier": "execute",
-      "category": "ssh"
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
     },
     {
       "name": "ssh_write_file",
+      "title": "Write File Over SSH",
+      "category": "ssh",
       "description": "Write file on remote host.",
       "parameters": {
         "type": "object",
@@ -803,20 +994,33 @@
         ]
       },
       "riskTier": "write",
-      "category": "ssh"
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
     },
     {
       "name": "check_llama_updates",
+      "title": "Check ik_llama Updates",
+      "category": "system",
       "description": "Check if a newer ik_llama.cpp binary is available.",
       "parameters": {
         "type": "object",
         "properties": {}
       },
       "riskTier": "read",
-      "category": "system"
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
     },
     {
       "name": "download_file",
+      "title": "Download File",
+      "category": "system",
       "description": "Download a file to ~/Downloads. Always use this instead of wget/curl. Supports chunked resume.",
       "parameters": {
         "type": "object",
@@ -835,10 +1039,17 @@
         ]
       },
       "riskTier": "execute",
-      "category": "system"
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
     },
     {
       "name": "download_media",
+      "title": "Download Media",
+      "category": "system",
       "description": "Download media from a supported site (YouTube, DeviantArt). URL-based auto-detection; explicit site override for proxied/alternate frontends. Pass site-specific options via options (e.g., { format: \"best\", range: \"1-10\" }).",
       "parameters": {
         "type": "object",
@@ -870,10 +1081,17 @@
         ]
       },
       "riskTier": "execute",
-      "category": "system"
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
     },
     {
       "name": "get_system_info",
+      "title": "Get System Info",
+      "category": "system",
       "description": "Get hardware, network, services, or OS details for local machine and known hosts.",
       "parameters": {
         "type": "object",
@@ -891,10 +1109,16 @@
         }
       },
       "riskTier": "read",
-      "category": "system"
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
     },
     {
       "name": "browse_web",
+      "title": "Browse Web",
+      "category": "web",
       "description": "Interactive browser. 'open URL' then 'snapshot' for element refs (@e1), then 'click @e1'/'fill @e2 text'.",
       "parameters": {
         "type": "object",
@@ -911,10 +1135,17 @@
         ]
       },
       "riskTier": "execute",
-      "category": "web"
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
     },
     {
       "name": "delegate_research",
+      "title": "Delegate Research Task",
+      "category": "web",
       "description": "Delegate web research to a specialised research agent. The agent autonomously searches the internet, scrapes multiple pages, and returns verified findings with source citations. Use this for research tasks that require reading multiple web pages — the agent scrapes each page and only reports facts it actually read. Much more reliable than doing search + scrape yourself when you need to cover many sources. Returns prose findings with inline [Source: URL] citations.",
       "parameters": {
         "type": "object",
@@ -938,10 +1169,17 @@
         ]
       },
       "riskTier": "read",
-      "category": "web"
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
     },
     {
       "name": "internet_search",
+      "title": "Search The Internet",
+      "category": "web",
       "description": "Search the internet via SearXNG. Returns titles, URLs, snippets.",
       "parameters": {
         "type": "object",
@@ -970,10 +1208,16 @@
         ]
       },
       "riskTier": "read",
-      "category": "web"
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
     },
     {
       "name": "query_url",
+      "title": "Query URL",
+      "category": "web",
       "description": "Ask a question about the content of a specific URL. Returns an answer based on the page content. NOT for general web search -- use internet_search for that.",
       "parameters": {
         "type": "object",
@@ -992,10 +1236,16 @@
         ]
       },
       "riskTier": "read",
-      "category": "web"
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
     },
     {
       "name": "search_knowledge",
+      "title": "Search Knowledge Base",
+      "category": "web",
       "description": "Search uploaded documents, chat exports, and extracted memories.",
       "parameters": {
         "type": "object",
@@ -1022,10 +1272,16 @@
         ]
       },
       "riskTier": "read",
-      "category": "web"
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
     },
     {
       "name": "search_web_index",
+      "title": "Search Web Index",
+      "category": "web",
       "description": "Search previously scraped web content in local index.",
       "parameters": {
         "type": "object",
@@ -1042,10 +1298,16 @@
         ]
       },
       "riskTier": "read",
-      "category": "web"
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
     },
     {
       "name": "web_crawl",
+      "title": "Crawl Website",
+      "category": "web",
       "description": "Crawl a website by following links. Returns Markdown per page.",
       "parameters": {
         "type": "object",
@@ -1067,10 +1329,16 @@
         ]
       },
       "riskTier": "read",
-      "category": "web"
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
     },
     {
       "name": "web_scrape",
+      "title": "Scrape Web Page",
+      "category": "web",
       "description": "Fetch a URL as Markdown. For large listings use exec_command with curl+grep.",
       "parameters": {
         "type": "object",
@@ -1085,7 +1353,11 @@
         ]
       },
       "riskTier": "read",
-      "category": "web"
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
     }
   ]
 }

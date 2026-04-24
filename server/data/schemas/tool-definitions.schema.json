@@ -23,7 +23,7 @@
         },
         "title": {
           "type": "string",
-          "description": "Human-friendly display name (e.g. 'Run Shell Command'). Optional in schema while backfill in progress; required after Task 4."
+          "description": "Human-friendly display name (e.g. 'Run Shell Command')."
         },
         "category": {
           "enum": ["shell", "file_io", "code_search", "web", "memory", "media", "ssh", "system", "mcp_agents", "meta"]
@@ -47,7 +47,7 @@
           }
         }
       },
-      "required": ["name", "category", "description", "parameters", "riskTier"]
+      "required": ["name", "title", "category", "description", "parameters", "riskTier"]
     }
   }
 }
