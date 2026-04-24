@@ -65,7 +65,7 @@ export function useSkillsApi() {
   }, []);
 
   const importSkill = useCallback(async (id: string, confirmSuspicious = false) => {
-    return await req<{ ok: true; skill: ImportedSkill } | { flags: string[]; excerpts?: Record<string, string> }>(
+    return await req<{ ok: true; skill: ImportedSkill } | { flags: string[]; excerpts?: Record<string, string[]> }>(
       "/skills/import",
       { method: "POST", body: JSON.stringify({ id, confirmSuspicious }) },
     );
