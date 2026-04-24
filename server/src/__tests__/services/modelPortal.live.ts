@@ -31,7 +31,7 @@ import { describe, it, expect, beforeAll } from "bun:test";
 import {
   searchModels,
   resolveFile,
-  getRepoTree,
+  getRepoInfo,
 } from "../../services/modelPortal.js";
 
 const LIVE_REPO_ID = "Qwen/Qwen3-0.6B-GGUF";
@@ -63,17 +63,20 @@ describe("live HF: resolveFile", () => {
     // Discover the filename at runtime rather than hardcoding. The previous
     // hardcoded `Qwen3-0.6B-Q4_K_M.gguf` rotted when the upstream repo
     // dropped that quant, and the test 404'd silently against live HF.
-    // The tree listing is the authoritative source — pick the first `.gguf`.
-    const tree = await getRepoTree(LIVE_REPO_ID);
-    const ggufEntry = tree.find((t) => t.rfilename.endsWith(".gguf"));
-    if (!ggufEntry) {
+    // `getRepoInfo` exposes siblings already filtered to `.gguf` —
+    // authoritative enough for picking a file, and avoids tree-endpoint
+    // query-shape quirks that a narrow Cluster A test shouldn't be
+    // responsible for disentangling.
+    const info = await getRepoInfo(LIVE_REPO_ID);
+    const sibling = info.siblings[0];
+    if (!sibling) {
       throw new Error(
-        `No .gguf file found in ${LIVE_REPO_ID} tree — ` +
+        `No .gguf siblings found in ${LIVE_REPO_ID} — ` +
           "repo layout may have changed or HF_TOKEN may lack access.",
       );
     }
 
-    const resolved = await resolveFile(LIVE_REPO_ID, ggufEntry.rfilename);
+    const resolved = await resolveFile(LIVE_REPO_ID, sibling.rfilename);
     // We don't assert on exact sha values because they change with each
     // upstream push — we assert on the SHAPE of the resolved object.
     expect(resolved.commitSha).toMatch(/^[a-f0-9]{40}$/);
