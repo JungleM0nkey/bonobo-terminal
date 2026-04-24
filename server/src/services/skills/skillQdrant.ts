@@ -80,6 +80,21 @@ export class SkillQdrantAdapter {
     await this.client.setPayload(COLLECTION, { wait: true, payload, points: [toQdrantId(id)] });
   }
 
+  /**
+   * Upsert multiple skill points in a single Qdrant batch request.
+   * All points must carry a pre-computed vector and a complete payload.
+   * Qdrant REST: POST /collections/{name}/points?wait=true with { points: [...] }.
+   */
+  async batchUpsert(
+    points: Array<{ id: string; vector: number[]; payload: SkillPayload & { id: string } }>,
+  ): Promise<void> {
+    if (points.length === 0) return;
+    await this.client.upsert(COLLECTION, {
+      wait: true,
+      points: points.map((p) => ({ id: toQdrantId(p.id), vector: p.vector, payload: p.payload })),
+    });
+  }
+
   async listAllIds(): Promise<string[]> {
     const ids: string[] = [];
     let nextPage: string | number | undefined = undefined;

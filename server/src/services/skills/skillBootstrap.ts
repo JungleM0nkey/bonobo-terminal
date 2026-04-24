@@ -5,10 +5,11 @@
  */
 
 import { join } from "node:path";
-import { readFile, stat } from "node:fs/promises";
+import { readFile, readdir, stat } from "node:fs/promises";
 import { createLogger } from "../../utils/logger.js";
 import { SERVER_DATA_DIR } from "../../config/paths.js";
-import { embedText } from "../knowledge/embeddingService.js";
+import { embedText, embedTexts } from "../knowledge/embeddingService.js";
+import { scanSkill } from "./skillSanitizer.js";
 import { SkillStore } from "./skillStore.js";
 import { scanAllSources } from "./skillLoader.js";
 import { SkillQdrantAdapter } from "./skillQdrant.js";
@@ -194,16 +195,17 @@ export async function initSkillSubsystem(): Promise<void> {
       log.warn(`orphan reaper failed (non-fatal): ${String(err)}`);
     }
 
-    // First-run auto-import of personal dir (non-blocking)
+    // First-run auto-import of personal dir (non-blocking).
+    // Uses the batched path: single embedTexts() + single qdrant.batchUpsert().
+    // This ensures the retriever sees all personal skills atomically once the
+    // batch completes, rather than partially after each serial round-trip.
     if (imported.length === 0) {
       const personalSkills = scanCache.filter((s) => s.origin === "personal");
       if (personalSkills.length > 0) {
-        log.info(`first-run auto-import: ${personalSkills.length} personal skills`);
+        log.info(`first-run auto-import: ${personalSkills.length} personal skills (batch)`);
         queueMicrotask(async () => {
-          for (const skill of personalSkills) {
-            try { await importOneSkill(skill); }
-            catch (err) { log.warn(`first-run import of "${skill.name}" failed: ${String(err)}`); }
-          }
+          try { await firstRunBatchImport(personalSkills); }
+          catch (err) { log.warn(`first-run batch import failed: ${String(err)}`); }
         });
       }
     }
@@ -234,6 +236,199 @@ export async function initSkillSubsystem(): Promise<void> {
     log.error(`bootstrap failed (subsystem disabled): ${String(err)}`);
     available = false;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Shared sub-logic used by both importOneSkill and firstRunBatchImport
+// ---------------------------------------------------------------------------
+
+interface PreparedSkill {
+  skill: DiscoveredSkill;
+  bundleHash: string;
+  body: string;
+  scripts: Array<{ path: string; bytes: Buffer }>;
+  pendingReview: boolean;
+  /** true when a hard budget (pi:oversized) flag fired — skip this skill entirely */
+  oversized: boolean;
+}
+
+/**
+ * Read a skill's SKILL.md body, strip frontmatter, collect bundled script bytes,
+ * compute the bundle hash, and run the adversarial content scanner.
+ *
+ * Extracted so importOneSkill and firstRunBatchImport share identical
+ * sanitizer + budget-check logic without duplication. @internal
+ */
+async function _prepareOneSkill(skill: DiscoveredSkill): Promise<PreparedSkill> {
+  const bundleHash = await computeBundleHash(skill.dir);
+
+  // Read + strip frontmatter
+  let body = "";
+  try {
+    const raw = await readFile(skill.skillMdPath, "utf-8");
+    body = raw.replace(/^---\n[\s\S]*?\n---\n?/, "");
+  } catch {
+    // unreadable — sanitizer will see empty body (safe)
+  }
+
+  // Collect bundled script bytes for the sanitizer
+  const scripts: Array<{ path: string; bytes: Buffer }> = [];
+  async function collectScripts(dir: string, rel = ""): Promise<void> {
+    const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+    for (const e of entries) {
+      const abs = join(dir, e.name);
+      const relPath = rel ? `${rel}/${e.name}` : e.name;
+      if (relPath === "SKILL.md") continue;
+      if (e.isDirectory()) await collectScripts(abs, relPath);
+      else if (e.isFile()) {
+        try { scripts.push({ path: relPath, bytes: Buffer.from(await readFile(abs)) }); }
+        catch { /* skip unreadable bundled files */ }
+      }
+    }
+  }
+  await collectScripts(skill.dir);
+
+  const { flags } = scanSkill(body, scripts);
+  const oversized = flags.includes("pi:oversized");
+  // Any flag (including oversized) sets pendingReview so the user can review before use.
+  // Oversized skills are additionally excluded from the batch embed/upsert step.
+  const pendingReview = flags.length > 0;
+
+  return { skill, bundleHash, body, scripts, pendingReview, oversized };
+}
+
+/** Injectable deps for firstRunBatchImport — used by unit tests to avoid mock.module. */
+export interface FirstRunBatchDeps {
+  /** Batch embedding function. Defaults to the module-level embedTexts import. */
+  embedTextsBatch: (texts: string[]) => Promise<(number[] | null)[]>;
+  /** Qdrant batch upsert. Defaults to the module-level qdrant instance. */
+  batchUpsert: (points: Parameters<SkillQdrantAdapter["batchUpsert"]>[0]) => Promise<void>;
+  /** Store instance. Defaults to the module-level store. */
+  skillStore: SkillStore;
+}
+
+/**
+ * Batch first-run auto-import of personal skills. Replaces the serial
+ * `for … await importOneSkill` loop with:
+ *   1. Parallel prepare (hash + read + sanitize)
+ *   2. Single embedTexts() batch call
+ *   3. Single qdrant.batchUpsert() call
+ *   4. Parallel store.addImported() calls (mutex inside store serializes disk writes)
+ *   5. Single refreshImportedListCache()
+ *
+ * Failure modes:
+ * - If embedTexts() fails entirely, no store writes happen (clean abort).
+ * - If batchUpsert() fails, no store writes happen (clean abort).
+ * - If individual store writes fail (extremely rare — mutex guards each), we may
+ *   have Qdrant points without matching store entries. The orphan reaper at next
+ *   server boot cleans those up automatically.
+ *
+ * Oversized skills (pi:oversized flag) are silently skipped — matching the
+ * HTTP 409 behaviour in the route handler (POST /skills/import).
+ *
+ * @param _deps Optional dep overrides. @internal — for unit tests only.
+ */
+export async function firstRunBatchImport(
+  personalSkills: DiscoveredSkill[],
+  _deps?: Partial<FirstRunBatchDeps>,
+): Promise<void> {
+  if (personalSkills.length === 0) return;
+
+  // When all three injectable deps are supplied (unit-test path), skip the module-level
+  // subsystem guard — the caller has provided everything needed.
+  const fullyInjected = !!(_deps?.embedTextsBatch && _deps?.batchUpsert && _deps?.skillStore);
+  if (!fullyInjected && (!store || !qdrant || !embedBreaker || !qdrantBreaker)) {
+    throw new Error("subsystem unavailable");
+  }
+
+  const embedTextsFn = _deps?.embedTextsBatch ?? ((texts) => embedBreaker!.call(
+    () => embedTexts(texts),
+    () => null,
+  ).then((r) => r ?? texts.map(() => null)));
+  const batchUpsertFn = _deps?.batchUpsert ?? ((points) => qdrantBreaker!.call(
+    () => qdrant!.batchUpsert(points),
+    () => { throw new Error("vector_store_unavailable"); },
+  ));
+  const storeFn = _deps?.skillStore ?? store!;
+
+  // Step 1: prepare all skills in parallel (hash + read + sanitize)
+  const prepared = await Promise.all(personalSkills.map(_prepareOneSkill));
+
+  // Step 2: filter out oversized skills
+  const eligible = prepared.filter((p) => !p.oversized);
+  if (eligible.length === 0) {
+    log.warn("first-run: all personal skills were oversized — skipping batch import");
+    return;
+  }
+  if (eligible.length < prepared.length) {
+    log.warn(`first-run: skipped ${prepared.length - eligible.length} oversized skill(s)`);
+  }
+
+  // Step 3: batch embed descriptions — single Ollama round-trip
+  const texts = eligible.map((p) => p.skill.description);
+  const vectors = await embedTextsFn(texts);
+  if (!vectors) throw new Error("embedding_unavailable");
+
+  // Step 4: build Qdrant points, skipping any skill whose embedding returned null
+  const qdrantPoints: Array<{ id: string; vector: number[]; payload: Parameters<SkillQdrantAdapter["batchUpsert"]>[0][number]["payload"] }> = [];
+  const toStore: Array<{ prepared: PreparedSkill; vector: number[] }> = [];
+  for (let i = 0; i < eligible.length; i++) {
+    const vec = vectors[i];
+    if (!vec) {
+      log.warn(`first-run: embedding null for "${eligible[i].skill.name}" — skipping`);
+      continue;
+    }
+    const { skill, pendingReview } = eligible[i];
+    qdrantPoints.push({
+      id: skill.id,
+      vector: vec,
+      payload: {
+        id: skill.id,
+        origin: skill.origin,
+        pluginNamespace: skill.pluginNamespace,
+        name: skill.name,
+        description: skill.description,
+        dir: skill.dir,
+        skillMdPath: skill.skillMdPath,
+        enabled: true,
+        ...(pendingReview ? { pendingReview: true } : {}),
+      },
+    });
+    toStore.push({ prepared: eligible[i], vector: vec });
+  }
+
+  if (qdrantPoints.length === 0) {
+    log.warn("first-run: no valid embeddings produced — batch import aborted");
+    return;
+  }
+
+  // Step 5: single Qdrant batch upsert — all points or none
+  await batchUpsertFn(qdrantPoints);
+
+  // Step 6: persist to store — Promise.all is safe because the mutex inside
+  // SkillStore serializes each individual disk write
+  const now = Date.now();
+  await Promise.all(toStore.map(async ({ prepared: { skill, bundleHash, pendingReview } }) => {
+    const imp: ImportedSkill = {
+      id: skill.id,
+      origin: skill.origin,
+      pluginNamespace: skill.pluginNamespace,
+      name: skill.name,
+      dir: skill.dir,
+      enabled: true,
+      allowBundledScripts: false,
+      importedAt: now,
+      bundleHash,
+      embeddingVersion: CURRENT_EMBEDDING_VERSION,
+      ...(pendingReview ? { pendingReview: true } : {}),
+    };
+    try { await storeFn.addImported(imp); }
+    catch (err) { log.warn(`first-run store write failed id=${skill.id}: ${String(err)}`); }
+  }));
+
+  // Step 7: refresh the cached imported list once for all writes
+  await refreshImportedListCache();
+  log.info(`first-run batch import complete: ${toStore.length} skills`);
 }
 
 export async function importOneSkill(skill: DiscoveredSkill): Promise<ImportedSkill> {
