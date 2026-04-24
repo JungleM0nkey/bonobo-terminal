@@ -26,8 +26,6 @@ import {
   isSandboxAvailable,
   probeBwrap,
   validateInputPaths,
-  buildBwrapArgs,
-  buildSystemdRunPrefix,
   clampLimits,
   getAvailableLanguages,
   getExtension,
@@ -38,6 +36,8 @@ import { getErrorMessage } from "../../utils/errorMessage.js";
 import { createLogger } from "../../utils/logger.js";
 import { fireAndForget } from "../../utils/fireAndForget.js";
 import { DOWNLOADS_DIR } from "../../config/paths.js";
+import { BwrapBackend } from "../../services/sandbox/bwrapBackend.js";
+import type { SandboxBackend } from "../../services/sandbox/sandboxBackend.js";
 
 const log = createLogger("run-code");
 
@@ -99,18 +99,10 @@ function releaseSlot(): void {
 }
 
 // ---------------------------------------------------------------------------
-// Orphan PID tracking
+// Sandbox backend (Phase B: hardcoded; Phase D will route via pickBackend())
 // ---------------------------------------------------------------------------
 
-const activePids = new Set<number>();
-
-process.on("exit", () => {
-  for (const pid of activePids) {
-    try {
-      process.kill(pid, "SIGKILL");
-    } catch { /* expected: process already dead */ }
-  }
-});
+const backend: SandboxBackend = new BwrapBackend();
 
 // ---------------------------------------------------------------------------
 // Stale output cleanup (best-effort)
@@ -201,8 +193,6 @@ registerTool("run_code", async (args, context) => {
   const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const tmpDir = `/tmp/bonobo-sandbox-${stamp}`;
   let heartbeat: ReturnType<typeof setInterval> | undefined;
-  let killTimer: ReturnType<typeof setTimeout> | undefined;
-  let proc: ReturnType<typeof Bun.spawn> | undefined;
 
   try {
     // ---- Tmpdir setup ----
@@ -216,58 +206,22 @@ registerTool("run_code", async (args, context) => {
     const outputRoot = join(context.cwd, OUTPUT_DIR_NAME);
     sweepStaleOutputs(outputRoot);
 
-    // ---- Build bwrap args ----
-    const bwrapArgs = buildBwrapArgs({
-      language,
-      scriptPath: scriptFile,
-      scratchDir,
-      inputs: validInputs.length > 0 ? validInputs : undefined,
-      cwd: context.cwd,
-      memoryLimitMb: limits.memory_mb,
-    });
-
-    const systemdPrefix = buildSystemdRunPrefix(limits.memory_mb);
-
-    const fullCmd = [...systemdPrefix, "bwrap", ...bwrapArgs];
-
     context.onProgress?.(`Running ${language} code in sandbox...`);
-    log.info(`Sandbox exec: language=${language}, timeout=${limits.timeout_s}s, cmd=${fullCmd[0]}`);
-
-    // ---- Spawn ----
-    proc = Bun.spawn(fullCmd, {
-      stdout: "pipe",
-      stderr: "pipe",
-      env: { PATH: "/usr/bin:/bin", HOME: "/tmp", LANG: "C.UTF-8", USER: "nobody" },
-    });
-
-    const pid = proc.pid;
-    activePids.add(pid);
+    log.info(`Sandbox exec: language=${language}, timeout=${limits.timeout_s}s, backend=${backend.name}`);
 
     // ---- Health heartbeat ----
     heartbeat = setInterval(() => llamaManager.markChunkReceived(), 10_000);
 
-    // ---- Timeout kill ----
-    let timedOut = false;
-    killTimer = setTimeout(() => {
-      timedOut = true;
-      try {
-        proc?.kill("SIGKILL");
-      } catch { /* expected: process already dead */ }
-      log.warn(`Sandbox PID ${pid} killed after ${limits.timeout_s}s timeout`);
-    }, limits.timeout_s * 1000);
-
-    // ---- Read stdout/stderr ----
-    const stdoutStream = proc.stdout as ReadableStream<Uint8Array>;
-    const stderrStream = proc.stderr as ReadableStream<Uint8Array>;
-    const [rawStdout, rawStderr] = await Promise.all([
-      new Response(stdoutStream).text(),
-      new Response(stderrStream).text(),
-    ]);
-
-    const exitCode = await proc.exited;
-
-    // Untrack PID
-    activePids.delete(pid);
+    // ---- Execute via backend ----
+    const { stdout: rawStdout, stderr: rawStderr, exitCode, timedOut } = await backend.execute({
+      language,
+      scriptPath: scriptFile,
+      scratchDir,
+      inputs: validInputs,
+      cwd: context.cwd,
+      memoryLimitMb: limits.memory_mb,
+      timeoutMs: limits.timeout_s * 1000,
+    });
 
     // Truncate output
     let stdout = rawStdout;
@@ -355,8 +309,6 @@ registerTool("run_code", async (args, context) => {
   } finally {
     // ---- Cleanup ----
     if (heartbeat) clearInterval(heartbeat);
-    if (killTimer) clearTimeout(killTimer);
-    if (proc?.pid) activePids.delete(proc.pid);
 
     // Remove tmpdir (not output dir)
     try {
