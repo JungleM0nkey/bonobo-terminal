@@ -12,6 +12,17 @@ const COLLECTION = process.env.SKILL_QDRANT_COLLECTION || "skills";
 const HOST = process.env.MELMBOX_HOST || "melmbox";
 const PORT = Number(process.env.QDRANT_PORT || 6333);
 
+/**
+ * Convert a skill id (sha1 hex string, 40 chars) to Qdrant-compatible UUID format.
+ * Qdrant point IDs must be unsigned integers or UUID strings
+ * (xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx). We take the first 32 hex chars of
+ * the sha1 and format them as a UUID — deterministic, reversible for logging.
+ */
+function toQdrantId(skillId: string): string {
+  const h = skillId.replace(/-/g, "").slice(0, 32).padEnd(32, "0");
+  return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20,32)}`;
+}
+
 export interface SkillPayload {
   origin: string;
   pluginNamespace?: string;
@@ -41,19 +52,24 @@ export class SkillQdrantAdapter {
   }
 
   async upsert(id: string, vector: number[], payload: SkillPayload): Promise<void> {
-    await this.client.upsert(COLLECTION, { wait: true, points: [{ id, vector, payload }] });
+    // Store the original skill id in the payload so search() can map Qdrant UUID back to skill id.
+    await this.client.upsert(COLLECTION, { wait: true, points: [{ id: toQdrantId(id), vector, payload: { ...payload, id } }] });
   }
 
   async delete(id: string): Promise<void> {
-    await this.client.delete(COLLECTION, { wait: true, points: [id] });
+    await this.client.delete(COLLECTION, { wait: true, points: [toQdrantId(id)] });
   }
 
   async search(vec: number[], topK: number): Promise<Array<{ id: string; score: number }>> {
     const res = await this.client.search(COLLECTION, {
-      vector: vec, limit: topK, with_payload: false,
+      vector: vec, limit: topK, with_payload: true,
       filter: { must: [{ key: "enabled", match: { value: true } }] },
     });
-    return res.map((r) => ({ id: String(r.id), score: r.score }));
+    // Return the skill id stored in payload.id (preferred) or fall back to Qdrant UUID point id
+    return res.map((r) => {
+      const payloadId = (r.payload as Record<string, unknown> | null | undefined)?.id;
+      return { id: typeof payloadId === "string" ? payloadId : String(r.id), score: r.score };
+    });
   }
 
   async listAllIds(): Promise<string[]> {
