@@ -39,6 +39,10 @@ export function formatToolForPrompt(t: ToolDefinition): string {
       name: t.name,
       description: t.description,
       parameters: t.parameters,
+      // Intentional: `title`, `category`, `riskTier`, `deprecated`, `annotations`
+      // are client-side only. See docs/superpowers/specs/2026-04-23-builtin-tool-annotations-design.md §10
+      // for the reasoning (industry-practice + local-model token-cost).
+      // Locked by server/src/__tests__/services/systemPrompt.test.ts.
     },
   });
 }
