@@ -2,6 +2,19 @@ import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import type { Context } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
+import {
+  HFSearchResponseSchema,
+  RepoDetailSchema,
+  RepoTreeResponseSchema,
+  InspectResponseSchema,
+  StartDownloadResponseSchema,
+  InstalledModelListSchema,
+  ScanResponseSchema,
+  UpdateStatusListSchema,
+  TokenStatusSchema,
+  DownloadRequestSchema,
+  HFTokenSetRequestSchema,
+} from "@bonobo/shared-schemas";
 import { LLM_BASE_URL } from "../services/llama/llmService.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
 import {
@@ -29,6 +42,7 @@ import {
 import { downloadManager, type DownloadEntry } from "../services/downloadManager.js";
 import { saveApiKey } from "../services/apiKeyStore.js";
 import { HttpError, httpErrorStatus } from "../lib/errors.js";
+import { jsonValidated } from "../lib/jsonValidated.js";
 
 // ---------------------------------------------------------------------------
 // Per-bundle download completion tracker
@@ -175,7 +189,7 @@ modelRoutes.get("/models/search", async (c) => {
       limit,
       cursor,
     });
-    return c.json(results);
+    return jsonValidated(c, HFSearchResponseSchema, results);
   } catch (err) {
     return respondError(c, err);
   }
@@ -189,7 +203,7 @@ modelRoutes.get("/models/repo/:owner/:repo", async (c) => {
 
   try {
     const info = await getRepoInfo(repoId);
-    return c.json(info);
+    return jsonValidated(c, RepoDetailSchema, info);
   } catch (err) {
     return respondError(c, err);
   }
@@ -204,7 +218,7 @@ modelRoutes.get("/models/repo/:owner/:repo/tree", async (c) => {
 
   try {
     const tree = await getRepoTree(repoId, rev);
-    return c.json(tree);
+    return jsonValidated(c, RepoTreeResponseSchema, tree);
   } catch (err) {
     return respondError(c, err);
   }
@@ -224,7 +238,35 @@ modelRoutes.get("/models/inspect", async (c) => {
     // all other routes consult this helper rather than reading process.env
     // directly, so /inspect should too.
     const metadata = await inspectGgufRemote(repoId, filename, null, false, getHfToken());
-    return c.json(metadata);
+    // Build an InspectResponse-compatible envelope. The route historically
+    // returned just the GGUFMetadata payload, but the declared frontend
+    // contract (and shared schema) is `{repoId, filename, metadata,
+    // suggestedPreset, mmprojCandidates}`. No current frontend caller
+    // consumes this endpoint yet; wiring the full shape here aligns the
+    // route with Appendix A of the test-suite reliability roadmap so the
+    // schema-contract tests exercise a consistent shape.
+    const repoTail = repoId.split("/").pop() ?? repoId;
+    const presetId = `hf-${repoId.replace(/[/\s]+/g, "-")}-${filename.replace(/[/\s]+/g, "-")}`;
+    const body = {
+      repoId,
+      filename,
+      metadata,
+      suggestedPreset: {
+        id: presetId,
+        label: `${repoTail} (${metadata.quantization})`,
+        description: `Auto-added from Hugging Face: ${repoId}`,
+        modelPath: "",
+        contextSize: metadata.contextLength,
+        flashAttention: true,
+        jinja: false,
+        noContextShift: false,
+        gpuLayers: 999,
+        nativeToolCalling: true,
+        vision: metadata.hasVision,
+      },
+      mmprojCandidates: [] as string[],
+    };
+    return jsonValidated(c, InspectResponseSchema, body);
   } catch (err) {
     return respondError(c, err);
   }
@@ -241,20 +283,16 @@ modelRoutes.post("/models/download", async (c) => {
     return c.json({ error: "Invalid JSON body" }, 400);
   }
 
-  const { repoId, filename, commitSha, includeMmproj } = body as {
-    repoId?: string;
-    filename?: string;
-    commitSha?: string;
-    includeMmproj?: boolean;
-  };
-
-  if (!repoId || !filename) {
-    return c.json({ error: "repoId and filename are required" }, 400);
+  const parsed = DownloadRequestSchema.safeParse(body);
+  if (!parsed.success) {
+    const first = parsed.error.issues[0];
+    const path = first?.path?.join(".") || "<root>";
+    return c.json({ error: `Invalid request body: ${path} — ${first?.message ?? "unknown"}` }, 400);
   }
 
   try {
-    const result = await startModelDownload({ repoId, filename, commitSha, includeMmproj });
-    return c.json(result, 201);
+    const result = await startModelDownload(parsed.data);
+    return jsonValidated(c, StartDownloadResponseSchema, result, 201);
   } catch (err) {
     return respondError(c, err);
   }
@@ -352,7 +390,7 @@ modelRoutes.delete("/models/download/:bundleId", async (c) => {
 
 // GET /api/models/installed
 modelRoutes.get("/models/installed", (c) => {
-  return c.json(listInstalled());
+  return jsonValidated(c, InstalledModelListSchema, listInstalled());
 });
 
 // DELETE /api/models/installed/:owner/:repo/:filename
@@ -377,7 +415,7 @@ modelRoutes.delete("/models/installed/:owner/:repo/:filename", async (c) => {
 modelRoutes.post("/models/scan", async (c) => {
   try {
     const result = await scanModelsDir();
-    return c.json(result);
+    return jsonValidated(c, ScanResponseSchema, result);
   } catch (err) {
     return respondError(c, err);
   }
@@ -385,7 +423,7 @@ modelRoutes.post("/models/scan", async (c) => {
 
 // GET /api/models/updates
 modelRoutes.get("/models/updates", (c) => {
-  return c.json(getCachedUpdates());
+  return jsonValidated(c, UpdateStatusListSchema, getCachedUpdates());
 });
 
 // POST /api/models/updates/check?force=1
@@ -393,7 +431,7 @@ modelRoutes.post("/models/updates/check", async (c) => {
   const force = c.req.query("force") === "1";
   try {
     const updates = await checkForUpdates(listInstalled(), force);
-    return c.json(updates);
+    return jsonValidated(c, UpdateStatusListSchema, updates);
   } catch (err) {
     return respondError(c, err);
   }
@@ -407,16 +445,16 @@ modelRoutes.post("/models/updates/check", async (c) => {
 modelRoutes.get("/models/hf-token/status", async (c) => {
   const token = process.env.HF_TOKEN?.trim();
   if (!token) {
-    return c.json({ configured: false, valid: null, username: null });
+    return jsonValidated(c, TokenStatusSchema, { configured: false, valid: null, username: null });
   }
   try {
     const { username } = await validateToken(token);
-    return c.json({ configured: true, valid: true, username });
+    return jsonValidated(c, TokenStatusSchema, { configured: true, valid: true, username });
   } catch (err) {
     if (err instanceof HFAuthError) {
       // Token is set but invalid — surface that state explicitly so the UI
       // can prompt for a new one instead of silently pretending it's absent.
-      return c.json({ configured: true, valid: false, username: null });
+      return jsonValidated(c, TokenStatusSchema, { configured: true, valid: false, username: null });
     }
     const status = httpErrorStatus(err) as ContentfulStatusCode;
     return c.json({ error: getErrorMessage(err) }, status);
@@ -432,15 +470,17 @@ modelRoutes.put("/models/hf-token", async (c) => {
     return c.json({ error: "Invalid JSON body" }, 400);
   }
 
-  const { token } = body as { token?: string };
-  if (!token?.trim()) {
-    return c.json({ error: "token field is required" }, 400);
+  const parsed = HFTokenSetRequestSchema.safeParse(body);
+  if (!parsed.success) {
+    const first = parsed.error.issues[0];
+    const path = first?.path?.join(".") || "<root>";
+    return c.json({ error: `Invalid request body: ${path} — ${first?.message ?? "unknown"}` }, 400);
   }
 
   try {
-    const { username, tier } = await validateToken(token.trim());
-    saveApiKey("HF_TOKEN", token.trim());
-    process.env.HF_TOKEN = token.trim();
+    const { username, tier } = await validateToken(parsed.data.token.trim());
+    saveApiKey("HF_TOKEN", parsed.data.token.trim());
+    process.env.HF_TOKEN = parsed.data.token.trim();
     return c.json({ ok: true, username, tier });
   } catch (err) {
     return respondError(c, err);
