@@ -1,0 +1,33 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ImportedSkills",
+  "type": "object",
+  "required": ["version", "skills"],
+  "properties": {
+    "version": { "const": 1 },
+    "skills": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "origin", "name", "dir", "enabled", "allowBundledScripts", "importedAt", "bundleHash", "embeddingVersion"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+          "origin": { "enum": ["personal", "bonobo-native", "plugin-cache"] },
+          "pluginNamespace": { "type": "string" },
+          "name": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-z0-9-]+$" },
+          "dir": { "type": "string", "minLength": 1 },
+          "enabled": { "type": "boolean" },
+          "allowBundledScripts": { "type": "boolean" },
+          "importedAt": { "type": "number" },
+          "lastUsedAt": { "type": "number" },
+          "bundleHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "embeddingVersion": { "type": "integer", "minimum": 1 },
+          "pendingReview": { "type": "boolean" },
+          "broken": { "type": "boolean" }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

@@ -32,6 +32,7 @@
     "sharp": "^0.34.5",
     "ssh-config": "^5.1.0",
     "ssh2": "^1.17.0",
+    "yaml": "^2.8.3",
     "zod": "^3.24.0"
   },
   "devDependencies": {

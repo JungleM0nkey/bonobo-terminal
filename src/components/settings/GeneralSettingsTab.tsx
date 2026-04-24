@@ -46,6 +46,7 @@ export function GeneralSettingsTab() {
   const authToken = useSettingsStore((s) => s.authToken);
   const setAuthToken = useSettingsStore((s) => s.setAuthToken);
   const codeWordWrap = useSettingsStore((s) => s.codeWordWrap);
+  const defaultPlanMode = useSettingsStore((s) => s.defaultPlanMode);
   const terminalTheme = useSettingsStore((s) => s.terminalTheme);
   const terminalFontSize = useSettingsStore((s) => s.terminalFontSize);
   const hiddenTabs = useSettingsStore((s) => s.hiddenTabs);
@@ -113,6 +114,13 @@ export function GeneralSettingsTab() {
           <SquareToggle
             checked={codeWordWrap}
             onChange={(e) => useSettingsStore.getState().setCodeWordWrap(e.currentTarget.checked)}
+            size="sm"
+          />
+        </SettingRow>
+        <SettingRow label="Plan mode for new conversations">
+          <SquareToggle
+            checked={defaultPlanMode}
+            onChange={(e) => useSettingsStore.getState().setDefaultPlanMode(e.currentTarget.checked)}
             size="sm"
           />
         </SettingRow>

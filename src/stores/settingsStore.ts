@@ -15,6 +15,9 @@ export interface SettingsStore {
   terminalTheme: string;
   /** Terminal font size in px. */
   terminalFontSize: number;
+  /** Default plan mode for new conversations. */
+  defaultPlanMode: boolean;
+  setDefaultPlanMode: (enabled: boolean) => void;
   setModel: (model: string, label?: string) => void;
   setAuthToken: (token: string) => void;
   setUsername: (name: string) => void;
@@ -36,6 +39,8 @@ export const useSettingsStore = create<SettingsStore>()(
       codeWordWrap: false,
       terminalTheme: "default",
       terminalFontSize: 14,
+      defaultPlanMode: false,
+      setDefaultPlanMode: (enabled) => set({ defaultPlanMode: enabled }),
       setModel: (model, label?) => set({ model, presetLabel: label ?? model }),
       setAuthToken: (token) => {
         setStoredToken(token);
@@ -63,6 +68,7 @@ export const useSettingsStore = create<SettingsStore>()(
         codeWordWrap: state.codeWordWrap,
         terminalTheme: state.terminalTheme,
         terminalFontSize: state.terminalFontSize,
+        defaultPlanMode: state.defaultPlanMode,
       }),
       onRehydrateStorage: () => (state) => {
         if (state?.authToken) {

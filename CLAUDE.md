@@ -109,6 +109,8 @@ Services are organized into domain-specific subdirectories:
 | `knowledge/` | Knowledge & memory — RAG pipeline, embeddings, memory graph | `knowledgeService.ts`, `memoryService.ts`, `embeddingService.ts`, `memoryGraphService.ts`, `knowledgeIndex.ts` |
 | `agents/` | Sub-agent delegation — research, diagrams, vision | `researchAgentService.ts`, `mermaidAgentService.ts`, `visionAgent.ts`, `agentConfigService.ts` |
 | `stores/` | SQLite-backed data persistence | `sqliteStore.ts`, `toolResultStore.ts`, `projectStore.ts`, `benchmarkResultStore.ts`, `speedTestDb.ts` |
+| `skills/` | SKILL.md consumption — explicit import, semantic retrieval, adversarial sanitizer, drift detection | `skillBootstrap.ts`, `skillLoader.ts`, `skillStore.ts`, `skillRetriever.ts`, `skillSanitizer.ts`, `skillBundleHash.ts`, `skillScriptGate.ts`, `skillQdrant.ts`, `circuitBreaker.ts` |
+| `guidance/` | Shared 1,200-token budget enforcer for built-in task patterns + imported skill bodies | `budget.ts` |
 | _(root)_ | Standalone services — auth, session, summarization, system prompt, PTY | `auth.ts`, `sessionState.ts`, `systemPrompt.ts`, `summarizerService.ts`, `localSummarizerService.ts`, `telemetryCollector.ts` |
 
 ### Shape validation — modelPortal routes
@@ -146,9 +148,10 @@ Tool implementations are organized into domain-specific subdirectories. Each fil
 ```
 ChatInput → POST /api/chat → chat.ts → chat/chatOrchestrator.ts
   → chat/orchestrationPrep.ts (assemble context via contextBuilders.ts)
-  → systemPrompt.ts (build prompt, inject tools or use native API)
+  → systemPrompt.ts (build prompt, inject tools or use native API; planMode=true appends Plan-First Workflow block after systemPromptExtra and before taskPatterns)
   → tools/toolRouter.ts (select tools by keyword matching + trigger carry-forward)
   → taskPatterns.ts (inject step-by-step guides when triggers match)
+  → services/skills/skillRetriever (semantic top-3 → guidance/budget)
   → queryExpander.ts (expand search queries via Granite 350M when web-research fires)
   → PER-ROUND LOOP (up to 10 rounds):
     → chat/toolResultAger.ts (Layer 1: compress stale tool results)
@@ -182,6 +185,7 @@ ChatInput → POST /api/chat → chat.ts → chat/chatOrchestrator.ts
 | `knowledge.ts` | `/api/knowledge` | Document ingestion for RAG knowledge base |
 | `benchmarks.ts` | `/api/benchmarks` | Streaming performance benchmarks |
 | `agents.ts` | `/api/agents` | Sub-agent model config (list/update/reset, Ollama model discovery) |
+| `skills.ts` | `/api/skills` | Import/list/toggle/rescan Claude-Code-format SKILL.md files |
 
 ### LLM Integration
 
@@ -245,6 +249,7 @@ Risk tiers (`tools/commandRisk.ts`): `read` (auto-approved), `write`/`execute`/`
 - `web_scrape`: fallback to `curl -sL` on Crawl4AI errors; scrape failure warning after 3+ consecutive errors
 - `save_memory`: tags `[UNVERIFIED]` during scraping outages
 - Duplicate tool call detection: same `(toolName, args)` short-circuited if already failed
+- `skillScriptGate`: commands touching an imported skill's dir force `execute` risk tier unless the user has set `allowBundledScripts=true` for that skill. Broken/pendingReview skills hard-reject.
 
 ### Sub-Agent Delegation
 
@@ -286,7 +291,8 @@ Step-by-step guides in `server/data/task-patterns.json`, injected by `taskPatter
 - **Terminal:** xterm.js 5.5.0 with WebGL, search, ligatures, image rendering. Themes in `terminalThemes.ts`.
 - **3D Memory Graph:** `src/components/memory-graph/` — react-force-graph-3d + Three.js. API: `POST /api/system/memory-graph`
 - **2D Knowledge Map:** `src/components/knowledge-map/` — React Flow. API: `GET /api/system/knowledge-map`
-- **Settings tabs:** Toolbox (tool budget, MCP/CLI tools, SSH), Agents (sub-agent model config), General (terminal theme/font, code word wrap)
+- **Settings tabs:** Toolbox (tool budget, MCP/CLI tools, SSH), Agents (sub-agent model config), General (terminal theme/font, code word wrap, default plan mode toggle)
+- **Plan mode chip:** `ChatInput` infoRow exposes a per-conversation "Plan" toggle; when ON, `planMode: true` is sent in the chat request body and the system prompt receives a Plan-First Workflow block. Per-conversation state persists in Dexie; `defaultPlanMode` in `settingsStore` seeds new conversations.
 - **Inference Tuning:** Per-preset parameter overrides in `InferenceTuning.tsx`, persisted to `server/data/preset-overrides.json`
 
 Key hooks: `useChat`, `useChatActions`, `useInputHistory`, `useFileAttachment`, `useDragDrop`, `useVram`, `useMelmboxStatus`, `useLlamaActions`, `useTerminal`, `useConversations`, `useToolApproval`, `useDownloads`, `useLlamaStatus`, `usePresetSync`, `useScreenshots`
@@ -417,6 +423,7 @@ Use at the **start of any codebase exploration**. Best for semantic queries, NOT
 - **No emojis** in LLM output — enforced in system prompt.
 - **SSE event types**: `tools`, `content`, `content_rollback`, `thinking`, `tool_calls`, `tool_call_delta`, `tool_result`, `tool_executing`, `usage`, `fallback`, `rate_limit`, `auth_error`, `error`, `[DONE]`. `tool_call_delta` carries the live in-flight value of an authored-content arg (write_file/exec_script/exec_tool_chain) so the frontend can render it as it streams.
 - **Test naming**: `*.test.ts` = deterministic unit tests; runs every `bun test`; each suite must complete in <1s or inject its timers via an exported constant + optional param (see `portGuard.ts`, `conversationArchiver.ts` for the pattern — Bun 1.3.10 has no `useFakeTimers`). `*.live.ts` = tag-gated integration tests that hit real external services (HF, melmbox Ollama); run via `bun run test:live` (globs `./src/__tests__/**/*.live.ts`); must throw loudly (`beforeAll` guard) if required env vars or services are unreachable — no silent early-return. The `.live.` infix evades Bun 1.3.10's `.test.` / `.spec.` auto-discovery. Current live files: `modelPortal.live.ts`, `summarizerService.live.ts`.
+- **Chat request body** fields (POST `/api/chat` and `/api/chat/upload`): `message`, `conversationId`, `model?`, `history?`, `projectId?`, `planMode?: boolean`. The upload route accepts `planMode` as the FormData string `"true"`.
 - **Shape validation** (modelPortal only today): HTTP trust boundaries use `.parse()` / `.safeParse` on Zod schemas from `@bonobo/shared-schemas`. Backend: `jsonValidated(c, schema, body)` helper for egress + `.parse()` in service functions for ingress. Frontend: `withHint(res, schema)` via `.safeParse`. On drift, `<ShapeDriftBanner>` surfaces a dev-facing banner; silent swallow is forbidden. Pattern extends to other routes in future work. See `shared/README.md`.
 
 ## Known Issues

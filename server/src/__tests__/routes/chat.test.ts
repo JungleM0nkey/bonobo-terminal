@@ -236,6 +236,59 @@ describe("Chat Input Validation", () => {
     expect(res.status).toBe(400);
   });
 
+  it("accepts planMode: true without validation error", async () => {
+    const res = await app.request("/api/chat", {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({
+        message: "plan this project",
+        conversationId: "val-conv-planmode-true",
+        planMode: true,
+      }),
+    });
+    // Valid request passes Zod validation. May still return 400 from the readiness
+    // gate when llama-server isn't running (test env) — that's not a validation error.
+    if (res.status === 400) {
+      const body = await res.json() as Record<string, unknown>;
+      expect(body.error).toMatch(/Model is|API key/);
+    } else {
+      expect(res.status).not.toBe(400);
+    }
+  });
+
+  it("accepts planMode: false without validation error", async () => {
+    const res = await app.request("/api/chat", {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({
+        message: "just chat normally",
+        conversationId: "val-conv-planmode-false",
+        planMode: false,
+      }),
+    });
+    if (res.status === 400) {
+      const body = await res.json() as Record<string, unknown>;
+      expect(body.error).toMatch(/Model is|API key/);
+    } else {
+      expect(res.status).not.toBe(400);
+    }
+  });
+
+  it("rejects planMode: \"yes\" (non-boolean) with 400", async () => {
+    const res = await app.request("/api/chat", {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({
+        message: "plan this",
+        conversationId: "val-conv-planmode-string",
+        planMode: "yes",
+      }),
+    });
+    expect(res.status).toBe(400);
+    const body = await res.json() as Record<string, unknown>;
+    expect(body.error).toBeDefined();
+  });
+
   it("accepts valid message with history array", async () => {
     const res = await app.request("/api/chat", {
       method: "POST",

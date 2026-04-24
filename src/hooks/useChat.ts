@@ -146,6 +146,7 @@ export function useChat() {
 
       // Pass explicit projectId so the backend routes artifacts to the right project
       const activeProjectId = conv.projectId && conv.projectId !== "none" ? conv.projectId : undefined;
+      const planMode = conv.planMode ?? false;
 
       try {
         if (file) {
@@ -156,7 +157,8 @@ export function useChat() {
             useSettingsStore.getState().model,
             file,
             callbacks,
-            ctrl.signal
+            ctrl.signal,
+            planMode || undefined
           );
         } else {
           await streamChat(
@@ -166,7 +168,8 @@ export function useChat() {
             useSettingsStore.getState().model,
             callbacks,
             ctrl.signal,
-            activeProjectId
+            activeProjectId,
+            planMode || undefined
           );
         }
       } catch (err) {

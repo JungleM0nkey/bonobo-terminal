@@ -1,0 +1,42 @@
+.container {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 12px;
+}
+
+.panel {
+  border: 1px solid var(--bonobo-color-border, #333);
+  border-radius: 4px;
+  padding: 12px;
+}
+
+.panelTitle {
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.skillRow {
+  display: grid;
+  grid-template-columns: 90px 1fr auto;
+  gap: 8px;
+  padding: 6px 0;
+  border-top: 1px solid var(--bonobo-color-border-subtle, #222);
+  align-items: center;
+}
+
+.originBadge {
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: var(--bonobo-color-surface-2, #1a1a1a);
+  text-transform: uppercase;
+}
+
+.description {
+  font-size: 13px;
+  color: var(--bonobo-color-text-muted, #999);
+}
+
+.brokenBadge { color: var(--bonobo-color-danger, #c44); font-size: 11px; }
+.pendingBadge { color: var(--bonobo-color-warning, #ea4); font-size: 11px; }
