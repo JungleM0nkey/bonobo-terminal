@@ -1,6 +1,6 @@
 import type { ToolCall, ToolResult } from "../../types/index.js";
 import { needsApproval, getRiskTier } from "./toolRouter.js";
-import { requestApprovalBoolean, sendToolResult } from "../../ws/approvalHandler.js";
+import { requestApproval, sendToolResult } from "../../ws/approvalHandler.js";
 import { ptyManager } from "../ptyManager.js";
 import { getSessionState } from "../sessionState.js";
 import { getErrorMessage } from "../../utils/errorMessage.js";
@@ -12,6 +12,7 @@ import { onToolExecuted } from "../stores/projectTracker.js";
 import { extractChainPlan } from "./chainPlanExtractor.js";
 import { inferSkillRiskOverride } from "../skills/skillScriptGate.js";
 import { getSkillSubsystemAvailable, getSkillStore } from "../skills/skillBootstrap.js";
+import { ALL_TOOL_DEFINITIONS } from "../../config/toolDefinitions.js";
 
 // Tool implementation registry
 type ToolHandler = (
@@ -139,7 +140,11 @@ export async function executeTool(
     const heartbeat = setInterval(() => llamaManager.markChunkReceived(), 10_000);
     let approved: boolean;
     try {
-      approved = await requestApprovalBoolean(convId, toolCall, riskTier, batchInfo);
+      const def = ALL_TOOL_DEFINITIONS.find((d) => d.name === toolCall.name);
+      const decision = await requestApproval(convId, toolCall, riskTier, batchInfo, {
+        displayName: def?.title,
+      });
+      approved = decision === "approve" || decision === "approve-all-remaining";
     } finally {
       clearInterval(heartbeat);
     }

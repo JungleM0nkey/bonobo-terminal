@@ -14,6 +14,7 @@ import type { ChatMessage as ChatMessageType, InlineToolCall } from "../../types
 import type { RiskTier, ChainApprovalFields, ChainPlanEntry } from "../../types/tools";
 import { extractTextContent, groupToolCalls } from "@bonobo/ui";
 import { useSettingsStore } from "../../stores/settingsStore.js";
+import { displayLabel } from "../../utils/displayLabel.js";
 import classes from "./ChatMessage.module.css";
 
 function ModelIcon({ size = 14 }: { size?: number }) {
@@ -264,6 +265,16 @@ export const ChatMessage = memo(function ChatMessage({ message, isStreaming = fa
                       <Text size="sm" c="yellow.6" fw={600} style={{ marginBottom: 4 }}>
                         Inside exec_tool_chain — risky inner call
                       </Text>
+                    )}
+                    {pa.toolCall.displayName && (
+                      <Group gap={6} style={{ marginBottom: 4 }}>
+                        <span className={classes.toolLabel}>
+                          {displayLabel(pa.toolCall)}
+                        </span>
+                        <span className={classes.toolName}>
+                          {pa.toolCall.name}
+                        </span>
+                      </Group>
                     )}
                     <ToolCallInline
                       toolCall={pa.toolCall}

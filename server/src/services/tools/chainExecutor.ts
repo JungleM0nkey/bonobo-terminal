@@ -9,6 +9,7 @@ import { getErrorMessage } from "../../utils/errorMessage.js";
 import { getRiskTier } from "./commandRisk.js";
 import { requestApproval } from "../../ws/approvalHandler.js";
 import type { ToolCall } from "../../types/index.js";
+import { ALL_TOOL_DEFINITIONS } from "../../config/toolDefinitions.js";
 
 // ChainBindings is an open-ended map so the model can call any tool by name.
 export type ChainBindings = Record<string, (...args: unknown[]) => unknown> & {
@@ -73,6 +74,7 @@ export function buildToolBindings(
       // read → auto-run (handled below). destructive → already blocked above.
       if (tier !== "read" && !state.approveAllRemaining) {
         const gateToolCall: ToolCall = { id: crypto.randomUUID(), name, arguments: argObj };
+        const bindingDef = ALL_TOOL_DEFINITIONS.find((d) => d.name === name);
         const decision = await requestApproval(
           convId,
           gateToolCall,
@@ -81,6 +83,7 @@ export function buildToolBindings(
           {
             chainContext: { chainId: state.chainId, kind: "inner" },
             allowApproveAllRemaining: true,
+            displayName: bindingDef?.title,
           },
         );
         if (decision === "reject") {

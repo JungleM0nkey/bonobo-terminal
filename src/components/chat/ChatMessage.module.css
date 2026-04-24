@@ -114,3 +114,15 @@
   opacity: 0.5;
   padding-left: 10px;
 }
+
+.toolLabel {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--bonobo-color-text);
+}
+
+.toolName {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--bonobo-color-dimmed);
+}

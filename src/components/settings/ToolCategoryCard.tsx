@@ -26,6 +26,9 @@ export function ToolCategoryCard({
   pendingToggleNames,
   toggleErrors,
 }: ToolCategoryCardProps) {
+  const activeTools = tools.filter((t) => !t.deprecated);
+  const deprecatedTools = tools.filter((t) => t.deprecated);
+
   return (
     <div className={classes.card}>
       <div className={classes.header} onClick={onToggleExpand}>
@@ -39,20 +42,44 @@ export function ToolCategoryCard({
       </div>
 
       {isExpanded && (
-        <div className={classes.list}>
-          {tools.map((tool) => (
-            <div key={tool.name} className={classes.row}>
-              <ToolRow
-                tool={tool}
-                activeTriggers={activeTriggers}
-                onClick={onToolClick}
-                onToggleEnable={onToolToggleEnable}
-                isPending={pendingToggleNames.has(tool.name)}
-                toggleErrors={toggleErrors}
-              />
+        <>
+          {activeTools.length > 0 && (
+            <div className={classes.list}>
+              {activeTools.map((tool) => (
+                <div key={tool.name} className={classes.row}>
+                  <ToolRow
+                    tool={tool}
+                    activeTriggers={activeTriggers}
+                    onClick={onToolClick}
+                    onToggleEnable={onToolToggleEnable}
+                    isPending={pendingToggleNames.has(tool.name)}
+                    toggleErrors={toggleErrors}
+                  />
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
+          )}
+          {deprecatedTools.length > 0 && (
+            <details className={classes.deprecatedSection}>
+              <summary className={classes.deprecatedSummary}>
+                Deprecated ({deprecatedTools.length})
+              </summary>
+              {deprecatedTools.map((tool) => (
+                <div key={tool.name} className={classes.row}>
+                  <ToolRow
+                    tool={tool}
+                    activeTriggers={activeTriggers}
+                    onClick={onToolClick}
+                    onToggleEnable={onToolToggleEnable}
+                    isPending={pendingToggleNames.has(tool.name)}
+                    toggleErrors={toggleErrors}
+                    dimmed
+                  />
+                </div>
+              ))}
+            </details>
+          )}
+        </>
       )}
     </div>
   );

@@ -1,10 +1,40 @@
 /**
  * Unit tests for buildSystemPrompt — verifies tool injection, native tool calling,
  * repomap, session state, SSH context, and environment variables in output.
+ * Also covers formatToolForPrompt strip behaviour (client-only fields must not leak).
  */
 import { describe, it, expect } from "bun:test";
-import { buildSystemPrompt } from "../../services/systemPrompt.js";
+import { buildSystemPrompt, formatToolForPrompt } from "../../services/systemPrompt.js";
 import type { ToolDefinition } from "../../types/index.js";
+
+describe("formatToolForPrompt", () => {
+  it("strips client-only fields (annotations, title, category, riskTier, deprecated)", () => {
+    const tool: ToolDefinition = {
+      name: "x",
+      title: "Tool X",
+      category: "system",
+      description: "A test tool.",
+      parameters: { type: "object", properties: {} },
+      riskTier: "execute",
+      deprecated: false,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
+    };
+    const out = JSON.parse(formatToolForPrompt(tool));
+    expect(out.function).toHaveProperty("name");
+    expect(out.function).toHaveProperty("description");
+    expect(out.function).toHaveProperty("parameters");
+    expect(out.function).not.toHaveProperty("title");
+    expect(out.function).not.toHaveProperty("category");
+    expect(out.function).not.toHaveProperty("riskTier");
+    expect(out.function).not.toHaveProperty("deprecated");
+    expect(out.function).not.toHaveProperty("annotations");
+  });
+});
 
 const makeTool = (name: string): ToolDefinition => ({
   name,

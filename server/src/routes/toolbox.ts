@@ -56,6 +56,7 @@ toolboxRoutes.get("/toolbox/tools", async (c) => {
     const availability = computeAvailability(t.name);
     return {
       name: t.name,
+      title: t.title,
       description: t.description,
       riskTier: t.riskTier,
       category: category.id,
@@ -66,6 +67,8 @@ toolboxRoutes.get("/toolbox/tools", async (c) => {
       estimatedTokens: await getToolTokenCost(t.name),
       enabled: !disabled.has(t.name),
       toggleable: computeToggleable(availability),
+      deprecated: t.deprecated,
+      annotations: t.annotations,
     };
   }));
 

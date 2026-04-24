@@ -1,9 +1,11 @@
 import type { Availability } from "../config/toolDisplay.js";
+import type { ToolAnnotations } from "./index.js";
 
 export type { Availability };
 
 export interface EnrichedTool {
   name: string;
+  title?: string;
   description: string;
   riskTier: "read" | "write" | "execute" | "destructive";
   category: string;
@@ -14,6 +16,8 @@ export interface EnrichedTool {
   estimatedTokens: number;
   enabled: boolean;
   toggleable: boolean;
+  deprecated?: boolean;
+  annotations?: ToolAnnotations;
 }
 
 export interface ToolCategoryMeta {
