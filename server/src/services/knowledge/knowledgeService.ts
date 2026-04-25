@@ -25,6 +25,7 @@ import type { DocumentSummary } from "./knowledgeIndex.js";
 import type { MemoryEntry } from "./memoryService.js";
 import { createLogger } from "../../utils/logger.js";
 import { getErrorMessage } from "../../utils/errorMessage.js";
+import { trackedTask } from "../../utils/trackedTask.js";
 
 const log = createLogger("knowledge");
 
@@ -178,9 +179,7 @@ export async function ingestDocument(
 
   // Fire-and-forget: generate a summary for better semantic search.
   // The summary is saved as a separate memory entry tagged with the document ID.
-  generateDocumentSummary(documentId, filename, content, source).catch((err) =>
-    log.debug(`Summary generation failed for "${filename}": ${getErrorMessage(err)}`),
-  );
+  trackedTask(generateDocumentSummary(documentId, filename, content, source), "knowledge:document-summary");
 
   return {
     documentId,
