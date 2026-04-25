@@ -20,6 +20,8 @@ export interface ImageContentPart {
 export type ContentPart = TextContentPart | ImageContentPart;
 
 export interface ToolAnnotations {
+  /** Friendly name from the MCP `ToolAnnotations.title` field (distinct from `Tool.title`). */
+  title?: string;
   readOnlyHint?: boolean;
   destructiveHint?: boolean;
   idempotentHint?: boolean;

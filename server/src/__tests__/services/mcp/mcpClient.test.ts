@@ -216,3 +216,103 @@ describe("McpClientService — connection failures", () => {
     expect(svc.isConnected("unreachable")).toBe(false);
   });
 });
+
+// ---------------------------------------------------------------------------
+// mapToolsResponse — annotation + title passthrough
+// ---------------------------------------------------------------------------
+
+import { mapToolsResponse } from "../../../services/mcp/mcpClient.js";
+import type { ToolAnnotations } from "../../../types/index.js";
+
+describe("mapToolsResponse — annotation + title passthrough", () => {
+  it("copies title from SDK response into McpToolInfo", () => {
+    const response = {
+      tools: [
+        { name: "foo", description: "Foo tool", inputSchema: { type: "object", properties: {} }, title: "Friendly Foo" },
+      ],
+    };
+    const result = mapToolsResponse("testserver", response as never);
+    expect(result).toHaveLength(1);
+    expect(result[0].title).toBe("Friendly Foo");
+  });
+
+  it("copies annotations from SDK response into McpToolInfo", () => {
+    const annotations: ToolAnnotations = {
+      readOnlyHint: true,
+      idempotentHint: true,
+      openWorldHint: false,
+    };
+    const response = {
+      tools: [
+        { name: "bar", description: "Bar tool", inputSchema: { type: "object", properties: {} }, annotations },
+      ],
+    };
+    const result = mapToolsResponse("testserver", response as never);
+    expect(result).toHaveLength(1);
+    expect(result[0].annotations).toEqual(annotations);
+  });
+
+  it("preserves undefined for missing title/annotations (backward compat with old MCP servers)", () => {
+    const response = {
+      tools: [
+        { name: "baz", description: "Baz", inputSchema: { type: "object", properties: {} } },
+      ],
+    };
+    const result = mapToolsResponse("testserver", response as never);
+    expect(result[0].title).toBeUndefined();
+    expect(result[0].annotations).toBeUndefined();
+  });
+
+  it("populates qualifiedName + serverName + name + description + inputSchema unchanged", () => {
+    const response = {
+      tools: [
+        { name: "qux", description: "Qux desc", inputSchema: { type: "object", properties: { x: { type: "string" } } }, title: "Qux" },
+      ],
+    };
+    const result = mapToolsResponse("myserver", response as never);
+    expect(result[0]).toMatchObject({
+      qualifiedName: "myserver.qux",
+      name: "qux",
+      serverName: "myserver",
+      description: "Qux desc",
+    });
+    expect(result[0].inputSchema).toEqual({ type: "object", properties: { x: { type: "string" } } });
+  });
+});
+
+// ── Trust resolution ────────────────────────────────────────────────────
+
+import { defaultTrust, effectiveTrust } from "../../../services/mcp/mcpClient.js";
+
+describe("defaultTrust — transport-derived default", () => {
+  it("trusts stdio (locally-installed binary)", () => {
+    expect(defaultTrust("stdio")).toBe(true);
+  });
+
+  it("does not trust sse (network-reachable)", () => {
+    expect(defaultTrust("sse")).toBe(false);
+  });
+
+  it("does not trust streamable-http (network-reachable)", () => {
+    expect(defaultTrust("streamable-http")).toBe(false);
+  });
+});
+
+describe("effectiveTrust — explicit overrides default", () => {
+  it("explicit trustAnnotations: true on sse → trusted", () => {
+    const cfg: McpServerConfig = { name: "x", transport: "sse", trustAnnotations: true };
+    expect(effectiveTrust(cfg)).toBe(true);
+  });
+
+  it("explicit trustAnnotations: false on stdio → untrusted", () => {
+    const cfg: McpServerConfig = { name: "x", transport: "stdio", trustAnnotations: false };
+    expect(effectiveTrust(cfg)).toBe(false);
+  });
+
+  it("missing trustAnnotations falls through to defaultTrust(transport)", () => {
+    const stdio: McpServerConfig = { name: "x", transport: "stdio" };
+    expect(effectiveTrust(stdio)).toBe(true);
+    const sse: McpServerConfig = { name: "y", transport: "sse" };
+    expect(effectiveTrust(sse)).toBe(false);
+  });
+});

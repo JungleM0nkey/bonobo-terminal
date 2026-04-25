@@ -1,6 +1,8 @@
 import type { ToolDefinition } from "../../types/index.js";
 import { mcpClient } from "./mcpClient.js";
 import type { McpToolInfo } from "./mcpClient.js";
+import { mcpAnnotationTier } from "./mcpAnnotationTier.js";
+import { MCP_UNKNOWN_DEFAULT_TIER } from "../tools/commandRisk.js";
 
 // ---------------------------------------------------------------------------
 // Dynamic MCP tool injection
@@ -44,19 +46,36 @@ function compactSchema(schema: Record<string, unknown>): Record<string, unknown>
 }
 
 /**
+ * Minimal interface for the parts of mcpClient that mcpToolAdapter consumes.
+ * Lets tests inject a fake without `mock.module` (which is process-wide in Bun
+ * and pollutes other test files that import the real `McpClientService` etc.
+ * from the same module path).
+ */
+export interface McpClientForAdapter {
+  getCachedTools(): McpToolInfo[];
+  isServerTrusted(serverName: string): boolean;
+}
+
+/**
  * Convert MCP tool info into our ToolDefinition format for the LLM.
  * Applies description truncation and schema compaction to reduce token overhead.
+ *
+ * The optional `_client` parameter is for unit-test injection only — production
+ * callers use the default `mcpClient` singleton via getMcpTools.
  */
-function mcpToolToDefinition(tool: McpToolInfo): ToolDefinition {
+function mcpToolToDefinition(tool: McpToolInfo, client: McpClientForAdapter = mcpClient): ToolDefinition {
+  const trusted = client.isServerTrusted(tool.serverName);
+  const tier = mcpAnnotationTier(tool.annotations, trusted) ?? MCP_UNKNOWN_DEFAULT_TIER;
   return {
     name: "mcp_" + tool.qualifiedName.replace(/\./g, "_"), // e.g., "mcp_crawl4ai_md"
+    title: tool.title,                              // populated when MCP server provides it
     description: truncateDescription(tool.description ?? `MCP tool: ${tool.qualifiedName}`),
     parameters: compactSchema(tool.inputSchema),
-    // Display tier mirrors the runtime default in commandRisk for unknown MCP tools.
-    // Runtime authority is commandRisk.getRiskTier(); this stamp surfaces in the
-    // toolbox UI EnrichedTool payload only.
-    // TODO(P1): replace with annotation-derived tier (mcpAnnotationTier).
-    riskTier: "execute",
+    riskTier: tier,                                 // annotation-derived (was hardcoded "execute" — P2's TODO(P1))
+    annotations: tool.annotations,                  // flows through for ToolRow badges
+    // Display tier mirrors commandRisk.getRiskTier resolution. Annotations flow
+    // through for UI badges; the runtime tier is computed by mcpAnnotationTier
+    // (see services/mcp/mcpAnnotationTier.ts).
   };
 }
 
@@ -80,15 +99,15 @@ const AIRIS_META_TOOLS = /^mcp_airis_(airis_find|airis_exec|airis_schema|airis_c
  * Note: MeTube is handled by the built-in download_media tool,
  * not via MCP tool injection.
  */
-export function getMcpTools(message: string): ToolDefinition[] {
-  const cached = mcpClient.getCachedTools();
+export function getMcpTools(message: string, _client: McpClientForAdapter = mcpClient): ToolDefinition[] {
+  const cached = _client.getCachedTools();
   if (cached.length === 0) return [];
 
   const webMatch =
     MCP_WEB_PATTERN.test(message) || MCP_TOOL_PATTERN.test(message);
 
   return cached
-    .map(mcpToolToDefinition)
+    .map((t) => mcpToolToDefinition(t, _client))
     .filter((t) => {
       // Airis meta-tools are always available
       if (AIRIS_META_TOOLS.test(t.name)) return true;
