@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { Tooltip, Loader, Select } from "@bonobo/ui";
 import { IconRefresh } from "@tabler/icons-react";
 import { apiFetch, fetchJson } from "../../services/api.js";
+import { ModelAvatar } from "../shared/ModelAvatar.js";
 import classes from "./ModelPanel.module.css";
 
 interface AgentInfo {
@@ -149,6 +150,7 @@ export function AgentsPanel() {
                 >
                   {/* Row 1: name + reset button */}
                   <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                    <ModelAvatar presetLabel={agent.model || agent.name} size={16} />
                     <span style={{ fontFamily: "var(--font-mono)", fontSize: 12, fontWeight: 600 }}>
                       {agent.name}
                     </span>

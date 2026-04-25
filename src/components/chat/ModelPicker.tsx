@@ -5,6 +5,7 @@ import { fetchJson } from "../../services/api.js";
 import { useUIStore } from "../../stores/uiStore.js";
 import type { ModelPreset } from "../settings/modelPanelTypes";
 import { formatContext } from "../settings/modelPanelTypes";
+import { ModelAvatar } from "../shared/ModelAvatar.js";
 import classes from "./ModelPicker.module.css";
 
 interface ModelPickerProps {
@@ -66,7 +67,11 @@ export function ModelPicker({ onSelect }: ModelPickerProps) {
         disabled={!!swappingId}
         onClick={() => handleSelect(p.id)}
       >
-        {isLoading && <Loader size={8} color="var(--bonobo-color-dimmed)" />}
+        {isLoading ? (
+          <Loader size={8} color="var(--bonobo-color-dimmed)" />
+        ) : (
+          <ModelAvatar preset={p} size={20} />
+        )}
         <span className={classes.pickerItemInfo}>
           <span className={classes.pickerItemName}>{p.label}</span>
           {(p.briefDescription || ctx) && (

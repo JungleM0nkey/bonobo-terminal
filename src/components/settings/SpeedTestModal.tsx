@@ -12,6 +12,7 @@ import { apiFetch } from "../../services/api";
 import { useUIStore } from "../../stores/uiStore.js";
 import { Scrollbar } from "@bonobo/ui";
 import { InferenceTuning } from "./InferenceTuning";
+import { ModelAvatar } from "../shared/ModelAvatar.js";
 import classes from "./SpeedTestModal.module.css";
 
 interface ConfigSnapshot {
@@ -54,6 +55,7 @@ interface Props {
   onClose: () => void;
   presetId: string;
   presetLabel: string;
+  presetAvatarAuthor?: string | null;
   isRunning: boolean;
   onRestartNeeded: () => void;
   /** Called when a new speed test completes, with the latest t/s. */
@@ -99,7 +101,7 @@ function formatDate(iso: string): string {
   return d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) + ` ${time}`;
 }
 
-export function SpeedTestModal({ opened, onClose, presetId, presetLabel, isRunning, onRestartNeeded, onSpeedMeasured }: Props) {
+export function SpeedTestModal({ opened, onClose, presetId, presetLabel, presetAvatarAuthor, isRunning, onRestartNeeded, onSpeedMeasured }: Props) {
   const llamaStatus = useUIStore((s) => s.llamaStatus);
   const [history, setHistory] = useState<SpeedTestRecord[]>([]);
   const [running, setRunning] = useState(false);
@@ -252,7 +254,8 @@ export function SpeedTestModal({ opened, onClose, presetId, presetLabel, isRunni
       opened={opened}
       onClose={onClose}
       title={
-        <Text size="sm" fw={600} ff="var(--font-mono)">
+        <Text size="sm" fw={600} ff="var(--font-mono)" style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+          <ModelAvatar avatarAuthor={presetAvatarAuthor} presetLabel={presetLabel} size={16} />
           Speed Test — {presetLabel}
         </Text>
       }

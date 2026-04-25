@@ -18,6 +18,7 @@ import { useMelmboxStatus } from "../../hooks/useMelmboxStatus";
 import { useVpnGateway } from "../../hooks/useVpnGateway";
 import { startRecording, stopRecording } from "../../services/recordingService";
 import { getActiveGroups } from "../../utils/toolGroups";
+import { ModelAvatar } from "../shared/ModelAvatar.js";
 import classes from "./StatusBar.module.css";
 
 const LLAMA_STATUS_COLOR: Record<string, string> = {
@@ -70,6 +71,7 @@ export function StatusBar() {
   const llamaError = useUIStore((s) => s.llamaError);
   const presetLabel = useSettingsStore((s) => s.presetLabel);
   const presetIsRemote = useUIStore((s) => s.presetIsRemote);
+  const presetAvatarAuthor = useUIStore((s) => s.presetAvatarAuthor);
 
   const toolGroups = useMemo(() => getActiveGroups(activeTools), [activeTools]);
 
@@ -148,6 +150,7 @@ export function StatusBar() {
         <Tooltip label={statusTooltip} withArrow>
           <span className={classes.tag}>
             <span className={classes.dot} data-color={statusColor} />
+            <ModelAvatar avatarAuthor={presetAvatarAuthor} presetLabel={presetLabel} size={14} />
             {displayLabel}
           </span>
         </Tooltip>

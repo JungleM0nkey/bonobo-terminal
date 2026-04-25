@@ -38,9 +38,18 @@ interface StoredMessage {
   timestamp: number;
 }
 
+export interface StoredAvatar {
+  /** HF org/user name — primary key. */
+  author: string;
+  avatarUrl: string | null;
+  type: "org" | "user" | "unknown";
+  cachedAt: number;
+}
+
 class BonoboTerminalDB extends Dexie {
   conversations!: EntityTable<StoredConversation, "id">;
   messages!: EntityTable<StoredMessage, "id">;
+  avatars!: EntityTable<StoredAvatar, "author">;
 
   constructor() {
     super("terminal-assistant");
@@ -58,6 +67,12 @@ class BonoboTerminalDB extends Dexie {
       return tx.table("conversations").toCollection().modify((conv: Record<string, unknown>) => {
         if (conv.sortOrder === undefined) conv.sortOrder = 0;
       });
+    });
+
+    // v3: avatar URL cache for ModelAvatar/AuthorAvatar across the app.
+    // Backend has its own 6h TTL; this just survives reloads.
+    this.version(3).stores({
+      avatars: "author, cachedAt",
     });
   }
 }
@@ -142,5 +157,20 @@ export const storageService = {
 
   async updateMessage(messageId: string, content: string): Promise<void> {
     await db.messages.update(messageId, { content });
+  },
+
+  // -------------------------------------------------------------------
+  // Avatar URL cache (v3)
+  // -------------------------------------------------------------------
+  async listAvatars(): Promise<StoredAvatar[]> {
+    return db.avatars.toArray();
+  },
+
+  async putAvatar(entry: StoredAvatar): Promise<void> {
+    await db.avatars.put(entry);
+  },
+
+  async pruneAvatarsOlderThan(cutoffMs: number): Promise<void> {
+    await db.avatars.where("cachedAt").below(cutoffMs).delete();
   },
 };

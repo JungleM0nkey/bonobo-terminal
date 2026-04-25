@@ -1,3 +1,4 @@
+import type { ZodTypeAny, infer as zInfer } from "zod";
 import { emitAuthRequired } from "../utils/events.js";
 
 const TOKEN_KEY = "ta-auth-token";
@@ -54,6 +55,39 @@ export async function fetchJson<T>(url: string, init?: RequestInit): Promise<T |
   const res = await apiFetch(url, init);
   if (!res.ok) return null;
   return res.json() as Promise<T>;
+}
+
+/**
+ * Schema-validated JSON fetch. Returns the parsed body on success, or null
+ * on HTTP error / shape drift. Drift is logged via console.warn with the
+ * same `event: "schema-drift"` shape `withHint` uses for portal endpoints,
+ * so existing log filters keep working.
+ *
+ * Use this for non-portal routes whose body shape lives in
+ * `@bonobo/shared-schemas`. Portal routes should continue to go through
+ * `withHint` in `modelPortalApi.ts` because they also extract the
+ * `X-Portal-Needs-Token` hint header.
+ */
+export async function fetchJsonValidated<S extends ZodTypeAny>(
+  url: string,
+  schema: S,
+  init?: RequestInit,
+): Promise<zInfer<S> | null> {
+  const res = await apiFetch(url, init);
+  if (!res.ok) return null;
+  const body = await res.json().catch(() => null);
+  if (body === null) return null;
+  const parsed = schema.safeParse(body);
+  if (!parsed.success) {
+    console.warn({
+      event: "schema-drift",
+      endpoint: url,
+      direction: "consume",
+      issues: parsed.error.issues.slice(0, 3),
+    });
+    return null;
+  }
+  return parsed.data;
 }
 
 /** Build a WebSocket URL (token is sent as first message after connection). */

@@ -189,6 +189,8 @@ export function useModelPanelState() {
       provider: activePreset.provider ?? null,
       pricing: activePreset.pricing ?? null,
       contextSize: activePreset.contextSize ?? null,
+      avatarAuthor: activePreset.avatarAuthor ?? null,
+      modelPath: activePreset.modelPath ?? null,
     });
     setModel(activePreset.id, activePreset.label);
   }, [activePreset, setActivePresetMeta, setModel]);
