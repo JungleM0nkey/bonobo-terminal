@@ -159,6 +159,12 @@ export interface ModelsStore {
   // underlying contract violation.
   shapeDriftError: { endpoint: string; detail: string } | null;
   clearShapeDriftError: () => void;
+
+  // Detail window — when non-null, `<ModelDetailWindow>` is mounted and shows
+  // the in-depth view for this repo. One window at a time by design.
+  detailRepoId: string | null;
+  openModelDetail: (repoId: string) => void;
+  closeModelDetail: () => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -528,4 +534,8 @@ export const useModelsStore = create<ModelsStore>()((set, get) => ({
   // -------------------------------------------------------------------------
   shapeDriftError: null,
   clearShapeDriftError: () => set({ shapeDriftError: null }),
+
+  detailRepoId: null,
+  openModelDetail: (repoId) => set({ detailRepoId: repoId }),
+  closeModelDetail: () => set({ detailRepoId: null }),
 }));

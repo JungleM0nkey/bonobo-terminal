@@ -379,7 +379,7 @@ export function BrowseTab() {
             onClear={resetFilters}
           />
         </Scrollbar>
-        <Scrollbar variant="thin" className={classes.results}>
+        <Scrollbar variant="thin" overflowX="hidden" className={classes.results}>
           {loading && <Loader size="sm" />}
           {!loading && results.length === 0 && <Text c="dimmed">No results.</Text>}
           {!loading && results.length > 0 && filteredResults.length === 0 && (

@@ -1,0 +1,9 @@
+/* Co-located styles for ModelResultCard. The likes/downloads meta items are
+ * wrapped in <Tooltip>; Tooltip needs a single ref-target child, so the
+ * inline-flex span stays — this class just moves the styles off JSX. */
+.tooltipTarget {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}

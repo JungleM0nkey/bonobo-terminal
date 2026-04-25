@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Alert, Button, Modal, Stack, Text, TextInput } from "@bonobo/ui";
+import { Alert, Button, Modal, Stack, Text } from "@bonobo/ui";
+import { DirectoryPicker } from "../../../components/shared/DirectoryPicker.js";
 import { apiSetModelsDir, SetModelsDirError, type PathsStatus } from "../../../services/systemPathsApi.js";
 
 interface SavePathModalProps {
@@ -61,11 +62,12 @@ export function SavePathModal({ opened, initialPath, onClose, onSaved }: SavePat
         </Text>
         <Stack gap={4}>
           <Text size="sm" fw={500}>Path (absolute)</Text>
-          <TextInput
-            variant="terminal"
-            placeholder="/home/you/models"
+          <DirectoryPicker
             value={path}
-            onChange={(e) => setPath(e.currentTarget.value)}
+            onChange={setPath}
+            onSubmit={() => { if (canSave) void handleSave(); }}
+            onEscape={onClose}
+            placeholder="/home/you/models"
             autoFocus
           />
           {!isAbsolute && trimmed.length > 0 && (

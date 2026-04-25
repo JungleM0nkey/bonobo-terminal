@@ -8,9 +8,11 @@ import { StatusBar } from "./StatusBar";
 import { SettingsDrawer } from "../settings/SettingsDrawer";
 import { useLlamaStatus } from "../../hooks/useLlamaStatus";
 import { usePresetSync } from "../../hooks/usePresetSync";
+import { useModelPortalEvents } from "../../hooks/useModelPortalEvents";
 import { apiFetch } from "../../services/api";
 import { useSettingsStore } from "../../stores/settingsStore.js";
 import { useUIStore } from "../../stores/uiStore.js";
+import { useModelsStore } from "../../stores/modelsStore.js";
 import classes from "./AppLayout.module.css";
 
 const HtmlPreviewWindow = lazy(() =>
@@ -33,14 +35,24 @@ const GlobalProjectScriptEditor = lazy(() =>
   })),
 );
 
+// Mounted at app root (rather than inside ModelsPage) so the floating detail
+// window can be opened from anywhere — e.g. clicking a model name in chat.
+const ModelDetailWindow = lazy(() =>
+  import("../../views/models/components/ModelDetailWindow").then((m) => ({
+    default: m.ModelDetailWindow,
+  })),
+);
+
 export function AppLayout() {
   const authToken = useSettingsStore((s) => s.authToken);
   const htmlPreviewOpen = useUIStore((s) => s.htmlPreviewContent !== null);
   const floatingChats = useUIStore((s) => s.floatingChatWindows);
   const screenshotViewerEntry = useUIStore((s) => s.screenshotViewerEntry);
   const projectEditorOpen = useUIStore((s) => s.projectEditorTarget !== null);
+  const modelDetailOpen = useModelsStore((s) => s.detailRepoId !== null);
   useLlamaStatus(authToken);
   usePresetSync(authToken);
+  useModelPortalEvents();
 
   // Fetch terminal username once at startup
   useEffect(() => {
@@ -85,6 +97,11 @@ export function AppLayout() {
       {projectEditorOpen && (
         <Suspense fallback={null}>
           <GlobalProjectScriptEditor />
+        </Suspense>
+      )}
+      {modelDetailOpen && (
+        <Suspense fallback={null}>
+          <ModelDetailWindow />
         </Suspense>
       )}
 

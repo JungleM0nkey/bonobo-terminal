@@ -4,7 +4,6 @@ import {
   Alert,
   Button,
   Loader,
-  Menu,
   Modal,
   PresetCard,
   Scrollbar,
@@ -15,8 +14,8 @@ import {
 } from "@bonobo/ui";
 import { SavePathStrip } from "./components/SavePathStrip.js";
 import { AuthorAvatar } from "./components/AuthorAvatar.js";
+import { useClickableCard } from "./hooks/useClickableCard.js";
 import {
-  IconDotsVertical,
   IconRefresh,
   IconTrash,
 } from "@tabler/icons-react";
@@ -47,6 +46,7 @@ export function InstalledTab() {
   const loadInstalled = useModelsStore((s) => s.loadInstalled);
   const scanning = useModelsStore((s) => s.scanning);
   const rescan = useModelsStore((s) => s.rescan);
+  const openDetail = useModelsStore((s) => s.openModelDetail);
 
   const [pendingDelete, setPendingDelete] = useState<InstalledModel | null>(null);
 
@@ -119,39 +119,12 @@ export function InstalledTab() {
         ) : (
           <Stack gap="xs" p="sm">
             {installed.map((m) => (
-              <PresetCard.Card key={`${m.repoId}/${m.filename}`}>
-                <PresetCard.Header>
-                  <PresetCard.Title>
-                    <AuthorAvatar author={m.repoId.split("/")[0]} size={20} />
-                    <span style={{ marginLeft: 8 }}>{m.repoId}</span>
-                    <PresetCard.Badge color="blue">INSTALLED</PresetCard.Badge>
-                    {m.ggufMetadata.hasVision && <PresetCard.Badge color="teal">VISION</PresetCard.Badge>}
-                  </PresetCard.Title>
-                  <PresetCard.Meta>
-                    <PresetCard.MetaItem>{formatBytes(m.sizeBytes)}</PresetCard.MetaItem>
-                    <PresetCard.MetaItem>ctx {m.ggufMetadata.contextLength}</PresetCard.MetaItem>
-                  </PresetCard.Meta>
-                  <Menu>
-                    <Menu.Target>
-                      <ActionIcon variant="subtle" size="sm" aria-label={`Actions for ${m.repoId}`}>
-                        <IconDotsVertical size={14} />
-                      </ActionIcon>
-                    </Menu.Target>
-                    <Menu.Dropdown>
-                      <Menu.Item
-                        leftIcon={<IconTrash size={14} />}
-                        onSelect={() => setPendingDelete(m)}
-                        color="red"
-                      >
-                        Delete
-                      </Menu.Item>
-                    </Menu.Dropdown>
-                  </Menu>
-                </PresetCard.Header>
-                <PresetCard.Description>
-                  {m.filename} · {m.ggufMetadata.architecture} · {m.ggufMetadata.quantization}
-                </PresetCard.Description>
-              </PresetCard.Card>
+              <InstalledCard
+                key={`${m.repoId}/${m.filename}`}
+                model={m}
+                onOpen={() => openDetail(m.repoId)}
+                onDelete={() => setPendingDelete(m)}
+              />
             ))}
           </Stack>
         )}
@@ -174,6 +147,48 @@ export function InstalledTab() {
           <Button color="danger" onClick={() => void confirmDelete()}>Delete</Button>
         </Modal.Footer>
       </Modal>
+    </div>
+  );
+}
+
+function InstalledCard({
+  model,
+  onOpen,
+  onDelete,
+}: {
+  model: InstalledModel;
+  onOpen: () => void;
+  onDelete: () => void;
+}) {
+  const cardProps = useClickableCard(onOpen, `Open details for ${model.repoId}`);
+  return (
+    <div {...cardProps}>
+      <PresetCard.Card>
+        <PresetCard.Header>
+          <PresetCard.Title>
+            <AuthorAvatar author={model.repoId.split("/")[0]} size={20} />
+            <span style={{ marginLeft: 8 }}>{model.repoId}</span>
+          </PresetCard.Title>
+          <PresetCard.Meta>
+            <PresetCard.MetaItem>{formatBytes(model.sizeBytes)}</PresetCard.MetaItem>
+            <PresetCard.MetaItem>ctx {model.ggufMetadata.contextLength}</PresetCard.MetaItem>
+          </PresetCard.Meta>
+          <div onClick={(e) => e.stopPropagation()}>
+            <ActionIcon
+              variant="subtle"
+              size="sm"
+              className={styles.deleteBtn}
+              aria-label={`Delete ${model.repoId}`}
+              onClick={onDelete}
+            >
+              <IconTrash size={14} />
+            </ActionIcon>
+          </div>
+        </PresetCard.Header>
+        <PresetCard.Description>
+          {model.filename} · {model.ggufMetadata.architecture} · {model.ggufMetadata.quantization}
+        </PresetCard.Description>
+      </PresetCard.Card>
     </div>
   );
 }

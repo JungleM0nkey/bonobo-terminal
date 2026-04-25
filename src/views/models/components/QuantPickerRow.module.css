@@ -1,6 +1,7 @@
 .row {
   display: grid;
-  grid-template-columns: 72px 1fr 56px 10px 24px;
+  /* Must match .quantsHeader in ModelDetailWindow.module.css so values align. */
+  grid-template-columns: 72px 1fr 72px 14px 28px;
   align-items: center;
   gap: 8px;
   padding: 2px 6px;
