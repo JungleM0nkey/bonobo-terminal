@@ -40,24 +40,21 @@ export function MmprojPrompt({ prompt, onResolve }: Props) {
           mmproj companion file.
         </Text>
         <Stack gap="xs">
-          <div className={classes.row}>
-            <Text size="sm" className={classes.rowLabel}>
-              Primary:
-            </Text>
-            <Text size="sm" className={classes.rowFile}>
-              {prompt.filename}
-            </Text>
+          <div className={classes.card}>
+            <div className={classes.cardHeader}>
+              <span className={classes.roleLabel}>Primary</span>
+              <span className={`${classes.size} ${classes.sizeDimmed}`}>—</span>
+            </div>
+            <div className={classes.filename}>{prompt.filename}</div>
           </div>
-          <div className={classes.row}>
-            <Text size="sm" className={classes.rowLabel}>
-              Companion:
-            </Text>
-            <Text size="sm" className={classes.rowFile}>
-              {prompt.mmprojFilename}
-            </Text>
-            <Text size="sm" className={classes.rowSize}>
-              {formatBytes(prompt.mmprojSize)}
-            </Text>
+          <div className={classes.card}>
+            <div className={classes.cardHeader}>
+              <span className={classes.roleLabel}>Companion</span>
+              <span className={classes.size}>
+                {formatBytes(prompt.mmprojSize)}
+              </span>
+            </div>
+            <div className={classes.filename}>{prompt.mmprojFilename}</div>
           </div>
         </Stack>
         <Alert color="blue" variant="light">
@@ -66,7 +63,7 @@ export function MmprojPrompt({ prompt, onResolve }: Props) {
       </Stack>
       <Modal.Footer>
         <Button variant="default" onClick={handleSkip}>
-          Skip companion
+          Skip
         </Button>
         <Button variant="filled" onClick={handleBoth}>
           Download both
