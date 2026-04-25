@@ -16,7 +16,7 @@ import {
   HFTokenSetRequestSchema,
   AuthorAvatarSchema,
 } from "@bonobo/shared-schemas";
-import { LLM_BASE_URL } from "../services/llama/llmService.js";
+import { LLM_BASE_URL } from "../services/llama/index.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
 import {
   searchModels,
@@ -437,6 +437,27 @@ modelRoutes.post("/models/scan", async (c) => {
   try {
     const result = await reconcileModels();
     return jsonValidated(c, ScanResponseSchema, result);
+  } catch (err) {
+    return respondError(c, err);
+  }
+});
+
+// POST /api/models/match-orphans
+//
+// Manual rerun of the orphan-matcher pass that fires automatically after a
+// scan. Useful when the user copied a file in after the latest scan, or
+// when an earlier match attempt failed because HF was unreachable. Walks
+// every installed row whose repoId still starts with `local/` and tries to
+// promote it to a real HF repo (filename + size + SHA verification).
+//
+// Returns a summary of outcomes per row. Unlike `/scan`, this is allowed to
+// block — match passes are bounded by the number of unmatched orphans, and
+// the user explicitly invoked it.
+modelRoutes.post("/models/match-orphans", async (c) => {
+  try {
+    const { matchAllOrphans } = await import("../services/orphanMatcher.js");
+    const summary = await matchAllOrphans();
+    return c.json(summary);
   } catch (err) {
     return respondError(c, err);
   }

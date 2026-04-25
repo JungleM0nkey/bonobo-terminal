@@ -70,6 +70,8 @@ export interface ModelPreset {
   apiKeyEnv?: string;
   remoteModelId?: string;
   provider?: string;
+  /** HuggingFace org/user whose avatar represents this preset (e.g. "Qwen", "deepseek-ai"). */
+  avatarAuthor?: string;
   pricing?: { inputPerMillion: number; outputPerMillion: number };
 }
 

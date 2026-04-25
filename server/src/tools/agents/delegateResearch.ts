@@ -9,7 +9,7 @@
 
 import { registerTool } from "../../services/tools/toolExecutor.js";
 import { researchAgent } from "../../services/agents/researchAgentService.js";
-import { llamaManager } from "../../services/llama/llamaManager.js";
+import { llamaManager } from "../../services/llama/index.js";
 import { createLogger } from "../../utils/logger.js";
 import { str, optStr } from "../../utils/toolArgs.js";
 

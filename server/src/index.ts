@@ -30,8 +30,8 @@ import { projectRoutes } from "./routes/projects.js";
 import { bonoboUiRoutes } from "./routes/bonoboUi.js";
 import { profilesRoutes } from "./routes/profiles.js";
 import { toolboxRoutes } from "./routes/toolbox.js";
-import { llamaManager } from "./services/llama/llamaManager.js";
-import { ikLlamaUpdater } from "./services/llama/ikLlamaUpdater.js";
+import { llamaManager } from "./services/llama/index.js";
+import { ikLlamaUpdater } from "./services/llama/index.js";
 import { downloadManager } from "./services/downloadManager.js";
 import {
   handleTerminalOpen,
@@ -58,7 +58,7 @@ import { init as initCliToolLayer } from "./services/tools/cliToolLayer.js";
 import { closeToolResultStore } from "./services/stores/toolResultStore.js";
 import { closeKnowledgeIndex } from "./services/knowledge/knowledgeIndex.js";
 import { closeProjectDb } from "./services/stores/projectStore.js";
-import { destroyResourceCollector } from "./services/llama/resourceCollector.js";
+import { destroyResourceCollector } from "./services/metrics/resourceCollector.js";
 import { sudoCache } from "./services/sudoCache.js";
 import { repomapService } from "./services/repomapService.js";
 import { screenshotManager } from "./services/screenshotManager.js";

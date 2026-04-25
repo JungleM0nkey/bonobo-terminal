@@ -5,7 +5,7 @@
  * exit-code mapping, and adopted-process polling.
  */
 
-import { createLogger } from "../../utils/logger.js";
+import { createLogger } from "../../../utils/logger.js";
 
 const log = createLogger("llama-process");
 

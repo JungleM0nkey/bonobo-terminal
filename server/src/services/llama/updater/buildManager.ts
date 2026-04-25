@@ -11,9 +11,9 @@ import {
   unlinkSync, symlinkSync, rmSync,
 } from "node:fs";
 import { join, relative } from "node:path";
-import { getErrorMessage } from "../../utils/errorMessage.js";
-import { createLogger } from "../../utils/logger.js";
-import { findBinaryInDir } from "../../utils/findBinary.js";
+import { getErrorMessage } from "../../../utils/errorMessage.js";
+import { createLogger } from "../../../utils/logger.js";
+import { findBinaryInDir } from "../../../utils/findBinary.js";
 import {
   readVersionMetadata, writeVersionMetadata,
   type VersionInfo, type InstalledBuild,

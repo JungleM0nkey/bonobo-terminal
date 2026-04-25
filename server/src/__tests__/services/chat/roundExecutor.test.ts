@@ -43,7 +43,7 @@ mock.module("../../../services/telemetryCollector.js", () => ({
 }));
 
 // Mock llamaManager (used by markChunkReceived in tool batch)
-mock.module("../../../services/llama/llamaManager.js", () => ({
+mock.module("../../../services/llama/process/llamaManager.js", () => ({
   llamaManager: {
     markChunkReceived: () => {},
     status: "running",

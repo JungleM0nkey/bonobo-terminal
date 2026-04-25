@@ -2,7 +2,7 @@
  * Unit tests for LLMError class and error handling in llmService.
  */
 import { describe, it, expect } from "bun:test";
-import { LLMError } from "../../../services/llama/llmService.js";
+import { LLMError } from "../../../services/llama/client/llmService.js";
 
 describe("LLMError", () => {
   it("sets isRateLimit true for 429 status", () => {

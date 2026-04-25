@@ -8,7 +8,7 @@ import {
   clearCache,
   CACHE_TTL_MS,
 } from "../../../tools/system/systemInfo.js";
-import type { HostMetrics } from "../../../services/llama/resourceCollector.js";
+import type { HostMetrics } from "../../../services/metrics/resourceCollector.js";
 
 // --- Hardware formatter ---
 

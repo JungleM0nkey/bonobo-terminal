@@ -16,14 +16,14 @@
  *   - prepareOrchestration()    — full pre-orchestration context assembly
  */
 
-import { LLMError } from "../llama/llmService.js";
+import { LLMError } from "../llama/index.js";
 import { getErrorMessage } from "../../utils/errorMessage.js";
 import { createLogger } from "../../utils/logger.js";
 
 const log = createLogger("orchestrator");
 import { endRequest, startRequest } from "../telemetryCollector.js";
 import { extractAndSaveMemories } from "../knowledge/memoryExtractor.js";
-import { llamaManager } from "../llama/llamaManager.js";
+import { llamaManager } from "../llama/index.js";
 import { findPreset, resolveApiKey, isNativeToolCalling } from "../../config/modelPresets.js";
 import { resolvePreset } from "../../config/presetOverrides.js";
 import { selectToolsWithMeta, DISCOVERABLE_TOOL_NAMES } from "../tools/toolRouter.js";

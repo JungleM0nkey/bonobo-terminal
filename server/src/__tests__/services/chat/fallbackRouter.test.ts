@@ -12,7 +12,7 @@ const mockStreamChatCompletion = mock<(...args: any[]) => Promise<Response>>(
   () => Promise.resolve(new Response("ok")),
 );
 
-mock.module("../../../services/llama/llmService.js", () => ({
+mock.module("../../../services/llama/client/llmService.js", () => ({
   streamChatCompletion: mockStreamChatCompletion,
   LLMError: class LLMError extends Error {
     status: number;
@@ -37,7 +37,7 @@ let mockLlamaError: string | null = null;
 let mockAutoRestartPending = false;
 let mockSupportsNativeTools = false;
 
-mock.module("../../../services/llama/llamaManager.js", () => ({
+mock.module("../../../services/llama/process/llamaManager.js", () => ({
   llamaManager: {
     get status() { return mockLlamaStatus; },
     get error() { return mockLlamaError; },
@@ -107,7 +107,7 @@ import {
 } from "../../../services/chat/fallbackRouter.js";
 
 // Re-import the mocked LLMError so we can construct instances
-const { LLMError } = await import("../../../services/llama/llmService.js");
+const { LLMError } = await import("../../../services/llama/client/llmService.js");
 
 // ---------------------------------------------------------------------------
 // Helpers

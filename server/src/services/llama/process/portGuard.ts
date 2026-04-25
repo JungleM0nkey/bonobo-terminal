@@ -5,7 +5,7 @@
  * These functions are stateless (no dependency on llamaManager internals).
  */
 
-import { createLogger } from "../../utils/logger.js";
+import { createLogger } from "../../../utils/logger.js";
 
 const log = createLogger("port-guard");
 

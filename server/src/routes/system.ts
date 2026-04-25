@@ -11,7 +11,7 @@ import { z } from "zod";
 import { knowledgeMapEvents } from "../services/knowledgeMapEvents.js";
 import { chatMessageSchema } from "../schemas/chatMessage.js";
 import { getLocalDistro } from "../services/distroDetector.js";
-import { collectAllMetrics, getVramUsage, getProcessMemory } from "../services/llama/resourceCollector.js";
+import { collectAllMetrics, getVramUsage, getProcessMemory } from "../services/metrics/resourceCollector.js";
 import {
   isEmbeddingAvailable,
   getEmbeddingStats,
@@ -19,7 +19,7 @@ import {
 import { memoryService } from "../services/knowledge/memoryService.js";
 import { isSummarizerAvailable } from "../services/summarizerService.js";
 import { mcpClient } from "../services/mcp/mcpClient.js";
-import { llamaManager } from "../services/llama/llamaManager.js";
+import { llamaManager } from "../services/llama/index.js";
 import { findPreset, isNativeToolCalling } from "../config/modelPresets.js";
 import { computePromptBudget } from "../services/chat/contextManager.js";
 import { getRegisteredToolNames } from "../services/tools/toolExecutor.js";

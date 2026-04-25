@@ -8,7 +8,7 @@ import { describe, it, expect, beforeAll, afterAll, spyOn } from "bun:test";
 
 import * as authModule from "../../services/auth.js";
 import { initAuth, validateToken, extractBearerToken } from "../../services/auth.js";
-import { llamaManager } from "../../services/llama/llamaManager.js";
+import { llamaManager } from "../../services/llama/process/llamaManager.js";
 import { Hono } from "hono";
 import { llamaRoutes } from "../../routes/llama.js";
 

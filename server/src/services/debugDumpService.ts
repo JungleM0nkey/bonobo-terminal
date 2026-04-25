@@ -11,7 +11,7 @@ import { mkdir, writeFile } from "fs/promises";
 import { resolve } from "path";
 import { getTelemetry, snapshotForExport } from "./telemetryCollector.js";
 import { getSessionState } from "./sessionState.js";
-import { llamaManager } from "./llama/llamaManager.js";
+import { llamaManager } from "./llama/index.js";
 import { findPreset, isNativeToolCalling } from "../config/modelPresets.js";
 import { mcpClient } from "./mcp/mcpClient.js";
 import { DUMPS_DIR } from "../config/paths.js";

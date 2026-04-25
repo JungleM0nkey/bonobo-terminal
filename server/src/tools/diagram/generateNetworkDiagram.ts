@@ -1,7 +1,7 @@
 import { registerTool } from "../../services/tools/toolExecutor.js";
 import { NETWORK_HOSTS } from "../../config/networkRegistry.js";
 import type { NetworkHost } from "../../config/networkRegistry.js";
-import { runLocal } from "../../services/llama/resourceCollector.js";
+import { runLocal } from "../../services/metrics/resourceCollector.js";
 import { probeHost, probeService } from "../../utils/healthProbe.js";
 
 // ---------------------------------------------------------------------------

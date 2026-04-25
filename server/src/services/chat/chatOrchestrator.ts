@@ -20,7 +20,7 @@ import {
   estimateMessagesTokens,
   computePromptBudget,
 } from "./contextManager.js";
-import { llamaManager } from "../llama/llamaManager.js";
+import { llamaManager } from "../llama/index.js";
 import { setCompactionMode } from "./compactionFlag.js";
 import type { ModelPreset } from "../../config/modelPresets.js";
 import type { ChatMessage, ToolDefinition } from "../../types/index.js";

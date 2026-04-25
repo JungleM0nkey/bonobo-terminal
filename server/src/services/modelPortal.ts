@@ -35,6 +35,7 @@ import {
 } from "./stores/modelPortalStore.js";
 import { getActivePresetId, clearOverridesFor } from "../config/presetOverrides.js";
 import { UPDATE_CHECK_DEBOUNCE_MS } from "../config/limits.js";
+import { fireAndForget } from "../utils/fireAndForget.js";
 
 // Re-export event emitter singleton (other modules subscribe to this).
 export const modelPortalEvents = new EventEmitter();
@@ -271,6 +272,66 @@ export async function parseGgufLocal(
     meta.hasVision = hasMmprojSibling;
     return meta;
   }
+}
+
+/** Open a local GGUF and extract any HuggingFace `<owner>/<repo>` hints
+ *  embedded in its general metadata. Different quant publishers stash the
+ *  source repo under different keys — we inspect the well-known set:
+ *
+ *    general.url, general.source.url, general.source.repository,
+ *    general.repo_url, general.repo, general.source.huggingface.repository
+ *
+ *  Returns deduplicated repo paths in source order. Empty array on parse
+ *  failure (matcher will fall back to filename search). */
+export async function inspectGgufHints(filePath: string): Promise<string[]> {
+  let raw: Record<string, unknown>;
+  try {
+    const result = await gguf(filePath, { allowLocalFile: true });
+    raw = result.metadata as unknown as Record<string, unknown>;
+  } catch (err) {
+    log.debug(`inspectGgufHints parse failed for ${filePath}: ${String(err)}`);
+    return [];
+  }
+  return extractHFRepoHints(raw);
+}
+
+/** Pure: extract `<owner>/<repo>` paths from any HF URL embedded in the
+ *  metadata. Exported for testing without disk I/O. */
+export function extractHFRepoHints(raw: Record<string, unknown>): string[] {
+  const HINT_KEYS = [
+    "general.url",
+    "general.source.url",
+    "general.source.repository",
+    "general.repo_url",
+    "general.repo",
+    "general.source.huggingface.repository",
+  ];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const key of HINT_KEYS) {
+    const value = raw[key];
+    if (typeof value !== "string") continue;
+    const repo = parseHFRepoFromValue(value);
+    if (repo && !seen.has(repo)) {
+      seen.add(repo);
+      out.push(repo);
+    }
+  }
+  return out;
+}
+
+/** Accept either a full URL (`https://huggingface.co/owner/repo[/...]`) or a
+ *  bare `owner/repo` slug. Returns canonical `owner/repo` or null. */
+function parseHFRepoFromValue(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  // URL form
+  const urlMatch = trimmed.match(/huggingface\.co\/([^/\s?#]+)\/([^/\s?#]+)/i);
+  if (urlMatch) return `${urlMatch[1]}/${urlMatch[2]}`;
+  // Bare slug form (single slash, no protocol, no whitespace)
+  const slugMatch = trimmed.match(/^([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+)$/);
+  if (slugMatch) return `${slugMatch[1]}/${slugMatch[2]}`;
+  return null;
 }
 
 /** Remote inspection — fetches enough of the file via HTTP range requests
@@ -648,13 +709,33 @@ export async function searchModels(opts: SearchOptions): Promise<HFSearchResult[
 
 export interface RepoInfo extends HFSearchResult {
   sha: string; // current repo commit sha
+  description?: string;
+}
+
+// Many model cards don't populate cardData.description — undefined is common.
+function extractCardDescription(cardData: unknown): string | undefined {
+  if (!cardData || typeof cardData !== "object") return undefined;
+  const d = (cardData as Record<string, unknown>).description;
+  if (typeof d !== "string") return undefined;
+  const trimmed = d.trim();
+  if (trimmed.length === 0) return undefined;
+  return trimmed.length > 400 ? trimmed.slice(0, 400).trimEnd() + "…" : trimmed;
 }
 
 export async function getRepoInfo(repoId: string): Promise<RepoInfo> {
   // HF's API requires repeated `expand=` query params, not comma-separated.
   // See the analogous pattern in `searchModels` above.
   const params = new URLSearchParams();
-  for (const field of ["siblings", "gated", "tags", "lastModified", "downloads", "likes", "sha"]) {
+  for (const field of [
+    "siblings",
+    "gated",
+    "tags",
+    "lastModified",
+    "downloads",
+    "likes",
+    "sha",
+    "cardData",
+  ]) {
     params.append("expand", field);
   }
   const res = await hfFetch(`${HF_API}/api/models/${encodeRepoId(repoId)}?${params}`);
@@ -663,6 +744,11 @@ export async function getRepoInfo(repoId: string): Promise<RepoInfo> {
     HFRepoInfoSchema,
     await res.json(),
     `/api/models/repo/${repoId}`,
+  );
+  // cardData passes through the ingress schema (`.passthrough()`). Not part of
+  // the declared shape so read it off the raw record.
+  const description = extractCardDescription(
+    (r as Record<string, unknown>).cardData,
   );
   return {
     id: String(r.id ?? repoId),
@@ -678,6 +764,7 @@ export async function getRepoInfo(repoId: string): Promise<RepoInfo> {
         )
       : [],
     sha: String(r.sha ?? ""),
+    description,
   };
 }
 
@@ -1028,16 +1115,20 @@ function currentHFPresetsPath(): string {
   return _scanHFPresetsPathOverride ?? HF_PRESETS_PATH;
 }
 
-/** Stream a file through sha256 and compare. Uses `pipeline()` from
- *  `node:stream/promises` so stream errors (including the rare "error after
- *  data events" case) reject the promise deterministically and cleanly tear
- *  down both source stream and hash transform. Returns `true` on match,
- *  `false` on mismatch. I/O errors (ENOENT, read failures, etc.) propagate. */
-async function verifyFileSha256(filePath: string, expected: string): Promise<boolean> {
+/** Stream a file through sha256 and return the hex digest. Uses `pipeline()`
+ *  from `node:stream/promises` so stream errors (including the rare "error
+ *  after data events" case) reject deterministically and cleanly tear down
+ *  both source stream and hash transform. I/O errors (ENOENT, read failures,
+ *  etc.) propagate. */
+export async function computeFileSha256(filePath: string): Promise<string> {
   const hash = createHash("sha256");
   await pipeline(createReadStream(filePath), hash);
-  const actual = hash.digest("hex");
-  return actual.toLowerCase() === expected.toLowerCase();
+  return hash.digest("hex").toLowerCase();
+}
+
+async function verifyFileSha256(filePath: string, expected: string): Promise<boolean> {
+  const actual = await computeFileSha256(filePath);
+  return actual === expected.toLowerCase();
 }
 
 /** Generate a stable, deterministic preset id for a (repoId, filename) pair.
@@ -1062,13 +1153,24 @@ async function verifyFileSha256(filePath: string, expected: string): Promise<boo
  *  If ever revisited, couple with a one-shot migration of `hf-presets.json`
  *  (id rewrite), `installed_models.preset_id`, and `preset-overrides.json`
  *  keys so none of the three desync. */
-function presetIdFor(repoId: string, filename: string): string {
+export function presetIdFor(repoId: string, filename: string): string {
   const cleaned = `${repoId}-${filename}`.toLowerCase().replace(/[^a-z0-9]+/g, "-");
   return `hf-${cleaned}`.replace(/-+/g, "-").replace(/^-|-$/g, "");
 }
 
+/** Atomic remove from hf-presets.json by preset id. No-op if id is absent. */
+export function removeHFPresetById(presetId: string): boolean {
+  const path = currentHFPresetsPath();
+  const all = loadJson<HFPreset[]>(path, []);
+  const next = all.filter((p) => p.id !== presetId);
+  if (next.length === all.length) return false;
+  saveJson(path, next);
+  reloadHFPresets();
+  return true;
+}
+
 /** Atomic upsert into hf-presets.json. */
-async function upsertHFPreset(preset: HFPreset): Promise<void> {
+export async function upsertHFPreset(preset: HFPreset): Promise<void> {
   const path = currentHFPresetsPath();
   const all = loadJson<HFPreset[]>(path, []);
   const idx = all.findIndex((p) => p.id === preset.id);
@@ -1549,7 +1651,7 @@ export function __setHFPresetsPathForTest(path: string | null): void {
  *  `local/foo`). Files directly under MODELS_DIR fall back to the GGUF
  *  filename stem so each one gets its own namespace rather than colliding
  *  under `local/<modelsDirBasename>`. */
-function localRepoIdFor(absPath: string, modelsDir: string): string {
+export function localRepoIdFor(absPath: string, modelsDir: string): string {
   const parentDir = dirname(absPath);
   if (parentDir === modelsDir) {
     return `local/${basename(absPath).replace(/\.gguf$/i, "")}`;
@@ -1652,6 +1754,7 @@ export async function reconcileModels(): Promise<ScanResult> {
   }
 
   const orphans: string[] = [];
+  const newlyRegisteredRepoIds = new Set<string>();
   let adopted = 0;
   let autoRegistered = 0;
 
@@ -1767,10 +1870,23 @@ export async function reconcileModels(): Promise<ScanResult> {
       // standalone primary later in this same walk.
       if (mmprojSibling) knownCompanions.add(basename(mmprojSibling));
       autoRegistered++;
+      newlyRegisteredRepoIds.add(repoId);
     } catch (err) {
       log.warn(`auto-register failed for ${fullPath}: ${String(err)}`);
       orphans.push(fullPath);
     }
+  }
+  // Background pass: try to match every newly auto-registered orphan back to
+  // its source HF repo (per-file SHA verify). Fire-and-forget so reconcile
+  // returns immediately; the matcher mutates installed rows in place when a
+  // match is confirmed. Skipped entirely when no new orphans surfaced.
+  if (newlyRegisteredRepoIds.size > 0) {
+    fireAndForget(
+      // Imported lazily to keep this module's import graph free of the
+      // matcher (which itself imports from this module).
+      import("./orphanMatcher.js").then((m) => m.matchAllOrphans(newlyRegisteredRepoIds)),
+      "orphan-matcher",
+    );
   }
   return { adopted, autoRegistered, prunedPresets, orphans };
 }

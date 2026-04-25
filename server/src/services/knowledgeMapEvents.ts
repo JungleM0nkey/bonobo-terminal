@@ -44,7 +44,7 @@ export function wireKnowledgeMapBridges(): void {
 
   void (async () => {
     const [{ llamaManager }, { modelPortalEvents }] = await Promise.all([
-      import("./llama/llamaManager.js"),
+      import("./llama/index.js"),
       import("./modelPortal.js"),
     ]);
 

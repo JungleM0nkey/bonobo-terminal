@@ -16,4 +16,5 @@
 export * from "./src/modelPortal.js";
 export * from "./src/hfIngress.js";
 export * from "./src/knowledgeMap.js";
+export * from "./src/llama.js";
 
