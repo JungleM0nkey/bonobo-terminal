@@ -442,6 +442,59 @@ modelRoutes.post("/models/scan", async (c) => {
   }
 });
 
+// GET /api/models/events
+//
+// Long-lived SSE channel for global (non-bundle-scoped) model-portal events.
+// Currently emits the orphan-matcher's per-row promotion events plus a
+// single batch summary at the end of each pass. Frontend uses these to
+// invalidate the installed list and toast the user without polling.
+//
+// Distinct from the per-bundle `/models/download/:bundleId/progress` stream,
+// which is keyed on a single download. Heartbeat every 25s to keep
+// intermediaries from severing the connection.
+modelRoutes.get("/models/events", (c) => {
+  return streamSSE(c, async (stream) => {
+    const HEARTBEAT_MS = 25_000;
+    const events = ["orphan.matched", "orphan.batch-complete"] as const;
+    const listeners = new Map<string, (...args: unknown[]) => void>();
+    let closed = false;
+
+    for (const evt of events) {
+      const fn = (payload: unknown) => {
+        if (closed) return;
+        stream
+          .writeSSE({ event: evt, data: JSON.stringify(payload) })
+          .catch(() => {/* client gone — onAbort cleans up */});
+      };
+      listeners.set(evt, fn as (...args: unknown[]) => void);
+      modelPortalEvents.on(evt, fn);
+    }
+
+    const heartbeat = setInterval(() => {
+      if (closed) return;
+      void stream
+        .writeSSE({ data: "", event: "heartbeat" })
+        .catch(() => {/* client gone */});
+    }, HEARTBEAT_MS);
+
+    function cleanup() {
+      if (closed) return;
+      closed = true;
+      clearInterval(heartbeat);
+      for (const [evt, fn] of listeners) {
+        modelPortalEvents.removeListener(evt, fn);
+      }
+    }
+
+    await new Promise<void>((resolve) => {
+      stream.onAbort(() => {
+        cleanup();
+        resolve();
+      });
+    });
+  });
+});
+
 // POST /api/models/match-orphans
 //
 // Manual rerun of the orphan-matcher pass that fires automatically after a

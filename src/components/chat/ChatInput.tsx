@@ -41,12 +41,13 @@ export interface ChatInputHandle {
 
 export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
   function ChatInput({ onSend, onStop, disabled = false, isStreaming = false, history = [], lastAssistantText, lastAssistantTimestamp, onRegenerate }, ref) {
-    const { speed, llamaStatus, llamaError, presetIsRemote, syntheticQuota } =
+    const { speed, llamaStatus, llamaError, presetIsRemote, presetProvider, syntheticQuota } =
       useUIStore(useShallow((s) => ({
         speed: s.streamingSpeed,
         llamaStatus: s.llamaStatus,
         llamaError: s.llamaError,
         presetIsRemote: s.presetIsRemote,
+        presetProvider: s.presetProvider,
         syntheticQuota: s.syntheticQuota,
       })));
     const presetLabel = useSettingsStore((s) => s.presetLabel);
@@ -273,6 +274,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
             llamaError={llamaError}
             presetIsRemote={presetIsRemote}
             presetLabel={presetLabel}
+            presetProvider={presetProvider ?? undefined}
             bannerFlash={bannerFlash}
             pickerOpen={pickerOpen}
             actionLoading={actionLoading}

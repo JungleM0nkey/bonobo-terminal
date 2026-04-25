@@ -57,6 +57,8 @@ export function ModelPicker({ onSelect }: ModelPickerProps) {
     const isActive = p.id === activeId && isRunningOrStarting;
     const isLoading = p.id === swappingId;
     const ctx = formatContext(p.contextSize);
+    const ScopeIcon = p.remote ? IconCloud : IconCpu;
+    const displayLabel = p.remote ? p.label : `local/${p.label}`;
     return (
       <button
         key={p.id}
@@ -73,7 +75,10 @@ export function ModelPicker({ onSelect }: ModelPickerProps) {
           <ModelAvatar preset={p} size={20} />
         )}
         <span className={classes.pickerItemInfo}>
-          <span className={classes.pickerItemName}>{p.label}</span>
+          <span className={classes.pickerItemName}>
+            <ScopeIcon size={10} className={classes.pickerItemScopeIcon} />
+            <span className={classes.pickerItemNameText}>{displayLabel}</span>
+          </span>
           {(p.briefDescription || ctx) && (
             <span className={classes.pickerItemMeta}>
               {ctx && <>{ctx}</>}

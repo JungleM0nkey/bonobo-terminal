@@ -147,6 +147,15 @@ setImmediate(() => {
           `[models] boot reconcile: adopted=${r.adopted} autoRegistered=${r.autoRegistered} pruned=${r.prunedPresets} residual=${r.orphans.length}`,
         );
       }
+      // Boot-time backfill: in-pass matcher only sees rows registered THIS
+      // scan. Pre-existing local/* rows (carried over from a previous
+      // session, or rows that failed to match earlier because HF was down)
+      // need a separate sweep. Fire-and-forget so a slow SHA pass doesn't
+      // delay the file watcher; the matcher is internally serial so it
+      // won't compete with itself.
+      import("./services/orphanMatcher.js")
+        .then((m) => m.matchAllOrphans())
+        .catch((err) => log.debug(`[models] boot orphan-match failed: ${err}`));
     })
     .catch((err) => log.warn(`[models] boot reconcile failed: ${err}`))
     .finally(() => startModelsWatcher());

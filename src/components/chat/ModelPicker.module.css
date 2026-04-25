@@ -101,10 +101,23 @@
 }
 
 .pickerItemName {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
   font-weight: 500;
+}
+
+.pickerItemNameText {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.pickerItemScopeIcon {
+  color: var(--bonobo-color-dimmed);
+  flex-shrink: 0;
 }
 
 .pickerItemMeta {
