@@ -1,6 +1,9 @@
 import React, { memo, useMemo } from "react";
 import { Paper, Group, Text, ThemeIcon, Box, Image, Stack, Badge, Button, Alert } from "@bonobo/ui";
-import { IconUser } from "@tabler/icons-react";
+import { IconUser, IconCpu, IconCloud } from "@tabler/icons-react";
+import { ModelAvatar } from "../shared/ModelAvatar.js";
+import { useUIStore } from "../../stores/uiStore.js";
+import { useModelsStore } from "../../stores/modelsStore.js";
 import { StreamingMarkdown } from "./StreamingMarkdown";
 import { ThinkingBlock } from "./ThinkingBlock";
 import { ToolCallInline } from "./ToolCallInline";
@@ -16,18 +19,6 @@ import { extractTextContent, groupToolCalls } from "@bonobo/ui";
 import { useSettingsStore } from "../../stores/settingsStore.js";
 import { displayLabel } from "../../utils/displayLabel.js";
 import classes from "./ChatMessage.module.css";
-
-function ModelIcon({ size = 14 }: { size?: number }) {
-  return (
-    <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24">
-      <g fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5">
-        <path d="M9 2h3.5L14 4.5h5.13L20.5 7m1.5 7.5l-1.645 2.663h-2.477L15 22h-3.217M5 20l-1.5-2.5l1-3l-2.5-5L4 7" />
-        <path d="m19.19 9.662l1.31-2.661H10l1-2l-2-3l-2.251 5H4l5 10H6l-1 3h5.5l1.252 2l5.65-9.935L18.94 14.5H22z" />
-        <path d="M12 15.5L9 10h6z" />
-      </g>
-    </svg>
-  );
-}
 
 function riskTierColor(tier: string): string {
   switch (tier) {
@@ -98,6 +89,10 @@ interface ChatMessageProps {
   isStreaming?: boolean;
   model?: string;
   modelIsRemote?: boolean;
+  /** HF repoId resolved from the active preset's modelPath (when installed
+   *  from the model portal). When set, the model name is rendered as a
+   *  clickable link that opens `<ModelDetailWindow>` for this repo. */
+  modelRepoId?: string;
   pendingApprovals?: PendingApprovalInfo[];
   /** Passed to widgets that need to reference the owning conversation. */
   conversationId?: string;
@@ -148,9 +143,11 @@ function extractContent(content: ChatMessageType["content"]) {
   return { text: text || null, images };
 }
 
-export const ChatMessage = memo(function ChatMessage({ message, isStreaming = false, model, modelIsRemote, pendingApprovals, conversationId }: ChatMessageProps) {
+export const ChatMessage = memo(function ChatMessage({ message, isStreaming = false, model, modelIsRemote, modelRepoId, pendingApprovals, conversationId }: ChatMessageProps) {
   const isUser = message.role === "user";
   const username = useSettingsStore((s) => s.username);
+  const presetAvatarAuthor = useUIStore((s) => s.presetAvatarAuthor);
+  const openModelDetail = useModelsStore((s) => s.openModelDetail);
   const isSystem = message.role === "system";
   const { text: rawText, images } = useMemo(() => extractContent(message.content), [message.content]);
   const { cleanText: text, errorMsg, authErrorMsg } = useMemo(() => extractError(rawText), [rawText]);
@@ -189,34 +186,53 @@ export const ChatMessage = memo(function ChatMessage({ message, isStreaming = fa
 
   return (
     <Paper className={classes.root} data-role={message.role} radius={0} p={0} pos="relative">
-      <Group gap={6} className={classes.header}>
-        <ThemeIcon
-          size={20}
-          radius="xl"
-          variant={isUser ? "filled" : "light"}
-          color={isUser ? "blue" : "teal"}
-        >
-          {isUser ? <IconUser size={12} /> : <ModelIcon size={12} />}
-        </ThemeIcon>
-        <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-          {isUser ? (
-            <Text size="xs" fw={600} mb={0}>{username || "You"}</Text>
-          ) : model ? (
-            <>
-              <Text size="xs" fw={600} mb={0}>{model}</Text>
-              <Badge size="xs" variant="outline" color={modelIsRemote ? "blue" : "green"}>
+      <Group gap={6} className={classes.header} wrap="nowrap" align="center">
+        {isUser ? (
+          <ThemeIcon size={20} radius="xl" variant="filled" color="blue">
+            <IconUser size={12} />
+          </ThemeIcon>
+        ) : (
+          <ModelAvatar
+            avatarAuthor={presetAvatarAuthor}
+            presetLabel={model}
+            size={20}
+          />
+        )}
+        <Stack gap={0} className={classes.headerNameBlock}>
+          <Group gap={6} wrap="nowrap" align="center">
+            {isUser ? (
+              <Text size="xs" fw={600} mb={0}>{username || "You"}</Text>
+            ) : model ? (
+              modelRepoId ? (
+                <button
+                  type="button"
+                  className={classes.modelNameClickable}
+                  onClick={() => openModelDetail(modelRepoId)}
+                  title="Show model details"
+                >
+                  {model}
+                </button>
+              ) : (
+                <Text size="xs" fw={600} mb={0}>{model}</Text>
+              )
+            ) : (
+              <Text size="xs" fw={600} mb={0}>Assistant</Text>
+            )}
+            <Text size="xs" c="dimmed">
+              {formatTime(message.timestamp)}
+            </Text>
+          </Group>
+          {!isUser && model && (
+            <Text c="dimmed" className={classes.headerSubLabel}>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
+                {modelIsRemote ? <IconCloud size={10} /> : <IconCpu size={10} />}
                 {modelIsRemote ? "remote" : "local"}
-              </Badge>
-            </>
-          ) : (
-            <Text size="xs" fw={600} mb={0}>Assistant</Text>
+              </span>
+            </Text>
           )}
-        </span>
-        <Text size="xs" c="dimmed">
-          {formatTime(message.timestamp)}
-        </Text>
+        </Stack>
         {!isUser && message.tokenStats && (
-          <Text size="xs" c="dimmed">
+          <Text size="xs" c="dimmed" style={{ marginLeft: "auto" }}>
             {message.tokenStats.totalTokens} tok · {message.tokenStats.tokensPerSecond} t/s
           </Text>
         )}

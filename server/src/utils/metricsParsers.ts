@@ -5,7 +5,7 @@
  * into structured data. No side effects, no I/O — independently testable.
  */
 
-import type { HostMetrics, ProcessInfo } from "../services/llama/resourceCollector.js";
+import type { HostMetrics, ProcessInfo } from "../services/metrics/resourceCollector.js";
 
 // ---------------------------------------------------------------------------
 // CPU / Load

@@ -5,11 +5,11 @@
  * then asks a remote LLM to suggest optimal ik_llama.cpp parameters.
  */
 
-import { isNativeToolCalling, type ModelPreset } from "../../config/modelPresets.js";
-import { collectLocal } from "./resourceCollector.js";
-import { getSpeedTests } from "../stores/speedTestDb.js";
-import { createLogger } from "../../utils/logger.js";
-import { getProxyForUrl } from "../../config/proxyConfig.js";
+import { isNativeToolCalling, type ModelPreset } from "../../../config/modelPresets.js";
+import { collectLocal } from "../../metrics/resourceCollector.js";
+import { getSpeedTests } from "../../stores/speedTestDb.js";
+import { createLogger } from "../../../utils/logger.js";
+import { getProxyForUrl } from "../../../config/proxyConfig.js";
 
 const log = createLogger("auto-tune");
 

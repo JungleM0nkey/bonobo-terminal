@@ -14,6 +14,13 @@ import type { Database } from "bun:sqlite";
 
 const DB_PATH = join(USER_DATA_DIR, "projects.db");
 
+let overridePath: string | null = null;
+/** Test-only helper — isolates the DB per test. Subsequent getDb() re-opens. */
+export function __setDbPathForTest(path: string | null): void {
+  overridePath = path;
+  store.close();
+}
+
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
@@ -74,9 +81,14 @@ export interface ProjectSummary extends Project {
 // SQLite store
 // ---------------------------------------------------------------------------
 
-const store = createSqliteStore(DB_PATH, {
-  currentVersion: 1,
-  migrate(db: Database, _fromVersion: number) {
+const store = createSqliteStore(() => overridePath ?? DB_PATH, {
+  currentVersion: 2,
+  migrate(db: Database, fromVersion: number) {
+    // ALTER only when upgrading from an existing v1 schema. fromVersion === 0
+    // means a brand-new DB, which will get `position` via CREATE TABLE below.
+    if (fromVersion === 1) {
+      db.run(`ALTER TABLE projects ADD COLUMN position INTEGER NOT NULL DEFAULT 0`);
+    }
     db.run(`
       CREATE TABLE IF NOT EXISTS projects (
         id TEXT PRIMARY KEY,
@@ -85,11 +97,13 @@ const store = createSqliteStore(DB_PATH, {
         description TEXT,
         tags TEXT NOT NULL DEFAULT '[]',
         auto_detected INTEGER NOT NULL DEFAULT 0,
+        position INTEGER NOT NULL DEFAULT 0,
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
       )
     `);
     db.run("CREATE INDEX IF NOT EXISTS idx_proj_cwd ON projects(cwd)");
+    db.run("CREATE INDEX IF NOT EXISTS idx_proj_position ON projects(position)");
 
     db.run(`
       CREATE TABLE IF NOT EXISTS project_files (
@@ -155,7 +169,7 @@ function rowToProject(row: Record<string, unknown>): Project {
 
 export function listProjects(): ProjectSummary[] {
   const db = getDb();
-  const rows = db.query("SELECT * FROM projects ORDER BY updated_at DESC").all() as Record<string, unknown>[];
+  const rows = db.query("SELECT * FROM projects ORDER BY position ASC, updated_at DESC").all() as Record<string, unknown>[];
 
   return rows.map((row) => {
     const project = rowToProject(row);
@@ -229,10 +243,12 @@ export function createProject(data: {
   const db = getDb();
   const id = crypto.randomUUID();
   const now = Date.now();
+  const maxPos = (db.query("SELECT MAX(position) as m FROM projects").get() as { m: number | null })?.m ?? -1;
+  const position = maxPos + 1;
   db.run(
-    `INSERT INTO projects (id, name, cwd, description, tags, auto_detected, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    [id, data.name, data.cwd, data.description ?? null, JSON.stringify(data.tags ?? []), data.autoDetected ? 1 : 0, now, now],
+    `INSERT INTO projects (id, name, cwd, description, tags, auto_detected, position, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [id, data.name, data.cwd, data.description ?? null, JSON.stringify(data.tags ?? []), data.autoDetected ? 1 : 0, position, now, now],
   );
   return { id, name: data.name, cwd: data.cwd, description: data.description ?? null, tags: data.tags ?? [], autoDetected: !!data.autoDetected, createdAt: now, updatedAt: now };
 }
@@ -264,6 +280,16 @@ export function deleteProject(id: string): boolean {
   const db = getDb();
   const result = db.run("DELETE FROM projects WHERE id = ?", [id]);
   return result.changes > 0;
+}
+
+export function reorderProjects(orderedIds: string[]): void {
+  const db = getDb();
+  const tx = db.transaction(() => {
+    for (let i = 0; i < orderedIds.length; i++) {
+      db.run("UPDATE projects SET position = ? WHERE id = ?", [i, orderedIds[i]]);
+    }
+  });
+  tx();
 }
 
 // ---------------------------------------------------------------------------
@@ -409,6 +435,44 @@ export function removeProjectScript(scriptId: string): boolean {
   const db = getDb();
   const result = db.run("DELETE FROM project_scripts WHERE id = ?", [scriptId]);
   return result.changes > 0;
+}
+
+/**
+ * Resolve an absolute filesystem path to the project script that most likely
+ * represents it. Match strategy:
+ *   1. Find the project whose `cwd` is the longest prefix of `absPath`.
+ *   2. In that project, look for a script whose `name` equals the relative
+ *      path under `cwd`, or falls back to the basename.
+ *   3. Prefer the most-recently-created script on collisions.
+ * Returns null when no project contains the path, or no script matches.
+ */
+export function findScriptByPath(absPath: string): { projectId: string; scriptId: string } | null {
+  if (!absPath) return null;
+  const db = getDb();
+
+  // Longest cwd prefix wins (handles nested projects).
+  const projects = listProjects();
+  let match: { id: string; cwd: string } | null = null;
+  for (const p of projects) {
+    const cwdWithSep = p.cwd.endsWith("/") ? p.cwd : `${p.cwd}/`;
+    if (absPath === p.cwd || absPath.startsWith(cwdWithSep)) {
+      if (!match || p.cwd.length > match.cwd.length) match = { id: p.id, cwd: p.cwd };
+    }
+  }
+  if (!match) return null;
+
+  const relative = absPath === match.cwd
+    ? ""
+    : absPath.slice(match.cwd.endsWith("/") ? match.cwd.length : match.cwd.length + 1);
+  const base = relative.includes("/") ? relative.slice(relative.lastIndexOf("/") + 1) : relative;
+
+  const row = db
+    .query(
+      "SELECT id FROM project_scripts WHERE project_id = ? AND (name = ? OR name = ?) ORDER BY (name = ?) DESC, created_at DESC LIMIT 1",
+    )
+    .get(match.id, relative, base, relative) as { id?: string } | null;
+  if (!row?.id) return null;
+  return { projectId: match.id, scriptId: row.id };
 }
 
 // ---------------------------------------------------------------------------

@@ -8,8 +8,8 @@ import {
   writeVersionMetadata,
   type VersionInfo,
   type VersionMetadata,
-} from "../../../services/llama/ikLlamaUpdater.js";
-import { detectVariant, detectAvxLevel, parseRelease, matchAsset, type BinaryVariant } from "../../../services/llama/ikLlamaUpdater.js";
+} from "../../../services/llama/updater/ikLlamaUpdater.js";
+import { detectVariant, detectAvxLevel, parseRelease, matchAsset, type BinaryVariant } from "../../../services/llama/updater/ikLlamaUpdater.js";
 import { mock } from "bun:test";
 
 const TEST_DIR = join(tmpdir(), `ik-llama-updater-test-${Date.now()}`);
@@ -282,7 +282,7 @@ describe("matchAsset", () => {
   });
 });
 
-import { IkLlamaUpdater, summarizeNotes } from "../../../services/llama/ikLlamaUpdater.js";
+import { IkLlamaUpdater, summarizeNotes } from "../../../services/llama/updater/ikLlamaUpdater.js";
 
 describe("checkForUpdates cache", () => {
   let testDir: string;
@@ -417,7 +417,7 @@ describe("rollback", () => {
       lastCheckAt: null,
     });
 
-    mock.module("../../../services/llama/llamaManager.js", () => ({
+    mock.module("../../../services/llama/process/llamaManager.js", () => ({
       llamaManager: {
         status: "stopped",
         stop: async () => {},
@@ -457,7 +457,7 @@ describe("rollback", () => {
     });
 
     let capturedBinaryPath = "";
-    mock.module("../../../services/llama/llamaManager.js", () => ({
+    mock.module("../../../services/llama/process/llamaManager.js", () => ({
       llamaManager: {
         status: "stopped",
         stop: async () => {},

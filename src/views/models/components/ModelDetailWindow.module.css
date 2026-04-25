@@ -1,0 +1,163 @@
+.body {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 0;
+  background: var(--bonobo-color-dark-7);
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 8px 20px 8px;
+  border-bottom: 1px solid var(--bonobo-color-border);
+}
+
+.headerText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.description {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--bonobo-color-text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.metaRow {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font-size: 11px;
+  color: var(--bonobo-color-dimmed);
+  flex-wrap: wrap;
+}
+
+.metaItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-mono);
+}
+
+.tagList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.tag {
+  padding: 2px 6px;
+  border: 1px solid var(--bonobo-color-border);
+  border-radius: 2px;
+  color: var(--bonobo-color-dimmed);
+  background: transparent;
+}
+
+/* Padding only — `flex: 1; min-height: 0` belong on the outer wrapper and
+ * are passed via `<Scrollbar style>` (the className lands on the inner viewport). */
+.scrollBody {
+  padding: 12px 20px 20px;
+}
+
+.section {
+  margin-top: 16px;
+}
+
+.sectionTitle {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--bonobo-color-text) 60%, transparent);
+  margin-bottom: 8px;
+}
+
+.statsGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--bonobo-color-border);
+  border-radius: var(--bonobo-radius-sm);
+  background: var(--bonobo-color-dark-6);
+}
+
+.statLabel {
+  font-size: 10px;
+  color: var(--bonobo-color-dimmed);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.statValue {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--bonobo-color-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.quantsTable {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.quantsHeader {
+  display: grid;
+  grid-template-columns: 72px 1fr 72px 14px 28px;
+  gap: 8px;
+  padding: 4px 6px;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--bonobo-color-dimmed);
+  border-bottom: 1px solid var(--bonobo-color-border);
+}
+
+.quantsHeaderSortBtn {
+  all: unset;
+  cursor: pointer;
+  text-align: right;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--bonobo-color-dimmed);
+  font-variant-numeric: tabular-nums;
+}
+
+.quantsHeaderSortBtn:hover,
+.quantsHeaderSortBtn:focus-visible {
+  color: var(--bonobo-color-text);
+}
+
+.loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 0;
+  color: var(--bonobo-color-dimmed);
+  font-size: 12px;
+}

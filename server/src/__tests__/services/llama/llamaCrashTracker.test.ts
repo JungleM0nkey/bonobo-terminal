@@ -2,7 +2,7 @@
  * Unit tests for CrashTracker — ring buffer, immutability, clear, recentCount.
  */
 import { describe, it, expect, beforeEach } from "bun:test";
-import { CrashTracker, type CrashRecord } from "../../../services/llama/llamaCrashTracker.js";
+import { CrashTracker, type CrashRecord } from "../../../services/llama/process/llamaCrashTracker.js";
 
 // ---------------------------------------------------------------------------
 // Helpers

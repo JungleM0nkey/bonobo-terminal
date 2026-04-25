@@ -8,12 +8,12 @@
  * fallback routing into a focused, testable module.
  */
 
-import { streamChatCompletion, LLMError } from "../llama/llmService.js";
+import { streamChatCompletion, LLMError } from "../llama/index.js";
 import { stripImageContent } from "../../utils/imageResize.js";
 import { buildSystemPrompt } from "../systemPrompt.js";
 import { getErrorMessage } from "../../utils/errorMessage.js";
 import { createLogger } from "../../utils/logger.js";
-import { llamaManager } from "../llama/llamaManager.js";
+import { llamaManager } from "../llama/index.js";
 import { getCliToolContext, shouldInjectCliContext } from "../tools/cliToolLayer.js";
 import { DISCOVERABLE_TOOL_NAMES } from "../tools/toolRouter.js";
 import {

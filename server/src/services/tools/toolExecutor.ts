@@ -6,7 +6,7 @@ import { getSessionState } from "../sessionState.js";
 import { getErrorMessage } from "../../utils/errorMessage.js";
 import { setActiveProfile } from "./cliToolLayer.js";
 import { DIM, CYAN, YELLOW, RED, RESET } from "../../utils/ansi.js";
-import { llamaManager } from "../llama/llamaManager.js";
+import { llamaManager } from "../llama/index.js";
 import { tryMcpTool } from "../mcp/mcpToolDispatch.js";
 import { onToolExecuted } from "../stores/projectTracker.js";
 import { extractChainPlan } from "./chainPlanExtractor.js";

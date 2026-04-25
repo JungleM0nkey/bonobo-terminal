@@ -142,7 +142,8 @@ describe("GET /api/models/hf-token/status — TokenStatusSchema contract", () =>
 // ──────────────────────────────────────────────────────────────────
 // `/api/models/scan` hits the filesystem but doesn't hit the network,
 // so it's safe to include here. The expected shape is
-// `{adopted, orphans}` per ScanResponseSchema.
+// `{adopted, autoRegistered, prunedPresets, orphans}` per
+// ScanResponseSchema.
 // ──────────────────────────────────────────────────────────────────
 
 describe("POST /api/models/scan — ScanResponseSchema contract", () => {

@@ -38,6 +38,40 @@
   );
 }
 
+.headerNameBlock {
+  min-width: 0;
+}
+
+.modelNameClickable {
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  color: inherit;
+  font-family: inherit;
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  text-align: left;
+}
+
+.modelNameClickable:hover {
+  text-decoration: underline;
+}
+
+.modelNameClickable:focus-visible {
+  outline: 1px solid var(--bonobo-color-teal-5);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.headerSubLabel {
+  font-size: 10px;
+  line-height: 1.1;
+  margin-top: 1px;
+}
+
 .content {
   min-width: 0;
   padding: var(--space-4) var(--space-6) var(--space-6);

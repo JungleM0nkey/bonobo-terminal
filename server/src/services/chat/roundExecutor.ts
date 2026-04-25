@@ -15,7 +15,7 @@ import { needsApproval, getRiskTier } from "../tools/toolRouter.js";
 import { readLLMStream } from "./streamReader.js";
 import { getErrorMessage } from "../../utils/errorMessage.js";
 import { createLogger } from "../../utils/logger.js";
-import { llamaManager } from "../llama/llamaManager.js";
+import { llamaManager } from "../llama/index.js";
 import { LIMITS } from "../../config/limits.js";
 import { getSessionState } from "../sessionState.js";
 import {

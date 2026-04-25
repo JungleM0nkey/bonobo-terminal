@@ -1,10 +1,13 @@
 import { useMemo, useState } from "react";
 import {
-  Button, Divider, Loader, ScrollArea, Select, SquareToggle, Stack, Text, TextInput, Tooltip,
+  Button, Divider, Loader, Scrollbar, SquareToggle, Stack, Text, TextInput,
 } from "@bonobo/ui";
+import { IconSearch } from "@tabler/icons-react";
 import { useModelsStore } from "../../stores/modelsStore.js";
 import { useVram } from "../../hooks/useVram.js";
 import { ModelResultCard } from "./components/ModelResultCard.js";
+import { SavePathStrip } from "./components/SavePathStrip.js";
+import { SortChips, type SortValue } from "./components/SortChips.js";
 import { useModelSearch } from "./hooks/useModelSearch.js";
 import type { HFSearchResult } from "@bonobo/shared-schemas";
 import classes from "./BrowseTab.module.css";
@@ -177,7 +180,6 @@ interface FacetSidebarProps {
   filters: FilterState;
   setFilters: (updater: (prev: FilterState) => FilterState) => void;
   availableQuants: Set<QuantBucket>;
-  freeVramMB: number | null;
   onClear: () => void;
 }
 
@@ -232,7 +234,6 @@ function FacetSidebar({
   filters,
   setFilters,
   availableQuants,
-  freeVramMB,
   onClear,
 }: FacetSidebarProps) {
   const active = hasActiveFilters(filters);
@@ -241,20 +242,6 @@ function FacetSidebar({
 
   return (
     <div className={classes.sidebar}>
-      <Tooltip
-        label="Available VRAM. The install-fit indicator (FITS/TIGHT/WON'T FIT) includes a 15% headroom factor so the model leaves room for context and activations."
-        position="top"
-        multiline
-        w={260}
-      >
-        <Text
-          className={classes.vramReadout}
-          aria-label="Available VRAM. The install-fit indicator (FITS/TIGHT/WON'T FIT) includes a 15% headroom factor so the model leaves room for context and activations."
-        >
-          VRAM free: {freeVramMB != null ? `${(freeVramMB / 1024).toFixed(1)} GB` : "—"}
-        </Text>
-      </Tooltip>
-
       {active && (
         <button type="button" className={classes.clearLink} onClick={onClear}>
           Clear filters
@@ -371,34 +358,28 @@ export function BrowseTab() {
 
   return (
     <Stack gap={0} style={{ flex: 1, minHeight: 0 }}>
-      <div className={classes.searchBar}>
+      <SavePathStrip />
+      <div className={classes.controlBar}>
+        <SortChips value={sort as SortValue} onChange={(v) => setSort(v)} />
         <TextInput
-          variant="terminal"
+          size="sm"
+          leftSection={<IconSearch size={14} />}
           placeholder="Search GGUF models on Hugging Face..."
           value={query}
           onChange={(e) => setQuery(e.currentTarget.value)}
-          style={{ flex: 1 }}
-        />
-        <Select
-          value={sort}
-          onChange={(v) => v && setSort(v as typeof sort)}
-          data={[
-            { value: "downloads", label: "Most downloaded" },
-            { value: "likes", label: "Most liked" },
-            { value: "lastModified", label: "Recently updated" },
-          ]}
-          style={{ width: 180 }}
+          style={{ marginLeft: "auto", flex: 1, maxWidth: 400, minWidth: 0 }}
         />
       </div>
       <div className={classes.layout}>
-        <FacetSidebar
-          filters={filters}
-          setFilters={setFilters}
-          availableQuants={availableQuants}
-          freeVramMB={freeVramMB}
-          onClear={resetFilters}
-        />
-        <ScrollArea className={classes.results}>
+        <Scrollbar variant="thin" className={classes.sidebarScroller}>
+          <FacetSidebar
+            filters={filters}
+            setFilters={setFilters}
+            availableQuants={availableQuants}
+            onClear={resetFilters}
+          />
+        </Scrollbar>
+        <Scrollbar variant="thin" overflowX="hidden" className={classes.results}>
           {loading && <Loader size="sm" />}
           {!loading && results.length === 0 && <Text c="dimmed">No results.</Text>}
           {!loading && results.length > 0 && filteredResults.length === 0 && (
@@ -420,7 +401,7 @@ export function BrowseTab() {
               />
             ))}
           </Stack>
-        </ScrollArea>
+        </Scrollbar>
       </div>
     </Stack>
   );

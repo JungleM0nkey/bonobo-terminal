@@ -12,6 +12,7 @@ import {
   createProject as apiCreate,
   updateProject as apiUpdate,
   deleteProject as apiDelete,
+  reorderProjects as apiReorder,
 } from "../services/projectApi";
 
 export function useProjects() {
@@ -78,6 +79,14 @@ export function useProjects() {
     [refresh, selectedProjectId, setSelectedProject],
   );
 
+  const reorder = useCallback(
+    async (orderedIds: string[]) => {
+      const updated = await apiReorder(orderedIds);
+      setProjects(updated);
+    },
+    [setProjects],
+  );
+
   const selectedProject = projects.find((p) => p.id === selectedProjectId) ?? null;
 
   return {
@@ -90,5 +99,6 @@ export function useProjects() {
     create,
     update,
     remove,
+    reorder,
   } as const;
 }

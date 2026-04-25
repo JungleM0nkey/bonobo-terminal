@@ -1,9 +1,9 @@
 import { registerTool } from "../../services/tools/toolExecutor.js";
 import { getErrorMessage } from "../../utils/errorMessage.js";
-import { collectLocal, runLocal } from "../../services/llama/resourceCollector.js";
-import type { HostMetrics } from "../../services/llama/resourceCollector.js";
+import { collectLocal, runLocal } from "../../services/metrics/resourceCollector.js";
+import type { HostMetrics } from "../../services/metrics/resourceCollector.js";
 import { NETWORK_HOSTS } from "../../config/networkRegistry.js";
-import { llamaManager } from "../../services/llama/llamaManager.js";
+import { llamaManager } from "../../services/llama/index.js";
 import { findPreset } from "../../config/modelPresets.js";
 import { mcpClient } from "../../services/mcp/mcpClient.js";
 import { probeHost, probeService } from "../../utils/healthProbe.js";

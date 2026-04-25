@@ -14,6 +14,11 @@
   min-width: 0;
   max-width: 100%;
   overflow: hidden;
+  /* Stay at natural height inside the drawer's flex column. Without this,
+     flex-shrink: 1 (the default) crushes the section below its content
+     size to fit the parent, and `overflow: hidden` then clips the rows
+     that no longer fit. Instead we want the parent `.content` to scroll. */
+  flex-shrink: 0;
 }
 
 .section + .section {
@@ -27,6 +32,10 @@
   align-items: center;
   gap: 6px;
   width: 100%;
+  /* Without border-box, `width: 100%` + `padding: 6px 10px` makes the
+     header 20px wider than its section, and the section's `overflow: hidden`
+     clips the right-edge action slot (search icon, + button, chevron). */
+  box-sizing: border-box;
   padding: 6px 10px;
   border: none;
   font-family: var(--font-mono);

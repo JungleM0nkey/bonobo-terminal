@@ -1,0 +1,39 @@
+.row {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.chip {
+  appearance: none;
+  border: 1px solid var(--bonobo-color-border);
+  background: transparent;
+  color: var(--bonobo-color-dimmed);
+  padding: 4px 10px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.2;
+  border-radius: 2px;
+  cursor: pointer;
+  transition: background 80ms ease, color 80ms ease, border-color 80ms ease;
+}
+
+.chip:hover {
+  color: var(--bonobo-color-text);
+  background: var(--bonobo-color-dark-6);
+}
+
+.chipActive {
+  color: var(--bonobo-color-text);
+  background: var(--bonobo-color-dark-5);
+  border-color: var(--bonobo-color-dark-4);
+}
+
+.chipActive:hover {
+  background: var(--bonobo-color-dark-5);
+}
+
+.chip:focus-visible {
+  outline: 1px solid var(--bonobo-color-blue-6, var(--bonobo-color-text));
+  outline-offset: 1px;
+}

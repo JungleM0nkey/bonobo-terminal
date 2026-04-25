@@ -1,19 +1,9 @@
-.card {
-  padding: var(--bonobo-spacing-sm);
-  border: 1px solid var(--bonobo-color-border);
-  border-radius: var(--bonobo-radius-sm);
-}
-
-.cardInstalled {
-  border-color: var(--bonobo-color-blue-5);
-  background: color-mix(in srgb, var(--bonobo-color-blue-5) 8%, transparent);
-}
-
-.cardUpdate {
-  border-color: var(--bonobo-color-yellow-5);
-  background: color-mix(in srgb, var(--bonobo-color-yellow-5) 8%, transparent);
-}
-
-.metaLine {
-  color: var(--bonobo-color-dimmed);
+/* Co-located styles for ModelResultCard. The likes/downloads meta items are
+ * wrapped in <Tooltip>; Tooltip needs a single ref-target child, so the
+ * inline-flex span stays — this class just moves the styles off JSX. */
+.tooltipTarget {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
 }

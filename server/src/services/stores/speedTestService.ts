@@ -6,8 +6,8 @@
  * remaining two.
  */
 
-import { LLM_BASE_URL } from "../llama/llmService.js";
-import { llamaManager } from "../llama/llamaManager.js";
+import { LLM_BASE_URL } from "../llama/index.js";
+import { llamaManager } from "../llama/index.js";
 import { findPreset } from "../../config/modelPresets.js";
 import { resolvePreset } from "../../config/presetOverrides.js";
 import {

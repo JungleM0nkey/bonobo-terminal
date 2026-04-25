@@ -1,0 +1,62 @@
+.row {
+  display: grid;
+  /* Must match .quantsHeader in ModelDetailWindow.module.css so values align. */
+  grid-template-columns: 72px 1fr 72px 14px 28px;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 6px;
+  border-radius: 0;
+  transition: background-color 40ms ease;
+}
+
+.quantBadge {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  color: var(--bonobo-color-dimmed);
+  width: 100%;
+  justify-content: center;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.row:nth-child(odd) {
+  background: color-mix(in srgb, var(--bonobo-color-text) 3%, transparent);
+}
+
+.row:hover {
+  background: var(--bonobo-color-dark-5);
+}
+
+.filename {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--bonobo-color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.size {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--bonobo-color-dimmed);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.sizeUnknown {
+  color: color-mix(in srgb, var(--bonobo-color-dimmed) 60%, transparent);
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  justify-self: center;
+}
+
+.dotGreen  { background: var(--bonobo-color-green-5); }
+.dotYellow { background: var(--bonobo-color-yellow-5); }
+.dotRed    { background: var(--bonobo-color-red-6); }
+.dotGray   { background: var(--bonobo-color-dark-3); }

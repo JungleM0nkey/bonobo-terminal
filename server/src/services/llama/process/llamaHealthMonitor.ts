@@ -10,8 +10,8 @@
  * lifecycle state.
  */
 
-import { LLM_BASE_URL } from "./llmService.js";
-import { createLogger } from "../../utils/logger.js";
+import { LLM_BASE_URL } from "../client/llmService.js";
+import { createLogger } from "../../../utils/logger.js";
 
 const log = createLogger("llama-health");
 

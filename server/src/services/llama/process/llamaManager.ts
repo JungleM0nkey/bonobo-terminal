@@ -13,32 +13,30 @@ import type { Subprocess } from "bun";
 import { EventEmitter } from "node:events";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { LLM_BASE_URL } from "./llmService.js";
-import { getErrorMessage } from "../../utils/errorMessage.js";
-import { createLogger } from "../../utils/logger.js";
-import { AsyncLock } from "../../utils/asyncLock.js";
-import { getDevAuthToken } from "../auth.js";
-import { USER_DATA_DIR } from "../../config/paths.js";
-import { findBinaryInDir } from "../../utils/findBinary.js";
+import { LLM_BASE_URL } from "../client/llmService.js";
+import { getErrorMessage } from "../../../utils/errorMessage.js";
+import { createLogger } from "../../../utils/logger.js";
+import { AsyncLock } from "../../../utils/asyncLock.js";
+import { getDevAuthToken } from "../../auth.js";
+import { USER_DATA_DIR } from "../../../config/paths.js";
+import { findBinaryInDir } from "../../../utils/findBinary.js";
 
 const log = createLogger("llama");
 import {
-  MODEL_PRESETS,
   ALL_PRESETS,
   DEFAULT_PRESET_ID,
   findPreset,
   presetToArgs,
-  generateRouterPresetIni,
-  routerModeArgs,
   getHFPresets,
   type ModelPreset,
-} from "../../config/modelPresets.js";
-import { resolvePreset, getActivePresetId, setActivePresetId } from "../../config/presetOverrides.js";
-import { writeFileSync, mkdirSync } from "node:fs";
+} from "../../../config/modelPresets.js";
+import { resolvePreset, getActivePresetId, setActivePresetId } from "../../../config/presetOverrides.js";
 import { ensurePortFree, killByPort, findPidsOnPort } from "./portGuard.js";
 import { HealthMonitor } from "./llamaHealthMonitor.js";
 import { CrashTracker, type CrashRecord } from "./llamaCrashTracker.js";
 import { pipeOutput, startAdoptedPollLoop, EXIT_CODE_SIGNALS } from "./llamaProcessRunner.js";
+import { buildSpawnArgs, validateSpawnPaths } from "./spawnArgs.js";
+import { probeNativeToolSupport } from "./nativeToolsProbe.js";
 
 export type { CrashRecord };
 export type LlamaStatus = "stopped" | "starting" | "running" | "stopping" | "error";
@@ -272,19 +270,9 @@ class LlamaManagerImpl extends EventEmitter {
 
   private async fetchNativeToolSupport(): Promise<boolean> {
     try {
-      const res = await fetch(`${LLM_BASE_URL}/props`, {
-        signal: AbortSignal.timeout(2000),
-      });
-      if (!res.ok) return false;
-      const props = await res.json() as Record<string, unknown>;
-      this._supportsNativeTools = "chat_template_tool_use" in props
-        && typeof props.chat_template_tool_use === "string"
-        && props.chat_template_tool_use.length > 0;
-      log.info(`native tool calling support: ${this._supportsNativeTools}`);
-      return this._supportsNativeTools;
-    } catch (err) {
-      log.debug(`failed to fetch /props for native tool support check: ${getErrorMessage(err)}`);
-      return false;
+      const supported = await probeNativeToolSupport();
+      this._supportsNativeTools = supported;
+      return supported;
     } finally {
       this._nativeToolsCheck = null;
     }
@@ -468,7 +456,7 @@ class LlamaManagerImpl extends EventEmitter {
     // Free VRAM: unload local Ollama summarizer model before spawning llama-server.
     // Granite 350M occupies ~900MB VRAM which can cause KV cache allocation to fail.
     try {
-      const { unloadLocalSummarizer } = await import("../localSummarizerService.js");
+      const { unloadLocalSummarizer } = await import("../../localSummarizerService.js");
       await unloadLocalSummarizer();
     } catch { /* not critical — summarizer may not be initialized */ }
 
@@ -479,9 +467,7 @@ class LlamaManagerImpl extends EventEmitter {
       await new Promise<void>((r) => setTimeout(r, GPU_COOLDOWN_MS));
     }
 
-    // Pre-spawn file existence checks — produce clear config errors instead of
-    // opaque SIGSEGV / SIGABRT crashes from within llama-server.
-    const pathError = this._validatePaths();
+    const pathError = validateSpawnPaths(this.config);
     if (pathError) {
       this._error = pathError;
       this.setStatus("error");
@@ -494,59 +480,8 @@ class LlamaManagerImpl extends EventEmitter {
     this.setStatus("starting");
     this.startedAt = Date.now();
 
-    const args = this._buildSpawnArgs();
+    const args = buildSpawnArgs(this.config);
     this._spawnAndWireProcess(args);
-  }
-
-  /**
-   * Validate that required files exist before spawning llama-server.
-   * Returns an error message string if validation fails, or null if all paths are valid.
-   */
-  private _validatePaths(): string | null {
-    if (!existsSync(this.config.binary)) {
-      return `llama-server binary not found at ${this.config.binary}`;
-    }
-    if (!this.config.routerMode && !existsSync(this.config.model)) {
-      return `Model file not found at ${this.config.model}`;
-    }
-    if (!this.config.routerMode) {
-      const mmprojIdx = this.config.extraArgs.indexOf("--mmproj");
-      if (mmprojIdx !== -1) {
-        const mmprojPath = this.config.extraArgs[mmprojIdx + 1];
-        if (mmprojPath && !existsSync(mmprojPath)) {
-          return `Vision model (mmproj) not found at ${mmprojPath}`;
-        }
-      }
-    }
-    return null;
-  }
-
-  /**
-   * Build the CLI argument list for llama-server.
-   * In router mode: writes the INI preset file and returns router args (no -m).
-   * In single mode: returns standard args with -m, --port, and extraArgs.
-   */
-  private _buildSpawnArgs(): string[] {
-    if (this.config.routerMode) {
-      // Router mode: write INI preset file and launch without -m
-      const iniDir = join(import.meta.dir, "../../.cache");
-      mkdirSync(iniDir, { recursive: true });
-      const iniPath = join(iniDir, "router-presets.ini");
-      const iniContent = generateRouterPresetIni(MODEL_PRESETS, this.config.activePresetId ?? DEFAULT_PRESET_ID);
-      writeFileSync(iniPath, iniContent, "utf-8");
-      log.info(`router mode: wrote preset INI to ${iniPath}`);
-
-      return [
-        "--port", String(this.config.port),
-        ...routerModeArgs({ presetIniPath: iniPath, modelsMax: 2 }),
-      ];
-    }
-
-    return [
-      "-m", this.config.model,
-      "--port", String(this.config.port),
-      ...this.config.extraArgs,
-    ];
   }
 
   /**
@@ -685,7 +620,7 @@ class LlamaManagerImpl extends EventEmitter {
 
     // Reload local Ollama summarizer model now that VRAM is freed.
     try {
-      const { reloadLocalSummarizer } = await import("../localSummarizerService.js");
+      const { reloadLocalSummarizer } = await import("../../localSummarizerService.js");
       reloadLocalSummarizer().catch((err) => {
         log.warn(`failed to reload local summarizer: ${getErrorMessage(err)}`);
       });

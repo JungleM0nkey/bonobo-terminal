@@ -4,7 +4,7 @@
 
 import { createLogger } from "../../utils/logger.js";
 import { getErrorMessage } from "../../utils/errorMessage.js";
-import { llamaManager } from "../../services/llama/llamaManager.js";
+import { llamaManager } from "../../services/llama/index.js";
 import { ltxService } from "../../services/ltxService.js";
 import { NODE_STAGES } from "./comfyuiWorkflow.js";
 

@@ -11,7 +11,7 @@ import {
   killByPort,
   waitForPortFree,
   ensurePortFree,
-} from "../../../services/llama/portGuard.js";
+} from "../../../services/llama/process/portGuard.js";
 
 // ---------------------------------------------------------------------------
 // Helpers — mock Bun.spawn to return controlled stdout text

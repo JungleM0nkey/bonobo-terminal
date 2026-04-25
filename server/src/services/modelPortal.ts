@@ -23,7 +23,7 @@ import {
 import type { GGUFMetadata as OurGGUFMetadata, HFSearchResult, TokenHint, HFPreset, InstalledModel, UpdateStatus } from "../types/modelPortal.js";
 import { createLogger } from "../utils/logger.js";
 import { getProxyForUrl } from "../config/proxyConfig.js";
-import { MODELS_DIR, SERVER_DATA_DIR, USER_DATA_DIR } from "../config/paths.js";
+import { getModelsDir, SERVER_DATA_DIR, USER_DATA_DIR } from "../config/paths.js";
 import { downloadManager } from "./downloadManager.js";
 import { reloadHFPresets } from "../config/modelPresets.js";
 import { loadJson, saveJson } from "../utils/jsonFileStore.js";
@@ -33,8 +33,9 @@ import {
   getInstalledModel as storeGet,
   deleteInstalledModel as storeDelete,
 } from "./stores/modelPortalStore.js";
-import { getActivePresetId } from "../config/presetOverrides.js";
+import { getActivePresetId, clearOverridesFor } from "../config/presetOverrides.js";
 import { UPDATE_CHECK_DEBOUNCE_MS } from "../config/limits.js";
+import { fireAndForget } from "../utils/fireAndForget.js";
 
 // Re-export event emitter singleton (other modules subscribe to this).
 export const modelPortalEvents = new EventEmitter();
@@ -271,6 +272,66 @@ export async function parseGgufLocal(
     meta.hasVision = hasMmprojSibling;
     return meta;
   }
+}
+
+/** Open a local GGUF and extract any HuggingFace `<owner>/<repo>` hints
+ *  embedded in its general metadata. Different quant publishers stash the
+ *  source repo under different keys — we inspect the well-known set:
+ *
+ *    general.url, general.source.url, general.source.repository,
+ *    general.repo_url, general.repo, general.source.huggingface.repository
+ *
+ *  Returns deduplicated repo paths in source order. Empty array on parse
+ *  failure (matcher will fall back to filename search). */
+export async function inspectGgufHints(filePath: string): Promise<string[]> {
+  let raw: Record<string, unknown>;
+  try {
+    const result = await gguf(filePath, { allowLocalFile: true });
+    raw = result.metadata as unknown as Record<string, unknown>;
+  } catch (err) {
+    log.debug(`inspectGgufHints parse failed for ${filePath}: ${String(err)}`);
+    return [];
+  }
+  return extractHFRepoHints(raw);
+}
+
+/** Pure: extract `<owner>/<repo>` paths from any HF URL embedded in the
+ *  metadata. Exported for testing without disk I/O. */
+export function extractHFRepoHints(raw: Record<string, unknown>): string[] {
+  const HINT_KEYS = [
+    "general.url",
+    "general.source.url",
+    "general.source.repository",
+    "general.repo_url",
+    "general.repo",
+    "general.source.huggingface.repository",
+  ];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const key of HINT_KEYS) {
+    const value = raw[key];
+    if (typeof value !== "string") continue;
+    const repo = parseHFRepoFromValue(value);
+    if (repo && !seen.has(repo)) {
+      seen.add(repo);
+      out.push(repo);
+    }
+  }
+  return out;
+}
+
+/** Accept either a full URL (`https://huggingface.co/owner/repo[/...]`) or a
+ *  bare `owner/repo` slug. Returns canonical `owner/repo` or null. */
+function parseHFRepoFromValue(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  // URL form
+  const urlMatch = trimmed.match(/huggingface\.co\/([^/\s?#]+)\/([^/\s?#]+)/i);
+  if (urlMatch) return `${urlMatch[1]}/${urlMatch[2]}`;
+  // Bare slug form (single slash, no protocol, no whitespace)
+  const slugMatch = trimmed.match(/^([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+)$/);
+  if (slugMatch) return `${slugMatch[1]}/${slugMatch[2]}`;
+  return null;
 }
 
 /** Remote inspection — fetches enough of the file via HTTP range requests
@@ -516,9 +577,82 @@ export function encodeRepoId(repoId: string): string {
   return `${encodeURIComponent(parts[0])}/${encodeURIComponent(parts[1])}`;
 }
 
+// ──────────────────────────────────────────────────────────────────
+// Author avatar resolution. Separate cache: authors change extremely
+// rarely, so TTL is long (6h) and the negative result (unknown) is
+// cached just as aggressively to avoid hammering HF on obscure authors.
+// ──────────────────────────────────────────────────────────────────
+
+const AVATAR_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const avatarCache = new Map<string, CacheEntry>();
+
+/** Restricts author identifiers to HF's actual character set (alphanumerics,
+ *  hyphen, underscore, period) — prevents URL injection and accidental path
+ *  traversal via `/api/organizations/{author}/overview`. */
+function validateAuthor(author: string): string {
+  if (!author || author.length > 100 || !/^[a-zA-Z0-9][a-zA-Z0-9_\-.]{0,99}$/.test(author)) {
+    throw new Error(`invalid author: ${JSON.stringify(author)}`);
+  }
+  return author;
+}
+
+/** Normalize HF's `avatarUrl` field. Users often get a relative
+ *  `/avatars/<hash>.svg` (the generated-from-initials fallback); orgs and
+ *  users with uploaded avatars get an absolute CDN URL. Return absolute so
+ *  the frontend can drop it straight into `<img src>`. */
+function normalizeAvatarUrl(raw: unknown): string | null {
+  if (typeof raw !== "string" || raw.length === 0) return null;
+  if (raw.startsWith("http://") || raw.startsWith("https://")) return raw;
+  if (raw.startsWith("/")) return `${HF_API}${raw}`;
+  return null;
+}
+
+export interface AuthorAvatarResult {
+  avatarUrl: string | null;
+  type: "org" | "user" | "unknown";
+  fullname?: string | null;
+}
+
+/** Look up the avatar URL for an author. Tries the organization endpoint
+ *  first (more common for GGUF publishers), falls back to user, caches
+ *  either outcome for 6h. Never throws for 404s — returns `{avatarUrl:null,
+ *  type:"unknown"}` so the caller can render a fallback. */
+export async function getAuthorAvatar(author: string): Promise<AuthorAvatarResult> {
+  const key = validateAuthor(author);
+  const cached = avatarCache.get(key);
+  if (cached && cached.expiry > Date.now()) {
+    return cached.data as AuthorAvatarResult;
+  }
+  const tryEndpoint = async (
+    kind: "organizations" | "users",
+  ): Promise<AuthorAvatarResult | null> => {
+    const res = await hfFetch(`${HF_API}/api/${kind}/${encodeURIComponent(key)}/overview`);
+    if (res.status === 404) return null;
+    if (!res.ok) return null;
+    const body = (await res.json()) as { avatarUrl?: unknown; fullname?: unknown };
+    return {
+      avatarUrl: normalizeAvatarUrl(body.avatarUrl),
+      type: kind === "organizations" ? "org" : "user",
+      fullname: typeof body.fullname === "string" ? body.fullname : null,
+    };
+  };
+  let result: AuthorAvatarResult;
+  try {
+    result = (await tryEndpoint("organizations"))
+      ?? (await tryEndpoint("users"))
+      ?? { avatarUrl: null, type: "unknown" };
+  } catch {
+    result = { avatarUrl: null, type: "unknown" };
+  }
+  cacheSet(avatarCache, key, result, AVATAR_CACHE_TTL_MS);
+  return result;
+}
+
+export type SearchSort = "trendingScore" | "downloads" | "likes" | "lastModified";
+
 export interface SearchOptions {
   q?: string;
-  sort?: "downloads" | "likes" | "lastModified";
+  sort?: SearchSort;
   direction?: -1 | 1;
   limit?: number;
   cursor?: string;
@@ -527,7 +661,7 @@ export interface SearchOptions {
 export async function searchModels(opts: SearchOptions): Promise<HFSearchResult[]> {
   const params = new URLSearchParams({
     filter: "gguf",
-    sort: opts.sort ?? "downloads",
+    sort: opts.sort ?? "trendingScore",
     direction: String(opts.direction ?? -1),
     limit: String(opts.limit ?? 30),
     full: "true",
@@ -575,13 +709,33 @@ export async function searchModels(opts: SearchOptions): Promise<HFSearchResult[
 
 export interface RepoInfo extends HFSearchResult {
   sha: string; // current repo commit sha
+  description?: string;
+}
+
+// Many model cards don't populate cardData.description — undefined is common.
+function extractCardDescription(cardData: unknown): string | undefined {
+  if (!cardData || typeof cardData !== "object") return undefined;
+  const d = (cardData as Record<string, unknown>).description;
+  if (typeof d !== "string") return undefined;
+  const trimmed = d.trim();
+  if (trimmed.length === 0) return undefined;
+  return trimmed.length > 400 ? trimmed.slice(0, 400).trimEnd() + "…" : trimmed;
 }
 
 export async function getRepoInfo(repoId: string): Promise<RepoInfo> {
   // HF's API requires repeated `expand=` query params, not comma-separated.
   // See the analogous pattern in `searchModels` above.
   const params = new URLSearchParams();
-  for (const field of ["siblings", "gated", "tags", "lastModified", "downloads", "likes", "sha"]) {
+  for (const field of [
+    "siblings",
+    "gated",
+    "tags",
+    "lastModified",
+    "downloads",
+    "likes",
+    "sha",
+    "cardData",
+  ]) {
     params.append("expand", field);
   }
   const res = await hfFetch(`${HF_API}/api/models/${encodeRepoId(repoId)}?${params}`);
@@ -590,6 +744,11 @@ export async function getRepoInfo(repoId: string): Promise<RepoInfo> {
     HFRepoInfoSchema,
     await res.json(),
     `/api/models/repo/${repoId}`,
+  );
+  // cardData passes through the ingress schema (`.passthrough()`). Not part of
+  // the declared shape so read it off the raw record.
+  const description = extractCardDescription(
+    (r as Record<string, unknown>).cardData,
   );
   return {
     id: String(r.id ?? repoId),
@@ -605,6 +764,7 @@ export async function getRepoInfo(repoId: string): Promise<RepoInfo> {
         )
       : [],
     sha: String(r.sha ?? ""),
+    description,
   };
 }
 
@@ -773,6 +933,10 @@ export interface Bundle {
   splitParts: string[] | null;
   startedAt: number;
   status: "downloading" | "verifying" | "complete" | "error";
+  /** MODELS_DIR at the moment the bundle was enqueued. Used as the finalize-
+   *  time guard root so a `setModelsDir()` call mid-download can't invalidate
+   *  a bundle whose part paths were built against the older root. */
+  modelsRoot: string;
 }
 
 const bundles = new Map<string, Bundle>();
@@ -821,9 +985,12 @@ export async function startModelDownload(
   // strengthening while we're touching this path).
   const bundleId = crypto.randomUUID();
 
-  // Pre-flight: confirm MODELS_DIR exists (it's created on import of paths.ts)
+  // Pre-flight: confirm the configured MODELS_DIR exists. paths.ts mkdir-p's
+  // it on startup and again whenever setModelsDir() accepts a new value, so
+  // this should only fail if someone removed the directory out-of-band.
+  const modelsRoot = getModelsDir();
   try {
-    statSync(MODELS_DIR);
+    statSync(modelsRoot);
   } catch {
     throw new Error("MODELS_DIR does not exist and could not be created");
   }
@@ -852,7 +1019,7 @@ export async function startModelDownload(
       // SHA verification. Namespaced by <owner>_<repo>/ subdir; mkdir-p happens
       // inside finalizeBundle right before the move so the race between
       // enqueue and finalize stays tight.
-      const destPath = join(MODELS_DIR, ownerSlug, f);
+      const destPath = join(modelsRoot, ownerSlug, f);
 
       // Collision guard (defense in depth): the subdir namespace should
       // already prevent same-(owner, repo) double-installs from stomping
@@ -917,6 +1084,7 @@ export async function startModelDownload(
     splitParts: splitSet ?? null,
     startedAt: Date.now(),
     status: "downloading",
+    modelsRoot,
   });
 
   return { bundleId, downloadIds, mmprojPrompt };
@@ -947,16 +1115,20 @@ function currentHFPresetsPath(): string {
   return _scanHFPresetsPathOverride ?? HF_PRESETS_PATH;
 }
 
-/** Stream a file through sha256 and compare. Uses `pipeline()` from
- *  `node:stream/promises` so stream errors (including the rare "error after
- *  data events" case) reject the promise deterministically and cleanly tear
- *  down both source stream and hash transform. Returns `true` on match,
- *  `false` on mismatch. I/O errors (ENOENT, read failures, etc.) propagate. */
-async function verifyFileSha256(filePath: string, expected: string): Promise<boolean> {
+/** Stream a file through sha256 and return the hex digest. Uses `pipeline()`
+ *  from `node:stream/promises` so stream errors (including the rare "error
+ *  after data events" case) reject deterministically and cleanly tear down
+ *  both source stream and hash transform. I/O errors (ENOENT, read failures,
+ *  etc.) propagate. */
+export async function computeFileSha256(filePath: string): Promise<string> {
   const hash = createHash("sha256");
   await pipeline(createReadStream(filePath), hash);
-  const actual = hash.digest("hex");
-  return actual.toLowerCase() === expected.toLowerCase();
+  return hash.digest("hex").toLowerCase();
+}
+
+async function verifyFileSha256(filePath: string, expected: string): Promise<boolean> {
+  const actual = await computeFileSha256(filePath);
+  return actual === expected.toLowerCase();
 }
 
 /** Generate a stable, deterministic preset id for a (repoId, filename) pair.
@@ -981,13 +1153,24 @@ async function verifyFileSha256(filePath: string, expected: string): Promise<boo
  *  If ever revisited, couple with a one-shot migration of `hf-presets.json`
  *  (id rewrite), `installed_models.preset_id`, and `preset-overrides.json`
  *  keys so none of the three desync. */
-function presetIdFor(repoId: string, filename: string): string {
+export function presetIdFor(repoId: string, filename: string): string {
   const cleaned = `${repoId}-${filename}`.toLowerCase().replace(/[^a-z0-9]+/g, "-");
   return `hf-${cleaned}`.replace(/-+/g, "-").replace(/^-|-$/g, "");
 }
 
+/** Atomic remove from hf-presets.json by preset id. No-op if id is absent. */
+export function removeHFPresetById(presetId: string): boolean {
+  const path = currentHFPresetsPath();
+  const all = loadJson<HFPreset[]>(path, []);
+  const next = all.filter((p) => p.id !== presetId);
+  if (next.length === all.length) return false;
+  saveJson(path, next);
+  reloadHFPresets();
+  return true;
+}
+
 /** Atomic upsert into hf-presets.json. */
-async function upsertHFPreset(preset: HFPreset): Promise<void> {
+export async function upsertHFPreset(preset: HFPreset): Promise<void> {
   const path = currentHFPresetsPath();
   const all = loadJson<HFPreset[]>(path, []);
   const idx = all.findIndex((p) => p.id === preset.id);
@@ -1032,9 +1215,15 @@ export async function finalizeBundle(bundleId: string): Promise<InstalledModel> 
       // but re-assert that the destination path still lives under MODELS_DIR
       // before rename(). This catches any future regression where part.path
       // could be constructed from an unsanitized source.
-      if (!part.path.startsWith(MODELS_DIR + sep) && part.path !== MODELS_DIR) {
+      // Use the bundle's snapshot of MODELS_DIR at enqueue time, not the
+      // currently-configured value. If the user changed the path mid-download,
+      // the bundle's part paths are still under the OLD root — that's fine,
+      // existing rows store absolute modelPath so they stay reachable. The
+      // startsWith check exists to catch unsanitized-path regressions, not to
+      // re-enforce the runtime setting.
+      if (!part.path.startsWith(bundle.modelsRoot + sep) && part.path !== bundle.modelsRoot) {
         throw new HFFileError(
-          `refusing to finalize to path outside MODELS_DIR: ${part.path}`,
+          `refusing to finalize to path outside bundle MODELS_DIR root: ${part.path}`,
         );
       }
       const entry = downloadManager.getDownload(part.downloadId);
@@ -1428,42 +1617,107 @@ export async function deleteInstalled(repoId: string, filename: string): Promise
 }
 
 export interface ScanResult {
+  /** Existing preset, no DB row → row inserted. */
   adopted: number;
+  /** No preset, bare GGUF on disk → preset+row minted. */
+  autoRegistered: number;
+  /** Preset's modelPath missing on disk → preset+row removed. */
+  prunedPresets: number;
+  /** Residual GGUFs that couldn't be auto-registered (parse + upsert failure).
+   *  Expected to be empty under normal operation. */
   orphans: string[];
 }
 
-// Test-only overrides for scanModelsDir. Default to the module-level constants;
+// Test-only overrides for reconcileModels. Default to the module-level constants;
 // swap in a temp dir / JSON path via __setModelsDirForTest / __setHFPresetsPathForTest
-// so orphan-classification tests can set up controlled filesystems without
-// touching the real ~/models or server/data/hf-presets.json.
+// so reconciliation tests can set up controlled filesystems without touching
+// the real ~/models or server/data/hf-presets.json.
 let _scanModelsDirOverride: string | null = null;
 let _scanHFPresetsPathOverride: string | null = null;
 
-/** Test-only: override MODELS_DIR for `scanModelsDir`. */
+/** Test-only: override MODELS_DIR for `reconcileModels`. */
 export function __setModelsDirForTest(path: string | null): void {
   _scanModelsDirOverride = path;
 }
 
-/** Test-only: override the hf-presets.json path `scanModelsDir` reads. */
+/** Test-only: override the hf-presets.json path `reconcileModels` reads. */
 export function __setHFPresetsPathForTest(path: string | null): void {
   _scanHFPresetsPathOverride = path;
 }
 
-/** One-off scan of MODELS_DIR — adopts files whose filename matches an
- *  existing preset's modelPath; returns remaining orphans.
+/** Derive a stable `local/<namespace>` repoId for a bare GGUF orphan. The
+ *  parent directory basename is preferred (HF-downloaded models always live
+ *  under `MODELS_DIR/<owner>_<repo>/`, so a user-copied `foo/bar.gguf` gets
+ *  `local/foo`). Files directly under MODELS_DIR fall back to the GGUF
+ *  filename stem so each one gets its own namespace rather than colliding
+ *  under `local/<modelsDirBasename>`. */
+export function localRepoIdFor(absPath: string, modelsDir: string): string {
+  const parentDir = dirname(absPath);
+  if (parentDir === modelsDir) {
+    return `local/${basename(absPath).replace(/\.gguf$/i, "")}`;
+  }
+  return `local/${basename(parentDir)}`;
+}
+
+/** Prune presets whose modelPath no longer exists on disk, along with any
+ *  installed_models row pointing at the same presetId and any
+ *  preset-overrides entry keyed on the dead id. Returns the number of
+ *  presets removed.
  *
- *  Non-GGUF files are ignored entirely (not adopted, not orphaned).
+ *  Called AFTER the disk walk succeeds (see `reconcileModels`) so a
+ *  transiently unavailable MODELS_DIR (NFS/SMB hiccup) doesn't silently
+ *  wipe every preset on that mount. */
+async function pruneDanglingPresets(): Promise<number> {
+  const presetsPath = currentHFPresetsPath();
+  const all = loadJson<HFPreset[]>(presetsPath, []);
+  const alive: HFPreset[] = [];
+  const deadIds = new Set<string>();
+  for (const p of all) {
+    if (existsSync(p.modelPath)) {
+      alive.push(p);
+    } else {
+      deadIds.add(p.id);
+    }
+  }
+  if (deadIds.size === 0) return 0;
+  saveJson(presetsPath, alive);
+  reloadHFPresets();
+  for (const row of storeListInstalled()) {
+    if (deadIds.has(row.presetId)) {
+      storeDelete(row.repoId, row.filename);
+    }
+  }
+  // Clear any inference-tuning overrides keyed on dead preset ids so the user
+  // doesn't accumulate stale entries in preset-overrides.json that can never
+  // apply again (re-registration mints a fresh presetId).
+  for (const id of deadIds) clearOverridesFor(id);
+  return deadIds.size;
+}
+
+/** Reconcile MODELS_DIR with the HF preset list and installed_models table.
  *
- *  Before classifying a `.gguf` file as an orphan we consult a
- *  `knownCompanions` Set of basenames assembled from every
- *    - installed row's `mmprojPath`
- *    - installed row's `splitParts[]` entries
- *    - preset's `mmproj`
- *  Companions on disk but unmatched by `modelPath` are skipped silently —
- *  their primary row / preset already accounts for them, so surfacing them
- *  as orphans would be misleading UI noise. */
-export async function scanModelsDir(): Promise<ScanResult> {
-  const modelsDir = _scanModelsDirOverride ?? MODELS_DIR;
+ *  Three passes (in order):
+ *    1. Prune — preset.modelPath missing on disk → remove preset + its row.
+ *    2. Adopt — file matches an existing preset's modelPath but has no row
+ *       → insert a stub `installed_models` row. (Legacy flow; still used for
+ *       presets authored before auto-register existed.)
+ *    3. Auto-register — file with no matching preset → parseGgufLocal, pair
+ *       any `mmproj*.gguf` sibling in the same directory, mint a new
+ *       HFPreset with `repoId = local/<parent-dir-basename>`, write both
+ *       the preset and the installed_models row. parseGgufLocal falls back
+ *       to filename-derived metadata on read failure, so this pass rarely
+ *       produces residual orphans.
+ *
+ *  `knownCompanions` (basenames of every mmproj / split-part referenced by
+ *  existing installed rows or presets) is consulted before auto-registering
+ *  to avoid treating a legitimate companion as a standalone model. Newly
+ *  auto-registered mmproj pairings feed back into the set as we iterate so
+ *  a file's own paired mmproj doesn't end up re-registered as a second
+ *  primary later in the same walk.
+ *
+ *  Non-GGUF files are ignored entirely. */
+export async function reconcileModels(): Promise<ScanResult> {
+  const modelsDir = _scanModelsDirOverride ?? getModelsDir();
   const presetsPath = currentHFPresetsPath();
 
   // Two-layout walk: legacy bare-filename installs live directly under
@@ -1472,7 +1726,13 @@ export async function scanModelsDir(): Promise<ScanResult> {
   // stay discoverable while new rows land correctly. We only descend one
   // level — deeper nesting isn't a layout we emit, and recursing further
   // would pick up unrelated garbage.
+  //
+  // The readdir() must succeed before we prune — if MODELS_DIR itself is
+  // transiently unavailable (unmounted NFS share), throwing here skips the
+  // prune pass entirely rather than silently nuking every preset on that
+  // mount.
   const entries = await readdir(modelsDir, { withFileTypes: true });
+  const prunedPresets = await pruneDanglingPresets();
   const ggufPaths: string[] = [];
   for (const ent of entries) {
     const entPath = join(modelsDir, ent.name);
@@ -1494,7 +1754,9 @@ export async function scanModelsDir(): Promise<ScanResult> {
   }
 
   const orphans: string[] = [];
+  const newlyRegisteredRepoIds = new Set<string>();
   let adopted = 0;
+  let autoRegistered = 0;
 
   const hfPresets = loadJson<HFPreset[]>(presetsPath, []);
   const indexed = storeListInstalled();
@@ -1521,7 +1783,10 @@ export async function scanModelsDir(): Promise<ScanResult> {
     const matchingPreset = hfPresets.find((p) => p.modelPath === fullPath);
     if (matchingPreset) {
       upsertInstalledModel({
-        repoId: "local/unknown",
+        // Adoption uses the same repoId derivation as auto-register so an
+        // adopted file and a re-auto-registered file get a consistent id
+        // across scan-history (rather than `local/unknown` vs `local/foo`).
+        repoId: localRepoIdFor(fullPath, modelsDir),
         filename: f,
         commitSha: "",
         blobSha256: "",
@@ -1542,12 +1807,90 @@ export async function scanModelsDir(): Promise<ScanResult> {
         lastCheckedAt: null,
       });
       adopted++;
-    } else {
+      continue;
+    }
+
+    // mmproj GGUFs are companions — standalone they're unusable, and
+    // registering one as a primary would confuse the UI. If there's any
+    // non-mmproj primary in the same directory, silently skip: either it
+    // will pair with this mmproj when auto-registered later in the same
+    // walk, or it was adopted/indexed previously (in which case its row or
+    // preset already accounts for companions). With no sibling primary it's
+    // a genuine orphan — surface for ops visibility.
+    if (/mmproj/i.test(f)) {
+      const fileDir = dirname(fullPath);
+      const hasSiblingPrimary = ggufPaths.some(
+        (p) => p !== fullPath && dirname(p) === fileDir && !/mmproj/i.test(basename(p)),
+      );
+      if (hasSiblingPrimary) continue;
+      orphans.push(fullPath);
+      continue;
+    }
+
+    // Auto-register pass.
+    try {
+      const fileDir = dirname(fullPath);
+      const mmprojSibling = ggufPaths.find(
+        (p) => p !== fullPath && dirname(p) === fileDir && /mmproj/i.test(basename(p)),
+      );
+      const metadata = await parseGgufLocal(fullPath, f, !!mmprojSibling);
+      const repoId = localRepoIdFor(fullPath, modelsDir);
+      const presetId = presetIdFor(repoId, f);
+      const repoTail = repoId.split("/").pop() ?? repoId;
+      const preset: HFPreset = {
+        id: presetId,
+        label: `${repoTail} (${metadata.quantization})`,
+        description: `Auto-registered local model: ${fullPath}`,
+        modelPath: fullPath,
+        contextSize: metadata.contextLength,
+        flashAttention: true,
+        jinja: false,
+        noContextShift: false,
+        gpuLayers: 999,
+        nativeToolCalling: true,
+        mmproj: mmprojSibling,
+        vision: !!mmprojSibling,
+      };
+      await upsertHFPreset(preset);
+      upsertInstalledModel({
+        repoId,
+        filename: f,
+        commitSha: "",
+        blobSha256: "",
+        sizeBytes: statSync(fullPath).size,
+        modelPath: fullPath,
+        mmprojPath: mmprojSibling ?? null,
+        splitParts: null,
+        ggufMetadata: metadata,
+        presetId,
+        installedAt: Date.now(),
+        lastCheckedAt: null,
+      });
+      // Prevent the mmproj sibling from being seen as an unpaired orphan or
+      // standalone primary later in this same walk.
+      if (mmprojSibling) knownCompanions.add(basename(mmprojSibling));
+      autoRegistered++;
+      newlyRegisteredRepoIds.add(repoId);
+    } catch (err) {
+      log.warn(`auto-register failed for ${fullPath}: ${String(err)}`);
       orphans.push(fullPath);
     }
   }
-  return { adopted, orphans };
+  // Background pass: try to match every newly auto-registered orphan back to
+  // its source HF repo (per-file SHA verify). Fire-and-forget so reconcile
+  // returns immediately; the matcher mutates installed rows in place when a
+  // match is confirmed. Skipped entirely when no new orphans surfaced.
+  if (newlyRegisteredRepoIds.size > 0) {
+    fireAndForget(
+      // Imported lazily to keep this module's import graph free of the
+      // matcher (which itself imports from this module).
+      import("./orphanMatcher.js").then((m) => m.matchAllOrphans(newlyRegisteredRepoIds)),
+      "orphan-matcher",
+    );
+  }
+  return { adopted, autoRegistered, prunedPresets, orphans };
 }
+
 
 // ──────────────────────────────────────────────────────────────────
 // Cluster B-2: one-shot migration of legacy bare-path installs
@@ -1671,7 +2014,7 @@ export function migrateModelsToSubdirs(): Promise<MigrationResult> {
       return { migrated: 0, skipped: 0, failed: 0, alreadyMigrated: 0 };
     }
 
-    const modelsDir = _scanModelsDirOverride ?? MODELS_DIR;
+    const modelsDir = _scanModelsDirOverride ?? getModelsDir();
     const rows = storeListInstalled();
 
     let migrated = 0;

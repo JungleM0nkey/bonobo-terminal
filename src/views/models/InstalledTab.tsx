@@ -1,23 +1,21 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ActionIcon,
   Alert,
   Button,
-  Group,
   Loader,
-  Menu,
   Modal,
-  ScrollArea,
+  PresetCard,
+  Scrollbar,
   Stack,
   Text,
-  Tooltip,
   formatBytes,
   notify,
 } from "@bonobo/ui";
+import { SavePathStrip } from "./components/SavePathStrip.js";
+import { AuthorAvatar } from "./components/AuthorAvatar.js";
+import { useClickableCard } from "./hooks/useClickableCard.js";
 import {
-  IconCopy,
-  IconDotsVertical,
-  IconPlus,
   IconRefresh,
   IconTrash,
 } from "@tabler/icons-react";
@@ -25,40 +23,39 @@ import type { InstalledModel } from "@bonobo/shared-schemas";
 import { useModelsStore } from "../../stores/modelsStore.js";
 import styles from "./InstalledTab.module.css";
 
-/**
- * Split an absolute path into `{ basename, dirname }`. Uses `/` as the
- * separator since the backend runs on POSIX. No `path` module in the
- * browser.
- */
-function splitPath(absPath: string): { basename: string; dirname: string } {
-  const lastSlash = absPath.lastIndexOf("/");
-  if (lastSlash < 0) return { basename: absPath, dirname: "" };
-  return {
-    basename: absPath.slice(lastSlash + 1),
-    dirname: absPath.slice(0, lastSlash),
-  };
-}
-
-async function copyToClipboard(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    return false;
-  }
+/** Build the scan-complete toast from a reconcile result. Returns null when
+ *  nothing changed so the caller can show a different "no-op" message. */
+function describeScan(last: {
+  adopted: number;
+  autoRegistered: number;
+  prunedPresets: number;
+  residual: number;
+}): string | null {
+  const parts: string[] = [];
+  if (last.autoRegistered > 0) parts.push(`registered ${last.autoRegistered}`);
+  if (last.adopted > 0) parts.push(`adopted ${last.adopted}`);
+  if (last.prunedPresets > 0) parts.push(`pruned ${last.prunedPresets}`);
+  if (parts.length === 0) return null;
+  return parts.join(", ");
 }
 
 export function InstalledTab() {
   const installed = useModelsStore((s) => s.installed);
   const loading = useModelsStore((s) => s.installedLoading);
   const remove = useModelsStore((s) => s.removeInstalled);
-
-  const orphans = useModelsStore((s) => s.orphans);
-  const scanningOrphans = useModelsStore((s) => s.scanningOrphans);
-  const lastScanAdopted = useModelsStore((s) => s.lastScanAdopted);
-  const scanOrphans = useModelsStore((s) => s.scanOrphans);
+  const loadInstalled = useModelsStore((s) => s.loadInstalled);
+  const scanning = useModelsStore((s) => s.scanning);
+  const rescan = useModelsStore((s) => s.rescan);
+  const openDetail = useModelsStore((s) => s.openModelDetail);
 
   const [pendingDelete, setPendingDelete] = useState<InstalledModel | null>(null);
+
+  // Auto-refresh on mount — the watcher may have mutated installed_models
+  // while the tab wasn't focused. No silent scan call; the watcher already
+  // reconciled. This is just a read.
+  useEffect(() => {
+    void loadInstalled();
+  }, [loadInstalled]);
 
   async function confirmDelete() {
     if (!pendingDelete) return;
@@ -72,47 +69,27 @@ export function InstalledTab() {
     }
   }
 
-  async function handleScan() {
-    await scanOrphans();
-    const state = useModelsStore.getState();
-    const adopted = state.lastScanAdopted ?? 0;
-    const foundOrphans = state.orphans.length;
-    if (adopted > 0 || foundOrphans > 0) {
+  async function handleRescan() {
+    await rescan();
+    const last = useModelsStore.getState().lastScan;
+    if (!last) return;
+    const summary = describeScan(last);
+    if (summary) {
+      notify({ title: "Rescan complete", message: summary, color: "green" });
+    } else if (last.residual > 0) {
       notify({
-        title: "Scan complete",
-        message: `Adopted ${adopted} file${adopted === 1 ? "" : "s"}, found ${foundOrphans} orphan${foundOrphans === 1 ? "" : "s"}.`,
-        color: adopted > 0 ? "green" : "blue",
+        title: "Rescan complete",
+        message: `${last.residual} file${last.residual === 1 ? "" : "s"} couldn't be auto-registered — check server logs.`,
+        color: "yellow",
       });
     } else {
-      notify({
-        title: "Scan complete",
-        message: "No orphans — all files accounted for.",
-        color: "green",
-      });
+      notify({ title: "Rescan complete", message: "Everything up to date.", color: "blue" });
     }
   }
-
-  async function handleCopyPath(path: string) {
-    const ok = await copyToClipboard(path);
-    if (ok) {
-      notify({
-        title: "Path copied",
-        message: "Delete manually or wait for future integration.",
-        color: "blue",
-      });
-    } else {
-      notify({
-        title: "Copy failed",
-        message: "Clipboard is unavailable in this context.",
-        color: "red",
-      });
-    }
-  }
-
-  const hasScanned = lastScanAdopted !== null;
 
   return (
     <div className={styles.tab}>
+      <SavePathStrip />
       <div className={styles.toolbar}>
         <Text size="sm" c="dimmed">
           {installed.length} installed model{installed.length === 1 ? "" : "s"}
@@ -120,17 +97,17 @@ export function InstalledTab() {
         <Button
           variant="outline"
           size="xs"
-          onClick={() => void handleScan()}
-          disabled={scanningOrphans}
+          onClick={() => void handleRescan()}
+          disabled={scanning}
           leftSection={
-            scanningOrphans ? <Loader size="xs" /> : <IconRefresh size={14} />
+            scanning ? <Loader size="xs" /> : <IconRefresh size={14} />
           }
         >
-          {scanningOrphans ? "Scanning..." : "Scan disk for unindexed GGUFs"}
+          {scanning ? "Rescanning..." : "Rescan models directory"}
         </Button>
       </div>
 
-      <ScrollArea className={styles.scrollArea}>
+      <Scrollbar variant="thin" className={styles.scrollArea}>
         {loading ? (
           <div style={{ padding: "var(--space-3)" }}>
             <Text c="dimmed">Loading...</Text>
@@ -142,119 +119,16 @@ export function InstalledTab() {
         ) : (
           <Stack gap="xs" p="sm">
             {installed.map((m) => (
-              <Group
+              <InstalledCard
                 key={`${m.repoId}/${m.filename}`}
-                justify="space-between"
-                wrap="nowrap"
-                style={{
-                  padding: "8px 12px",
-                  border: "1px solid var(--bonobo-color-border)",
-                  borderRadius: "var(--bonobo-radius-sm)",
-                }}
-              >
-                <Stack gap={2} style={{ flex: 1, minWidth: 0 }}>
-                  <Text size="sm" fw={500} truncate>
-                    {m.repoId}
-                    <Text span c="dimmed"> · {m.filename}</Text>
-                  </Text>
-                  <Text size="xs" c="dimmed">
-                    {m.ggufMetadata.architecture} · {m.ggufMetadata.quantization} ·
-                    {" "}ctx {m.ggufMetadata.contextLength} · {formatBytes(m.sizeBytes)}
-                    {m.ggufMetadata.hasVision && " · vision"}
-                  </Text>
-                </Stack>
-                <Menu>
-                  <Menu.Target>
-                    <div style={{ display: "inline-flex" }}>
-                      <Button variant="subtle" size="xs" style={{ padding: "4px" }}>
-                        <IconDotsVertical size={14} />
-                      </Button>
-                    </div>
-                  </Menu.Target>
-                  <Menu.Dropdown>
-                    <Menu.Item
-                      leftIcon={<IconTrash size={14} />}
-                      onSelect={() => setPendingDelete(m)}
-                      color="red"
-                    >
-                      Delete
-                    </Menu.Item>
-                  </Menu.Dropdown>
-                </Menu>
-              </Group>
+                model={m}
+                onOpen={() => openDetail(m.repoId)}
+                onDelete={() => setPendingDelete(m)}
+              />
             ))}
           </Stack>
         )}
-
-        {hasScanned && lastScanAdopted !== null && lastScanAdopted > 0 && (
-          <div style={{ padding: "0 var(--space-3)", marginTop: "var(--space-3)" }}>
-            <Alert color="blue" variant="light">
-              Adopted {lastScanAdopted} file{lastScanAdopted === 1 ? "" : "s"} during scan.
-            </Alert>
-          </div>
-        )}
-
-        {hasScanned && orphans.length === 0 && (
-          <>
-            <div className={styles.sectionHeading}>Orphaned files (0)</div>
-            <div className={styles.sectionSubtitle}>
-              No orphans — all files accounted for.
-            </div>
-          </>
-        )}
-
-        {orphans.length > 0 && (
-          <>
-            <div className={styles.sectionHeading}>
-              Orphaned files ({orphans.length})
-            </div>
-            <div className={styles.sectionSubtitle}>
-              GGUF files on disk with no matching installed-models entry.
-            </div>
-            <Stack gap="xs" p="sm" style={{ paddingTop: 0 }}>
-              {orphans.map((orphanPath) => {
-                const { basename, dirname } = splitPath(orphanPath);
-                return (
-                  <div key={orphanPath} className={styles.orphanRow}>
-                    <div className={styles.orphanMeta}>
-                      <Text size="sm" fw={500} truncate>
-                        {basename}
-                      </Text>
-                      <div className={styles.orphanPath} title={orphanPath}>
-                        {dirname || orphanPath}
-                      </div>
-                    </div>
-                    <div className={styles.orphanActions}>
-                      <Tooltip label="Coming in a future session" position="top">
-                        <div style={{ display: "inline-flex" }}>
-                          <Button
-                            variant="subtle"
-                            size="xs"
-                            disabled
-                            leftSection={<IconPlus size={14} />}
-                          >
-                            Register as preset
-                          </Button>
-                        </div>
-                      </Tooltip>
-                      <Tooltip label="Copy absolute path to clipboard" position="top">
-                        <ActionIcon
-                          variant="subtle"
-                          size="sm"
-                          aria-label={`Copy path of ${basename}`}
-                          onClick={() => void handleCopyPath(orphanPath)}
-                        >
-                          <IconCopy size={14} />
-                        </ActionIcon>
-                      </Tooltip>
-                    </div>
-                  </div>
-                );
-              })}
-            </Stack>
-          </>
-        )}
-      </ScrollArea>
+      </Scrollbar>
 
       <Modal
         opened={!!pendingDelete}
@@ -273,6 +147,48 @@ export function InstalledTab() {
           <Button color="danger" onClick={() => void confirmDelete()}>Delete</Button>
         </Modal.Footer>
       </Modal>
+    </div>
+  );
+}
+
+function InstalledCard({
+  model,
+  onOpen,
+  onDelete,
+}: {
+  model: InstalledModel;
+  onOpen: () => void;
+  onDelete: () => void;
+}) {
+  const cardProps = useClickableCard(onOpen, `Open details for ${model.repoId}`);
+  return (
+    <div {...cardProps}>
+      <PresetCard.Card>
+        <PresetCard.Header>
+          <PresetCard.Title>
+            <AuthorAvatar author={model.repoId.split("/")[0]} size={20} />
+            <span style={{ marginLeft: 8 }}>{model.repoId}</span>
+          </PresetCard.Title>
+          <PresetCard.Meta>
+            <PresetCard.MetaItem>{formatBytes(model.sizeBytes)}</PresetCard.MetaItem>
+            <PresetCard.MetaItem>ctx {model.ggufMetadata.contextLength}</PresetCard.MetaItem>
+          </PresetCard.Meta>
+          <div onClick={(e) => e.stopPropagation()}>
+            <ActionIcon
+              variant="subtle"
+              size="sm"
+              className={styles.deleteBtn}
+              aria-label={`Delete ${model.repoId}`}
+              onClick={onDelete}
+            >
+              <IconTrash size={14} />
+            </ActionIcon>
+          </div>
+        </PresetCard.Header>
+        <PresetCard.Description>
+          {model.filename} · {model.ggufMetadata.architecture} · {model.ggufMetadata.quantization}
+        </PresetCard.Description>
+      </PresetCard.Card>
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { fetchJson } from "../../services/api.js";
 import { useUIStore } from "../../stores/uiStore.js";
 import type { ModelPreset } from "../settings/modelPanelTypes";
 import { formatContext } from "../settings/modelPanelTypes";
+import { ModelAvatar } from "../shared/ModelAvatar.js";
 import classes from "./ModelPicker.module.css";
 
 interface ModelPickerProps {
@@ -56,6 +57,8 @@ export function ModelPicker({ onSelect }: ModelPickerProps) {
     const isActive = p.id === activeId && isRunningOrStarting;
     const isLoading = p.id === swappingId;
     const ctx = formatContext(p.contextSize);
+    const ScopeIcon = p.remote ? IconCloud : IconCpu;
+    const displayLabel = p.remote ? p.label : `local/${p.label}`;
     return (
       <button
         key={p.id}
@@ -66,9 +69,16 @@ export function ModelPicker({ onSelect }: ModelPickerProps) {
         disabled={!!swappingId}
         onClick={() => handleSelect(p.id)}
       >
-        {isLoading && <Loader size={8} color="var(--bonobo-color-dimmed)" />}
+        {isLoading ? (
+          <Loader size={8} color="var(--bonobo-color-dimmed)" />
+        ) : (
+          <ModelAvatar preset={p} size={20} />
+        )}
         <span className={classes.pickerItemInfo}>
-          <span className={classes.pickerItemName}>{p.label}</span>
+          <span className={classes.pickerItemName}>
+            <ScopeIcon size={10} className={classes.pickerItemScopeIcon} />
+            <span className={classes.pickerItemNameText}>{displayLabel}</span>
+          </span>
           {(p.briefDescription || ctx) && (
             <span className={classes.pickerItemMeta}>
               {ctx && <>{ctx}</>}

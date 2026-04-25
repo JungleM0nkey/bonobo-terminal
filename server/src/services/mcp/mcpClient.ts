@@ -15,6 +15,7 @@ import { getErrorMessage } from "../../utils/errorMessage.js";
 import { createLogger } from "../../utils/logger.js";
 import type { ToolAnnotations } from "../../types/index.js";
 import { McpConnectionManager } from "./mcpConnectionManager.js";
+import { emitKnowledgeMapChanged } from "../knowledgeMapEvents.js";
 
 const log = createLogger("mcp");
 
@@ -122,6 +123,7 @@ export class McpClientService {
     // the stale server entry (if still present).
     this.connMgr.onDisconnect = (serverName) => {
       this.servers.delete(serverName);
+      emitKnowledgeMapChanged();
     };
 
     // When auto-reconnect succeeds, re-populate the server entry with the
@@ -140,6 +142,7 @@ export class McpClientService {
       log.info(
         `reconnected to "${serverName}" — ${tools.length} tool(s) discovered`,
       );
+      emitKnowledgeMapChanged();
     };
   }
 
@@ -176,6 +179,7 @@ export class McpClientService {
     log.info(
       `connected to "${config.name}" — ${tools.length} tool(s) discovered`,
     );
+    emitKnowledgeMapChanged();
   }
 
   /**
@@ -190,6 +194,7 @@ export class McpClientService {
     await this.connMgr.teardown(serverName, entry.transport);
 
     log.info(`disconnected from "${serverName}"`);
+    emitKnowledgeMapChanged();
   }
 
   /**

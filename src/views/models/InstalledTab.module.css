@@ -19,63 +19,6 @@
   min-height: 0;
 }
 
-.sectionHeading {
-  margin-top: var(--space-6);
-  padding: 0 var(--space-3);
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: color-mix(in srgb, var(--bonobo-color-text) 60%, transparent);
-}
-
-.sectionSubtitle {
-  padding: 0 var(--space-3);
-  margin-top: var(--space-2);
-  margin-bottom: var(--space-3);
-  font-size: 12px;
-  color: color-mix(in srgb, var(--bonobo-color-text) 60%, transparent);
-}
-
-.orphanRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: 8px 12px;
-  border: 1px solid var(--bonobo-color-border);
-  border-radius: var(--bonobo-radius-sm);
-}
-
-.orphanMeta {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.orphanPath {
-  font-family: var(--bonobo-font-mono, monospace);
-  font-size: 11px;
-  color: color-mix(in srgb, var(--bonobo-color-text) 60%, transparent);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.orphanActions {
-  display: flex;
-  gap: var(--space-2);
-  flex-shrink: 0;
-}
-
-.emptyOrphans {
-  padding: 0 var(--space-3);
-  font-size: 13px;
-  color: color-mix(in srgb, var(--bonobo-color-text) 60%, transparent);
-}
-
 .installedEmpty {
   display: flex;
   flex-direction: column;
@@ -84,4 +27,15 @@
   flex: 1;
   padding: 32px 16px;
   gap: var(--space-3);
+}
+
+/* Trash icon sits at the trailing edge of each Installed card. Dimmed by
+ * default so it doesn't shout; turns destructive-red on hover/focus. */
+.deleteBtn {
+  color: var(--bonobo-color-dimmed);
+}
+
+.deleteBtn:hover,
+.deleteBtn:focus-visible {
+  color: var(--bonobo-color-red-6);
 }

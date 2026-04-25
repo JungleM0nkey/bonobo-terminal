@@ -1,7 +1,9 @@
 import { useEffect } from "react";
-import { apiFetch } from "../services/api";
+import { apiFetch, fetchJsonValidated } from "../services/api";
+import { ModelPresetListSchema } from "@bonobo/shared-schemas";
 import { useSettingsStore } from "../stores/settingsStore.js";
 import { useUIStore } from "../stores/uiStore.js";
+import { useModelAvatarStore } from "../stores/modelAvatarStore.js";
 
 /**
  * On mount (and whenever the backend signals a preset change via SSE),
@@ -23,9 +25,9 @@ export function usePresetSync(authToken: string | null) {
 
     (async () => {
       try {
-        const [configRes, presetsRes] = await Promise.all([
+        const [configRes, presets] = await Promise.all([
           apiFetch("/api/llama/config"),
-          apiFetch("/api/llama/presets"),
+          fetchJsonValidated("/api/llama/presets", ModelPresetListSchema),
         ]);
         if (!configRes.ok) return;
 
@@ -34,9 +36,13 @@ export function usePresetSync(authToken: string | null) {
         if (!activeId) return;
 
         // Find the matching preset to get label + remote flag
-        if (presetsRes.ok) {
-          const presets: { id: string; label: string; remote?: boolean; vision?: boolean; remoteModelId?: string; contextSize?: number; provider?: string; pricing?: { inputPerMillion: number; outputPerMillion: number } | null }[] =
-            await presetsRes.json();
+        if (presets) {
+
+          // Warm the avatar cache for every preset on screen so the
+          // ModelPicker / Settings tabs render with first-paint avatars.
+          const authors = presets.map((p) => p.avatarAuthor).filter((a): a is string => !!a);
+          if (authors.length > 0) useModelAvatarStore.getState().prefetch(authors);
+
           const active = presets.find((p) => p.id === activeId);
           if (active) {
             setPresetIsRemote(active.remote === true);
@@ -49,6 +55,8 @@ export function usePresetSync(authToken: string | null) {
               provider: active.provider ?? null,
               pricing: active.pricing ?? null,
               contextSize: active.contextSize ?? null,
+              avatarAuthor: active.avatarAuthor ?? null,
+              modelPath: active.modelPath ?? null,
             });
             if (active.contextSize) {
               setStreamingStats({ contextMax: active.contextSize });

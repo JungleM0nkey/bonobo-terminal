@@ -165,6 +165,25 @@
   word-break: break-all;
 }
 
+/* ── HTML preview side pane ───────────────────────────────── */
+
+.previewPane {
+  flex: 0 0 50%;
+  min-width: 200px;
+  max-width: 75%;
+  display: flex;
+  flex-direction: column;
+  background: white;
+  animation: outputSlideIn 140ms ease-out;
+}
+
+.previewFrame {
+  flex: 1;
+  width: 100%;
+  border: none;
+  background: white;
+}
+
 /* react-codemirror inserts a .cm-theme wrapper between .editorWrap and
    .cm-editor. Without a height constraint on .cm-theme, .cm-editor's
    height:100% resolves against an unbounded parent and the editor expands

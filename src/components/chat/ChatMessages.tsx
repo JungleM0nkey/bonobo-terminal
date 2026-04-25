@@ -1,4 +1,4 @@
-import { useRef, useEffect, useCallback, type Ref } from "react";
+import { useRef, useEffect, useCallback, useMemo, type Ref } from "react";
 import { Stack } from "@bonobo/ui";
 import { IconChevronsDown, IconChevronsUp } from "@tabler/icons-react";
 import { Scrollbar } from "@bonobo/ui";
@@ -6,6 +6,7 @@ import { ChatMessage } from "./ChatMessage";
 import type { ChatMessage as ChatMessageType, InlineToolCall } from "../../types/chat";
 import type { RiskTier, ChainApprovalFields } from "../../types/tools";
 import { useUIStore } from "../../stores/uiStore.js";
+import { useModelsStore } from "../../stores/modelsStore.js";
 import classes from "./ChatMessages.module.css";
 
 interface PendingApprovalEntry {
@@ -28,6 +29,16 @@ interface ChatMessagesProps {
 }
 
 export function ChatMessages({ messages, streamingMessageId, model, modelIsRemote, pendingApprovals, contentRef, conversationId }: ChatMessagesProps) {
+  // Resolve the active preset's HF repoId once (not per-message) by matching
+  // its on-disk path against the installed-models index. Empty/missing for
+  // remote presets and for local presets not sourced from HF.
+  const presetModelPath = useUIStore((s) => s.presetModelPath);
+  const installed = useModelsStore((s) => s.installed);
+  const modelRepoId = useMemo(() => {
+    if (!presetModelPath) return undefined;
+    return installed.find((i) => i.modelPath === presetModelPath)?.repoId;
+  }, [installed, presetModelPath]);
+
   const viewportRef = useRef<HTMLDivElement>(null);
   const userScrolledUp = useRef(false);
   const lastScrollTime = useRef(0);
@@ -189,6 +200,7 @@ export function ChatMessages({ messages, streamingMessageId, model, modelIsRemot
                 isStreaming={msg.id === streamingMessageId}
                 model={model}
                 modelIsRemote={modelIsRemote}
+                modelRepoId={modelRepoId}
                 pendingApprovals={msg.id === lastAssistantId ? pendingApprovals : undefined}
                 conversationId={conversationId}
               />

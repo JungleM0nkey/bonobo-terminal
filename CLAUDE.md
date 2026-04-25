@@ -102,8 +102,9 @@ Services are organized into domain-specific subdirectories:
 | Directory | Purpose | Key files |
 |-----------|---------|-----------|
 | `chat/` | Chat orchestration pipeline — streaming, context compression, round execution | `chatOrchestrator.ts`, `roundExecutor.ts`, `orchestrationPrep.ts`, `fallbackRouter.ts`, `streamInterceptor.ts`, `contextManager.ts`, `conversationCompactor.ts` |
-| `llama/` | Local LLM process management — spawn, monitor, crash recovery, updates, tuning | `llamaManager.ts`, `ikLlamaUpdater.ts`, `llmService.ts`, `autoTuneService.ts`, `portGuard.ts` |
-| `tools/` | Tool routing, execution, safety, CLI-as-Tool layer | `toolExecutor.ts`, `toolRouter.ts`, `commandRisk.ts`, `cliToolLayer.ts`, `runAsUser.ts` |
+| `llama/` | Local LLM process management, updates, auto-tuning, HTTP client. **Import from the barrel `services/llama/index.ts`** outside this folder; deep imports are reserved for tests. | `index.ts` (barrel), `process/` (llamaManager + spawnArgs + nativeToolsProbe + portGuard + healthMonitor + crashTracker + processRunner), `updater/` (ikLlamaUpdater + buildManager + download + installer + versionMetadata + sourceBuild), `tuning/` (autoTuneService + autoTuneDb), `client/` (llmService) |
+| `metrics/` | Host resource metrics — local + melmbox SSH (CPU, RAM, GPU, disk) | `resourceCollector.ts` |
+| `tools/` | Tool routing, execution, safety, CLI-as-Tool layer | `toolExecutor.ts`, `toolRouter.ts`, `commandRisk.ts`, `cliToolLayer.ts`, `runAsUser.ts`, `sandbox.ts` |
 | `ssh/` | SSH subsystem — connections, SFTP, tunnels, host detection | `sshManager.ts`, `sshConfigParser.ts`, `sshTunnelManager.ts`, `sshTypes.ts` |
 | `mcp/` | MCP protocol — client, connection management, tool dispatch | `mcpClient.ts`, `mcpConnectionManager.ts`, `mcpToolAdapter.ts`, `mcpToolDispatch.ts` |
 | `knowledge/` | Knowledge & memory — ports, clients, RAG pipeline, embeddings, memory graph | `ports/{EmbeddingProvider,VectorStore,types}.ts`, `clients/{ollamaEmbeddings,qdrantStore,qdrantBackfill}.ts`, `memory/memoryStore.ts`, `lifecycle.ts`, `memoryService.ts` (shim), `knowledgeService.ts`, `memoryGraphService.ts`, `knowledgeIndex.ts` |
@@ -164,7 +165,7 @@ ChatInput → POST /api/chat → chat.ts → chat/chatOrchestrator.ts
     → chat/toolResultAger.ts (Layer 1: compress stale tool results)
     → chat/conversationCompactor.ts (Layer 2: rolling summary if >60% soft budget)
     → chat/contextManager.ts (Layer 3: smart trim with embeddings, last resort)
-    → llama/llmService.ts (HTTP to ik_llama.cpp or remote API)
+    → llama/client/llmService.ts (HTTP to ik_llama.cpp or remote API)
     → chat/roundExecutor.ts → chat/streamReader.ts (read SSE stream)
     → chat/streamInterceptor.ts + chat/toolCallParser.ts (parse chunks, detect tool calls, strip orphan XML)
     → tools/toolExecutor.ts (dispatch tool, wait for approval if needed)
@@ -196,12 +197,16 @@ ChatInput → POST /api/chat → chat.ts → chat/chatOrchestrator.ts
 
 ### LLM Integration
 
-The backend manages `ik_llama.cpp` (OpenAI-compatible local LLM server) via `llama/llamaManager.ts`:
+The backend manages `ik_llama.cpp` (OpenAI-compatible local LLM server) via `llama/process/llamaManager.ts`:
 - **Single model mode**: spawns llama-server with a preset's CLI args
 - **Router mode** (`LLAMA_ROUTER_MODE=1`): hot-swap models via API without restart
-- **Remote presets** (Synthetic API): bypass llamaManager entirely, route to external API via `llmService.ts` with per-request `baseUrl`/`Authorization` override
+- **Remote presets** (Synthetic API): bypass llamaManager entirely, route to external API via `llama/client/llmService.ts` with per-request `baseUrl`/`Authorization` override
 
-Model preset data lives in `server/data/model-presets.json` (with `$base` inheritance for DRY definitions). The TS loader `server/src/config/modelPresets.ts` resolves inheritance, interpolates `${HOME}` env templates, and exports typed arrays + helpers (`findPreset`, `presetToArgs`, `isNativeToolCalling`). Local presets produce CLI args via `presetToArgs()`. Remote presets have `remote: true` with `baseUrl`, `apiKeyEnv`, `remoteModelId`. LLM HTTP client: `llama/llmService.ts`.
+Outside the `services/llama/` folder, import from the barrel `services/llama/index.ts` (e.g. `import { llamaManager, ikLlamaUpdater, LLM_BASE_URL } from "../services/llama/index.js"`) so internal moves don't ripple across the codebase. Tests are the only sanctioned deep-import sites.
+
+Spawn argument construction (`buildSpawnArgs`) and pre-spawn validation (`validateSpawnPaths`) live in `llama/process/spawnArgs.ts`. The native-tool-calling probe (`/props` fetch) lives in `llama/process/nativeToolsProbe.ts`. Updater plumbing is split across `llama/updater/{download,installer,versionMetadata,sourceBuild}.ts`; `ikLlamaUpdater.ts` itself is the orchestrator (~465 LOC, was 778 before the 2026-04-25 refactor).
+
+Model preset data lives in `server/data/model-presets.json` (with `$base` inheritance for DRY definitions). The TS loader `server/src/config/modelPresets.ts` resolves inheritance, interpolates `${HOME}` env templates, and exports typed arrays + helpers (`findPreset`, `presetToArgs`, `isNativeToolCalling`). Local presets produce CLI args via `presetToArgs()`. Remote presets have `remote: true` with `baseUrl`, `apiKeyEnv`, `remoteModelId`.
 
 **Process lifecycle:** On startup, `llamaManager.probe()` adopts any running llama-server (discovers PID via `lsof`, polls `/proc/<pid>` every 2s). On crash: auto-restart after 8s cooldown if uptime > 10s, max 3 crashes in 60s before giving up. Crash history (last 10) at `GET /api/llama/status`.
 
@@ -294,11 +299,12 @@ Step-by-step guides in `server/data/task-patterns.json`, injected by `taskPatter
 
 ### Frontend Key Components
 
-- **State:** Zustand stores (`src/stores/`) + Dexie (IndexedDB) persistence
+- **State:** Zustand stores (`src/stores/`) + Dexie (IndexedDB) persistence. Dexie schema lives in `src/services/storageService.ts` (currently v3 — `conversations`, `messages`, `avatars`).
 - **Markdown:** Streamdown + Shiki highlighting in `StreamingMarkdown.tsx`, with MutationObserver enhancements (word wrap, collapse, run in terminal, diff highlighting, mermaid toolbar)
 - **Terminal:** xterm.js 5.5.0 with WebGL, search, ligatures, image rendering. Themes in `terminalThemes.ts`.
 - **3D Memory Graph:** `src/components/memory-graph/` — react-force-graph-3d + Three.js. API: `POST /api/system/memory-graph`
 - **2D Knowledge Map:** `src/components/knowledge-map/` — React Flow. API: `GET /api/system/knowledge-map`
+- **Model avatars:** `<ModelAvatar>` (`src/components/shared/`) renders the HF org/user avatar for any preset across the app — chat header, model picker, status bar, speed test, agents panel. Backed by `useModelAvatarStore` (`src/stores/modelAvatarStore.ts`) with a 7-day TTL persisted in the Dexie `avatars` table. Author resolution uses the explicit `avatarAuthor` field on each preset (see `server/data/model-presets.json`). `<AuthorAvatar>` is the lower-level primitive used directly by the Models tab where the HF author is already known.
 - **Settings tabs:** Toolbox (tool budget, MCP/CLI tools, SSH), Agents (sub-agent model config), General (terminal theme/font, code word wrap, default plan mode toggle)
 - **Plan mode chip:** `ChatInput` infoRow exposes a per-conversation "Plan" toggle; when ON, `planMode: true` is sent in the chat request body and the system prompt receives a Plan-First Workflow block. Per-conversation state persists in Dexie; `defaultPlanMode` in `settingsStore` seeds new conversations.
 - **Inference Tuning:** Per-preset parameter overrides in `InferenceTuning.tsx`, persisted to `server/data/preset-overrides.json`

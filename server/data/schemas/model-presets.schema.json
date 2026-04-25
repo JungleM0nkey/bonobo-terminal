@@ -94,6 +94,10 @@
         "apiKeyEnv": { "type": "string" },
         "remoteModelId": { "type": "string" },
         "provider": { "type": "string" },
+        "avatarAuthor": {
+          "type": "string",
+          "description": "HuggingFace org/user whose avatar represents this preset (e.g. \"Qwen\", \"deepseek-ai\"). Used by ModelAvatar across the app."
+        },
         "pricing": {
           "type": "object",
           "properties": {

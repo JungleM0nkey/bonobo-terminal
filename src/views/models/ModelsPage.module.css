@@ -12,7 +12,11 @@
   min-height: 0;
 }
 
-.panel {
+/* `:not([hidden])` is required: Radix Tabs.Content keeps inactive panels in
+   the DOM with the `hidden` attribute. A bare `.panel { display: flex }`
+   overrides the UA `[hidden] { display: none }` and all three panels end
+   up sharing the parent's height via flex:1 (bug: only ~1/3 visible). */
+.panel:not([hidden]) {
   flex: 1;
   display: flex;
   flex-direction: column;

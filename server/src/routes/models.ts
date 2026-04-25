@@ -14,13 +14,15 @@ import {
   TokenStatusSchema,
   DownloadRequestSchema,
   HFTokenSetRequestSchema,
+  AuthorAvatarSchema,
 } from "@bonobo/shared-schemas";
-import { LLM_BASE_URL } from "../services/llama/llmService.js";
+import { LLM_BASE_URL } from "../services/llama/index.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
 import {
   searchModels,
   getRepoInfo,
   getRepoTree,
+  getAuthorAvatar,
   inspectGgufRemote,
   HFAuthError,
   startModelDownload,
@@ -32,7 +34,7 @@ import {
   findBundleByDownloadId,
   listInstalled,
   deleteInstalled,
-  scanModelsDir,
+  reconcileModels,
   getCachedUpdates,
   checkForUpdates,
   validateToken,
@@ -164,9 +166,15 @@ modelRoutes.get("/models", async (c) => {
 // ── Task 15: Search & inspect ────────────────────────────────────────────────
 
 // GET /api/models/search?q=&sort=&direction=&limit=&cursor=
+const VALID_SORTS = new Set(["trendingScore", "downloads", "likes", "lastModified"]);
+
 modelRoutes.get("/models/search", async (c) => {
   const q = c.req.query("q");
-  const sort = c.req.query("sort") as "downloads" | "likes" | "lastModified" | undefined;
+  const sortRaw = c.req.query("sort");
+  if (sortRaw !== undefined && !VALID_SORTS.has(sortRaw)) {
+    return respondError(c, new HttpError(400, `sort must be one of: ${[...VALID_SORTS].join(", ")}`));
+  }
+  const sort = sortRaw as "trendingScore" | "downloads" | "likes" | "lastModified" | undefined;
   const limitRaw = c.req.query("limit");
   const limitParsed = limitRaw ? Number(limitRaw) : NaN;
   const limit = Number.isFinite(limitParsed) && limitParsed > 0 ? Math.min(Math.floor(limitParsed), 100) : undefined;
@@ -204,6 +212,19 @@ modelRoutes.get("/models/repo/:owner/:repo", async (c) => {
   try {
     const info = await getRepoInfo(repoId);
     return jsonValidated(c, RepoDetailSchema, info);
+  } catch (err) {
+    return respondError(c, err);
+  }
+});
+
+// GET /api/models/author/:author — author avatar + metadata. Falls back to
+// {avatarUrl:null, type:"unknown"} if HF knows neither an org nor a user by
+// that name, so the frontend always has a deterministic shape to render.
+modelRoutes.get("/models/author/:author", async (c) => {
+  const author = c.req.param("author");
+  try {
+    const info = await getAuthorAvatar(author);
+    return jsonValidated(c, AuthorAvatarSchema, info);
   } catch (err) {
     return respondError(c, err);
   }
@@ -414,8 +435,82 @@ modelRoutes.delete("/models/installed/:owner/:repo/:filename", async (c) => {
 // POST /api/models/scan
 modelRoutes.post("/models/scan", async (c) => {
   try {
-    const result = await scanModelsDir();
+    const result = await reconcileModels();
     return jsonValidated(c, ScanResponseSchema, result);
+  } catch (err) {
+    return respondError(c, err);
+  }
+});
+
+// GET /api/models/events
+//
+// Long-lived SSE channel for global (non-bundle-scoped) model-portal events.
+// Currently emits the orphan-matcher's per-row promotion events plus a
+// single batch summary at the end of each pass. Frontend uses these to
+// invalidate the installed list and toast the user without polling.
+//
+// Distinct from the per-bundle `/models/download/:bundleId/progress` stream,
+// which is keyed on a single download. Heartbeat every 25s to keep
+// intermediaries from severing the connection.
+modelRoutes.get("/models/events", (c) => {
+  return streamSSE(c, async (stream) => {
+    const HEARTBEAT_MS = 25_000;
+    const events = ["orphan.matched", "orphan.batch-complete"] as const;
+    const listeners = new Map<string, (...args: unknown[]) => void>();
+    let closed = false;
+
+    for (const evt of events) {
+      const fn = (payload: unknown) => {
+        if (closed) return;
+        stream
+          .writeSSE({ event: evt, data: JSON.stringify(payload) })
+          .catch(() => {/* client gone — onAbort cleans up */});
+      };
+      listeners.set(evt, fn as (...args: unknown[]) => void);
+      modelPortalEvents.on(evt, fn);
+    }
+
+    const heartbeat = setInterval(() => {
+      if (closed) return;
+      void stream
+        .writeSSE({ data: "", event: "heartbeat" })
+        .catch(() => {/* client gone */});
+    }, HEARTBEAT_MS);
+
+    function cleanup() {
+      if (closed) return;
+      closed = true;
+      clearInterval(heartbeat);
+      for (const [evt, fn] of listeners) {
+        modelPortalEvents.removeListener(evt, fn);
+      }
+    }
+
+    await new Promise<void>((resolve) => {
+      stream.onAbort(() => {
+        cleanup();
+        resolve();
+      });
+    });
+  });
+});
+
+// POST /api/models/match-orphans
+//
+// Manual rerun of the orphan-matcher pass that fires automatically after a
+// scan. Useful when the user copied a file in after the latest scan, or
+// when an earlier match attempt failed because HF was unreachable. Walks
+// every installed row whose repoId still starts with `local/` and tries to
+// promote it to a real HF repo (filename + size + SHA verification).
+//
+// Returns a summary of outcomes per row. Unlike `/scan`, this is allowed to
+// block — match passes are bounded by the number of unmatched orphans, and
+// the user explicitly invoked it.
+modelRoutes.post("/models/match-orphans", async (c) => {
+  try {
+    const { matchAllOrphans } = await import("../services/orphanMatcher.js");
+    const summary = await matchAllOrphans();
+    return c.json(summary);
   } catch (err) {
     return respondError(c, err);
   }

@@ -45,7 +45,7 @@ mock.module("../../../services/llama/llamaHealthMonitor.js", () => ({
 const mockEnsurePortFree = mock(() => Promise.resolve());
 const mockKillByPort = mock(() => Promise.resolve(null));
 const mockFindPidsOnPort = mock(() => Promise.resolve([12345]));
-mock.module("../../../services/llama/portGuard.js", () => ({
+mock.module("../../../services/llama/process/portGuard.js", () => ({
   ensurePortFree: mockEnsurePortFree,
   killByPort: mockKillByPort,
   findPidsOnPort: mockFindPidsOnPort,
@@ -64,7 +64,7 @@ mock.module("../../../services/auth.js", () => ({
 }));
 
 // Mock llmService for LLM_BASE_URL
-mock.module("../../../services/llama/llmService.js", () => ({
+mock.module("../../../services/llama/client/llmService.js", () => ({
   LLM_BASE_URL: "http://localhost:8080",
   LLMError: class LLMError extends Error {
     status: number;
@@ -126,8 +126,8 @@ mock.module("../../../utils/asyncLock.js", () => ({
 // Import modules under test (after mocks)
 // ---------------------------------------------------------------------------
 
-import { llamaManager } from "../../../services/llama/llamaManager.js";
-import { CrashTracker, type CrashRecord } from "../../../services/llama/llamaCrashTracker.js";
+import { llamaManager } from "../../../services/llama/process/llamaManager.js";
+import { CrashTracker, type CrashRecord } from "../../../services/llama/process/llamaCrashTracker.js";
 
 // ---------------------------------------------------------------------------
 // Detect if the singleton is the real LlamaManagerImpl or a mock stub from
@@ -355,7 +355,7 @@ describe("CrashTracker", () => {
 // LlamaManager singleton — state machine and config tests
 //
 // These tests require the real LlamaManagerImpl singleton. When run in the
-// full test suite, another file's mock.module("../../../services/llama/llamaManager.js") may
+// full test suite, another file's mock.module("../../../services/llama/process/llamaManager.js") may
 // replace the module with a stub, causing these tests to see a plain object
 // instead of the real class. We detect this and skip gracefully.
 // ---------------------------------------------------------------------------

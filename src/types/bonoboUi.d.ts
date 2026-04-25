@@ -1,10 +1,14 @@
 /**
- * Module augmentation for @bonobo/ui until the next library publish picks
- * up the streaming-arg additions (InlineToolCall.streamingArgs and the
- * StreamingCodeBlock component). Once the library version is bumped and the
- * host re-pinned, this file becomes redundant — safe to delete.
+ * Module augmentation for @bonobo/ui until the library catches up.
  *
- * Tracks: bump @bonobo/ui to the next patch and remove this file.
+ * Pending additions to upstream:
+ *   - InlineToolCall.streamingArgs + StreamingCodeBlock component
+ *     (live-streamed authored args for write_file/exec_script/exec_tool_chain)
+ *
+ * (ModelPreset.avatarAuthor was promoted to the library in @bonobo/ui@0.8.1.)
+ *
+ * Once a library bump picks the remaining block up and the host is re-pinned,
+ * delete this file.
  */
 import "@bonobo/ui";
 import type { ComponentType } from "react";

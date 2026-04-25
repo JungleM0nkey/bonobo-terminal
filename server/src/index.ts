@@ -32,8 +32,7 @@ import { profilesRoutes } from "./routes/profiles.js";
 import { toolboxRoutes } from "./routes/toolbox.js";
 import { skillsRoutes } from "./routes/skills.js";
 import { initSkillSubsystem } from "./services/skills/skillBootstrap.js";
-import { llamaManager } from "./services/llama/llamaManager.js";
-import { ikLlamaUpdater } from "./services/llama/ikLlamaUpdater.js";
+import { llamaManager, ikLlamaUpdater } from "./services/llama/index.js";
 import { downloadManager } from "./services/downloadManager.js";
 import {
   handleTerminalOpen,
@@ -60,7 +59,7 @@ import { init as initCliToolLayer } from "./services/tools/cliToolLayer.js";
 import { closeToolResultStore } from "./services/stores/toolResultStore.js";
 import { closeKnowledgeIndex } from "./services/knowledge/knowledgeIndex.js";
 import { closeProjectDb } from "./services/stores/projectStore.js";
-import { destroyResourceCollector } from "./services/llama/resourceCollector.js";
+import { destroyResourceCollector } from "./services/metrics/resourceCollector.js";
 import { sudoCache } from "./services/sudoCache.js";
 import { repomapService } from "./services/repomapService.js";
 import { screenshotManager } from "./services/screenshotManager.js";
@@ -68,34 +67,23 @@ import { LIMITS } from "./config/limits.js";
 import { ltxService } from "./services/ltxService.js";
 import { initLocalSummarizer, shutdownLocalSummarizer } from "./services/localSummarizerService.js";
 import { initSshHostTriggers } from "./services/tools/toolRouter.js";
-import { scanModelsDir, migrateModelsToSubdirs } from "./services/modelPortal.js";
-import { loadJson, saveJson } from "./utils/jsonFileStore.js";
-import { USER_DATA_DIR } from "./config/paths.js";
-import { join } from "path";
+import { reconcileModels, migrateModelsToSubdirs } from "./services/modelPortal.js";
+import { startModelsWatcher } from "./services/modelsWatcher.js";
+import { wireKnowledgeMapBridges } from "./services/knowledgeMapEvents.js";
 import { assertNoToolTierDrift } from "./config/toolDefs/driftAssertion.js";
 import { initKnowledge, shutdownKnowledge } from "./services/knowledge/lifecycle.js";
 
 const log = createLogger("server");
-
-const SEED_FLAG = join(USER_DATA_DIR, ".models-seeded");
-
-async function seedModelsOnce(): Promise<void> {
-  const flag = loadJson<{ done: boolean }>(SEED_FLAG, { done: false });
-  if (flag.done) return;
-  try {
-    const result = await scanModelsDir();
-    log.info(`[models] seed migration: adopted ${result.adopted} files, ${result.orphans.length} orphans`);
-  } catch (err) {
-    log.warn(`[models] seed migration failed: ${err}`);
-  }
-  saveJson(SEED_FLAG, { done: true });
-}
 
 // ---------------------------------------------------------------------------
 // Initialize auth
 // ---------------------------------------------------------------------------
 
 initAuth();
+
+// Fan existing events (llamaManager status, modelPortal download complete,
+// mcpClient connect/disconnect) into the knowledge-map SSE channel.
+wireKnowledgeMapBridges();
 
 // ---------------------------------------------------------------------------
 // Screenshot retention policy
@@ -154,8 +142,32 @@ ikLlamaUpdater.checkForUpdates().catch((err) =>
   log.warn(`updater startup check failed: ${err.message ?? err}`),
 );
 
-// One-time first-boot GGUF adoption from MODELS_DIR
-void seedModelsOnce();
+// Background auto-index of MODELS_DIR. On every boot we reconcile the disk
+// against hf-presets.json + installed_models, then start an fs.watch that
+// keeps them in sync as files are copied/moved/deleted. setImmediate defers
+// the initial walk past server.listen so boot isn't delayed by a large dir.
+setImmediate(() => {
+  reconcileModels()
+    .then((r) => {
+      const changed = r.adopted + r.autoRegistered + r.prunedPresets;
+      if (changed > 0 || r.orphans.length > 0) {
+        log.info(
+          `[models] boot reconcile: adopted=${r.adopted} autoRegistered=${r.autoRegistered} pruned=${r.prunedPresets} residual=${r.orphans.length}`,
+        );
+      }
+      // Boot-time backfill: in-pass matcher only sees rows registered THIS
+      // scan. Pre-existing local/* rows (carried over from a previous
+      // session, or rows that failed to match earlier because HF was down)
+      // need a separate sweep. Fire-and-forget so a slow SHA pass doesn't
+      // delay the file watcher; the matcher is internally serial so it
+      // won't compete with itself.
+      import("./services/orphanMatcher.js")
+        .then((m) => m.matchAllOrphans())
+        .catch((err) => log.debug(`[models] boot orphan-match failed: ${err}`));
+    })
+    .catch((err) => log.warn(`[models] boot reconcile failed: ${err}`))
+    .finally(() => startModelsWatcher());
+});
 
 // One-shot migration of pre-B-1 bare-path installs into <owner>_<repo>/ subdirs.
 // Sentinel-guarded (see migrateModelsToSubdirs) so it runs at most once; safe to

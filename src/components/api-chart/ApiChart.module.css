@@ -1,0 +1,27 @@
+.sectionContent {
+  padding: var(--bonobo-space-xs) 0;
+}
+
+.endpoint {
+  border-radius: var(--bonobo-radius-sm);
+  transition: background var(--bonobo-transition-fast);
+}
+
+.endpoint:hover {
+  background: var(--bonobo-color-surface-hover);
+}
+
+.methodBadge {
+  min-width: 44px;
+  text-align: center;
+}
+
+.endpointName {
+  flex: 1;
+  color: var(--bonobo-color-text);
+}
+
+.endpointPath {
+  color: var(--bonobo-color-dimmed);
+  font-family: var(--bonobo-font-mono);
+}

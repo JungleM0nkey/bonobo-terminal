@@ -62,6 +62,24 @@ export const HFSearchResponseSchema = z.array(HFSearchResultSchema);
 export type HFSearchResponse = z.infer<typeof HFSearchResponseSchema>;
 
 // ──────────────────────────────────────────────────────────────────
+// GET /api/models/author/:author
+// ──────────────────────────────────────────────────────────────────
+
+/**
+ * Author avatar + metadata. Backend tries HF's `/api/organizations/:name`
+ * first, falls back to `/api/users/:name`, and returns whichever resolved
+ * (or `{avatarUrl: null, type: "unknown"}` if neither). The URL is already
+ * host-prefixed — relative `/avatars/<hash>.svg` results from HF are
+ * normalized to absolute CDN-equivalent URLs before egress.
+ */
+export const AuthorAvatarSchema = z.object({
+  avatarUrl: z.string().nullable(),
+  type: z.enum(["org", "user", "unknown"]),
+  fullname: z.string().nullable().optional(),
+});
+export type AuthorAvatar = z.infer<typeof AuthorAvatarSchema>;
+
+// ──────────────────────────────────────────────────────────────────
 // GET /api/models/repo/:owner/:repo
 // ──────────────────────────────────────────────────────────────────
 
@@ -237,9 +255,17 @@ export type InstalledModelList = z.infer<typeof InstalledModelListSchema>;
 /**
  * Summary returned by `POST /api/models/scan`.
  * Server source: server/src/services/modelPortal.ts:ScanResult
+ *
+ *   adopted         — existing preset, no DB row → row added
+ *   autoRegistered  — no preset, bare GGUF on disk → preset+row minted
+ *   prunedPresets   — preset's modelPath missing on disk → preset+row removed
+ *   orphans         — residual files that couldn't be auto-registered
+ *                     (should normally be []; surfaced for ops debugging)
  */
 export const ScanResponseSchema = z.object({
   adopted: z.number(),
+  autoRegistered: z.number(),
+  prunedPresets: z.number(),
   orphans: z.array(z.string()),
 });
 export type ScanResponse = z.infer<typeof ScanResponseSchema>;
@@ -356,3 +382,4 @@ export type DownloadProgress = z.infer<typeof DownloadProgressSchema>;
  */
 export const TokenHintSchema = z.enum(["needs-token", "gated", "ratelimit"]);
 export type TokenHint = z.infer<typeof TokenHintSchema>;
+

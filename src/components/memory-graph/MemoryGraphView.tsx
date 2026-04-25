@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ForceGraph3D from "react-force-graph-3d";
 import { GridHelper } from "three";
+import { forceCollide } from "d3-force-3d";
 import { Loader, Text } from "@bonobo/ui";
 import { useUIStore } from "../../stores/uiStore.js";
 import {
@@ -67,10 +68,23 @@ function MemoryGraphInner() {
   }, []);
 
   // ── Add grid to the scene + increase charge repulsion for spacing ──
+  // ForceGraph3D attaches the ref asynchronously after mount, so useEffect
+  // fires before graphRef.current is populated. Poll until it's available.
   const gridAdded = useRef(false);
   useEffect(() => {
-    const fg = graphRef.current;
-    if (!fg || gridAdded.current) return;
+    if (gridAdded.current) return;
+    if (dimensions.width === 0 || dimensions.height === 0) return;
+    let cancelled = false;
+    const attempt = (tries: number) => {
+      if (cancelled || gridAdded.current) return;
+      const fg = graphRef.current;
+      if (!fg) {
+        if (tries < 40) setTimeout(() => attempt(tries + 1), 100);
+        return;
+      }
+      runSetup(fg);
+    };
+    const runSetup = (fg: NonNullable<typeof graphRef.current>) => {
     try {
       const scene = fg.scene?.() as object | undefined;
       if (scene && typeof scene === "object" && "add" in scene) {
@@ -112,27 +126,108 @@ function MemoryGraphInner() {
         addToScene(right);
         gridAdded.current = true;
       }
-      // Increase charge repulsion so nodes spread apart
+      // Moderate charge — keeps the conversation core (user/assistant/tool)
+      // tight enough to read as a unit. Charge is not exposed as a prop so we
+      // must mutate the internal force; this one is safe because the library
+      // doesn't rebuild the charge force on graphData updates.
       const charge = fg.d3Force?.("charge") as { strength?: (v: number) => void } | undefined;
       if (charge && typeof charge.strength === "function") {
-        charge.strength(-150);
+        charge.strength(-600);
       }
-      // Increase link distance
-      const link = fg.d3Force?.("link") as { distance?: (v: number) => void } | undefined;
-      if (link && typeof link.distance === "function") {
-        link.distance(60);
+      // Collide prevents overlapping nodes. Generous padding on memory nodes
+      // keeps the outer shell breathable; conversation core uses small padding.
+      const setForce = fg.d3Force as unknown as ((name: string, force: unknown) => void) | undefined;
+      if (typeof setForce === "function") {
+        setForce(
+          "collide",
+          forceCollide((n) => {
+            const node = n as { tokens?: number; type?: string };
+            const base = nodeSize(node.tokens ?? 0) * NODE_REL_SIZE;
+            const pad = node.type === "memory" ? 70 : 10;
+            return base + pad;
+          }),
+        );
+      }
+      // Configure link force directly — the linkDistance/linkStrength props
+      // on react-force-graph-3d are not honored by this library version
+      // (verified via d3Force probe: distance stays at d3 default 30). Set
+      // the fn on the force instance so each tick reads it per-link.
+      const linkForce = fg.d3Force?.("link") as {
+        distance?: (fn: (l: unknown) => number) => void;
+        strength?: (fn: (l: unknown) => number) => void;
+      } | undefined;
+      if (linkForce) {
+        linkForce.distance?.((l) => {
+          const type = (l as { type?: string }).type;
+          if (type === "memory-link") return 900;
+          if (type === "similarity") return 150;
+          return 80; // sequence
+        });
+        linkForce.strength?.((l) => {
+          const type = (l as { type?: string }).type;
+          return type === "memory-link" ? 0.3 : 0.7;
+        });
+      }
+      const reheat = (fg as { d3ReheatSimulation?: () => void }).d3ReheatSimulation;
+      if (typeof reheat === "function") reheat.call(fg);
+      const zoomToFit = fg.zoomToFit as ((ms?: number, padding?: number) => void) | undefined;
+      if (typeof zoomToFit === "function") {
+        setTimeout(() => zoomToFit(800, 60), 3000);
       }
     } catch {
       // Graph ref not ready yet
     }
-  }, [graphRef]);
+    };
+    attempt(0);
+    return () => {
+      cancelled = true;
+    };
+  }, [graphRef, dimensions.width, dimensions.height]);
+
+  // Re-apply link force config whenever nodes/links change — the library may
+  // rebuild the link force on graphData updates, wiping our distance/strength
+  // functions. This re-asserts them after each refresh.
+  useEffect(() => {
+    const fg = graphRef.current;
+    if (!fg) return;
+    const linkForce = fg.d3Force?.("link") as {
+      distance?: (fn: (l: unknown) => number) => void;
+      strength?: (fn: (l: unknown) => number) => void;
+    } | undefined;
+    if (!linkForce) return;
+    linkForce.distance?.((l) => {
+      const type = (l as { type?: string }).type;
+      if (type === "memory-link") return 900;
+      if (type === "similarity") return 150;
+      return 80;
+    });
+    linkForce.strength?.((l) => {
+      const type = (l as { type?: string }).type;
+      return type === "memory-link" ? 0.3 : 0.7;
+    });
+  }, [graphRef, graphData.nodes.length, graphData.links.length]);
 
   // ── Custom Three.js node objects with animation ───────────
+
+  // Identify the conversation's seed: the user node with the lowest
+  // messageIndex. Rendered with a distinct amber accent instead of plain blue.
+  const originalPromptId = useMemo(() => {
+    let earliest: MemoryGraphNode | null = null;
+    for (const node of graphData.nodes) {
+      if (node.type !== "user") continue;
+      if (node.messageIndex == null) continue;
+      if (!earliest || node.messageIndex < (earliest.messageIndex ?? Infinity)) {
+        earliest = node;
+      }
+    }
+    return earliest?.id ?? null;
+  }, [graphData.nodes]);
 
   const nodeThreeObject = useCallback((node: { [key: string]: unknown }) => {
     const n = asNode(node);
     const radius = nodeSize(n.tokens) * NODE_REL_SIZE;
-    const { group, coreMesh } = buildNodeObject(n, radius, gpuRef.current);
+    const isOriginalPrompt = n.id === originalPromptId;
+    const { group, coreMesh } = buildNodeObject(n, radius, gpuRef.current, isOriginalPrompt);
 
     // If this is a freshly arrived node, start at scale 0 and register for animation
     if (newNodeIds.current.has(n.id)) {
@@ -141,7 +236,7 @@ function MemoryGraphInner() {
     }
 
     return group;
-  }, [newNodeIds, registerAnimation]);
+  }, [newNodeIds, registerAnimation, originalPromptId]);
 
   // ── Node click -> select + scroll chat ─────────────────────
 
@@ -164,7 +259,7 @@ function MemoryGraphInner() {
 
   const getNodeLabel = useCallback((node: { [key: string]: unknown }) => {
     const n = asNode(node);
-    const typeLabel = NODE_TYPE_LABELS[n.type] ?? n.type;
+    const typeLabel = n.id === originalPromptId ? "Original prompt" : (NODE_TYPE_LABELS[n.type] ?? n.type);
     const kept = n.kept ? "Kept" : "Trimmed";
     const relevance = n.relevance > 0 ? ` | Relevance: ${(n.relevance * 100).toFixed(0)}%` : "";
     const tokens = n.tokens > 0 ? ` | ${n.tokens} tokens` : "";
@@ -174,7 +269,7 @@ function MemoryGraphInner() {
 <div style="color:rgba(203,213,225,0.8);font-size:11px;white-space:pre-wrap;word-break:break-word;">${preview}</div>
 <div style="margin-top:4px;font-size:10px;color:rgba(148,163,184,0.7);">${kept}${relevance}${tokens}</div>
 </div>`;
-  }, []);
+  }, [originalPromptId]);
 
   const getLinkColor = useCallback((link: { [key: string]: unknown }) => {
     const l = asLink(link);
@@ -233,8 +328,8 @@ function MemoryGraphInner() {
               onBackgroundClick={handleBackgroundClick}
               onEngineTick={onEngineTick}
               enableNodeDrag={false}
-              cooldownTicks={100}
-              d3AlphaDecay={0.04}
+              cooldownTicks={400}
+              d3AlphaDecay={0.01}
               d3VelocityDecay={0.3}
             />
           )}

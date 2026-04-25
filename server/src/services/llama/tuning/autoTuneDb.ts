@@ -7,9 +7,9 @@
 
 import { Database } from "bun:sqlite";
 import { join } from "path";
-import { USER_DATA_DIR } from "../../config/paths.js";
-import { createLogger } from "../../utils/logger.js";
-import { createSqliteStore } from "../stores/sqliteStore.js";
+import { USER_DATA_DIR } from "../../../config/paths.js";
+import { createLogger } from "../../../utils/logger.js";
+import { createSqliteStore } from "../../stores/sqliteStore.js";
 
 const log = createLogger("auto-tune-db");
 

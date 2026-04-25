@@ -242,6 +242,7 @@ export function ModelPanel({ mode }: ModelPanelProps) {
           onClose={() => setSpeedModalOpen(false)}
           presetId={activePresetId}
           presetLabel={activePreset?.label ?? activePresetId}
+          presetAvatarAuthor={activePreset?.avatarAuthor ?? null}
           isRunning={llamaStatus === "running"}
           onRestartNeeded={() => handleAction("restart")}
           onSpeedMeasured={handleSpeedMeasured}

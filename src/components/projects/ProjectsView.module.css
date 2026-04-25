@@ -157,6 +157,7 @@
   transition: background 40ms ease;
   border-bottom: 1px solid var(--bonobo-color-border);
   overflow: hidden;
+  user-select: none;
 
   &:hover {
     background: light-dark(
@@ -180,6 +181,44 @@
     animation: rowDeleteOut 320ms ease-in forwards;
     pointer-events: none;
   }
+
+  &[data-dragging] {
+    opacity: 0.5;
+  }
+}
+
+.projectRowWrapper {
+  position: relative;
+  user-select: none;
+
+  &[data-dragging] {
+    background: light-dark(
+      var(--bonobo-color-dark-2),
+      var(--bonobo-color-dark-3)
+    );
+  }
+}
+
+.gripHandle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 24px;
+  cursor: grab;
+  color: var(--bonobo-color-dimmed);
+  flex-shrink: 0;
+
+  &:active {
+    cursor: grabbing;
+  }
+}
+
+.dropIndicator {
+  height: 2px;
+  background: var(--bonobo-color-blue-5);
+  margin: 0 12px;
+  border-radius: 1px;
 }
 
 .projectIcon {

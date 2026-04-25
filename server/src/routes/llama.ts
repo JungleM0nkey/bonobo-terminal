@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
-import { llamaManager } from "../services/llama/llamaManager.js";
+import { llamaManager } from "../services/llama/index.js";
 import { getDevAuthToken } from "../services/auth.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
 import {
@@ -19,10 +19,12 @@ import {
   type OverridableFields,
 } from "../config/presetOverrides.js";
 import { findPreset, ALL_PRESETS } from "../config/modelPresets.js";
-import { runAutoTune, AutoTuneError } from "../services/llama/autoTuneService.js";
-import { insertAutoTuneSession, getAutoTuneSessions } from "../services/llama/autoTuneDb.js";
+import { runAutoTune, AutoTuneError } from "../services/llama/index.js";
+import { insertAutoTuneSession, getAutoTuneSessions } from "../services/llama/index.js";
 import { getSpeedTests, getLatestSpeeds, deleteSpeedTest } from "../services/stores/speedTestDb.js";
 import { executeSpeedTest, SpeedTestError } from "../services/stores/speedTestService.js";
+import { jsonValidated } from "../lib/jsonValidated.js";
+import { ModelPresetListSchema } from "@bonobo/shared-schemas";
 
 const llamaRoutes = new Hono();
 
@@ -95,7 +97,7 @@ llamaRoutes.get("/llama/presets", async (c) => {
       }
     }),
   );
-  return c.json(enriched);
+  return jsonValidated(c, ModelPresetListSchema, enriched);
 });
 
 // POST /api/llama/start

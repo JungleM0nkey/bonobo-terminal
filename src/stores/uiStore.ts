@@ -49,6 +49,12 @@ export interface UIStore {
   /** Active preset's provider name and per-token pricing (for cost tracking). */
   presetProvider: string | null;
   presetPricing: { inputPerMillion: number; outputPerMillion: number } | null;
+  /** HF org/user that owns the active preset's avatar (e.g. "Qwen", "deepseek-ai"). */
+  presetAvatarAuthor: string | null;
+  /** Active preset's resolved local model file path. Used to map back to an HF
+   *  repoId via the installed list (for the chat-name → ModelDetailWindow link).
+   *  Empty string for remote/API presets — they have no on-disk file. */
+  presetModelPath: string | null;
   /** Remote API quota (set by ModelPanel when synthetic status is fetched). */
   syntheticQuota: { limit: number; requests: number; renewsAt: string } | null;
   /** Whether usePresetSync has successfully fetched and applied server state. */
@@ -57,6 +63,8 @@ export interface UIStore {
   diagramPanelSvg: string | null;
   /** Content currently open in the floating code/preview window (null = closed). */
   htmlPreviewContent: { content: string; language: string; sourceId?: string; filename?: string } | null;
+  /** Project script currently open in the global editor window (null = closed). */
+  projectEditorTarget: { projectId: string; scriptId: string } | null;
   /** Floating chat windows keyed by conversation ID. Value = initial position. */
   floatingChatWindows: Map<string, { left: number; top: number }>;
   /** Screenshot currently open in the floating viewer (null = closed). */
@@ -100,6 +108,8 @@ export interface UIStore {
     provider: string | null;
     pricing: { inputPerMillion: number; outputPerMillion: number } | null;
     contextSize: number | null;
+    avatarAuthor: string | null;
+    modelPath: string | null;
   }) => void;
   setSyntheticQuota: (quota: { limit: number; requests: number; renewsAt: string } | null) => void;
   setRecording: (active: boolean) => void;
@@ -110,6 +120,8 @@ export interface UIStore {
   closeDiagramPanel: () => void;
   openHtmlPreview: (content: string, language?: string, sourceId?: string, filename?: string) => void;
   closeHtmlPreview: () => void;
+  openProjectEditor: (projectId: string, scriptId: string) => void;
+  closeProjectEditor: () => void;
   openFloatingChat: (convId: string, pos: { left: number; top: number }) => void;
   closeFloatingChat: (convId: string) => void;
   openScreenshotViewer: (entry: ScreenshotEntry) => void;
@@ -154,10 +166,13 @@ export const useUIStore = create<UIStore>()(
     presetSupportsVision: false,
     presetProvider: null,
     presetPricing: null,
+    presetAvatarAuthor: null,
+    presetModelPath: null,
     syntheticQuota: null,
     presetSynced: false,
     diagramPanelSvg: null,
     htmlPreviewContent: null,
+    projectEditorTarget: null,
     floatingChatWindows: new Map(),
     screenshotViewerEntry: null,
     dockGhost: null,
@@ -210,6 +225,8 @@ export const useUIStore = create<UIStore>()(
         presetSupportsVision: meta.supportsVision,
         presetProvider: meta.provider,
         presetPricing: meta.pricing,
+        presetAvatarAuthor: meta.avatarAuthor,
+        presetModelPath: meta.modelPath,
         ...(meta.contextSize ? { contextMax: meta.contextSize } : {}),
       }),
     setSyntheticQuota: (quota) => set({ syntheticQuota: quota }),
@@ -224,6 +241,8 @@ export const useUIStore = create<UIStore>()(
     })),
     openHtmlPreview: (content, language = "html", sourceId, filename) => set({ htmlPreviewContent: { content, language, sourceId, filename } }),
     closeHtmlPreview: () => set({ htmlPreviewContent: null }),
+    openProjectEditor: (projectId, scriptId) => set({ projectEditorTarget: { projectId, scriptId } }),
+    closeProjectEditor: () => set({ projectEditorTarget: null }),
     openFloatingChat: (convId, pos) =>
       set((s) => {
         const next = new Map(s.floatingChatWindows);

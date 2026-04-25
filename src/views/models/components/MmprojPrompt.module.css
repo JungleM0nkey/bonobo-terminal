@@ -1,28 +1,45 @@
-.row {
+.card {
   display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: var(--bonobo-spacing-sm);
-  padding: var(--bonobo-spacing-xs) var(--bonobo-spacing-sm);
-  background: color-mix(in srgb, var(--bonobo-color-surface-fg) 4%, transparent);
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  background: var(--bonobo-color-dark-6);
   border: 1px solid var(--bonobo-color-border);
   border-radius: var(--bonobo-radius-sm);
 }
 
-.rowLabel {
-  color: var(--bonobo-color-dimmed);
-  flex-shrink: 0;
+.cardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
-.rowFile {
-  font-family: var(--bonobo-font-mono, monospace);
-  word-break: break-all;
-  text-align: right;
-  flex: 1;
+.roleLabel {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--bonobo-color-dimmed);
 }
 
-.rowSize {
+.size {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--bonobo-color-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.sizeDimmed {
   color: var(--bonobo-color-dimmed);
-  flex-shrink: 0;
+}
+
+.filename {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--bonobo-color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+  min-width: 0;
 }
