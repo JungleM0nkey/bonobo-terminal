@@ -2,6 +2,10 @@
 
 export type RiskTier = "read" | "write" | "execute" | "destructive";
 
+export type ToolCategory =
+  | "shell" | "file_io" | "code_search" | "web" | "memory"
+  | "media" | "ssh" | "system" | "mcp_agents" | "meta";
+
 // Vision content parts (OpenAI format)
 export interface TextContentPart {
   type: "text";
@@ -15,12 +19,29 @@ export interface ImageContentPart {
 
 export type ContentPart = TextContentPart | ImageContentPart;
 
+export interface ToolAnnotations {
+  /** Friendly name from the MCP `ToolAnnotations.title` field (distinct from `Tool.title`). */
+  title?: string;
+  readOnlyHint?: boolean;
+  destructiveHint?: boolean;
+  idempotentHint?: boolean;
+  openWorldHint?: boolean;
+  // Open by design — MCP annotation vocabulary is extensible.
+  // Unknown future hints flow through unchanged.
+  [key: string]: unknown;
+}
+
 export interface ToolDefinition {
   name: string;
+  title?: string;          // optional in TS so mcpToolAdapter can omit when MCP server provides no `tool.title`.
+  category?: ToolCategory; // optional in TS so mcpToolAdapter can produce categorised tools without redefining the type.
   description: string;
   parameters: Record<string, unknown>;
-  required?: string[];
   riskTier: RiskTier;
+  deprecated?: boolean;
+  annotations?: ToolAnnotations;
+  // existing optional fields below
+  required?: string[];
 }
 
 export interface ToolCall {

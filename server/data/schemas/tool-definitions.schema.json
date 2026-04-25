@@ -1,57 +1,53 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Tool Definitions",
-  "description": "All tool definitions organised by category key.",
+  "description": "Bonobo built-in tool catalog — flat array of tool definitions.",
   "type": "object",
+  "additionalProperties": false,
   "properties": {
-    "$schema": {
-      "type": "string"
+    "$schema": { "type": "string" },
+    "tools": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/ToolDefinition" }
     }
   },
-  "additionalProperties": {
-    "type": "array",
-    "items": {
-      "$ref": "#/$defs/ToolDefinition"
-    }
-  },
+  "required": ["tools"],
   "$defs": {
     "ToolDefinition": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "name": {
           "type": "string",
           "description": "Unique tool name (e.g. exec_command, ssh_run)."
         },
-        "description": {
+        "title": {
           "type": "string",
-          "description": "Human-readable description of what the tool does."
+          "description": "Human-friendly display name (e.g. 'Run Shell Command')."
         },
-        "parameters": {
+        "category": {
+          "enum": ["shell", "file_io", "code_search", "web", "memory", "media", "ssh", "system", "mcp_agents", "meta"]
+        },
+        "description": { "type": "string" },
+        "parameters": { "type": "object" },
+        "riskTier": { "enum": ["read", "write", "execute", "destructive"] },
+        "deprecated": {
+          "type": "boolean",
+          "description": "When true, hide from new LLM tool selection. Existing calls still execute. Default false."
+        },
+        "annotations": {
           "type": "object",
-          "description": "JSON Schema describing the tool's input parameters.",
+          "additionalProperties": true,
+          "description": "MCP-style hints. additionalProperties: true is intentional — MCP annotation vocabulary is extensible.",
           "properties": {
-            "type": {
-              "type": "string",
-              "const": "object"
-            },
-            "properties": {
-              "type": "object"
-            },
-            "required": {
-              "type": "array",
-              "items": { "type": "string" }
-            }
-          },
-          "required": ["type", "properties"]
-        },
-        "riskTier": {
-          "type": "string",
-          "enum": ["read", "write", "execute", "destructive"],
-          "description": "Safety tier controlling approval requirements."
+            "readOnlyHint":    { "type": "boolean" },
+            "destructiveHint": { "type": "boolean" },
+            "idempotentHint":  { "type": "boolean" },
+            "openWorldHint":   { "type": "boolean" }
+          }
         }
       },
-      "required": ["name", "description", "parameters", "riskTier"],
-      "additionalProperties": false
+      "required": ["name", "title", "category", "description", "parameters", "riskTier"]
     }
   }
 }

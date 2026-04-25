@@ -25,6 +25,8 @@ interface StoredConversation {
   sortOrder: number;
   /** Project association — undefined = not asked, "none" = skipped, UUID = linked. */
   projectId?: string;
+  /** Plan mode sticky per conversation. undefined treated as false. */
+  planMode?: boolean;
 }
 
 interface StoredMessage {

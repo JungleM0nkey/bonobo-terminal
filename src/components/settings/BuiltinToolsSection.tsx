@@ -163,7 +163,8 @@ export function BuiltinToolsSection({ activeTriggers = [], refreshKey }: Builtin
     const tools = catalog.tools.filter(
       (t) =>
         t.name.toLowerCase().includes(query) ||
-        t.description.toLowerCase().includes(query)
+        t.description.toLowerCase().includes(query) ||
+        (t.title?.toLowerCase().includes(query) ?? false)
     );
     return { ...catalog, tools };
   }, [catalog, filterQuery]);

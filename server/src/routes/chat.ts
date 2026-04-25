@@ -28,6 +28,8 @@ const chatRequestSchema = z.object({
   history: historySchema.optional(),
   /** Explicit project ID — routes artifact tool outputs to this project. */
   projectId: z.string().optional(),
+  /** Enable Plan-First Workflow: inject planning instructions into the system prompt. */
+  planMode: z.boolean().optional(),
   // Optional sampling parameters
   temperature: z.number().min(0).max(2).optional(),
   top_p: z.number().min(0).max(1).optional(),
@@ -56,7 +58,7 @@ chatRoutes.post("/chat", async (c) => {
   }
 
   const {
-    message, conversationId, model, history, projectId,
+    message, conversationId, model, history, projectId, planMode,
     temperature, top_p, min_p, repeat_penalty, seed,
     top_k, presence_penalty,
   } = parsed.data;
@@ -73,6 +75,7 @@ chatRoutes.post("/chat", async (c) => {
     history,
     samplingParams,
     projectId,
+    planMode: planMode ?? false,
   });
 
   if (!prep.ok) {
@@ -106,6 +109,7 @@ chatRoutes.post("/chat", async (c) => {
           toolSelectionMeta,
           cliToolContextLength,
           patternsInjected,
+          planMode: planMode ?? false,
         });
       } finally {
         releaseLock();
@@ -132,6 +136,8 @@ chatRoutes.post("/chat/upload", async (c) => {
   const model = formData.get("model") as string | null;
   const historyRaw = formData.get("history") as string | null;
   const file = formData.get("file");
+  const planModeRaw = formData.get("planMode");
+  const planMode = planModeRaw === "true";
 
   // Clamp sampling params from FormData (same ranges as the JSON route's Zod schema)
   const samplingParams = clampSamplingParams(formData);
@@ -203,6 +209,7 @@ chatRoutes.post("/chat/upload", async (c) => {
     userContent: nativeVision ? (userContent as ContentPart[]) : undefined,
     samplingParams,
     uploadedImagePath,
+    planMode,
   });
 
   if (!prep.ok) {
@@ -237,6 +244,7 @@ chatRoutes.post("/chat/upload", async (c) => {
           cliToolContextLength,
           uploadedImagePath,
           patternsInjected,
+          planMode,
         });
       } finally {
         releaseLock();

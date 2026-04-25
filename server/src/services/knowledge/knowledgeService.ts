@@ -25,6 +25,7 @@ import type { DocumentSummary } from "./knowledgeIndex.js";
 import type { MemoryEntry } from "./memoryService.js";
 import { createLogger } from "../../utils/logger.js";
 import { getErrorMessage } from "../../utils/errorMessage.js";
+import { trackedTask } from "../../utils/trackedTask.js";
 
 const log = createLogger("knowledge");
 
@@ -126,13 +127,14 @@ export async function ingestDocument(
     const entry: MemoryEntry = {
       content: chunk.content,
       metadata: {
+        type: "documentChunk",
         source,
         conversationId,
         tags: ["knowledge-base"],
         documentId,
         documentName: filename,
         chunkIndex: chunk.chunkIndex,
-        totalChunks: totalExpected,
+        chunkCount: totalExpected,
         sectionTitle: chunk.sectionTitle,
       },
     };
@@ -178,9 +180,7 @@ export async function ingestDocument(
 
   // Fire-and-forget: generate a summary for better semantic search.
   // The summary is saved as a separate memory entry tagged with the document ID.
-  generateDocumentSummary(documentId, filename, content, source).catch((err) =>
-    log.debug(`Summary generation failed for "${filename}": ${getErrorMessage(err)}`),
-  );
+  trackedTask(generateDocumentSummary(documentId, filename, content, source), "knowledge:document-summary");
 
   return {
     documentId,
@@ -229,10 +229,14 @@ async function generateDocumentSummary(
   await memoryService.save({
     content: `[Document Summary: ${filename}] ${summary}`,
     metadata: {
+      type: "documentChunk",
+      isSummary: true,
       source,
       tags: ["knowledge-base", "document-summary"],
       documentId,
       documentName: filename,
+      chunkIndex: 0,
+      chunkCount: 1,
       timestamp: new Date().toISOString(),
     },
   });
@@ -359,6 +363,19 @@ export async function deleteDocument(documentId: string): Promise<void> {
   // Always clean up SQLite so the document disappears from the UI.
   // Orphaned Qdrant vectors (if any) are harmless text chunks.
   removeDocument(documentId);
+
+  // Sweep any chunks whose ids weren't tracked in SQLite (notably the
+  // LLM-generated document summary, which is fire-and-forget and never
+  // appended to the chunk-id index). Idempotent — returns 0 if everything
+  // was already cleaned.
+  try {
+    const sweptCount = await memoryService.deleteByFilter({ documentId });
+    if (sweptCount > 0) {
+      log.info(`Swept ${sweptCount} untracked chunk(s) for document ${documentId} (likely LLM summaries)`);
+    }
+  } catch (err) {
+    log.warn(`Sweep deleteByFilter for ${documentId} failed (non-fatal): ${(err as Error).message}`);
+  }
 
   if (qdrantFailCount > 0) {
     log.warn(

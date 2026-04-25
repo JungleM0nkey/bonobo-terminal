@@ -1,6 +1,6 @@
 import { createLogger } from "../utils/logger.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
-import { fireAndForget } from "../utils/fireAndForget.js";
+import { trackedTask } from "../utils/trackedTask.js";
 import { AsyncLock } from "../utils/asyncLock.js";
 import { MELMBOX_HOST } from "../config/networkRegistry.js";
 
@@ -513,9 +513,9 @@ ltxService.checkHealth().then((health) => {
     ltxService.scheduleShutdown();
   } else {
     // No LTX running — restore heavy containers if they were left stopped
-    fireAndForget(ltxService.restoreContainersIfNeeded(), "ltx-restore-containers");
+    trackedTask(ltxService.restoreContainersIfNeeded(), "ltx:restore-containers");
   }
 }).catch(() => {
   // ComfyUI unreachable — restore containers defensively
-  fireAndForget(ltxService.restoreContainersIfNeeded(), "ltx-restore-containers");
+  trackedTask(ltxService.restoreContainersIfNeeded(), "ltx:restore-containers");
 });

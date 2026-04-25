@@ -1,12 +1,6 @@
-import { createLogger } from "./logger.js";
-import { getErrorMessage } from "./errorMessage.js";
-
-const log = createLogger("fire-forget");
-
 /**
- * Run a promise in the background, logging any rejection at debug level.
- * Use instead of `.catch(() => {})` to avoid silently swallowing errors.
+ * @deprecated Use `trackedTask` from `./trackedTask.js` directly. This shim
+ * exists for backward compatibility during the migration. New call sites must
+ * use `trackedTask`. Existing call sites will be migrated in Phase B (this PR).
  */
-export function fireAndForget(p: Promise<unknown>, label: string): void {
-  p.catch((err) => log.debug(`${label}: ${getErrorMessage(err)}`));
-}
+export { trackedTask as fireAndForget } from "./trackedTask.js";

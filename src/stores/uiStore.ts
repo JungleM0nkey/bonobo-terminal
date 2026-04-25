@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { ScreenshotEntry } from "@bonobo/ui";
 
-export type SettingsTab = "local" | "remote" | "toolbox" | "agents" | "kb" | "general";
+export type SettingsTab = "local" | "remote" | "toolbox" | "agents" | "kb" | "skills" | "general";
 
 const SETTINGS_TAB_VALUES: readonly SettingsTab[] = [
   "local",
@@ -10,6 +10,7 @@ const SETTINGS_TAB_VALUES: readonly SettingsTab[] = [
   "toolbox",
   "agents",
   "kb",
+  "skills",
   "general",
 ];
 

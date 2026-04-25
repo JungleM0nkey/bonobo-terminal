@@ -87,7 +87,7 @@ Static configuration data lives in JSON files with formal JSON schemas. TypeScri
 | JSON file | Schema | TS loader | Description |
 |-----------|--------|-----------|-------------|
 | `model-presets.json` | `schemas/model-presets.schema.json` | `config/modelPresets.ts` | Model presets with `$base` inheritance + `${HOME}` interpolation |
-| `tool-definitions.json` | `schemas/tool-definitions.schema.json` | `config/toolDefs/index.ts` | All 42 tool definitions across 21 categories |
+| `tool-definitions.json` | `schemas/tool-definitions.schema.json` | `config/toolDefs/index.ts` | All 42 tool definitions in a single flat array; entries carry `title`, `category` (10-bucket enum), `riskTier`, optional `annotations` (MCP-style hints) + `deprecated`. Backward-compat per-bucket named exports preserved on the loader; see Phase 2 follow-up. |
 | `network-hosts.json` | `schemas/network-hosts.schema.json` | `config/networkRegistry.ts` | Network hosts and services |
 | `limits.json` | `schemas/limits.schema.json` | `config/limits.ts` | Operational limits (env vars override at runtime) |
 | `language-map.json` | `schemas/language-map.schema.json` | `config/languageMap.ts` | File extension to language mapping |
@@ -104,13 +104,22 @@ Services are organized into domain-specific subdirectories:
 | `chat/` | Chat orchestration pipeline — streaming, context compression, round execution | `chatOrchestrator.ts`, `roundExecutor.ts`, `orchestrationPrep.ts`, `fallbackRouter.ts`, `streamInterceptor.ts`, `contextManager.ts`, `conversationCompactor.ts` |
 | `llama/` | Local LLM process management, updates, auto-tuning, HTTP client. **Import from the barrel `services/llama/index.ts`** outside this folder; deep imports are reserved for tests. | `index.ts` (barrel), `process/` (llamaManager + spawnArgs + nativeToolsProbe + portGuard + healthMonitor + crashTracker + processRunner), `updater/` (ikLlamaUpdater + buildManager + download + installer + versionMetadata + sourceBuild), `tuning/` (autoTuneService + autoTuneDb), `client/` (llmService) |
 | `metrics/` | Host resource metrics — local + melmbox SSH (CPU, RAM, GPU, disk) | `resourceCollector.ts` |
-| `tools/` | Tool routing, execution, safety, CLI-as-Tool layer | `toolExecutor.ts`, `toolRouter.ts`, `commandRisk.ts`, `cliToolLayer.ts`, `sandbox.ts` |
+| `tools/` | Tool routing, execution, safety, CLI-as-Tool layer | `toolExecutor.ts`, `toolRouter.ts`, `commandRisk.ts`, `cliToolLayer.ts`, `runAsUser.ts`, `sandbox.ts` |
 | `ssh/` | SSH subsystem — connections, SFTP, tunnels, host detection | `sshManager.ts`, `sshConfigParser.ts`, `sshTunnelManager.ts`, `sshTypes.ts` |
 | `mcp/` | MCP protocol — client, connection management, tool dispatch | `mcpClient.ts`, `mcpConnectionManager.ts`, `mcpToolAdapter.ts`, `mcpToolDispatch.ts` |
-| `knowledge/` | Knowledge & memory — RAG pipeline, embeddings, memory graph | `knowledgeService.ts`, `memoryService.ts`, `embeddingService.ts`, `memoryGraphService.ts`, `knowledgeIndex.ts` |
+| `knowledge/` | Knowledge & memory — ports, clients, RAG pipeline, embeddings, memory graph | `ports/{EmbeddingProvider,VectorStore,types}.ts`, `clients/{ollamaEmbeddings,qdrantStore,qdrantBackfill}.ts`, `memory/memoryStore.ts`, `lifecycle.ts`, `memoryService.ts` (shim), `knowledgeService.ts`, `memoryGraphService.ts`, `knowledgeIndex.ts` |
 | `agents/` | Sub-agent delegation — research, diagrams, vision | `researchAgentService.ts`, `mermaidAgentService.ts`, `visionAgent.ts`, `agentConfigService.ts` |
 | `stores/` | SQLite-backed data persistence | `sqliteStore.ts`, `toolResultStore.ts`, `projectStore.ts`, `benchmarkResultStore.ts`, `speedTestDb.ts` |
+| `skills/` | SKILL.md consumption — explicit import, semantic retrieval, adversarial sanitizer, drift detection | `skillBootstrap.ts`, `skillLoader.ts`, `skillStore.ts`, `skillRetriever.ts`, `skillSanitizer.ts`, `skillBundleHash.ts`, `skillScriptGate.ts`, `skillQdrant.ts`, `circuitBreaker.ts` |
+| `guidance/` | Shared 1,200-token budget enforcer for built-in task patterns + imported skill bodies | `budget.ts` |
 | _(root)_ | Standalone services — auth, session, summarization, system prompt, PTY | `auth.ts`, `sessionState.ts`, `systemPrompt.ts`, `summarizerService.ts`, `localSummarizerService.ts`, `telemetryCollector.ts` |
+
+**Knowledge module layout (Phase 2 refactor):** Transport is split from policy:
+- `ports/` — interface contracts (`EmbeddingProvider`, `VectorStore`, `MemoryRecord`/`MemoryMetadata` discriminated union)
+- `clients/` — concrete impls (`ollamaEmbeddings`, `qdrantStore`, `qdrantBackfill`)
+- `memory/memoryStore.ts` — embed-then-store wrapper
+- `lifecycle.ts` — composition root with init/shutdown + test seams (`setMemoryStoreForTesting`)
+- `memoryService.ts` — backward-compat singleton shim that delegates via `getMemoryStore()`. Plan 3 retires this shim by migrating each caller off it.
 
 ### Shape validation — modelPortal routes
 
@@ -147,9 +156,10 @@ Tool implementations are organized into domain-specific subdirectories. Each fil
 ```
 ChatInput → POST /api/chat → chat.ts → chat/chatOrchestrator.ts
   → chat/orchestrationPrep.ts (assemble context via contextBuilders.ts)
-  → systemPrompt.ts (build prompt, inject tools or use native API)
+  → systemPrompt.ts (build prompt, inject tools or use native API; planMode=true appends Plan-First Workflow block after systemPromptExtra and before taskPatterns)
   → tools/toolRouter.ts (select tools by keyword matching + trigger carry-forward)
   → taskPatterns.ts (inject step-by-step guides when triggers match)
+  → services/skills/skillRetriever (semantic top-3 → guidance/budget)
   → queryExpander.ts (expand search queries via Granite 350M when web-research fires)
   → PER-ROUND LOOP (up to 10 rounds):
     → chat/toolResultAger.ts (Layer 1: compress stale tool results)
@@ -177,12 +187,13 @@ ChatInput → POST /api/chat → chat.ts → chat/chatOrchestrator.ts
 | `mcp.ts` | `/api/mcp` | MCP server config and tool discovery |
 | `cliTools.ts` | `/api/cli-tools` | CLI-as-Tool-Layer (ocli/mcp2cli profiles) |
 | `synthetic.ts` | `/api/synthetic` | Remote API status/quota |
-| `system.ts` | `/api/system` | Health, knowledge map, memory graph, tool groups, env context, whoami |
+| `system.ts` | `/api/system` | Health, knowledge map, memory graph, tool groups, env context, whoami, tracked-task health (`GET /system/tracked-tasks`) |
 | `toolbox.ts` | `/api/toolbox` | Built-in tools catalog (GET /tools), disabled-list (GET/PUT /builtin-tools), MCP/CLI/infrastructure profile data |
 | `ssh.ts` | `/api/ssh` | SSH connection management |
 | `knowledge.ts` | `/api/knowledge` | Document ingestion for RAG knowledge base |
 | `benchmarks.ts` | `/api/benchmarks` | Streaming performance benchmarks |
 | `agents.ts` | `/api/agents` | Sub-agent model config (list/update/reset, Ollama model discovery) |
+| `skills.ts` | `/api/skills` | Import/list/toggle/rescan Claude-Code-format SKILL.md files |
 
 ### LLM Integration
 
@@ -201,7 +212,7 @@ Model preset data lives in `server/data/model-presets.json` (with `$base` inheri
 
 ### Tool System
 
-Tool definitions live in `server/data/tool-definitions.json` (21 category arrays), loaded by `server/src/config/toolDefs/index.ts`. Tool implementations are in `server/src/tools/` (organized into 12 domain subdirectories — see Tools Directory above). The tool router (`services/tools/toolRouter.ts`) dynamically selects tools per request via regex keyword matching. Tool cap: 16 local, 24 remote. Meta-tools (`find_tool`, `call_tool`, `exec_tool_chain`) are always-on — they let the model discover and invoke tools not in the initial `<tools>` block. `exec_tool_chain` lets the model write a JS async function body that chains multiple tool calls in one shot; all built-in and MCP tools are pre-injected as named async functions; the user approves the generated code (with inner-call plan and risk badges) upfront, then `write`/`execute`-tier inner calls prompt again at runtime (risk tier: `execute`). Effective tool count per LLM request is min(cap, eligible − disabledList).
+Tool definitions live in `server/data/tool-definitions.json` (flat tools array, 10 categories), loaded by `server/src/config/toolDefs/index.ts`. Tool implementations are in `server/src/tools/` (organized into 12 domain subdirectories — see Tools Directory above). The tool router (`services/tools/toolRouter.ts`) dynamically selects tools per request via regex keyword matching. Tool cap: 16 local, 24 remote. Meta-tools (`find_tool`, `call_tool`, `exec_tool_chain`) are always-on — they let the model discover and invoke tools not in the initial `<tools>` block. `exec_tool_chain` lets the model write a JS async function body that chains multiple tool calls in one shot; all built-in and MCP tools are pre-injected as named async functions; the user approves the generated code (with inner-call plan and risk badges) upfront, then `write`/`execute`-tier inner calls prompt again at runtime (risk tier: `execute`). Effective tool count per LLM request is min(cap, eligible − disabledList).
 
 **Trigger carry-forward:** Follow-up messages inherit previous triggers via `SessionStateTracker.previousTriggers`. Decay after 3 turns (`MAX_TRIGGER_CARRY`). Tool execution: `services/tools/toolExecutor.ts`. Command risk assessment: `services/tools/commandRisk.ts`.
 
@@ -233,15 +244,17 @@ Tools not in the `<tools>` block — discovered on demand. Controlled by `DISCOV
 | `check_llama_updates` | ik_llama.cpp updater |
 | `generate_network_diagram` | Mermaid network diagram |
 
-Two tool injection modes (`preset.nativeToolCalling`): **Native** (OpenAI tools API, grammar-constrained) or **XML** (system prompt `<tools>` block with `<tool_call>` format).
+Two tool injection modes (`preset.nativeToolCalling`): **Native** (OpenAI tools API, grammar-constrained) or **XML** (system prompt `<tools>` block with `+xml` format).
 
-Risk tiers (`tools/commandRisk.ts`): `read` (auto-approved), `write`/`execute`/`destructive` (require user approval via WebSocket). Safe-command auto-approval applies to both `exec_command` and `ssh_run` — read-only commands (ls, cat, df, uptime, etc.) are auto-approved regardless of whether they run locally or over SSH. Unknown MCP tools (any `mcp_*` name not explicitly mapped in `commandRisk.RISK_TIERS`) default to the `MCP_UNKNOWN_DEFAULT_TIER` constant (currently `"execute"`); the static `RISK_TIERS` overrides — currently the three `mcp_airis_*` entries — take precedence.
+Risk tiers (`tools/commandRisk.ts`): `read` (auto-approved), `write`/`execute`/`destructive` (require user approval via WebSocket). Safe-command auto-approval applies to both `exec_command` and `ssh_run` — read-only commands (ls, cat, df, uptime, etc.) are auto-approved regardless of whether they run locally or over SSH. Unknown MCP tools (any `mcp_*` name not explicitly mapped in `commandRisk.RISK_TIERS`) default to the `MCP_UNKNOWN_DEFAULT_TIER` constant (currently `"execute"`); the static `RISK_TIERS` overrides — currently the three `mcp_airis_*` entries — take precedence. The server enforces JSON↔runtime tier parity at startup via `assertNoToolTierDrift()`; any drift causes `process.exit(78)` (sysexits.h `EX_CONFIG`) before HTTP bind. Local triage only: `BONOBO_SKIP_TIER_DRIFT_CHECK=1 bun run dev:server` (honoured only when `NODE_ENV !== "production"`). Per-server `trustAnnotations: boolean` (in `McpServerConfig`) controls whether MCP tool annotations may LOWER the runtime tier (e.g. `readOnlyHint: true` → "read"); default derives from transport (`stdio` trusted, `sse`/`streamable-http` untrusted). Annotation `destructiveHint: true` ESCALATES to "destructive" regardless of trust. Resolution priority: `RISK_TIERS[name] → mcpAnnotationTier (if trusted) → MCP_UNKNOWN_DEFAULT_TIER`.
 
 **Tool safety guardrails** (centralized in `config/limits.ts`):
+- **`run_code`** dispatches to a pluggable backend via `services/sandbox/dispatcher.ts → executeWithFallback()`. Default = **SmolVM** libkrun microVM (`services/sandbox/smolvmBackend.ts`) when its probe passes (binary on PATH + agent-rootfs at `~/.local/share/smolvm/agent-rootfs`); auto-falls-back to bwrap (`services/sandbox/bwrapBackend.ts`) when SmolVM is unavailable, and **transparently** retries through bwrap mid-call when SmolVM throws `SandboxSetupError` (image-pull failure, mount validation error, ENOENT). Pin the backend with `SANDBOX_BACKEND=auto|smolvm|bwrap` env or `limits.json.sandboxBackend` (env wins). SmolVM uses OCI images per language (`python:3.12-alpine`, `bash:latest`, `oven/bun:alpine`); pre-pull via `bun run sandbox:warmup-images` (or run with `--net` once). **Known divergence:** virtiofs only mounts directories — SmolVM mode mounts the project cwd ro WITHOUT bwrap's per-file `.env` / `.auth-token` overlay masks (those files are readable inside the guest). Mitigated by no-network-by-default, single-user system, user-visible chat stream. Phase E observation gate revisits if needed. Operator docs: `docs/sandbox-smolvm.md`. Result JSON includes `backend_used` and `backend_fallback_reason` for visibility.
+- **`exec_command` / `exec_script` / `routes/projects.ts` script-runner** route through `runShell()` (`services/tools/runAsUser.ts`). When bwrap is available, this auto-picks the **bwrap exec_profile** sandbox (allowlist HOME mounts: tmpfs `$HOME` + ro `~/.gitconfig`, `~/.bun`, `~/.config/bun`; rw-bind project `cwd`; mask `.env*` / `.auth-token` in cwd; `--unshare-user/pid/ipc/uts`; network on by default; `--cap-drop ALL`). Cgroup limits via `systemd-run` when available: **MemoryHigh=1GiB, CPUQuota=200%, TasksMax=256** (`EXEC_PROFILE_DEFAULTS` in `config/sandboxPolicy.ts`). **Sudo invocations bypass the sandbox** (cap-drop incompatible) and remain unconfined under approval. Pure unit tests: `__tests__/config/sandboxPolicy.execProfile.test.ts`. Integration tests (bwrap-gated, skip cleanly when probe fails): `__tests__/services/tools/runAsUserSandboxed.test.ts`.
 - `exec_command`: 5min timeout, sudo detection with password prompt (10min TTL cache)
 - `exec_script`: 2min default / 10min max timeout, `set -euo pipefail` by default, no sudo — use for multi-step local operations with single approval
 - `exec_tool_chain`: 5min timeout (`CHAIN_TIMEOUT_MS` env var), runs model-generated JS in-process via AsyncFunction constructor or worker (`CHAIN_USE_WORKER`). Pre-flight: static banned-globals scan (`chainScanner.ts`) + static plan extraction (`chainPlanExtractor.ts`) — the upfront approval shows both the code and the list of inner tool calls with risk-tier badges, plus a warning line when the chain contains dynamic or in-loop calls. Runtime: inner calls at `write`/`execute` tier fire per-call approval prompts (with an "approve all remaining" shortcut); `destructive`-tier inner calls remain hard-blocked. MCP tools with unknown risk tier are gated as `execute` on both the normal path and inside chains (see Risk tiers above). Rejection is uncatchable: `state.rejected` short-circuits every subsequent binding at entry, the worker (when used) is terminated, and the post-check in `runChain` discards any return value the chain body tried to produce — even when the body wraps the rejected call in `try/catch`.
-- `exec_script` commands-mode: no sudo support (runs under `runAsUser`), MAX_COMMANDS=10, 30s per command, `stop_on_error` default true. Use `exec_command` for sudo.
+- `exec_script` commands-mode: per-command auto-pick (sudo bypasses to `runAsUser`, others sandboxed), MAX_COMMANDS=10, 30s per command, `stop_on_error` default true. Use `exec_command` for sudo flows that need the password-prompt UI.
 - `download_file`: 2GB pre-flight size check (`MAX_DOWNLOAD_SIZE_BYTES` env var)
 - `download_media`: URL-based site dispatch (YouTube via yt-dlp + MeTube fallback; DeviantArt via gallery-dl). YouTube defaults to `--no-playlist` unless `options.playlist=true` is explicit. Explicit `site` param overrides for proxied frontends.
 - Read limits: `read_file` 2000 lines, `read_terminal` 500 lines, `search_code` 200 results, `find_files` 500 results
@@ -249,6 +262,7 @@ Risk tiers (`tools/commandRisk.ts`): `read` (auto-approved), `write`/`execute`/`
 - `web_scrape`: fallback to `curl -sL` on Crawl4AI errors; scrape failure warning after 3+ consecutive errors
 - `save_memory`: tags `[UNVERIFIED]` during scraping outages
 - Duplicate tool call detection: same `(toolName, args)` short-circuited if already failed
+- `skillScriptGate`: commands touching an imported skill's dir force `execute` risk tier unless the user has set `allowBundledScripts=true` for that skill. Broken/pendingReview skills hard-reject.
 
 ### Sub-Agent Delegation
 
@@ -291,7 +305,8 @@ Step-by-step guides in `server/data/task-patterns.json`, injected by `taskPatter
 - **3D Memory Graph:** `src/components/memory-graph/` — react-force-graph-3d + Three.js. API: `POST /api/system/memory-graph`
 - **2D Knowledge Map:** `src/components/knowledge-map/` — React Flow. API: `GET /api/system/knowledge-map`
 - **Model avatars:** `<ModelAvatar>` (`src/components/shared/`) renders the HF org/user avatar for any preset across the app — chat header, model picker, status bar, speed test, agents panel. Backed by `useModelAvatarStore` (`src/stores/modelAvatarStore.ts`) with a 7-day TTL persisted in the Dexie `avatars` table. Author resolution uses the explicit `avatarAuthor` field on each preset (see `server/data/model-presets.json`). `<AuthorAvatar>` is the lower-level primitive used directly by the Models tab where the HF author is already known.
-- **Settings tabs:** Toolbox (tool budget, MCP/CLI tools, SSH), Agents (sub-agent model config), General (terminal theme/font, code word wrap)
+- **Settings tabs:** Toolbox (tool budget, MCP/CLI tools, SSH), Agents (sub-agent model config), General (terminal theme/font, code word wrap, default plan mode toggle)
+- **Plan mode chip:** `ChatInput` infoRow exposes a per-conversation "Plan" toggle; when ON, `planMode: true` is sent in the chat request body and the system prompt receives a Plan-First Workflow block. Per-conversation state persists in Dexie; `defaultPlanMode` in `settingsStore` seeds new conversations.
 - **Inference Tuning:** Per-preset parameter overrides in `InferenceTuning.tsx`, persisted to `server/data/preset-overrides.json`
 
 Key hooks: `useChat`, `useChatActions`, `useInputHistory`, `useFileAttachment`, `useDragDrop`, `useVram`, `useMelmboxStatus`, `useLlamaActions`, `useTerminal`, `useConversations`, `useToolApproval`, `useDownloads`, `useLlamaStatus`, `usePresetSync`, `useScreenshots`
@@ -343,8 +358,6 @@ Reusable React components live in **its own repo** at `http://192.168.20.2:3032/
 - Resolver/loader in `src/components/viewer/{remoteResolver,remoteLoader}.ts` calls `registerRemotes` + `loadRemote` from `@module-federation/runtime`.
 - Env: `VITE_BONOBO_UI_LOCAL=1` swaps to `http://localhost:5000/remoteEntry.js` for local iteration (`bun run dev:remote` in the library repo).
 
-**Build (library side):** `cd ~/bonobo-ui && bun run build` (lib bundle) or `bun run build:federation` (federation remote → `dist/federation/`). Release: `npm version patch && git push --follow-tags` (note: `bun version` is not a builtin) triggers `.gitea/workflows/release.yml` on the melmbox-pinned runner.
-
 **Infrastructure notes:**
 - `WORKFLOW_TOKEN` Gitea Actions secret was regenerated 2026-04-13 with `write:repository`; CI's `akkuman/gitea-release-action` should now upload federation assets automatically. `BONOBO_UI_GITEA_TOKEN` in `server/.env` is a fallback PAT for manual upload.
 - `gitea-runner-bonobo` on melmbox is a declarative NixOS module (`services.gitea-actions-runner.instances.bonobo`) since 2026-04-13. State at `/var/lib/gitea-runner/bonobo`. Survives reboot.
@@ -381,7 +394,7 @@ All optional — app works without them. Hosts defined in `server/src/config/net
 - **SearXNG MCP** (3000) — internet search (StreamableHTTP)
 
 **Other:**
-- **Airis MCP Gateway** (9400) — unified gateway for 25+ MCP servers
+- **Airis MCP Gateway** (9400) — unified gateway for 25+ MCP servers. Connects via streamable-http; default `trustAnnotations: false` (annotations from this server can only ESCALATE the tier, not lower it). Operators who hand-verified the Airis tool surface can set `trustAnnotations: true` in `McpServerConfig` for that server to enable annotation-driven `read`-tier auto-approval.
 
 **CLI auto-provisioning:** `cliToolLayer.init()` auto-provisions `ocli` profiles for services with OpenAPI specs (currently: Gitea, Meilisearch, Qdrant).
 
@@ -421,7 +434,9 @@ Use at the **start of any codebase exploration**. Best for semantic queries, NOT
 - **Auth**: All API/WS requests require `Authorization: Bearer <token>`. Token is in `server/.auth-token`.
 - **No emojis** in LLM output — enforced in system prompt.
 - **SSE event types**: `tools`, `content`, `content_rollback`, `thinking`, `tool_calls`, `tool_call_delta`, `tool_result`, `tool_executing`, `usage`, `fallback`, `rate_limit`, `auth_error`, `error`, `[DONE]`. `tool_call_delta` carries the live in-flight value of an authored-content arg (write_file/exec_script/exec_tool_chain) so the frontend can render it as it streams.
+- **WS approval payload**: `requestApproval` outbound messages may include `toolCall.displayName?: string` (the tool's human-readable title from `tool-definitions.json`). Frontend uses `displayLabel(payload, tool)` to resolve the label; falls back to `tool.title` then `tool.name` when `displayName` is absent.
 - **Test naming**: `*.test.ts` = deterministic unit tests; runs every `bun test`; each suite must complete in <1s or inject its timers via an exported constant + optional param (see `portGuard.ts`, `conversationArchiver.ts` for the pattern — Bun 1.3.10 has no `useFakeTimers`). `*.live.ts` = tag-gated integration tests that hit real external services (HF, melmbox Ollama); run via `bun run test:live` (globs `./src/__tests__/**/*.live.ts`); must throw loudly (`beforeAll` guard) if required env vars or services are unreachable — no silent early-return. The `.live.` infix evades Bun 1.3.10's `.test.` / `.spec.` auto-discovery. Current live files: `modelPortal.live.ts`, `summarizerService.live.ts`.
+- **Chat request body** fields (POST `/api/chat` and `/api/chat/upload`): `message`, `conversationId`, `model?`, `history?`, `projectId?`, `planMode?: boolean`. The upload route accepts `planMode` as the FormData string `"true"`.
 - **Shape validation** (modelPortal only today): HTTP trust boundaries use `.parse()` / `.safeParse` on Zod schemas from `@bonobo/shared-schemas`. Backend: `jsonValidated(c, schema, body)` helper for egress + `.parse()` in service functions for ingress. Frontend: `withHint(res, schema)` via `.safeParse`. On drift, `<ShapeDriftBanner>` surfaces a dev-facing banner; silent swallow is forbidden. Pattern extends to other routes in future work. See `shared/README.md`.
 
 ## Known Issues

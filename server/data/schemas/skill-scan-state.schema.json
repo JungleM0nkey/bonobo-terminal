@@ -1,0 +1,11 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "SkillScanState",
+  "type": "object",
+  "required": ["version", "lastViewedAt"],
+  "properties": {
+    "version": { "const": 1 },
+    "lastViewedAt": { "type": "number", "minimum": 0 }
+  },
+  "additionalProperties": false
+}

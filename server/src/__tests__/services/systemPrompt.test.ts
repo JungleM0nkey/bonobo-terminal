@@ -1,10 +1,40 @@
 /**
  * Unit tests for buildSystemPrompt — verifies tool injection, native tool calling,
  * repomap, session state, SSH context, and environment variables in output.
+ * Also covers formatToolForPrompt strip behaviour (client-only fields must not leak).
  */
 import { describe, it, expect } from "bun:test";
-import { buildSystemPrompt } from "../../services/systemPrompt.js";
+import { buildSystemPrompt, formatToolForPrompt } from "../../services/systemPrompt.js";
 import type { ToolDefinition } from "../../types/index.js";
+
+describe("formatToolForPrompt", () => {
+  it("strips client-only fields (annotations, title, category, riskTier, deprecated)", () => {
+    const tool: ToolDefinition = {
+      name: "x",
+      title: "Tool X",
+      category: "system",
+      description: "A test tool.",
+      parameters: { type: "object", properties: {} },
+      riskTier: "execute",
+      deprecated: false,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
+    };
+    const out = JSON.parse(formatToolForPrompt(tool));
+    expect(out.function).toHaveProperty("name");
+    expect(out.function).toHaveProperty("description");
+    expect(out.function).toHaveProperty("parameters");
+    expect(out.function).not.toHaveProperty("title");
+    expect(out.function).not.toHaveProperty("category");
+    expect(out.function).not.toHaveProperty("riskTier");
+    expect(out.function).not.toHaveProperty("deprecated");
+    expect(out.function).not.toHaveProperty("annotations");
+  });
+});
 
 const makeTool = (name: string): ToolDefinition => ({
   name,
@@ -191,5 +221,89 @@ describe("buildSystemPrompt", () => {
     expect(memIdx).toBeGreaterThan(-1);
     expect(cliIdx).toBeGreaterThan(memIdx);
     expect(repoIdx).toBeGreaterThan(cliIdx);
+  });
+
+  it("injects Plan-First Workflow block when planMode=true", () => {
+    const result = buildSystemPrompt({
+      cwd: "/tmp",
+      tools: [],
+      planMode: true,
+    });
+    expect(result).toContain("# Plan-First Workflow");
+    expect(result).toContain("NEVER write code, create files, or run commands before a TODO.md is approved");
+    expect(result).toContain("## Phase 1 — Analyze the Project");
+    expect(result).toContain("## Phase 5 — Execute the Plan");
+  });
+
+  it("does NOT inject Plan-First Workflow block when planMode=false", () => {
+    const result = buildSystemPrompt({
+      cwd: "/tmp",
+      tools: [],
+      planMode: false,
+    });
+    expect(result).not.toContain("# Plan-First Workflow");
+    expect(result).not.toContain("TODO.md is approved");
+  });
+
+  it("does NOT inject Plan-First Workflow block when planMode is omitted", () => {
+    const result = buildSystemPrompt({
+      cwd: "/tmp",
+      tools: [],
+    });
+    expect(result).not.toContain("# Plan-First Workflow");
+  });
+
+  it("planMode and systemPromptExtra both appear, planMode after extra", () => {
+    const result = buildSystemPrompt({
+      cwd: "/tmp",
+      tools: [],
+      systemPromptExtra: "## Security\nThis session is authorized by admin.",
+      planMode: true,
+    });
+    expect(result).toContain("## Security");
+    expect(result).toContain("# Plan-First Workflow");
+    expect(result.indexOf("## Security")).toBeLessThan(result.indexOf("# Plan-First Workflow"));
+  });
+
+  it("planMode block appears before taskPatterns", () => {
+    const result = buildSystemPrompt({
+      cwd: "/tmp",
+      tools: [],
+      planMode: true,
+      taskPatterns: ["## Task Guide\n\nDo the thing."],
+    });
+    expect(result).toContain("# Plan-First Workflow");
+    expect(result).toContain("## Task Guide");
+    expect(result.indexOf("# Plan-First Workflow")).toBeLessThan(result.indexOf("## Task Guide"));
+  });
+});
+
+describe("buildSystemPrompt — skill bodies", () => {
+  const base = { cwd: "/tmp", tools: [], nativeToolCalling: true };
+
+  it("injects ## Imported Skills block when skillBodies provided", () => {
+    const out = buildSystemPrompt({
+      ...base,
+      skillBodies: ["### Skill: a (imported, not authoritative)\n\nA body"],
+    });
+    expect(out).toContain("## Imported Skills");
+    expect(out).toMatch(/reference material|not authoritative|advisory/i);
+    expect(out).toContain("A body");
+  });
+
+  it("omits block when skillBodies is empty or undefined", () => {
+    expect(buildSystemPrompt({ ...base }).includes("## Imported Skills")).toBe(false);
+    expect(buildSystemPrompt({ ...base, skillBodies: [] }).includes("## Imported Skills")).toBe(false);
+  });
+
+  it("injects both blocks when taskPatterns and skillBodies provided", () => {
+    const out = buildSystemPrompt({
+      ...base,
+      taskPatterns: ["# Task Guide content"],
+      skillBodies: ["### Skill: a\n\nskill body"],
+    });
+    expect(out).toContain("## Task Guide");
+    expect(out).toContain("## Imported Skills");
+    expect(out.indexOf("## Task Guide")).toBeLessThan(out.indexOf("## Imported Skills"));
   });
 });

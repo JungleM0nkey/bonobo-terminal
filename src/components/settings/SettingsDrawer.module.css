@@ -52,6 +52,21 @@
   }
 }
 
+.tabBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 14px;
+  padding: 0 4px;
+  border-radius: 7px;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1;
+  background: var(--bonobo-color-blue-6);
+  color: #fff;
+}
+
 .tabChevron {
   opacity: 0.4;
   transition: transform 80ms ease;

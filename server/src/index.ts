@@ -30,8 +30,9 @@ import { projectRoutes } from "./routes/projects.js";
 import { bonoboUiRoutes } from "./routes/bonoboUi.js";
 import { profilesRoutes } from "./routes/profiles.js";
 import { toolboxRoutes } from "./routes/toolbox.js";
-import { llamaManager } from "./services/llama/index.js";
-import { ikLlamaUpdater } from "./services/llama/index.js";
+import { skillsRoutes } from "./routes/skills.js";
+import { initSkillSubsystem } from "./services/skills/skillBootstrap.js";
+import { llamaManager, ikLlamaUpdater } from "./services/llama/index.js";
 import { downloadManager } from "./services/downloadManager.js";
 import {
   handleTerminalOpen,
@@ -69,6 +70,8 @@ import { initSshHostTriggers } from "./services/tools/toolRouter.js";
 import { reconcileModels, migrateModelsToSubdirs } from "./services/modelPortal.js";
 import { startModelsWatcher } from "./services/modelsWatcher.js";
 import { wireKnowledgeMapBridges } from "./services/knowledgeMapEvents.js";
+import { assertNoToolTierDrift } from "./config/toolDefs/driftAssertion.js";
+import { initKnowledge, shutdownKnowledge } from "./services/knowledge/lifecycle.js";
 
 const log = createLogger("server");
 
@@ -123,6 +126,11 @@ initCliToolLayer().catch((err) =>
 initLocalSummarizer().catch((err) =>
   log.warn(`local summarizer init failed: ${err}`),
 );
+
+// Skill subsystem (SKILL.md loader + Qdrant import registry) — fire-and-forget
+initSkillSubsystem().catch((err) => {
+  console.error("skill subsystem init error (already caught internally):", err);
+});
 
 // Load SSH host aliases from ~/.ssh/config for dynamic tool triggers
 initSshHostTriggers().catch((err) =>
@@ -238,6 +246,7 @@ app.route("/api", projectRoutes);
 app.route("/api", bonoboUiRoutes);
 app.route("/api", profilesRoutes);
 app.route("/api", toolboxRoutes);
+app.route("/api", skillsRoutes);
 
 // Serve frontend static files in production (Docker build copies dist → server/public)
 app.use("/*", serveStatic({ root: "./public" }));
@@ -256,6 +265,32 @@ function asTerminalWS(ws: ServerWebSocket<WSData>): ServerWebSocket<TerminalWSDa
 }
 function asApprovalWS(ws: ServerWebSocket<WSData>): ServerWebSocket<ApprovalWSData> {
   return ws as unknown as ServerWebSocket<ApprovalWSData>;
+}
+
+// Drift assertion: validates JSON riskTier vs commandRisk.RISK_TIERS for every
+// built-in tool. Must run AFTER ./tools/index.js registration (so all tools are
+// loaded) and BEFORE Bun.serve (so a config-broken server never accepts traffic).
+// Escape hatch is checked first so the failure log only fires on genuine drift.
+const skipDriftCheck =
+  process.env.NODE_ENV !== "production" &&
+  process.env.BONOBO_SKIP_TIER_DRIFT_CHECK === "1";
+if (skipDriftCheck) {
+  log.warn(`Drift check bypassed via BONOBO_SKIP_TIER_DRIFT_CHECK (dev only) — set NODE_ENV=production or unset BONOBO_SKIP_TIER_DRIFT_CHECK to re-enable`);
+} else {
+  try {
+    assertNoToolTierDrift();
+  } catch (err) {
+    process.stderr.write(`\n${(err as Error).message}\n\n`);
+    process.exit(78); // sysexits.h EX_CONFIG — distinguishes config error from generic crash.
+  }
+}
+
+// Initialize knowledge subsystem (embedding + vector store + memory store).
+// Failure here is non-fatal — Qdrant being down should not prevent boot.
+try {
+  await initKnowledge();
+} catch (err) {
+  log.warn(`Knowledge subsystem init failed (Qdrant likely unreachable): ${(err as Error).message}`);
 }
 
 const server = Bun.serve<WSData>({
@@ -401,6 +436,7 @@ async function shutdown() {
     await Promise.allSettled([
       sshManager.disconnectAll(),
       mcpClient.disconnectAll(),
+      shutdownKnowledge(),
     ]);
   } catch (err) {
     log.error(`Error during shutdown: ${err}`);

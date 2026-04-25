@@ -13,6 +13,7 @@ import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { getErrorMessage } from "../../utils/errorMessage.js";
 import { createLogger } from "../../utils/logger.js";
+import type { ToolAnnotations } from "../../types/index.js";
 import { McpConnectionManager } from "./mcpConnectionManager.js";
 import { emitKnowledgeMapChanged } from "../knowledgeMapEvents.js";
 
@@ -41,6 +42,33 @@ export interface McpServerConfig {
   autoReconnect?: boolean;
   /** Maximum number of reconnect attempts. Default 3. */
   maxReconnectAttempts?: number;
+  /**
+   * When true, the server's MCP ToolAnnotations may LOWER the runtime risk tier
+   * (e.g. readOnlyHint:true → "read" instead of the platform default "execute").
+   * When false or undefined (and no transport-derived default fires), annotations
+   * can only ESCALATE the tier (destructiveHint:true is always honored).
+   *
+   * Default: derived from transport via defaultTrust() — `stdio` is trusted,
+   * `sse` and `streamable-http` are not. Per-server explicit value overrides.
+   */
+  trustAnnotations?: boolean;
+}
+
+/**
+ * Per-transport default for trustAnnotations when McpServerConfig.trustAnnotations
+ * is undefined. stdio = locally-installed binary the operator chose to install →
+ * trusted by default. sse/streamable-http = network-reachable, often third-party →
+ * untrusted by default.
+ */
+export function defaultTrust(transport: "sse" | "stdio" | "streamable-http"): boolean {
+  return transport === "stdio";
+}
+
+/**
+ * Effective trust level for a server. Explicit config wins over transport default.
+ */
+export function effectiveTrust(config: McpServerConfig): boolean {
+  return config.trustAnnotations ?? defaultTrust(config.transport);
 }
 
 export interface McpToolInfo {
@@ -52,6 +80,16 @@ export interface McpToolInfo {
   serverName: string;
   description?: string;
   inputSchema: Record<string, unknown>;
+  /** Human-friendly display name from MCP server (optional per MCP spec). */
+  title?: string;
+  /**
+   * MCP-spec ToolAnnotations from the server. May contain readOnlyHint,
+   * destructiveHint, idempotentHint, openWorldHint, plus any future
+   * vocabulary additions (the index signature on ToolAnnotations is open
+   * by design). Trust applied separately at the resolver layer — see
+   * services/mcp/mcpAnnotationTier.ts.
+   */
+  annotations?: ToolAnnotations;
 }
 
 export interface McpToolCallResult {
@@ -314,6 +352,17 @@ export class McpClientService {
     return all;
   }
 
+  /**
+   * Returns the effective trustAnnotations value for the named server, computing
+   * the transport-derived default when no explicit config value is set. Returns
+   * false for servers not currently connected (defensive — ambiguity → no trust).
+   */
+  isServerTrusted(serverName: string): boolean {
+    const entry = this.servers.get(serverName);
+    if (!entry) return false;
+    return effectiveTrust(entry.config);
+  }
+
   // -----------------------------------------------------------------------
   // Private helpers
   // -----------------------------------------------------------------------
@@ -340,13 +389,7 @@ export class McpClientService {
       log.warn(`fetchTools for "${serverName}" failed: ${getErrorMessage(err)} -- returning empty tool list`);
       return [];
     }
-    return response.tools.map((t) => ({
-      qualifiedName: `${serverName}.${t.name}`,
-      name: t.name,
-      serverName,
-      description: t.description,
-      inputSchema: t.inputSchema as Record<string, unknown>,
-    }));
+    return mapToolsResponse(serverName, response as never);
   }
 
   /** Look up a connected server or throw. */
@@ -359,6 +402,36 @@ export class McpClientService {
     }
     return entry;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Pure mapping helper (exported for testability)
+// ---------------------------------------------------------------------------
+
+/**
+ * Pure mapping from MCP SDK ListToolsResult to our McpToolInfo[].
+ * Extracted from fetchTools() so the mapping is testable without a live
+ * MCP connection.
+ *
+ * @param serverName - The server label these tools belong to (used for qualifiedName prefix).
+ *                     Expected to be a validated non-empty identifier without dots
+ *                     (config validation ensures this); a dotted serverName would
+ *                     produce an ambiguous `qualifiedName` like `"foo.bar.tool"`.
+ * @param response - The raw SDK response. Only `response.tools[]` is consumed.
+ */
+export function mapToolsResponse(
+  serverName: string,
+  response: { tools: Array<{ name: string; description?: string; inputSchema: unknown; title?: string; annotations?: ToolAnnotations }> },
+): McpToolInfo[] {
+  return response.tools.map((t) => ({
+    qualifiedName: `${serverName}.${t.name}`,
+    name: t.name,
+    serverName,
+    description: t.description,
+    inputSchema: t.inputSchema as Record<string, unknown>,
+    title: t.title,
+    annotations: t.annotations,
+  }));
 }
 
 // ---------------------------------------------------------------------------

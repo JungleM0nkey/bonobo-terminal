@@ -9,7 +9,7 @@
 
 import { sshManager } from "../ssh/sshManager.js";
 import { getErrorMessage } from "../../utils/errorMessage.js";
-import { fireAndForget } from "../../utils/fireAndForget.js";
+import { trackedTask } from "../../utils/trackedTask.js";
 import { createLogger } from "../../utils/logger.js";
 import {
   parseLoadAvg,
@@ -233,7 +233,7 @@ async function getMelmboxConnId(): Promise<string | null> {
  */
 export function destroyResourceCollector(): void {
   if (melmboxConnId) {
-    fireAndForget(sshManager.disconnect(melmboxConnId), "melmbox-disconnect");
+    trackedTask(sshManager.disconnect(melmboxConnId), "melmbox:disconnect");
     melmboxConnId = null;
   }
 }

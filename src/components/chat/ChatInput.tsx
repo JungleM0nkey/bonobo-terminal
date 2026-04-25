@@ -1,6 +1,6 @@
 import { useCallback, useState, useRef, forwardRef, useImperativeHandle } from "react";
 import { Textarea, ActionIcon, Group, Box, Text, Tooltip, CopyButton, notify } from "@bonobo/ui";
-import { IconSend2, IconPaperclip, IconPlayerStop, IconCopy, IconCheck, IconDownload, IconRefresh } from "@tabler/icons-react";
+import { IconSend2, IconPaperclip, IconPlayerStop, IconCopy, IconCheck, IconDownload, IconRefresh, IconListCheck } from "@tabler/icons-react";
 import { SlashCommandMenu } from "./SlashCommandMenu";
 import type { SlashCommandMenuHandle } from "./SlashCommandMenu";
 import { FileAttachmentChip } from "./FileAttachmentChip";
@@ -13,6 +13,7 @@ import { uploadDocument } from "../../services/knowledgeService";
 import { apiFetch } from "../../services/api";
 import { useUIStore } from "../../stores/uiStore.js";
 import { useSettingsStore } from "../../stores/settingsStore.js";
+import { useConversationStore } from "../../stores/conversationStore.js";
 import { useShallow } from "zustand/react/shallow";
 import { useLlamaActions } from "../../hooks/useLlamaActions";
 import { useInputHistory } from "@bonobo/ui";
@@ -52,6 +53,15 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       })));
     const presetLabel = useSettingsStore((s) => s.presetLabel);
     const modelReady = presetIsRemote || llamaStatus === "running";
+
+    // Plan mode — read active conversation's planMode flag
+    const activeConvId = useConversationStore((s) => s.activeConversationId);
+    const planMode = useConversationStore((s) =>
+      s.activeConversationId
+        ? (s.conversations.get(s.activeConversationId)?.planMode ?? false)
+        : false
+    );
+    const setPlanMode = useConversationStore((s) => s.setPlanMode);
     const slashMenuRef = useRef<SlashCommandMenuHandle>(null);
     const [value, setValue] = useState("");
     const [showSlashMenu, setShowSlashMenu] = useState(false);
@@ -390,6 +400,24 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
                     </ActionIcon>
                   </Tooltip>
                 </>
+              )}
+              {activeConvId && (
+                <Tooltip
+                  label={planMode ? "Plan mode ON — disable structured planning" : "Plan mode — generate a step-by-step plan before executing"}
+                  position="top"
+                >
+                  <button
+                    type="button"
+                    className={classes.planModeToggle}
+                    data-active={planMode || undefined}
+                    aria-pressed={planMode}
+                    aria-label={planMode ? "Disable plan mode" : "Enable plan mode"}
+                    onClick={() => activeConvId && setPlanMode(activeConvId, !planMode)}
+                  >
+                    <IconListCheck size={11} stroke={1.8} />
+                    plan
+                  </button>
+                </Tooltip>
               )}
             </div>
             <div className={classes.statusRight}>

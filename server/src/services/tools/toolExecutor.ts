@@ -1,6 +1,6 @@
 import type { ToolCall, ToolResult } from "../../types/index.js";
 import { needsApproval, getRiskTier } from "./toolRouter.js";
-import { requestApprovalBoolean, sendToolResult } from "../../ws/approvalHandler.js";
+import { requestApproval, sendToolResult } from "../../ws/approvalHandler.js";
 import { ptyManager } from "../ptyManager.js";
 import { getSessionState } from "../sessionState.js";
 import { getErrorMessage } from "../../utils/errorMessage.js";
@@ -10,6 +10,9 @@ import { llamaManager } from "../llama/index.js";
 import { tryMcpTool } from "../mcp/mcpToolDispatch.js";
 import { onToolExecuted } from "../stores/projectTracker.js";
 import { extractChainPlan } from "./chainPlanExtractor.js";
+import { inferSkillRiskOverride } from "../skills/skillScriptGate.js";
+import { getSkillSubsystemAvailable, getSkillStore } from "../skills/skillBootstrap.js";
+import { ALL_TOOL_DEFINITIONS } from "../../config/toolDefinitions.js";
 
 // Tool implementation registry
 type ToolHandler = (
@@ -72,9 +75,41 @@ export async function executeTool(
     };
   }
 
+  // Skill script gate: commands that reference an imported skill's dir get special treatment.
+  // Must run before commandRisk eval so the gate can force or hard-reject the tier.
+  // Only applies to shell-executing tools (exec_command, exec_script).
+  const isShellExecTool = toolCall.name === "exec_command" || toolCall.name === "exec_script";
+  let skillGateOverrideTier: "execute" | null = null;
+  if (isShellExecTool && getSkillSubsystemAvailable()) {
+    const sessionForGate = getSessionState(convId);
+    const importedSkills = await getSkillStore().listImported();
+    const gateCmd = String(
+      toolCall.arguments.command ?? toolCall.arguments.cmd ??
+      (Array.isArray(toolCall.arguments.commands) ? (toolCall.arguments.commands as unknown[]).join("\n") : "") ?? ""
+    );
+    const gateOverride = await inferSkillRiskOverride({
+      command: gateCmd,
+      cwd: sessionForGate.cwd,
+      importedSkills,
+    });
+    if (gateOverride?.tier === "reject") {
+      const result: ToolResult = {
+        toolCallId: toolCall.id,
+        content: `Tool call blocked by skill policy: ${gateOverride.reason}`,
+        status: "error",
+      };
+      sendToolResult(convId, result);
+      return result;
+    }
+    if (gateOverride?.tier === "execute") {
+      // Force execute tier — overrides safe-command heuristics that might downgrade to "read".
+      skillGateOverrideTier = "execute";
+    }
+  }
+
   // Check if approval is needed (pass args for safe-command / destructive detection)
-  if (!options?.skipApproval && needsApproval(toolCall.name, toolCall.arguments)) {
-    const riskTier = getRiskTier(toolCall.name, toolCall.arguments);
+  if (!options?.skipApproval && (skillGateOverrideTier === "execute" || needsApproval(toolCall.name, toolCall.arguments))) {
+    const riskTier = skillGateOverrideTier ?? getRiskTier(toolCall.name, toolCall.arguments);
     const isShellTool = ["exec_command", "bash", "execute_command", "run_command"].includes(toolCall.name);
     const shellCmd = isShellTool ? String(toolCall.arguments.command ?? toolCall.arguments.cmd ?? "") : "";
 
@@ -105,7 +140,11 @@ export async function executeTool(
     const heartbeat = setInterval(() => llamaManager.markChunkReceived(), 10_000);
     let approved: boolean;
     try {
-      approved = await requestApprovalBoolean(convId, toolCall, riskTier, batchInfo);
+      const def = ALL_TOOL_DEFINITIONS.find((d) => d.name === toolCall.name);
+      const decision = await requestApproval(convId, toolCall, riskTier, batchInfo, {
+        displayName: def?.title,
+      });
+      approved = decision === "approve" || decision === "approve-all-remaining";
     } finally {
       clearInterval(heartbeat);
     }

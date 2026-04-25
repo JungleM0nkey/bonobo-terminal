@@ -17,6 +17,12 @@ declare module "@bonobo/ui" {
   interface InlineToolCall {
     /** Live partial values of authored-content args (write_file/exec_script/exec_tool_chain). */
     streamingArgs?: Record<string, string>;
+    /**
+     * Human-friendly label from the backend approval payload (populated when the
+     * tool has a JSON catalog `title`). When absent, displayLabel() falls back to
+     * the tool's snake_case name.
+     */
+    displayName?: string;
   }
 
   /** Props for the live streaming-arg syntax-highlighted code block. */

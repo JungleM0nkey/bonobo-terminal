@@ -51,6 +51,8 @@ export function useToolApproval(conversationId: string | null) {
             dynamicWarning: data.dynamicWarning,
             chainContext: data.chainContext,
             allowApproveAllRemaining: data.allowApproveAllRemaining,
+            // Human-friendly label from backend catalog (Task 6)
+            displayName: data.toolCall.displayName,
           };
 
           addPendingApproval(toolCall, (type) => {

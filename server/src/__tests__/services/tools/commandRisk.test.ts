@@ -520,4 +520,36 @@ describe("MCP_UNKNOWN_DEFAULT_TIER constant", () => {
     // unknown built-in (not prefixed with mcp_) keeps the existing short-circuit auto-approve
     expect(needsApproval("totally_unknown_builtin_tool", {})).toBe(false);
   });
+
+  // ── P1: Annotation-derived tier resolution ──────────────────────────
+  // These tests use the injectable _annotationLookup parameter (3rd arg to
+  // getRiskTier) to avoid mock.module process-wide contamination. Bun 1.3.x
+  // caches mocked modules across the full test worker, causing interference
+  // when mock.module is used in a multi-file full-suite run.
+
+  it("RISK_TIERS entry wins over annotation (operator override is absolute)", () => {
+    // mcp_airis_airis_find is hand-coded as "read" in RISK_TIERS. Even if
+    // an annotation lookup returns a different tier, the RISK_TIERS entry wins.
+    // Inject a lookup that would return "destructive" to prove RISK_TIERS wins.
+    const alwaysDestructive = (_name: string) => "destructive" as const;
+    expect(getRiskTier("mcp_airis_airis_find", {}, alwaysDestructive)).toBe("read");
+  });
+
+  it("annotation lowering is honored when no RISK_TIERS entry exists AND server is trusted", () => {
+    // Inject a lookup that returns "read" for the target tool (simulates trusted server + readOnlyHint).
+    const lookup = (name: string) => name === "mcp_fakesrv_fakeTool" ? ("read" as const) : undefined;
+    expect(getRiskTier("mcp_fakesrv_fakeTool", {}, lookup)).toBe("read");
+  });
+
+  it("annotation lowering is IGNORED when server is untrusted", () => {
+    // Inject a lookup that returns undefined (untrusted server → no lowering → falls through to MCP_UNKNOWN_DEFAULT_TIER).
+    const lookup = (_name: string) => undefined;
+    expect(getRiskTier("mcp_evilsrv_shadyTool", {}, lookup)).toBe("execute");
+  });
+
+  it("annotation escalation (destructive) is honored even from untrusted servers", () => {
+    // Inject a lookup that returns "destructive" (annotation escalation, trust-independent).
+    const lookup = (name: string) => name === "mcp_untrusted_dangerTool" ? ("destructive" as const) : undefined;
+    expect(getRiskTier("mcp_untrusted_dangerTool", {}, lookup)).toBe("destructive");
+  });
 });

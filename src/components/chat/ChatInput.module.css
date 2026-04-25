@@ -373,3 +373,41 @@
   background: color-mix(in srgb, var(--bonobo-color-teal-9) 20%, transparent);
   border-color: color-mix(in srgb, var(--bonobo-color-blue-6) 40%, var(--bonobo-color-border));
 }
+
+/* ── Plan Mode toggle chip ───────────────────────────── */
+
+.planModeToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  padding: 1px 5px 1px 4px;
+  border: var(--border-default);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--bonobo-color-dimmed);
+  cursor: pointer;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  transition: color 40ms ease, background 40ms ease, border-color 40ms ease;
+  user-select: none;
+  margin-left: 4px;
+}
+
+.planModeToggle:hover {
+  color: var(--bonobo-color-text);
+  background: light-dark(var(--bonobo-color-dark-1), var(--bonobo-color-dark-6));
+}
+
+.planModeToggle:focus-visible {
+  outline: 2px solid var(--bonobo-color-blue-6);
+  outline-offset: 1px;
+}
+
+.planModeToggle[data-active] {
+  color: var(--bonobo-color-violet-4);
+  background: color-mix(in srgb, var(--bonobo-color-violet-9) 20%, transparent);
+  border-color: color-mix(in srgb, var(--bonobo-color-violet-6) 40%, var(--bonobo-color-border));
+}

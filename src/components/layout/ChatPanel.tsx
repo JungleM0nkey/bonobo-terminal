@@ -90,6 +90,10 @@ export function ChatPanel() {
         dynamicWarning: toolCall.dynamicWarning,
         chainContext: toolCall.chainContext,
         allowApproveAllRemaining: toolCall.allowApproveAllRemaining,
+        // Human-friendly tool label from JSON catalog (P2 §4.7.1) — drives
+        // displayLabel() in ChatMessage's approval card. Without this passthrough
+        // the entire title-rendering feature is silently dead at runtime.
+        displayName: toolCall.displayName,
       },
       onApprove: approve,
       onDeny: deny,

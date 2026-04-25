@@ -1,5 +1,5 @@
 import { registerTool } from "../../services/tools/toolExecutor.js";
-import { runAsUser } from "../../services/tools/runAsUser.js";
+import { runShell } from "../../services/tools/runAsUser.js";
 import { ptyManager } from "../../services/ptyManager.js";
 import { truncateContent } from "../../services/chat/contextManager.js";
 import { getErrorMessage } from "../../utils/errorMessage.js";
@@ -57,7 +57,7 @@ async function runScriptMode(
 
   let result;
   try {
-    result = await runAsUser(fullScript, { cwd: context.cwd, timeout: timeoutMs });
+    result = await runShell(fullScript, { cwd: context.cwd, timeout: timeoutMs });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     ptyManager.writeOutput(context.convId, `\r\n${RED}[error: ${msg}]${RESET}\r\n${DIM}──────────────────────────${RESET}\r\n`);
@@ -113,7 +113,10 @@ async function runCommandsMode(
     }
 
     try {
-      const result = await runAsUser(command, { cwd: context.cwd, timeout: PER_COMMAND_TIMEOUT_MS });
+      // Per-command auto-pick: non-sudo commands sandbox; sudo commands
+      // bypass to runAsUser. CLAUDE.md says commands-mode has "no sudo
+      // support" but the auto-picker handles it gracefully if it appears.
+      const result = await runShell(command, { cwd: context.cwd, timeout: PER_COMMAND_TIMEOUT_MS });
 
       // Mirror to terminal panel
       const lines: string[] = [];

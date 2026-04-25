@@ -1,7 +1,32 @@
+import {
+  buildExecBwrapArgs,
+  buildSystemdRunPrefixExec,
+  EXEC_PROFILE_DEFAULTS,
+  isSandboxAvailable,
+  type ExecProfileLimits,
+} from "../../config/sandboxPolicy.js";
+import { createLogger } from "../../utils/logger.js";
+
+const log = createLogger("runAsUser");
+
 export interface SandboxResult {
   stdout: string;
   stderr: string;
   exitCode: number;
+}
+
+export interface RunOpts {
+  cwd: string;
+  timeout?: number;
+  stdin?: string;
+  onStdout?: (line: string) => void;
+}
+
+export interface RunSandboxedOpts extends RunOpts {
+  /** Network access inside the sandbox. Default true. */
+  network?: boolean;
+  /** Override cgroup limits. Defaults to EXEC_PROFILE_DEFAULTS. */
+  limits?: ExecProfileLimits;
 }
 
 const MAX_OUTPUT = 1024 * 1024; // 1MB
@@ -89,20 +114,21 @@ export function looksLikeSudo(command: string): boolean {
 }
 
 /**
- * Direct (unsandboxed) command execution.
+ * Internal core — spawn argv with timeout + output-cap + process-tree kill.
+ * Both runAsUser (unsandboxed) and runAsUserSandboxed (bwrap) wrap this.
  *
- * Used directly only when sudo is required (cap-drop incompatible) or bwrap is unavailable.
- * Otherwise prefer `runShell()`, which auto-picks between this path and `runAsUserSandboxed`.
- *
- * The approval flow in toolExecutor.ts is the safety gate for both paths.
+ * NOTE: cwd is honoured for the `Bun.spawn` host-side cwd. For the
+ * sandboxed path, bwrap's `--chdir` controls the in-sandbox cwd; the
+ * host-side cwd just decides where bwrap is *launched* from, which is
+ * harmless when binds are absolute paths.
  */
-export async function runAsUser(
-  command: string,
-  opts: { cwd: string; timeout?: number; stdin?: string; onStdout?: (line: string) => void }
+async function executeWithLimits(
+  argv: string[],
+  opts: RunOpts,
 ): Promise<SandboxResult> {
   const timeoutMs = opts.timeout ?? 30000;
 
-  const proc = Bun.spawn(["bash", "-c", command], {
+  const proc = Bun.spawn(argv, {
     cwd: opts.cwd,
     stdin: opts.stdin !== undefined ? "pipe" : "ignore",
     stdout: "pipe",
@@ -160,4 +186,81 @@ export async function runAsUser(
     stderr: timedOut && !stderr ? "[command timed out]" : stderr,
     exitCode,
   };
+}
+
+/**
+ * Direct (unsandboxed) command execution.
+ *
+ * Used directly only when sudo is required (cap-drop incompatible) or bwrap is unavailable.
+ * Otherwise prefer `runShell()`, which auto-picks between this path and `runAsUserSandboxed`.
+ *
+ * The approval flow in toolExecutor.ts is the safety gate for both paths.
+ */
+export async function runAsUser(command: string, opts: RunOpts): Promise<SandboxResult> {
+  return executeWithLimits(["bash", "-c", command], opts);
+}
+
+/**
+ * Sandboxed command execution via bwrap exec_profile + (when available)
+ * systemd-run cgroup scope (MemoryHigh, CPUQuota, TasksMax).
+ *
+ * Throws when bwrap is unavailable — caller (runShell) is responsible for
+ * the fallback policy.
+ */
+export async function runAsUserSandboxed(
+  command: string,
+  opts: RunSandboxedOpts,
+): Promise<SandboxResult> {
+  if (!isSandboxAvailable()) {
+    throw new Error("runAsUserSandboxed called but bwrap is unavailable; use runAsUser as the fallback");
+  }
+
+  const limits = opts.limits ?? EXEC_PROFILE_DEFAULTS;
+  const cgroupPrefix = buildSystemdRunPrefixExec(limits);
+  const bwrapArgs = buildExecBwrapArgs({ cwd: opts.cwd, network: opts.network });
+
+  const argv = [
+    ...cgroupPrefix,
+    "bwrap",
+    ...bwrapArgs,
+    "--",
+    "/bin/bash", "-c", command,
+  ];
+
+  return executeWithLimits(argv, opts);
+}
+
+let routeLogged = false;
+
+/**
+ * Auto-picker between sandboxed and unsandboxed execution.
+ *
+ * Routes through `runAsUserSandboxed` (bwrap exec_profile) by default.
+ * Falls back to `runAsUser` when:
+ *  - the command invokes sudo (cap-drop incompatible), or
+ *  - bwrap is unavailable on this host (probe failed at startup).
+ *
+ * Emits a one-time info log on first sandbox-routed call so operators
+ * see the new behaviour kicked in.
+ */
+export async function runShell(command: string, opts: RunSandboxedOpts): Promise<SandboxResult> {
+  const sudo = looksLikeSudo(command);
+  const sandbox = isSandboxAvailable();
+
+  if (sudo) {
+    if (sandbox) {
+      log.debug(`runShell: sudo detected, bypassing sandbox: ${command.slice(0, 60)}`);
+    }
+    return runAsUser(command, opts);
+  }
+
+  if (!sandbox) {
+    return runAsUser(command, opts);
+  }
+
+  if (!routeLogged) {
+    routeLogged = true;
+    log.info("runShell: routing exec-tier commands through bwrap exec_profile (cgroup limits applied)");
+  }
+  return runAsUserSandboxed(command, opts);
 }

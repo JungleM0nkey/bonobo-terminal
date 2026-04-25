@@ -1,5 +1,6 @@
 import type { RiskTier } from "../../types/index.js";
 import { isOcliReadOnlyActive } from "./cliToolLayer.js";
+import { lookupMcpAnnotationTier } from "../mcp/mcpAnnotationTier.js";
 
 /** Curl flags that indicate data mutation — reject auto-approval if any are present */
 const CURL_WRITE_FLAGS = /(?:\s-[a-zA-Z]*[XdFToO]\b|\s--(?:request|data(?:-\w+)?|form|upload-file|output)\b)/;
@@ -48,7 +49,7 @@ export const RISK_TIERS: Record<string, RiskTier> = {
   ssh_tunnel: "execute",
   download_file: "execute",
   download_media: "execute",
-  generate_video: "read",
+  generate_video: "execute",
   run_code: "execute",
   find_tool: "read",
   call_tool: "execute",
@@ -158,12 +159,25 @@ export const DESTRUCTIVE_PATTERNS = [
  * Get the risk tier for a given tool name.
  * For exec_command, checks if the command is safe (downgrade to read)
  * or destructive (escalate to destructive).
+ *
+ * The optional `_annotationLookup` parameter overrides `lookupMcpAnnotationTier`
+ * for unit-test injection only — do NOT pass it in production code.
  */
 export function getRiskTier(
   toolName: string,
-  args?: Record<string, unknown>
+  args?: Record<string, unknown>,
+  _annotationLookup?: (name: string) => RiskTier | undefined,
 ): RiskTier {
-  const baseTier = RISK_TIERS[toolName] ?? MCP_UNKNOWN_DEFAULT_TIER;
+  const annotationLookup = _annotationLookup ?? lookupMcpAnnotationTier;
+  // Priority order (highest first):
+  //   1. Operator's hand-coded RISK_TIERS entry (always wins)
+  //   2. MCP annotation tier (only when server trustAnnotations and the
+  //      annotation has a tier signal — see mcpAnnotationTier semantics)
+  //   3. Platform default MCP_UNKNOWN_DEFAULT_TIER ("execute")
+  const baseTier =
+    RISK_TIERS[toolName] ??
+    annotationLookup(toolName) ??
+    MCP_UNKNOWN_DEFAULT_TIER;
 
   // call_tool: delegate risk to the inner tool (max 1 level, no recursion).
   // Only used by call_tool — skipApproval in executeTool handles the approval gate.
@@ -171,7 +185,7 @@ export function getRiskTier(
     const innerTool = String(args.tool_name);
     if (innerTool === "call_tool") return "execute"; // prevent infinite recursion
     const innerArgs = (args.args as Record<string, unknown>) ?? {};
-    return getRiskTier(innerTool, innerArgs);
+    return getRiskTier(innerTool, innerArgs, _annotationLookup);
   }
 
   // exec_script commands-mode: check each command individually
@@ -232,10 +246,13 @@ export function getRiskTier(
  * MCP_UNKNOWN_DEFAULT_TIER. The function body is the source of truth.
  */
 export function needsApproval(toolName: string, args?: Record<string, unknown>): boolean {
-  // Unknown MCP tools require approval — see MCP_UNKNOWN_DEFAULT_TIER. This
-  // closes the historical fail-open where any newly-discovered mcp_* name
-  // bypassed the prompt entirely.
-  if (toolName.startsWith("mcp_") && !(toolName in RISK_TIERS)) return true;
+  // MCP tools: consult the full priority chain (RISK_TIERS → annotation → default).
+  // A trusted server's readOnlyHint:true resolves to "read" → no prompt.
+  // Anything else falls through to MCP_UNKNOWN_DEFAULT_TIER ("execute") → prompt.
+  if (toolName.startsWith("mcp_")) {
+    const tier = getRiskTier(toolName, args);
+    return tier !== "read";
+  }
   // Unknown built-in tools default to auto-approved (read tier).
   if (!(toolName in RISK_TIERS)) return false;
   const tier = getRiskTier(toolName, args);
