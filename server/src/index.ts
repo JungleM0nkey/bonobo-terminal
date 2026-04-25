@@ -73,6 +73,7 @@ import { loadJson, saveJson } from "./utils/jsonFileStore.js";
 import { USER_DATA_DIR } from "./config/paths.js";
 import { join } from "path";
 import { assertNoToolTierDrift } from "./config/toolDefs/driftAssertion.js";
+import { initKnowledge, shutdownKnowledge } from "./services/knowledge/lifecycle.js";
 
 const log = createLogger("server");
 
@@ -272,6 +273,14 @@ if (skipDriftCheck) {
   }
 }
 
+// Initialize knowledge subsystem (embedding + vector store + memory store).
+// Failure here is non-fatal — Qdrant being down should not prevent boot.
+try {
+  await initKnowledge();
+} catch (err) {
+  log.warn(`Knowledge subsystem init failed (Qdrant likely unreachable): ${(err as Error).message}`);
+}
+
 const server = Bun.serve<WSData>({
   port,
   idleTimeout: 255, // seconds; Bun default is 10s which kills SSE streams during slow LLM TTFT
@@ -415,6 +424,7 @@ async function shutdown() {
     await Promise.allSettled([
       sshManager.disconnectAll(),
       mcpClient.disconnectAll(),
+      shutdownKnowledge(),
     ]);
   } catch (err) {
     log.error(`Error during shutdown: ${err}`);

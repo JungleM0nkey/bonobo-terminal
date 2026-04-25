@@ -9,7 +9,7 @@ registerTool("search_memory", async (args, _context) => {
 
   const limit = args.limit ? Number(args.limit) : 10;
 
-  const results = await memoryService.search(query, limit);
+  const results = await memoryService.search(query, limit, { types: ["fact"] });
 
   if (results.length === 0) {
     return "No matching memories found.";

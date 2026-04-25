@@ -6,30 +6,58 @@
  * service. `initKnowledge()` is called once from server/src/index.ts at startup;
  * `shutdownKnowledge()` from the SIGTERM/SIGINT handler. Tests use the
  * setForTesting / reset helpers.
- *
- * Concrete clients (qdrantStore, ollamaEmbeddings, memoryStore) are wired here
- * in subsequent phases. Until then this file holds the registry shape and the
- * test seams; getX() throws "init not called" until the wiring lands in Phase E.
  */
 
 import type { EmbeddingProvider } from "./ports/EmbeddingProvider.js";
 import type { VectorStore } from "./ports/VectorStore.js";
+import { OllamaEmbeddings } from "./clients/ollamaEmbeddings.js";
+import { QdrantStore } from "./clients/qdrantStore.js";
+import { backfillTypeField } from "./clients/qdrantBackfill.js";
+import { MemoryStore } from "./memory/memoryStore.js";
+import { createLogger } from "../../utils/logger.js";
+
+const log = createLogger("knowledge:lifecycle");
 
 let _embeddingProvider: EmbeddingProvider | null = null;
 let _vectorStore: VectorStore | null = null;
+let _memoryStore: MemoryStore | null = null;
 let _initialized = false;
+let _initPromise: Promise<void> | null = null;
 
 export async function initKnowledge(): Promise<void> {
   if (_initialized) return;
-  // Wiring lands in Phase E. Until then: skeleton only.
-  _initialized = true;
+  if (_initPromise) return _initPromise;
+  _initPromise = (async () => {
+    try {
+      _embeddingProvider = new OllamaEmbeddings();
+      const qdrant = new QdrantStore();
+      await qdrant.ensureCollection();
+      try {
+        const stats = await backfillTypeField(qdrant.client, qdrant.collectionName);
+        if (stats.updated > 0 || stats.failed > 0) {
+          log.info(`Qdrant backfill: scanned=${stats.scanned}, updated=${stats.updated}, skipped=${stats.skipped}, failed=${stats.failed}`);
+        } else {
+          log.debug(`Qdrant backfill: no-op (scanned=${stats.scanned})`);
+        }
+      } catch (err) {
+        log.warn(`Qdrant backfill failed (non-fatal): ${(err as Error).message}`);
+      }
+      _vectorStore = qdrant;
+      _memoryStore = new MemoryStore({ embeddings: _embeddingProvider, vectorStore: _vectorStore });
+      _initialized = true;
+      log.info("Knowledge subsystem initialized");
+    } finally {
+      _initPromise = null;
+    }
+  })();
+  return _initPromise;
 }
 
 export async function shutdownKnowledge(): Promise<void> {
   if (!_initialized) return;
-  // Teardown lands in Phase E.
   _embeddingProvider = null;
   _vectorStore = null;
+  _memoryStore = null;
   _initialized = false;
 }
 
@@ -47,19 +75,32 @@ export function getVectorStore(): VectorStore {
   return _vectorStore;
 }
 
+export function getMemoryStore(): MemoryStore {
+  if (!_memoryStore) {
+    throw new Error("Knowledge: memory store not initialized — call initKnowledge() first");
+  }
+  return _memoryStore;
+}
+
 // Test seams.
 export function setEmbeddingProviderForTesting(p: EmbeddingProvider | null): void {
   _embeddingProvider = p;
-  _initialized = p !== null || _vectorStore !== null;
+  // Do NOT touch _initialized — only initKnowledge/shutdownKnowledge/resetKnowledgeForTesting own it.
 }
 
 export function setVectorStoreForTesting(s: VectorStore | null): void {
   _vectorStore = s;
-  _initialized = s !== null || _embeddingProvider !== null;
+  // Do NOT touch _initialized.
+}
+
+export function setMemoryStoreForTesting(m: MemoryStore | null): void {
+  _memoryStore = m;
+  // Do NOT touch _initialized.
 }
 
 export function resetKnowledgeForTesting(): void {
   _embeddingProvider = null;
   _vectorStore = null;
+  _memoryStore = null;
   _initialized = false;
 }

@@ -59,8 +59,11 @@ export async function archiveConversation(
     await memoryService.save({
       content,
       metadata: {
+        type: "conversationArchive",
         source: "conversation",
         conversationId,
+        messageRange: [0, 0] as [number, number],
+        archivedAt: Date.now(),
         tags: ["session-archive", "auto-archived", ...(summary ? ["summarized"] : [])],
         timestamp: new Date().toISOString(),
       },
