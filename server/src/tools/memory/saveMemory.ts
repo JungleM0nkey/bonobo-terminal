@@ -37,7 +37,7 @@ registerTool("save_memory", async (args, context) => {
     let replacedId: string | null = null;
     let originalTimestamp: string | undefined;
     try {
-      const existing = await memoryService.search(content, 3);
+      const existing = await memoryService.search(content, 3, { types: ["fact"] });
       const match = existing.find((m) => m.score >= REPLACE_THRESHOLD);
       if (match) {
         originalTimestamp = (match.metadata?.timestamp ?? match.metadata?.createdAt) as string | undefined;

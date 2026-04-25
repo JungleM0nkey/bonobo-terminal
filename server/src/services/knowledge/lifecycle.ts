@@ -12,6 +12,7 @@ import type { EmbeddingProvider } from "./ports/EmbeddingProvider.js";
 import type { VectorStore } from "./ports/VectorStore.js";
 import { OllamaEmbeddings } from "./clients/ollamaEmbeddings.js";
 import { QdrantStore } from "./clients/qdrantStore.js";
+import { backfillTypeField } from "./clients/qdrantBackfill.js";
 import { MemoryStore } from "./memory/memoryStore.js";
 import { createLogger } from "../../utils/logger.js";
 
@@ -31,6 +32,16 @@ export async function initKnowledge(): Promise<void> {
       _embeddingProvider = new OllamaEmbeddings();
       const qdrant = new QdrantStore();
       await qdrant.ensureCollection();
+      try {
+        const stats = await backfillTypeField(qdrant.client, qdrant.collectionName);
+        if (stats.updated > 0 || stats.failed > 0) {
+          log.info(`Qdrant backfill: scanned=${stats.scanned}, updated=${stats.updated}, skipped=${stats.skipped}, failed=${stats.failed}`);
+        } else {
+          log.debug(`Qdrant backfill: no-op (scanned=${stats.scanned})`);
+        }
+      } catch (err) {
+        log.warn(`Qdrant backfill failed (non-fatal): ${(err as Error).message}`);
+      }
       _vectorStore = qdrant;
       _memoryStore = new MemoryStore({ embeddings: _embeddingProvider, vectorStore: _vectorStore });
       _initialized = true;

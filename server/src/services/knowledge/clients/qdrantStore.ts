@@ -88,7 +88,7 @@ export interface QdrantStoreConfig {
  * module-level mocking while keeping the public API clean.
  */
 export class QdrantStore implements VectorStore {
-  private readonly qdrant: QdrantClient;
+  public readonly client: QdrantClient;
   readonly collectionName: string;
   private readonly vectorSize: number;
   private readonly timeoutMs: number;
@@ -102,7 +102,7 @@ export class QdrantStore implements VectorStore {
     this.vectorSize = config.vectorSize ?? DEFAULT_VECTOR_SIZE;
     this.timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
-    this.qdrant =
+    this.client =
       client ??
       new QdrantClient({ url: this.url, timeout: this.timeoutMs });
   }
@@ -120,13 +120,13 @@ export class QdrantStore implements VectorStore {
    *  - `tags`  (legacy — used by listMemoriesOnly until Plan 3 retires it)
    */
   async ensureCollection(): Promise<void> {
-    const collections = await this.qdrant.getCollections();
+    const collections = await this.client.getCollections();
     const exists = collections.collections.some(
       (c) => c.name === this.collectionName,
     );
 
     if (!exists) {
-      await this.qdrant.createCollection(this.collectionName, {
+      await this.client.createCollection(this.collectionName, {
         vectors: { size: this.vectorSize, distance: "Cosine" },
       });
       log.info(
@@ -140,11 +140,11 @@ export class QdrantStore implements VectorStore {
   /** @private */
   private async ensurePayloadIndexes(): Promise<void> {
     const results = await Promise.allSettled([
-      this.qdrant.createPayloadIndex(this.collectionName, {
+      this.client.createPayloadIndex(this.collectionName, {
         field_name: "type",
         field_schema: "keyword",
       }),
-      this.qdrant.createPayloadIndex(this.collectionName, {
+      this.client.createPayloadIndex(this.collectionName, {
         field_name: "tags",
         field_schema: "keyword",
       }),
@@ -164,7 +164,7 @@ export class QdrantStore implements VectorStore {
   async upsert(record: MemoryRecord, vector: number[]): Promise<void> {
     const { id, text, timestamp, metadata } = record;
     try {
-      await this.qdrant.upsert(this.collectionName, {
+      await this.client.upsert(this.collectionName, {
         wait: true,
         points: [
           {
@@ -191,7 +191,7 @@ export class QdrantStore implements VectorStore {
     if (items.length === 0) return [];
 
     try {
-      await this.qdrant.upsert(this.collectionName, {
+      await this.client.upsert(this.collectionName, {
         wait: true,
         points: items.map(({ record, vector }) => ({
           id: record.id,
@@ -220,7 +220,7 @@ export class QdrantStore implements VectorStore {
 
     let results: Awaited<ReturnType<QdrantClient["search"]>>;
     try {
-      results = await this.qdrant.search(this.collectionName, {
+      results = await this.client.search(this.collectionName, {
         vector,
         limit: options.limit,
         with_payload: true,
@@ -252,7 +252,7 @@ export class QdrantStore implements VectorStore {
 
     let points: Awaited<ReturnType<QdrantClient["retrieve"]>>;
     try {
-      points = await this.qdrant.retrieve(this.collectionName, {
+      points = await this.client.retrieve(this.collectionName, {
         ids,
         with_payload: true,
       });
@@ -295,7 +295,7 @@ export class QdrantStore implements VectorStore {
     do {
       let result: Awaited<ReturnType<QdrantClient["scroll"]>>;
       try {
-        result = await this.qdrant.scroll(this.collectionName, {
+        result = await this.client.scroll(this.collectionName, {
           limit: PAGE_SIZE,
           with_payload: true,
           ...(qdrantFilter ? { filter: qdrantFilter } : {}),
@@ -344,7 +344,7 @@ export class QdrantStore implements VectorStore {
     if (ids.length === 0) return;
 
     try {
-      await this.qdrant.delete(this.collectionName, {
+      await this.client.delete(this.collectionName, {
         wait: true,
         points: ids,
       });
@@ -364,7 +364,7 @@ export class QdrantStore implements VectorStore {
     }
 
     try {
-      await this.qdrant.delete(this.collectionName, {
+      await this.client.delete(this.collectionName, {
         wait: true,
         filter: qdrantFilter,
       });
@@ -386,7 +386,7 @@ export class QdrantStore implements VectorStore {
    */
   async stats(): Promise<CollectionStats | null> {
     try {
-      const info = await this.qdrant.getCollection(this.collectionName);
+      const info = await this.client.getCollection(this.collectionName);
       const vectors = info.config?.params?.vectors;
       // The vectors config may be a VectorParams object (single unnamed vector)
       // or a map. We treat it as a single-vector collection (which it always is
@@ -420,7 +420,7 @@ export class QdrantStore implements VectorStore {
 
   async isAvailable(): Promise<boolean> {
     try {
-      await this.qdrant.getCollections();
+      await this.client.getCollections();
       return true;
     } catch {
       return false;
