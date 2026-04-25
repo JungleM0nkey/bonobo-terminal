@@ -1,5 +1,7 @@
 # Phase 2 — SmolVM backend for `run_code` (full migration, with revert-path)
 
+> **Status (2026-04-25):** Phases A–D shipped via [PR #22](http://192.168.20.2:3032/m0nkey/bonobo-terminal/pulls/22) (merge commit `8a664d1`). Phase E observation window is **OPEN** — see [`docs/sandbox-smolvm-observations.md`](../../sandbox-smolvm-observations.md) for the live log + decision checklist. Earliest decision date: **2026-05-09**. Implementation deviations from this plan are noted inline below in **(reality)** callouts.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: `superpowers:subagent-driven-development` (recommended) or `superpowers:executing-plans`. Steps use checkbox (`- [ ]`) syntax.
 
 **Goal:** Replace `bwrap` with **SmolVM** as the default backend for the `run_code` tool. Keep `bwrap` available as a transparent fallback for hosts where SmolVM isn't installed or its probe fails. Ship, use in real work for a defined observation window, then either finalise SmolVM (and retire the `bwrap` backend from `run_code`) or revert cleanly.
