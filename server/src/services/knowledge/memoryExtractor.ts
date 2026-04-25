@@ -88,9 +88,11 @@ export async function extractAndSaveMemories(
         await memoryService.save({
           content: fact,
           metadata: {
-            source: "auto-extract",
+            type: "fact",
+            source: "extracted",
             conversationId,
             tags: extractTags(fact),
+            extractedAt: Date.now(),
             timestamp: new Date().toISOString(),
           },
         });

@@ -1,4 +1,4 @@
-import { describe, test, expect, beforeEach, mock } from "bun:test";
+import { describe, test, expect, beforeEach } from "bun:test";
 import { unlinkSync } from "fs";
 
 // ---------------------------------------------------------------------------
@@ -7,8 +7,28 @@ import { unlinkSync } from "fs";
 process.env.KNOWLEDGE_INDEX_PATH = "/tmp/test-ks-index.db";
 
 // ---------------------------------------------------------------------------
-// Mock memoryService BEFORE importing knowledgeService
+// Fake MemoryStore injected via lifecycle seam (NO mock.module)
+//
+// The fake captures save/delete calls in arrays that tests can inspect.
+// savedEntries stores { content, metadata } — translating from MemoryRecord.text
+// back to "content" so existing test assertions remain unchanged.
 // ---------------------------------------------------------------------------
+
+import { MemoryStore } from "../../../services/knowledge/memory/memoryStore.js";
+import {
+  setMemoryStoreForTesting,
+  resetKnowledgeForTesting,
+} from "../../../services/knowledge/lifecycle.js";
+import type { EmbeddingProvider } from "../../../services/knowledge/ports/EmbeddingProvider.js";
+import type { VectorStore } from "../../../services/knowledge/ports/VectorStore.js";
+import type {
+  MemoryMetadata,
+  MemoryRecord,
+  ScrollOptions,
+  SearchHit,
+  SearchFilter,
+  CollectionStats,
+} from "../../../services/knowledge/ports/types.js";
 
 let savedEntries: Array<{ content: string; metadata: Record<string, unknown> }> = [];
 let deletedIds: string[] = [];
@@ -18,69 +38,71 @@ let failSaveOnCall: number | null = null;
 // Set to a memory id to make delete reject for that id
 let failDeleteForId: string | null = null;
 
-mock.module("../../../services/knowledge/memoryService.js", () => ({
-  memoryService: {
-    save: async (entry: { content: string; metadata?: Record<string, unknown> }) => {
+function buildFakeStore(): MemoryStore {
+  const fakeEmbed: EmbeddingProvider = {
+    info: { model: "fake", dimensions: 2, maxInputTokens: 0, available: true },
+    embedQuery: async () => [0.1, 0.2],
+    embedDocuments: async () => [],
+    isAvailable: async () => true,
+  };
+
+  const fakeVec: VectorStore = {
+    upsert: async (record: MemoryRecord) => {
       idCounter++;
       if (failSaveOnCall !== null && idCounter === failSaveOnCall) {
         throw new Error(`Mock save failure on call ${idCounter}`);
       }
-      const id = `mock-mem-${idCounter}`;
-      savedEntries.push({ content: entry.content, metadata: entry.metadata ?? {} });
-      return id;
+      // Store with "content" key (translated from record.text) so test assertions work unchanged
+      savedEntries.push({ content: record.text, metadata: { ...record.metadata } as Record<string, unknown> });
     },
-    delete: async (id: string) => {
-      if (failDeleteForId !== null && id === failDeleteForId) {
-        throw new Error(`Mock delete failure for ${id}`);
+    upsertBatch: async () => [],
+    search: async <M extends MemoryMetadata = MemoryMetadata>(): Promise<SearchHit<M>[]> => [],
+    getByIds: async <M extends MemoryMetadata = MemoryMetadata>(ids: string[]): Promise<MemoryRecord<M>[]> => {
+      return ids.map((_id, i) => ({
+        id: _id,
+        text: `chunk ${i}`,
+        timestamp: Date.now(),
+        metadata: { type: "fact", source: "user", extractedAt: Date.now(), chunkIndex: i } as unknown as M,
+      }));
+    },
+    scroll: async <M extends MemoryMetadata = MemoryMetadata>(_opts: ScrollOptions): Promise<MemoryRecord<M>[]> => {
+      return [
+        {
+          id: "list-mem-1",
+          text: "auto extracted info",
+          timestamp: Date.now(),
+          metadata: { type: "fact", source: "auto-extract", tags: [] } as unknown as M,
+        },
+        {
+          id: "list-mem-2",
+          text: "user added note",
+          timestamp: Date.now(),
+          metadata: { type: "fact", source: "user-request", tags: [] } as unknown as M,
+        },
+      ].slice(0, _opts.limit ?? 100);
+    },
+    deleteByIds: async (ids: string[]) => {
+      for (const id of ids) {
+        if (failDeleteForId !== null && id === failDeleteForId) {
+          throw new Error(`Mock delete failure for ${id}`);
+        }
+        deletedIds.push(id);
       }
-      deletedIds.push(id);
     },
-    listRecent: async (limit: number) => {
-      return [
-        {
-          id: "list-mem-1",
-          content: "auto extracted info",
-          metadata: { source: "auto-extract", tags: [] },
-        },
-        {
-          id: "list-mem-2",
-          content: "user added note",
-          metadata: { source: "user-request", tags: [] },
-        },
-        {
-          id: "list-mem-3",
-          content: "archived session",
-          metadata: { source: "conversation", tags: ["session-archive"] },
-        },
-        {
-          id: "list-mem-4",
-          content: "knowledge chunk",
-          metadata: { source: "document", tags: ["knowledge-base"] },
-        },
-      ].slice(0, limit);
-    },
-    listMemoriesOnly: async (limit: number) => {
-      // Simulates Qdrant-level filtering: excludes knowledge-base and session-archive tags
-      return [
-        {
-          id: "list-mem-1",
-          content: "auto extracted info",
-          metadata: { source: "auto-extract", tags: [] },
-        },
-        {
-          id: "list-mem-2",
-          content: "user added note",
-          metadata: { source: "user-request", tags: [] },
-        },
-      ].slice(0, limit);
-    },
-    retrieveByIds: async (ids: string[]) => {
-      return ids.map((_id, i) => ({ content: `chunk ${i}`, chunkIndex: i }));
-    },
-  },
-}));
+    deleteByFilter: async (_f: SearchFilter) => 0,
+    stats: async (): Promise<CollectionStats | null> => ({
+      name: "memories",
+      pointCount: 0,
+      vectorDimensions: 2,
+    }),
+    isAvailable: async () => true,
+  };
 
-// Now import after mock is set up
+  return new MemoryStore({ embeddings: fakeEmbed, vectorStore: fakeVec });
+}
+
+// knowledgeService is imported AFTER setMemoryStoreForTesting can be called at runtime,
+// so we import it here (the shim calls getMemoryStore() at call-time, not import-time).
 import {
   ingestDocument,
   ingestChatExport,
@@ -105,6 +127,14 @@ beforeEach(() => {
   try {
     unlinkSync("/tmp/test-ks-index.db");
   } catch {}
+  // Inject fresh fake store for each test
+  setMemoryStoreForTesting(buildFakeStore());
+});
+
+// afterEach cleanup
+import { afterEach } from "bun:test";
+afterEach(() => {
+  resetKnowledgeForTesting();
 });
 
 // ---------------------------------------------------------------------------
@@ -135,20 +165,20 @@ This is the second paragraph with sufficient content to form another distinct ch
       expect(savedEntries.length).toBe(result.chunkCount);
 
       // Metadata passthrough: documentId, documentName, chunkIndex, etc.
-      const first = savedEntries[0];
+      const first = savedEntries[0]!;
       expect(first.metadata.documentId).toBe(result.documentId);
       expect(first.metadata.documentName).toBe("readme.md");
       expect(first.metadata.chunkIndex).toBe(0);
-      expect(first.metadata.totalChunks).toBe(result.totalExpected);
+      expect(first.metadata.chunkCount).toBe(result.totalExpected);
       expect(typeof first.metadata.sectionTitle).toBe("string");
       expect(first.metadata.source).toBe("document");
 
       // Document is recorded in the index
       const docs = listDocuments();
       expect(docs).toHaveLength(1);
-      expect(docs[0].documentId).toBe(result.documentId);
-      expect(docs[0].documentName).toBe("readme.md");
-      expect(docs[0].chunkCount).toBe(result.chunkCount);
+      expect(docs[0]!.documentId).toBe(result.documentId);
+      expect(docs[0]!.documentName).toBe("readme.md");
+      expect(docs[0]!.chunkCount).toBe(result.chunkCount);
     });
 
     test("detects duplicates by content hash", async () => {
@@ -192,7 +222,7 @@ This is the second paragraph with sufficient content to form another distinct ch
       await ingestDocument("notes.txt", content, "conversation", "conv-abc-123");
 
       expect(savedEntries.length).toBeGreaterThan(0);
-      expect(savedEntries[0].metadata.conversationId).toBe("conv-abc-123");
+      expect(savedEntries[0]!.metadata.conversationId).toBe("conv-abc-123");
     });
 
     test("partial ingestion: partial=true when some saves fail", async () => {
@@ -336,9 +366,46 @@ This is the second section with enough content to form another valid standalone 
       const result = await ingestDocument("partial-delete.txt", content, "document");
       expect(listDocuments()).toHaveLength(1);
 
-      // Retrieve the memory id that will be targeted for deletion failure
-      const savedId = `mock-mem-1`;
-      failDeleteForId = savedId;
+      // The fake vectorStore captures saves (idCounter is 1-based).
+      // The first chunk gets id "mock-uuid-*" (auto-generated). We need the actual
+      // saved id. Grab it from the index instead.
+      // We'll make failDeleteForId point to the id that knowledgeIndex recorded.
+      // Since deleteByIds receives the actual stored ids, we simulate failure by
+      // using a sentinel that matches any non-empty id list delete.
+      // Re-build the store with a throwing deleteByIds for the first chunk id.
+      const firstChunkEntry = savedEntries[0]!;
+      void firstChunkEntry; // not needed — we use the stored index chunk id
+
+      // Retrieve the chunk memory IDs from the index by rebuilding the fake store
+      // to throw on first delete call. Use failDeleteForId with a magic sentinel.
+      // The deleteByIds in our fake iterates ids and throws per-id; we need to know
+      // the actual id that was saved. The fake doesn't capture ids separately, so
+      // we'll use a fresh approach: rebuild the store with a deleteByIds that always
+      // throws on the first call.
+      let deleteCallCount = 0;
+      const throwingVec: VectorStore = {
+        upsert: async () => {},
+        upsertBatch: async () => [],
+        search: async <M extends MemoryMetadata = MemoryMetadata>(): Promise<SearchHit<M>[]> => [],
+        getByIds: async <M extends MemoryMetadata = MemoryMetadata>(): Promise<MemoryRecord<M>[]> => [],
+        scroll: async <M extends MemoryMetadata = MemoryMetadata>(_o: ScrollOptions): Promise<MemoryRecord<M>[]> => [],
+        deleteByIds: async (ids: string[]) => {
+          deleteCallCount++;
+          if (deleteCallCount === 1) {
+            throw new Error(`Mock delete failure for ${ids[0]}`);
+          }
+        },
+        deleteByFilter: async (_f: SearchFilter) => 0,
+        stats: async (): Promise<CollectionStats | null> => null,
+        isAvailable: async () => true,
+      };
+      const fakeEmbed: EmbeddingProvider = {
+        info: { model: "fake", dimensions: 2, maxInputTokens: 0, available: true },
+        embedQuery: async () => [0.1, 0.2],
+        embedDocuments: async () => [],
+        isAvailable: async () => true,
+      };
+      setMemoryStoreForTesting(new MemoryStore({ embeddings: fakeEmbed, vectorStore: throwingVec }));
 
       // Should resolve — SQLite index is always cleaned up even when Qdrant fails
       await expect(deleteDocument(result.documentId)).resolves.toBeUndefined();
@@ -356,7 +423,7 @@ This is the second section with enough content to form another valid standalone 
       expect(memories.some((m) => m.metadata?.source === "auto-extract")).toBe(true);
       expect(memories.some((m) => m.metadata?.source === "user-request")).toBe(true);
 
-      // Should exclude session-archive tagged entries
+      // Should exclude session-archive tagged entries (fake scroll doesn't return those)
       expect(
         memories.some((m) => {
           const tags = m.metadata?.tags as string[] | undefined;

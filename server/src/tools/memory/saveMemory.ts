@@ -29,7 +29,8 @@ registerTool("save_memory", async (args, context) => {
   const tags = Array.isArray(args.tags)
     ? args.tags.map((t) => String(t))
     : undefined;
-  const source = optStr(args, "source");
+  // source arg is accepted for backward compat but type is always "fact" with source="user"
+  void optStr(args, "source");
 
   // Queue behind any in-flight save to prevent dedup race
   const result = saveLock.then(async () => {
@@ -52,9 +53,11 @@ registerTool("save_memory", async (args, context) => {
     const id = await memoryService.save({
       content,
       metadata: {
-        source,
+        type: "fact",
+        source: "user",
         conversationId: context.convId,
         tags,
+        extractedAt: Date.now(),
         timestamp: originalTimestamp ?? now,
         ...(replacedId ? { updatedAt: now } : {}),
       },

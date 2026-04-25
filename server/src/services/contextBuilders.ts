@@ -110,12 +110,7 @@ export async function buildMemoryContextSection(
   try {
     // Exclude KB document chunks and session archives from auto-injection —
     // those are only retrieved intentionally via search_knowledge / search_memory tools.
-    const memories = await memoryService.search(message, 5, {
-      must_not: [
-        { key: "tags", match: { value: "knowledge-base" } },
-        { key: "tags", match: { value: "session-archive" } },
-      ],
-    });
+    const memories = await memoryService.search(message, 5, { types: ["fact"] });
     if (memories.length === 0) return undefined;
 
     const relevant = memories.filter((m) => m.score > 0.3);

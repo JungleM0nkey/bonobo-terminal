@@ -1,83 +1,219 @@
-import { describe, it, expect } from "bun:test";
-import { MemoryService } from "../../../services/knowledge/memoryService.js";
-import type { MemoryEntry } from "../../../services/knowledge/memoryService.js";
-
 /**
- * MemoryService tests — validates the Qdrant-backed interface contract.
+ * memoryService (shim) tests.
  *
- * Tests check type contracts, graceful degradation, and interface shape.
- * Integration tests against live Qdrant are run only when QDRANT_URL is
- * reachable (skipped in CI environments without Qdrant).
+ * The old MemoryService constructor is gone — tests now inject a fake MemoryStore
+ * via setMemoryStoreForTesting() and verify that the shim correctly translates
+ * between legacy {content, metadata} shapes and the new MemoryRecord / SearchHit shapes.
  */
 
-describe("MemoryService", () => {
-  describe("interface contract", () => {
-    it("exports MemoryService class with expected methods", () => {
-      const svc = new MemoryService();
-      expect(typeof svc.save).toBe("function");
-      expect(typeof svc.search).toBe("function");
-      expect(typeof svc.delete).toBe("function");
-      expect(typeof svc.listRecent).toBe("function");
-      expect(typeof svc.isAvailable).toBe("function");
+import { describe, it, expect, beforeEach, afterEach, mock } from "bun:test";
+import { memoryService, MemoryService } from "../../../services/knowledge/memoryService.js";
+import { MemoryStore } from "../../../services/knowledge/memory/memoryStore.js";
+import {
+  setMemoryStoreForTesting,
+  resetKnowledgeForTesting,
+} from "../../../services/knowledge/lifecycle.js";
+import type { EmbeddingProvider } from "../../../services/knowledge/ports/EmbeddingProvider.js";
+import type { VectorStore } from "../../../services/knowledge/ports/VectorStore.js";
+import type {
+  CollectionStats,
+  MemoryMetadata,
+  MemoryRecord,
+  ScrollOptions,
+  SearchHit,
+  SearchFilter,
+} from "../../../services/knowledge/ports/types.js";
+
+// ── Minimal fake EmbeddingProvider ────────────────────────────────────────────
+
+function makeFakeEmbeddings(): EmbeddingProvider {
+  return {
+    info: { model: "fake", dimensions: 2, maxInputTokens: 0, available: true },
+    embedQuery: mock(async () => [0.1, 0.2]) as EmbeddingProvider["embedQuery"],
+    embedDocuments: mock(async () => []) as EmbeddingProvider["embedDocuments"],
+    isAvailable: mock(async () => true) as EmbeddingProvider["isAvailable"],
+  };
+}
+
+// ── Fake VectorStore ──────────────────────────────────────────────────────────
+
+function makeFakeVectorStore(overrides: Partial<VectorStore> = {}): VectorStore {
+  const records = new Map<string, MemoryRecord>();
+
+  return {
+    upsert: mock(async (record: MemoryRecord) => { records.set(record.id, record); }) as VectorStore["upsert"],
+    upsertBatch: mock(async () => []) as VectorStore["upsertBatch"],
+    search: mock(async <M extends MemoryMetadata = MemoryMetadata>(): Promise<SearchHit<M>[]> => {
+      return [{
+        id: "hit-1",
+        text: "found result",
+        score: 0.9,
+        timestamp: Date.now(),
+        metadata: { type: "fact", source: "user", extractedAt: Date.now() } as unknown as M,
+      }];
+    }) as VectorStore["search"],
+    getByIds: mock(async <M extends MemoryMetadata = MemoryMetadata>(ids: string[]): Promise<MemoryRecord<M>[]> => {
+      if (ids.length === 0) return [];
+      return ids.map((id) => records.get(id) as MemoryRecord<M>).filter(Boolean);
+    }) as VectorStore["getByIds"],
+    scroll: mock(async <M extends MemoryMetadata = MemoryMetadata>(opts: ScrollOptions): Promise<MemoryRecord<M>[]> => {
+      void opts;
+      return [{
+        id: "scroll-1",
+        text: "scrolled record",
+        timestamp: Date.now(),
+        metadata: { type: "fact", source: "user", extractedAt: Date.now() } as unknown as M,
+      }];
+    }) as VectorStore["scroll"],
+    deleteByIds: mock(async (ids: string[]) => { for (const id of ids) records.delete(id); }) as VectorStore["deleteByIds"],
+    deleteByFilter: mock(async () => 0) as VectorStore["deleteByFilter"],
+    stats: mock(async (): Promise<CollectionStats | null> => ({
+      name: "memories",
+      pointCount: 7,
+      vectorDimensions: 1024,
+      segmentCount: 7,
+      diskUsageBytes: 12345,
+    })) as VectorStore["stats"],
+    isAvailable: mock(async () => true) as VectorStore["isAvailable"],
+    ...overrides,
+  };
+}
+
+function makeStore(vecOverrides: Partial<VectorStore> = {}): MemoryStore {
+  return new MemoryStore({
+    embeddings: makeFakeEmbeddings(),
+    vectorStore: makeFakeVectorStore(vecOverrides),
+  });
+}
+
+// ── Setup / teardown ──────────────────────────────────────────────────────────
+
+beforeEach(() => {
+  setMemoryStoreForTesting(makeStore());
+});
+
+afterEach(() => {
+  resetKnowledgeForTesting();
+});
+
+// ── Tests ─────────────────────────────────────────────────────────────────────
+
+describe("memoryService (shim)", () => {
+
+  describe("save", () => {
+    it("translates legacy {content} to {text} and returns an id", async () => {
+      const id = await memoryService.save({ content: "hello world", metadata: { source: "user" } });
+      expect(typeof id).toBe("string");
+      expect(id.length).toBeGreaterThan(0);
     });
 
-    it("MemoryEntry type allows extra metadata fields", () => {
-      const entry: MemoryEntry = {
-        content: "test",
-        metadata: {
-          source: "document",
-          tags: ["test"],
-          timestamp: new Date().toISOString(),
-          documentId: "custom-field",
-          chunkIndex: 0,
-        },
-      };
-      expect(entry.metadata?.documentId).toBe("custom-field");
+    it("defaults metadata.type to 'fact' when not provided", async () => {
+      // Should not throw even without type
+      const id = await memoryService.save({ content: "no type", metadata: { source: "user" } });
+      expect(typeof id).toBe("string");
+    });
+
+    it("passes through a caller-supplied id", async () => {
+      const id = await memoryService.save({ id: "explicit-id", content: "text", metadata: { source: "user" } });
+      expect(id).toBe("explicit-id");
     });
   });
 
-  describe("graceful degradation", () => {
-    it("search returns empty array when Qdrant is unreachable", async () => {
-      // The singleton may be connected to live Qdrant, but embedding service
-      // failure also causes graceful degradation. Test the contract.
-      const svc = new MemoryService();
-      // If Qdrant is unreachable, search should return [] not throw
-      const results = await svc.search("nonexistent query that should match nothing");
+  describe("search", () => {
+    it("translates SearchHit back to legacy MemorySearchResult", async () => {
+      const results = await memoryService.search("query", 5);
       expect(Array.isArray(results)).toBe(true);
+      expect(results.length).toBeGreaterThan(0);
+      const first = results[0]!;
+      expect(typeof first.id).toBe("string");
+      expect(typeof first.content).toBe("string");   // mapped from hit.text
+      expect(typeof first.score).toBe("number");
     });
 
-    it("listRecent returns empty array when collection is empty or unreachable", async () => {
-      const svc = new MemoryService();
-      const results = await svc.listRecent(5);
-      expect(Array.isArray(results)).toBe(true);
-    });
+    it("passes filter through to MemoryStore.search", async () => {
+      const filter: SearchFilter = { types: ["fact"] };
+      // Capture what filter the underlying vectorStore.search received
+      const capturedFilters: Array<SearchFilter | undefined> = [];
+      const store = makeStore({
+        search: mock(async <M extends MemoryMetadata = MemoryMetadata>(
+          _vec: number[],
+          opts: { limit: number; filter?: SearchFilter },
+        ): Promise<SearchHit<M>[]> => {
+          capturedFilters.push(opts.filter);
+          return [];
+        }) as VectorStore["search"],
+      });
+      setMemoryStoreForTesting(store);
 
-    it("isAvailable returns a boolean", async () => {
-      const svc = new MemoryService();
-      const available = await svc.isAvailable();
-      expect(typeof available).toBe("boolean");
+      await memoryService.search("q", 3, filter);
+
+      expect(capturedFilters).toHaveLength(1);
+      expect(capturedFilters[0]).toEqual(filter);
     });
   });
 
-  describe("save validation", () => {
-    it("save requires non-empty content", async () => {
-      const svc = new MemoryService();
-      const entry: MemoryEntry = {
-        content: "test memory for unit test validation",
-        metadata: { source: "test", tags: ["unit-test"] },
-      };
-      // This will either succeed (if Qdrant + embeddings are up) or throw
-      // with a clear error message (embedding unavailable or Qdrant down).
-      try {
-        const id = await svc.save(entry);
-        expect(typeof id).toBe("string");
-        expect(id.length).toBeGreaterThan(0);
-        // Clean up
-        await svc.delete(id);
-      } catch (err) {
-        // Expected when services are unreachable — verify error is descriptive
-        expect((err as Error).message).toBeTruthy();
+  describe("listMemoriesOnly", () => {
+    it("returns entries in legacy MemoryEntry shape", async () => {
+      const entries = await memoryService.listMemoriesOnly(5);
+      expect(Array.isArray(entries)).toBe(true);
+      if (entries.length > 0) {
+        const e = entries[0]!;
+        expect(typeof e.content).toBe("string");   // mapped from record.text
+        expect(e.id).toBeDefined();
       }
+    });
+  });
+
+  describe("listRecent", () => {
+    it("returns entries in legacy MemoryEntry shape", async () => {
+      const entries = await memoryService.listRecent(10);
+      expect(Array.isArray(entries)).toBe(true);
+    });
+  });
+
+  describe("delete", () => {
+    it("delegates to MemoryStore.delete without throwing", async () => {
+      await expect(memoryService.delete("some-id")).resolves.toBeUndefined();
+    });
+  });
+
+  describe("retrieveByIds", () => {
+    it("empty array returns []", async () => {
+      const results = await memoryService.retrieveByIds([]);
+      expect(results).toEqual([]);
+    });
+  });
+
+  describe("getCollectionStats", () => {
+    it("reshapes CollectionStats to legacy keys", async () => {
+      const stats = await memoryService.getCollectionStats();
+      expect(stats).not.toBeNull();
+      expect(stats!.collectionName).toBe("memories");
+      expect(stats!.pointCount).toBe(7);
+      expect(stats!.segmentCount).toBe(7);
+      expect(stats!.vectorSize).toBe(1024);
+      expect(stats!.distance).toBe("Cosine");
+      expect(stats!.diskUsageBytes).toBe(12345);
+      expect(typeof stats!.host).toBe("string");
+    });
+
+    it("returns null when underlying stats() returns null", async () => {
+      setMemoryStoreForTesting(makeStore({ stats: mock(async () => null) as VectorStore["stats"] }));
+      const stats = await memoryService.getCollectionStats();
+      expect(stats).toBeNull();
+    });
+  });
+
+  describe("isAvailable", () => {
+    it("returns a boolean", async () => {
+      const result = await memoryService.isAvailable();
+      expect(typeof result).toBe("boolean");
+    });
+  });
+
+  describe("MemoryService class (no longer constructable)", () => {
+    it("throws when instantiated directly", () => {
+      expect(() => new MemoryService()).toThrow(/no longer directly constructable/);
     });
   });
 });

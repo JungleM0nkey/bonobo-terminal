@@ -115,6 +115,8 @@ export interface CollectionStats {
   name: string;
   pointCount: number;
   vectorDimensions: number;
+  segmentCount?: number;       // NEW — populated from Qdrant segments_count
+  diskUsageBytes?: number;     // NEW — populated from Qdrant disk_data_size
   indexedAt?: number;
 }
 

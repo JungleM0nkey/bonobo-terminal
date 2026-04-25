@@ -127,13 +127,14 @@ export async function ingestDocument(
     const entry: MemoryEntry = {
       content: chunk.content,
       metadata: {
+        type: "documentChunk",
         source,
         conversationId,
         tags: ["knowledge-base"],
         documentId,
         documentName: filename,
         chunkIndex: chunk.chunkIndex,
-        totalChunks: totalExpected,
+        chunkCount: totalExpected,
         sectionTitle: chunk.sectionTitle,
       },
     };
@@ -228,10 +229,14 @@ async function generateDocumentSummary(
   await memoryService.save({
     content: `[Document Summary: ${filename}] ${summary}`,
     metadata: {
+      type: "documentChunk",
+      isSummary: true,
       source,
       tags: ["knowledge-base", "document-summary"],
       documentId,
       documentName: filename,
+      chunkIndex: 0,
+      chunkCount: 1,
       timestamp: new Date().toISOString(),
     },
   });

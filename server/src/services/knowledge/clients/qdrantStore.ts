@@ -399,10 +399,16 @@ export class QdrantStore implements VectorStore {
             : this.vectorSize;
       }
 
+      const rawInfo = info as Record<string, unknown>;
+      const diskBytes =
+        typeof rawInfo.disk_data_size === "number" ? rawInfo.disk_data_size : undefined;
+
       return {
         name: this.collectionName,
         pointCount: info.points_count ?? 0,
         vectorDimensions,
+        segmentCount: info.segments_count ?? undefined,
+        diskUsageBytes: diskBytes,
       };
     } catch (err) {
       log.warn(`QdrantStore.stats() failed (returning null): ${getErrorMessage(err)}`);
