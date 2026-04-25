@@ -106,12 +106,19 @@ Services are organized into domain-specific subdirectories:
 | `tools/` | Tool routing, execution, safety, CLI-as-Tool layer | `toolExecutor.ts`, `toolRouter.ts`, `commandRisk.ts`, `cliToolLayer.ts`, `runAsUser.ts` |
 | `ssh/` | SSH subsystem — connections, SFTP, tunnels, host detection | `sshManager.ts`, `sshConfigParser.ts`, `sshTunnelManager.ts`, `sshTypes.ts` |
 | `mcp/` | MCP protocol — client, connection management, tool dispatch | `mcpClient.ts`, `mcpConnectionManager.ts`, `mcpToolAdapter.ts`, `mcpToolDispatch.ts` |
-| `knowledge/` | Knowledge & memory — RAG pipeline, embeddings, memory graph | `knowledgeService.ts`, `memoryService.ts`, `embeddingService.ts`, `memoryGraphService.ts`, `knowledgeIndex.ts` |
+| `knowledge/` | Knowledge & memory — ports, clients, RAG pipeline, embeddings, memory graph | `ports/{EmbeddingProvider,VectorStore,types}.ts`, `clients/{ollamaEmbeddings,qdrantStore,qdrantBackfill}.ts`, `memory/memoryStore.ts`, `lifecycle.ts`, `memoryService.ts` (shim), `knowledgeService.ts`, `memoryGraphService.ts`, `knowledgeIndex.ts` |
 | `agents/` | Sub-agent delegation — research, diagrams, vision | `researchAgentService.ts`, `mermaidAgentService.ts`, `visionAgent.ts`, `agentConfigService.ts` |
 | `stores/` | SQLite-backed data persistence | `sqliteStore.ts`, `toolResultStore.ts`, `projectStore.ts`, `benchmarkResultStore.ts`, `speedTestDb.ts` |
 | `skills/` | SKILL.md consumption — explicit import, semantic retrieval, adversarial sanitizer, drift detection | `skillBootstrap.ts`, `skillLoader.ts`, `skillStore.ts`, `skillRetriever.ts`, `skillSanitizer.ts`, `skillBundleHash.ts`, `skillScriptGate.ts`, `skillQdrant.ts`, `circuitBreaker.ts` |
 | `guidance/` | Shared 1,200-token budget enforcer for built-in task patterns + imported skill bodies | `budget.ts` |
 | _(root)_ | Standalone services — auth, session, summarization, system prompt, PTY | `auth.ts`, `sessionState.ts`, `systemPrompt.ts`, `summarizerService.ts`, `localSummarizerService.ts`, `telemetryCollector.ts` |
+
+**Knowledge module layout (Phase 2 refactor):** Transport is split from policy:
+- `ports/` — interface contracts (`EmbeddingProvider`, `VectorStore`, `MemoryRecord`/`MemoryMetadata` discriminated union)
+- `clients/` — concrete impls (`ollamaEmbeddings`, `qdrantStore`, `qdrantBackfill`)
+- `memory/memoryStore.ts` — embed-then-store wrapper
+- `lifecycle.ts` — composition root with init/shutdown + test seams (`setMemoryStoreForTesting`)
+- `memoryService.ts` — backward-compat singleton shim that delegates via `getMemoryStore()`. Plan 3 retires this shim by migrating each caller off it.
 
 ### Shape validation — modelPortal routes
 
@@ -179,7 +186,7 @@ ChatInput → POST /api/chat → chat.ts → chat/chatOrchestrator.ts
 | `mcp.ts` | `/api/mcp` | MCP server config and tool discovery |
 | `cliTools.ts` | `/api/cli-tools` | CLI-as-Tool-Layer (ocli/mcp2cli profiles) |
 | `synthetic.ts` | `/api/synthetic` | Remote API status/quota |
-| `system.ts` | `/api/system` | Health, knowledge map, memory graph, tool groups, env context, whoami |
+| `system.ts` | `/api/system` | Health, knowledge map, memory graph, tool groups, env context, whoami, tracked-task health (`GET /system/tracked-tasks`) |
 | `toolbox.ts` | `/api/toolbox` | Built-in tools catalog (GET /tools), disabled-list (GET/PUT /builtin-tools), MCP/CLI/infrastructure profile data |
 | `ssh.ts` | `/api/ssh` | SSH connection management |
 | `knowledge.ts` | `/api/knowledge` | Document ingestion for RAG knowledge base |
@@ -232,7 +239,7 @@ Tools not in the `<tools>` block — discovered on demand. Controlled by `DISCOV
 | `check_llama_updates` | ik_llama.cpp updater |
 | `generate_network_diagram` | Mermaid network diagram |
 
-Two tool injection modes (`preset.nativeToolCalling`): **Native** (OpenAI tools API, grammar-constrained) or **XML** (system prompt `<tools>` block with `<tool_call>` format).
+Two tool injection modes (`preset.nativeToolCalling`): **Native** (OpenAI tools API, grammar-constrained) or **XML** (system prompt `<tools>` block with `+xml` format).
 
 Risk tiers (`tools/commandRisk.ts`): `read` (auto-approved), `write`/`execute`/`destructive` (require user approval via WebSocket). Safe-command auto-approval applies to both `exec_command` and `ssh_run` — read-only commands (ls, cat, df, uptime, etc.) are auto-approved regardless of whether they run locally or over SSH. Unknown MCP tools (any `mcp_*` name not explicitly mapped in `commandRisk.RISK_TIERS`) default to the `MCP_UNKNOWN_DEFAULT_TIER` constant (currently `"execute"`); the static `RISK_TIERS` overrides — currently the three `mcp_airis_*` entries — take precedence. The server enforces JSON↔runtime tier parity at startup via `assertNoToolTierDrift()`; any drift causes `process.exit(78)` (sysexits.h `EX_CONFIG`) before HTTP bind. Local triage only: `BONOBO_SKIP_TIER_DRIFT_CHECK=1 bun run dev:server` (honoured only when `NODE_ENV !== "production"`). Per-server `trustAnnotations: boolean` (in `McpServerConfig`) controls whether MCP tool annotations may LOWER the runtime tier (e.g. `readOnlyHint: true` → "read"); default derives from transport (`stdio` trusted, `sse`/`streamable-http` untrusted). Annotation `destructiveHint: true` ESCALATES to "destructive" regardless of trust. Resolution priority: `RISK_TIERS[name] → mcpAnnotationTier (if trusted) → MCP_UNKNOWN_DEFAULT_TIER`.
 
@@ -344,8 +351,6 @@ Reusable React components live in **its own repo** at `http://192.168.20.2:3032/
 - `GET /api/bonobo-ui/asset/:tag/*` — streams the federation bundle (remoteEntry.js + chunks) with correct JS MIME; auth-exempt so MF's runtime loader can fetch.
 - Resolver/loader in `src/components/viewer/{remoteResolver,remoteLoader}.ts` calls `registerRemotes` + `loadRemote` from `@module-federation/runtime`.
 - Env: `VITE_BONOBO_UI_LOCAL=1` swaps to `http://localhost:5000/remoteEntry.js` for local iteration (`bun run dev:remote` in the library repo).
-
-**Build (library side):** `cd ~/bonobo-ui && bun run build` (lib bundle) or `bun run build:federation` (federation remote → `dist/federation/`). Release: `npm version patch && git push --follow-tags` (note: `bun version` is not a builtin) triggers `.gitea/workflows/release.yml` on the melmbox-pinned runner.
 
 **Infrastructure notes:**
 - `WORKFLOW_TOKEN` Gitea Actions secret was regenerated 2026-04-13 with `write:repository`; CI's `akkuman/gitea-release-action` should now upload federation assets automatically. `BONOBO_UI_GITEA_TOKEN` in `server/.env` is a fallback PAT for manual upload.

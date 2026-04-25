@@ -32,6 +32,7 @@ import type {
 
 let savedEntries: Array<{ content: string; metadata: Record<string, unknown> }> = [];
 let deletedIds: string[] = [];
+let deletedFilters: SearchFilter[] = [];
 let idCounter = 0;
 // Set to a call index (1-based) to make that specific save call reject
 let failSaveOnCall: number | null = null;
@@ -89,7 +90,10 @@ function buildFakeStore(): MemoryStore {
         deletedIds.push(id);
       }
     },
-    deleteByFilter: async (_f: SearchFilter) => 0,
+    deleteByFilter: async (_f: SearchFilter) => {
+      deletedFilters.push(_f);
+      return 0;
+    },
     stats: async (): Promise<CollectionStats | null> => ({
       name: "memories",
       pointCount: 0,
@@ -120,6 +124,7 @@ import { closeKnowledgeIndex } from "../../../services/knowledge/knowledgeIndex.
 beforeEach(() => {
   savedEntries = [];
   deletedIds = [];
+  deletedFilters = [];
   idCounter = 0;
   failSaveOnCall = null;
   failDeleteForId = null;
@@ -357,6 +362,19 @@ This is the second section with enough content to form another valid standalone 
       // Deleting a nonexistent documentId should not throw
       await expect(deleteDocument("nonexistent-doc-id")).resolves.toBeUndefined();
       expect(deletedIds).toHaveLength(0);
+    });
+
+    test("calls deleteByFilter to sweep untracked orphan chunks", async () => {
+      const content =
+        "Orphan sweep test. This paragraph is long enough to form a valid chunk in the document chunker.";
+
+      const result = await ingestDocument("sweep-test.txt", content, "document");
+      deletedFilters.length = 0; // reset after ingest (ingest doesn't call deleteByFilter)
+
+      await deleteDocument(result.documentId);
+
+      // deleteByFilter must be called with the document's id
+      expect(deletedFilters).toEqual([{ documentId: result.documentId }]);
     });
 
     test("partial Qdrant failure: removes index entry, orphans vectors", async () => {

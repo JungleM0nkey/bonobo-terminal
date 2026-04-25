@@ -364,6 +364,19 @@ export async function deleteDocument(documentId: string): Promise<void> {
   // Orphaned Qdrant vectors (if any) are harmless text chunks.
   removeDocument(documentId);
 
+  // Sweep any chunks whose ids weren't tracked in SQLite (notably the
+  // LLM-generated document summary, which is fire-and-forget and never
+  // appended to the chunk-id index). Idempotent — returns 0 if everything
+  // was already cleaned.
+  try {
+    const sweptCount = await memoryService.deleteByFilter({ documentId });
+    if (sweptCount > 0) {
+      log.info(`Swept ${sweptCount} untracked chunk(s) for document ${documentId} (likely LLM summaries)`);
+    }
+  } catch (err) {
+    log.warn(`Sweep deleteByFilter for ${documentId} failed (non-fatal): ${(err as Error).message}`);
+  }
+
   if (qdrantFailCount > 0) {
     log.warn(
       `Deleted document ${documentId} from index but ${qdrantFailCount}/${memoryIds.length} ` +

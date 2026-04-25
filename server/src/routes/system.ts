@@ -37,6 +37,7 @@ import {
   setActiveVideoModel,
 } from "../config/videoModels.js";
 import type { ChatMessage } from "../types/index.js";
+import { getTrackedTaskStats } from "../utils/trackedTask.js";
 
 export const systemRoutes = new Hono();
 
@@ -224,6 +225,11 @@ systemRoutes.get("/system/tool-groups", (c) => {
     conditional,
     meta,
   });
+});
+
+/** Tracked-task counter registry — started/completed/failed per label. */
+systemRoutes.get("/system/tracked-tasks", (c) => {
+  return c.json({ tasks: getTrackedTaskStats() });
 });
 
 /** Live system resource metrics (local + remote hosts). */

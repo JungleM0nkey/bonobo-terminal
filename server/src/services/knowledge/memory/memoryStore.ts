@@ -98,6 +98,14 @@ export class MemoryStore {
   }
 
   /**
+   * Delete all records matching the given filter. Returns count of deleted records
+   * (may be 0 if the underlying store doesn't surface a count).
+   */
+  async deleteByFilter(filter: SearchFilter): Promise<number> {
+    return this.cfg.vectorStore.deleteByFilter(filter);
+  }
+
+  /**
    * Retrieve specific records by their IDs.
    */
   async retrieveByIds<M extends MemoryMetadata = MemoryMetadata>(

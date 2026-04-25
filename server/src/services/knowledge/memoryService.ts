@@ -110,6 +110,19 @@ class MemoryServiceShim {
   }
 
   /**
+   * Delete all records matching the given filter. Returns count deleted
+   * (may be 0 if the underlying store doesn't surface a count).
+   * Probe-safe — swallows errors and returns 0.
+   */
+  async deleteByFilter(filter: SearchFilter): Promise<number> {
+    try {
+      return await getMemoryStore().deleteByFilter(filter);
+    } catch {
+      return 0;
+    }
+  }
+
+  /**
    * Retrieve specific points by their IDs. Used for reassembling document chunks.
    */
   async retrieveByIds(ids: string[]): Promise<Array<{ content: string; chunkIndex: number }>> {
