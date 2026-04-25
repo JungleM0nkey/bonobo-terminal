@@ -4,7 +4,7 @@ import { statSync } from "fs";
 import { resolve } from "path";
 import type { ConversationMeta } from "../types/index.js";
 import { archiveConversation } from "../services/conversationArchiver.js";
-import { fireAndForget } from "../utils/fireAndForget.js";
+import { trackedTask } from "../utils/trackedTask.js";
 import { destroySessionState } from "../services/sessionState.js";
 import { ptyManager } from "../services/ptyManager.js";
 import {
@@ -83,7 +83,7 @@ conversationRoutes.delete("/conversations/:id", async (c) => {
   if (hasConversation(id)) {
     const conv = getConversation(id);
     // Archive to Qdrant before deleting (best-effort, never blocks deletion)
-    fireAndForget(archiveConversation(id, conv?.title), "conversation-archive");
+    trackedTask(archiveConversation(id, conv?.title), "conversation:archive");
     deleteConversation(id);
   }
 

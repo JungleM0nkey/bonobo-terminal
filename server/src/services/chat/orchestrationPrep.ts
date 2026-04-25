@@ -17,8 +17,8 @@
  */
 
 import { LLMError } from "../llama/llmService.js";
-import { getErrorMessage } from "../../utils/errorMessage.js";
 import { createLogger } from "../../utils/logger.js";
+import { trackedTask } from "../../utils/trackedTask.js";
 
 const log = createLogger("orchestrator");
 import { endRequest, startRequest } from "../telemetryCollector.js";
@@ -128,11 +128,14 @@ export async function finalizeStream(params: {
   await params.writeSSE("[DONE]");
   // Post-hoc memory extraction (fire-and-forget, never blocks response)
   if (params.userMessage && params.finalAssistantContent) {
-    extractAndSaveMemories(
-      params.userMessage,
-      params.finalAssistantContent,
-      params.conversationId,
-    ).catch((err) => log.warn(`memory-extractor fire-and-forget error: ${getErrorMessage(err)}`));
+    trackedTask(
+      extractAndSaveMemories(
+        params.userMessage,
+        params.finalAssistantContent,
+        params.conversationId,
+      ),
+      "memory:extract",
+    );
   }
 }
 
