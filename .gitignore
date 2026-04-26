@@ -14,6 +14,7 @@ server/data/profile-access.json
 server/data/builtin-tools.json
 server/data/mcp-sources.json
 server/data/infrastructure.json
+server/data/imported-skills.json
 server/data/*.bak
 server/src/data/
 server/node_modules/
@@ -34,6 +35,7 @@ playwright-report/
 # Tool scratch dirs
 claudedocs/
 .superpowers/
+.claude/
 src/.__mf__temp/
 
 # TypeScript incremental build info
