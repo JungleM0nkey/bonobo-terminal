@@ -32,7 +32,7 @@ Monorepo, three Bun workspaces:
 - `src/` — React 19 + Mantine 8 + Vite 6. Entry: `src/main.tsx`
 - `shared/` — `@bonobo/shared-schemas` (workspace-local). Zod schemas + live HF fixtures for the modelPortal API surface. See `shared/README.md`.
 
-`@bonobo/ui` lives in its own Gitea repo (`http://192.168.20.2:3032/m0nkey/bonobo-ui`); built into the host from Verdaccio (`@bonobo/ui@^0.7.14`) and proxied at runtime via `/api/bonobo-ui/*` for the `/components` federation viewer.
+`@bonobo/ui` lives in its own Gitea repo (`http://192.168.20.2:3032/m0nkey/bonobo-ui`); built into the host from Verdaccio (`@bonobo/ui@^1.0.1`) and proxied at runtime via `/api/bonobo-ui/*` for the `/components` federation viewer.
 
 Frontend ↔ backend channels:
 - HTTP `/api/*` (Hono)
@@ -148,7 +148,7 @@ JSON↔runtime tier parity is asserted at startup (`assertNoToolTierDrift()`); d
 ### Tool safety guardrails (`config/limits.ts`)
 
 - **`run_code`** dispatches via `services/sandbox/dispatcher.ts → executeWithFallback()`. Default = SmolVM libkrun microVM (probe checks binary on PATH + `~/.local/share/smolvm/agent-rootfs`); auto-falls-back to bwrap, and **transparently retries through bwrap** mid-call on `SandboxSetupError`. Pin with `SANDBOX_BACKEND=auto|smolvm|bwrap` env or `limits.json.sandboxBackend` (env wins). Pre-pull OCI images: `bun run sandbox:warmup-images`. **Known divergence:** SmolVM mounts cwd ro WITHOUT bwrap's per-file `.env`/`.auth-token` overlay masks (virtiofs is dir-only). Mitigated by no-network default + chat visibility. Result JSON includes `backend_used` + `backend_fallback_reason`. Operator docs: `docs/sandbox-smolvm.md`.
-- **`exec_command` / `exec_script` / `routes/projects.ts` script-runner** route through `runShell()` (`services/tools/runAsUser.ts`). With bwrap available: `exec_profile` sandbox (tmpfs `$HOME` + ro `~/.gitconfig`/`~/.bun`/`~/.config/bun`; rw-bind cwd; mask `.env*`/`.auth-token` in cwd; `--unshare-user/pid/ipc/uts`; network on; `--cap-drop ALL`). Cgroup limits via `systemd-run`: MemoryHigh=1GiB, CPUQuota=200%, TasksMax=256 (`EXEC_PROFILE_DEFAULTS` in `config/sandboxPolicy.ts`). **Sudo bypasses the sandbox** (cap-drop incompat) and stays unconfined under approval.
+- **`exec_command` / `exec_script` / `routes/projects.ts` script-runner** route through `runShell()` (`services/tools/runAsUser.ts`). With bwrap available: `exec_profile` sandbox (tmpfs `$HOME` + ro `~/.gitconfig`/`~/.bun`/`~/.config/bun`; rw-bind cwd; mask `.env*`/`.auth-token` in cwd; `--unshare-user/pid/ipc/uts`; network on; `--cap-drop ALL`). Cgroup limits via `systemd-run` — prefers `--user --scope` (no polkit prompt; requires `loginctl enable-linger` or active login), falls back to system-mode `--scope` (polkit-gated): MemoryHigh=1GiB, CPUQuota=200%, TasksMax=256 (`EXEC_PROFILE_DEFAULTS` in `config/sandboxPolicy.ts`). **Sudo bypasses the sandbox** (cap-drop incompat) and stays unconfined under approval.
 - `exec_command`: 5min timeout; sudo password prompt with 10min TTL cache.
 - `exec_script`: 2min default / 10min max, `set -euo pipefail`, no sudo. Use for multi-step ops with single approval.
 - `exec_tool_chain`: 5min (`CHAIN_TIMEOUT_MS`); model JS via AsyncFunction or worker (`CHAIN_USE_WORKER`). Pre-flight: banned-globals scan (`chainScanner.ts`) + static plan extraction (`chainPlanExtractor.ts`); approval shows code + per-call risk badges + warning when calls are dynamic / in-loop. Runtime: `write`/`execute` inner calls re-prompt (with "approve all remaining"); `destructive` inner calls hard-blocked. **Rejection is uncatchable**: `state.rejected` short-circuits subsequent bindings, worker is terminated, and `runChain` discards any return value the body tried to produce — even when wrapped in `try/catch`.
@@ -218,18 +218,18 @@ Animation tokens (`:global(:root)`): `--duration-fast` 40ms, `--duration-base` 8
 ### `@bonobo/ui` component library
 
 Lives in `http://192.168.20.2:3032/m0nkey/bonobo-ui` (Gitea). No workspace mirror. Two consumption paths:
-- **Build-time**: Verdaccio (`@bonobo:registry=http://192.168.100.133:4873/`), pinned `@bonobo/ui@^0.7.14` in `src/package.json`.
+- **Build-time**: Verdaccio (`@bonobo:registry=http://192.168.100.133:4873/`), pinned `@bonobo/ui@^1.0.1` in `src/package.json`.
 - **Runtime (`/components` viewer)**: Module Federation bundle from Gitea releases via `/api/bonobo-ui/*` proxy. Wiring: `server/src/routes/bonoboUi.ts` + `src/components/viewer/{remoteResolver,remoteLoader}.ts`. `VITE_BONOBO_UI_LOCAL=1` swaps to `http://localhost:5000/remoteEntry.js` for local iteration.
 
-**Theming contract**: library owns `html, body` base rules and all theme tokens (`src/theme/tokens.css`). `BonoboProvider` only flips `data-theme` and `.light`/`.dark` on `<html>`; never write `--bonobo-*` / `--mantine-*` from JS. Prefer `--bonobo-*`; `--mantine-*` is a deprecated 0.6→0.7 compat alias.
+**Theming contract**: library owns `html, body` base rules and all theme tokens (`src/theme/tokens.css`). `BonoboProvider` only flips `data-theme` and `.light`/`.dark` on `<html>`; never write `--bonobo-*` from JS. `--mantine-*` tokens were removed in 1.0.0 — use `--bonobo-*` directly.
 
-**Version floor**: `@bonobo/ui@>=0.7.1` for consumers using `BonoboProvider` alone (no `MantineProvider`); earlier versions caused dark-mode regression — see `docs/dark-mode-regression-0.7.0.md`.
+**Version floor**: `@bonobo/ui@>=1.0.0` requires `--bonobo-*` tokens (the `--mantine-*` compat layer was dropped). Older floor (`>=0.7.1` for `BonoboProvider`-only dark-mode fix — see `docs/dark-mode-regression-0.7.0.md`) is subsumed.
 
 **Build target**: host `src/vite.config.ts` requires `build.target = "esnext"` — MF runtime uses top-level await.
 
 **Live-source dev mode**: `ln -sfn ~/bonobo-ui ~/bonobo-terminal/src/node_modules/@bonobo/ui` aliases the library to source for HMR. Vite refuses `vite build` while linked. Deactivate with `rm` + `bun install`. **Don't use `bun link`** — it duplicates Vite into `src/node_modules` and breaks the workspace.
 
-Primitives at 0.7.14+: `<Modal>` + `<Modal.Footer>`, `<Button>` (`color: default|danger`; legacy `red/yellow/gray` are no-op shims), `<TextInput variant="terminal">`, `<Alert>`. See library README for prop details.
+Primitives at 1.0.1: `<Modal>` + `<Modal.Footer>`, `<Button>` (`color: default|danger`; legacy `red/yellow/gray` are no-op shims), `<TextInput variant="terminal">`, `<Alert>`, `<SquareToggle>` (off-state uses `--bonobo-surface-active` since 1.0.1 — fixed dark-mode brightness bug). See library README for prop details.
 
 Peer deps: React 18/19, Mantine 8, @tabler/icons-react 3. Optional: streamdown, mermaid, shiki, @xyflow/react, @xterm, simple-icons.
 
