@@ -112,6 +112,40 @@ projectRoutes.post("/projects", async (c) => {
   return c.json(project, 201);
 });
 
+// PATCH /api/projects/reorder — must be before :id routes so Hono matches it (not :id with id="reorder")
+const reorderSchema = z.object({
+  orderedIds: z.array(z.string().min(1)),
+});
+
+projectRoutes.patch("/projects/reorder", async (c) => {
+  let body: unknown;
+  try { body = await c.req.json(); } catch { return c.json({ error: "Invalid JSON" }, 400); }
+
+  const parsed = reorderSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: "Invalid request", details: parsed.error.flatten() }, 400);
+
+  const { orderedIds } = parsed.data;
+
+  // Reject duplicates — without this, a single id repeated in the list silently
+  // takes the position of its last occurrence and other rows keep stale positions.
+  if (new Set(orderedIds).size !== orderedIds.length) {
+    return c.json({ error: "orderedIds contains duplicate ids" }, 400);
+  }
+
+  // Reject unknown ids — UPDATE … WHERE id=? affects 0 rows for unknowns and
+  // would otherwise return 200 with a partially-applied reorder.
+  if (orderedIds.length > 0) {
+    const known = new Set(listProjects().map((p) => p.id));
+    const unknown = orderedIds.filter((id) => !known.has(id));
+    if (unknown.length > 0) {
+      return c.json({ error: "orderedIds contains unknown ids", details: { unknown } }, 400);
+    }
+  }
+
+  reorderProjects(orderedIds);
+  return c.json(listProjects());
+});
+
 // GET /api/projects/:id
 projectRoutes.get("/projects/:id", (c) => {
   const project = getProject(c.req.param("id"));
@@ -142,22 +176,6 @@ projectRoutes.patch("/projects/:id", async (c) => {
 projectRoutes.delete("/projects/:id", (c) => {
   deleteProject(c.req.param("id"));
   return c.body(null, 204);
-});
-
-// PATCH /api/projects/reorder
-const reorderSchema = z.object({
-  orderedIds: z.array(z.string().min(1)),
-});
-
-projectRoutes.patch("/projects/reorder", async (c) => {
-  let body: unknown;
-  try { body = await c.req.json(); } catch { return c.json({ error: "Invalid JSON" }, 400); }
-
-  const parsed = reorderSchema.safeParse(body);
-  if (!parsed.success) return c.json({ error: "Invalid request", details: parsed.error.flatten() }, 400);
-
-  reorderProjects(parsed.data.orderedIds);
-  return c.json(listProjects());
 });
 
 // ---------------------------------------------------------------------------
