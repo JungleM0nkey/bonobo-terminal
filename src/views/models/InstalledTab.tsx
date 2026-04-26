@@ -1,26 +1,19 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo } from "react";
 import {
-  ActionIcon,
-  Alert,
   Button,
   Loader,
-  Modal,
-  PresetCard,
   Scrollbar,
   Stack,
   Text,
-  formatBytes,
   notify,
 } from "@bonobo/ui";
 import { SavePathStrip } from "./components/SavePathStrip.js";
-import { AuthorAvatar } from "./components/AuthorAvatar.js";
-import { useClickableCard } from "./hooks/useClickableCard.js";
-import {
-  IconRefresh,
-  IconTrash,
-} from "@tabler/icons-react";
-import type { InstalledModel } from "@bonobo/shared-schemas";
+import { IconRefresh } from "@tabler/icons-react";
 import { useModelsStore } from "../../stores/modelsStore.js";
+import { useLocalPresets } from "../../hooks/useLocalPresets.js";
+import { LocalModelCard } from "../../components/shared/LocalModelCard.js";
+import { useDeleteModel } from "../../components/shared/DeleteModelModal.js";
+import { groupInstalledByPreset } from "../../components/shared/localModelGroups.js";
 import styles from "./InstalledTab.module.css";
 
 /** Build the scan-complete toast from a reconcile result. Returns null when
@@ -42,13 +35,13 @@ function describeScan(last: {
 export function InstalledTab() {
   const installed = useModelsStore((s) => s.installed);
   const loading = useModelsStore((s) => s.installedLoading);
-  const remove = useModelsStore((s) => s.removeInstalled);
   const loadInstalled = useModelsStore((s) => s.loadInstalled);
   const scanning = useModelsStore((s) => s.scanning);
   const rescan = useModelsStore((s) => s.rescan);
   const openDetail = useModelsStore((s) => s.openModelDetail);
 
-  const [pendingDelete, setPendingDelete] = useState<InstalledModel | null>(null);
+  const { presets, loading: presetsLoading } = useLocalPresets();
+  const { request: requestDelete, modal: deleteModal } = useDeleteModel();
 
   // Auto-refresh on mount — the watcher may have mutated installed_models
   // while the tab wasn't focused. No silent scan call; the watcher already
@@ -57,17 +50,12 @@ export function InstalledTab() {
     void loadInstalled();
   }, [loadInstalled]);
 
-  async function confirmDelete() {
-    if (!pendingDelete) return;
-    try {
-      await remove(pendingDelete.repoId, pendingDelete.filename);
-      notify({ title: "Model deleted", message: pendingDelete.filename, color: "green" });
-    } catch (err) {
-      notify({ title: "Delete failed", message: String(err), color: "red" });
-    } finally {
-      setPendingDelete(null);
-    }
-  }
+  // Group installed files by preset; only render presets that actually have
+  // files on disk (a preset registered without any files is an empty shell).
+  const groups = useMemo(
+    () => groupInstalledByPreset(presets, installed).filter((g) => g.files.length > 0),
+    [presets, installed],
+  );
 
   async function handleRescan() {
     await rescan();
@@ -87,12 +75,15 @@ export function InstalledTab() {
     }
   }
 
+  const isLoading = loading || presetsLoading;
+  const hasAnyData = groups.length > 0;
+
   return (
     <div className={styles.tab}>
       <SavePathStrip />
       <div className={styles.toolbar}>
         <Text size="sm" c="dimmed">
-          {installed.length} installed model{installed.length === 1 ? "" : "s"}
+          {groups.length} installed model{groups.length === 1 ? "" : "s"}
         </Text>
         <Button
           variant="outline"
@@ -107,88 +98,32 @@ export function InstalledTab() {
         </Button>
       </div>
 
-      <Scrollbar variant="thin" className={styles.scrollArea}>
-        {loading ? (
+      <Scrollbar variant="thin" overflowX="hidden" className={styles.scrollArea}>
+        {isLoading && !hasAnyData ? (
           <div style={{ padding: "var(--space-3)" }}>
             <Text c="dimmed">Loading...</Text>
           </div>
-        ) : installed.length === 0 ? (
+        ) : !hasAnyData ? (
           <div className={styles.installedEmpty}>
             <Text c="dimmed">No models installed yet. Head to Browse to install one.</Text>
           </div>
         ) : (
           <Stack gap="xs" p="sm">
-            {installed.map((m) => (
-              <InstalledCard
-                key={`${m.repoId}/${m.filename}`}
-                model={m}
-                onOpen={() => openDetail(m.repoId)}
-                onDelete={() => setPendingDelete(m)}
+            {groups.map(({ preset, files }) => (
+              <LocalModelCard
+                key={preset.id}
+                preset={preset}
+                installedFiles={files}
+                surface="models"
+                onOpenDetail={openDetail}
+                onDelete={(p, f) => requestDelete({ preset: p, files: f })}
               />
             ))}
           </Stack>
         )}
       </Scrollbar>
 
-      <Modal
-        opened={!!pendingDelete}
-        onClose={() => setPendingDelete(null)}
-        title="Delete model?"
-        size="sm"
-      >
-        <Alert color="yellow" variant="light">
-          This will delete the GGUF file from disk and remove its preset. The download is not recoverable.
-        </Alert>
-        <Text size="sm" style={{ marginTop: 8 }}>
-          {pendingDelete?.repoId} · {pendingDelete?.filename}
-        </Text>
-        <Modal.Footer>
-          <Button variant="subtle" onClick={() => setPendingDelete(null)}>Cancel</Button>
-          <Button color="danger" onClick={() => void confirmDelete()}>Delete</Button>
-        </Modal.Footer>
-      </Modal>
-    </div>
-  );
-}
-
-function InstalledCard({
-  model,
-  onOpen,
-  onDelete,
-}: {
-  model: InstalledModel;
-  onOpen: () => void;
-  onDelete: () => void;
-}) {
-  const cardProps = useClickableCard(onOpen, `Open details for ${model.repoId}`);
-  return (
-    <div {...cardProps}>
-      <PresetCard.Card>
-        <PresetCard.Header>
-          <PresetCard.Title>
-            <AuthorAvatar author={model.repoId.split("/")[0]} size={20} />
-            <span style={{ marginLeft: 8 }}>{model.repoId}</span>
-          </PresetCard.Title>
-          <PresetCard.Meta>
-            <PresetCard.MetaItem>{formatBytes(model.sizeBytes)}</PresetCard.MetaItem>
-            <PresetCard.MetaItem>ctx {model.ggufMetadata.contextLength}</PresetCard.MetaItem>
-          </PresetCard.Meta>
-          <div onClick={(e) => e.stopPropagation()}>
-            <ActionIcon
-              variant="subtle"
-              size="sm"
-              className={styles.deleteBtn}
-              aria-label={`Delete ${model.repoId}`}
-              onClick={onDelete}
-            >
-              <IconTrash size={14} />
-            </ActionIcon>
-          </div>
-        </PresetCard.Header>
-        <PresetCard.Description>
-          {model.filename} · {model.ggufMetadata.architecture} · {model.ggufMetadata.quantization}
-        </PresetCard.Description>
-      </PresetCard.Card>
+      {deleteModal}
     </div>
   );
 }

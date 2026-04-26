@@ -26,7 +26,7 @@ export function UpdatesTab() {
           <Alert color="blue" variant="light">All installed models are up to date.</Alert>
         )}
 
-        <Scrollbar variant="thin" style={{ flex: 1 }}>
+        <Scrollbar variant="thin" overflowX="hidden" style={{ flex: 1 }}>
           <Stack gap="xs">
             {updates.map((u) => (
               <UpdateCard key={`${u.repoId}/${u.filename}`} update={u} onOpen={() => openDetail(u.repoId)} />

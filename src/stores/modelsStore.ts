@@ -19,6 +19,7 @@ import {
   apiStartDownload,
   PortalError,
 } from "../services/modelPortalApi.js";
+import { useUIStore } from "./uiStore.js";
 
 // ---------------------------------------------------------------------------
 // mmproj companion detection. The backend's POST /api/models/download
@@ -399,9 +400,13 @@ export const useModelsStore = create<ModelsStore>()((set, get) => ({
             next.set(bundleId, progress);
             return { activeDownloads: next };
           });
-          // Refresh installed list after a short tick so the DB write completes
+          // Refresh installed list after a short tick so the DB write completes.
+          // Bump presetChangedSeq too — auto-registration on the server side
+          // mints a new preset for fresh GGUFs, and useLocalPresets watches
+          // that signal to re-fetch /api/llama/presets.
           setTimeout(() => {
             void get().loadInstalled();
+            useUIStore.getState().signalPresetChanged();
             // Remove completed entry after giving the UI a moment to show 100%
             setTimeout(() => {
               set((s) => {

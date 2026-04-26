@@ -1,15 +1,22 @@
-import { Button } from "@bonobo/ui";
-import { Tooltip, Loader } from "@bonobo/ui";
+import { useMemo } from "react";
+import {
+  Button,
+  Loader,
+  Tooltip,
+} from "@bonobo/ui";
 import { IconCopy, IconChevronDown } from "@tabler/icons-react";
 import { useModelPanelState } from "../../hooks/useModelPanelState";
 import type { ModelPreset } from "./modelPanelTypes";
 import { InferenceTuning } from "./InferenceTuning";
 import { SpeedTestModal } from "./SpeedTestModal";
-import { PresetCard } from "./PresetCard.js";
 import { ResourceBar } from "./ResourceBar.js";
 import { CrashHistoryPanel } from "./CrashHistoryPanel.js";
 import { ProviderGroup } from "./ProviderGroup.js";
+import { LocalModelCard } from "../shared/LocalModelCard.js";
+import { useDeleteModel } from "../shared/DeleteModelModal.js";
+import { groupInstalledByPreset } from "../shared/localModelGroups.js";
 import { useUIStore } from "../../stores/uiStore.js";
+import { useModelsStore } from "../../stores/modelsStore.js";
 import classes from "./ModelPanel.module.css";
 
 /* ── ModelPanel ─────────────────────────────────────────────────── */
@@ -21,6 +28,8 @@ interface ModelPanelProps {
 export function ModelPanel({ mode }: ModelPanelProps) {
   const setActiveRightTab = useUIStore((s) => s.setActiveRightTab);
   const toggleSettings = useUIStore((s) => s.toggleSettings);
+  const installed = useModelsStore((s) => s.installed);
+  const openModelDetail = useModelsStore((s) => s.openModelDetail);
   const {
     presets,
     activePresetId,
@@ -54,6 +63,15 @@ export function ModelPanel({ mode }: ModelPanelProps) {
     handleSpeedMeasured,
   } = useModelPanelState();
 
+  const { request: requestDelete, modal: deleteModal } = useDeleteModel();
+
+  // Local-mode preset+file groups. Small lists, hot dependency — recompute
+  // each render rather than threading through more memoization wiring.
+  const localGroups = useMemo(
+    () => groupInstalledByPreset(presets, installed),
+    [presets, installed],
+  );
+
   /* ── Render ────────────────────────────────────────────────── */
 
   if (presets.length === 0) {
@@ -71,7 +89,6 @@ export function ModelPanel({ mode }: ModelPanelProps) {
     );
   }
 
-  const localPresets = presets.filter((p) => !p.remote);
   const remotePresets = presets.filter((p) => p.remote);
 
   // Group remote presets by provider
@@ -90,9 +107,13 @@ export function ModelPanel({ mode }: ModelPanelProps) {
       {/* ── Local mode ── */}
       {mode === "local" && (() => {
         const effectiveActiveId = activePresetId;
-        const activeLocal = effectiveActiveId ? localPresets.find((p) => p.id === effectiveActiveId) : null;
-        const inactivePresets = activeLocal ? localPresets.filter((p) => p.id !== effectiveActiveId) : localPresets;
-        const showOthers = !localCollapsed || !activeLocal;
+        const activeGroup = effectiveActiveId
+          ? localGroups.find((g) => g.preset.id === effectiveActiveId)
+          : null;
+        const inactiveGroups = activeGroup
+          ? localGroups.filter((g) => g.preset.id !== effectiveActiveId)
+          : localGroups;
+        const showOthers = !localCollapsed || !activeGroup;
 
         const handleLocalSelect = (presetId: string) => {
           handleSwap(presetId);
@@ -116,30 +137,31 @@ export function ModelPanel({ mode }: ModelPanelProps) {
                 <span className={classes.statusPulse} data-status={llamaStatus} />
                 {llamaStatus}
                 {config && <span className={classes.statusTextMuted}>:{config.port}</span>}
-                {activeLocal && inactivePresets.length > 0 && (
+                {activeGroup && inactiveGroups.length > 0 && (
                   <button
                     type="button"
                     className={classes.collapseToggle}
                     onClick={() => setLocalCollapsed((c) => !c)}
                   >
-                    {showOthers ? "Hide" : `${inactivePresets.length} more`}
+                    {showOthers ? "Hide" : `${inactiveGroups.length} more`}
                     <IconChevronDown size={10} className={classes.collapseChevron} data-open={showOthers || undefined} />
                   </button>
                 )}
               </span>
 
               {/* Active preset — always visible at top */}
-              {activeLocal && (
+              {activeGroup && (
                 <>
-                  <PresetCard
-                    preset={activeLocal}
-                    mode="local"
+                  <LocalModelCard
+                    preset={activeGroup.preset}
+                    installedFiles={activeGroup.files}
+                    surface="settings"
                     isActive
                     isLoading={swapping || llamaStatus === "starting" || llamaStatus === "stopping"}
-                    disabled={swapping || llamaStatus === "stopping"}
-                    llamaStatus={llamaStatus}
-                    measuredSpeed={measuredSpeeds[activeLocal.id]}
-                    onSelect={handleLocalSelect}
+                    measuredSpeed={measuredSpeeds[activeGroup.preset.id]}
+                    onOpenDetail={openModelDetail}
+                    onActivate={handleLocalSelect}
+                    onDelete={(p, f) => requestDelete({ preset: p, files: f })}
                   />
                   {resources && (
                     <ResourceBar
@@ -155,20 +177,21 @@ export function ModelPanel({ mode }: ModelPanelProps) {
               )}
 
               {/* Inactive presets — animated collapse/expand */}
-              {inactivePresets.length > 0 && (
+              {inactiveGroups.length > 0 && (
                 <div className={classes.inactiveGroup} data-open={showOthers || undefined}>
                   <div className={classes.inactiveGroupInner}>
-                    {inactivePresets.map((p) => (
-                      <div key={p.id}>
-                        <PresetCard
-                          preset={p}
-                          mode="local"
+                    {inactiveGroups.map(({ preset, files }) => (
+                      <div key={preset.id}>
+                        <LocalModelCard
+                          preset={preset}
+                          installedFiles={files}
+                          surface="settings"
                           isActive={false}
-                          isLoading={p.id === activePresetId && (swapping || llamaStatus === "starting" || llamaStatus === "stopping")}
-                          disabled={swapping || llamaStatus === "stopping"}
-                          llamaStatus={llamaStatus}
-                          measuredSpeed={measuredSpeeds[p.id]}
-                          onSelect={handleLocalSelect}
+                          isLoading={preset.id === activePresetId && (swapping || llamaStatus === "starting" || llamaStatus === "stopping")}
+                          measuredSpeed={measuredSpeeds[preset.id]}
+                          onOpenDetail={openModelDetail}
+                          onActivate={handleLocalSelect}
+                          onDelete={(p, f) => requestDelete({ preset: p, files: f })}
                         />
                       </div>
                     ))}
@@ -248,6 +271,8 @@ export function ModelPanel({ mode }: ModelPanelProps) {
           onSpeedMeasured={handleSpeedMeasured}
         />
       )}
+
+      {deleteModal}
     </div>
   );
 }

@@ -1,0 +1,227 @@
+import type { ReactNode } from "react";
+import {
+  ActionIcon,
+  PresetCard,
+  Tooltip,
+  formatBytes,
+} from "@bonobo/ui";
+import {
+  IconBrain,
+  IconBulb,
+  IconCode,
+  IconEye,
+  IconExclamationCircle,
+  IconLayersIntersect,
+  IconPlayerPlayFilled,
+  IconRobot,
+  IconTool,
+  IconTrash,
+} from "@tabler/icons-react";
+import type { InstalledModel } from "@bonobo/shared-schemas";
+import {
+  extractTags,
+  formatContext,
+  type ModelPreset,
+  type PresetTag,
+} from "../settings/modelPanelTypes.js";
+import { ModelAvatar } from "./ModelAvatar.js";
+import { totalBytes, primaryRepoId } from "./localModelGroups.js";
+import classes from "./LocalModelCard.module.css";
+
+interface Props {
+  preset: ModelPreset;
+  installedFiles: InstalledModel[];
+  /** Surface-aware actions/affordances. */
+  surface: "settings" | "models";
+
+  // Settings-only signal channels (ignored on the Models surface)
+  isActive?: boolean;
+  isLoading?: boolean;
+
+  /** Latest measured t/s for this preset (per `/api/llama/speed-tests/latest`).
+   *  When undefined, the t/s pill is hidden. */
+  measuredSpeed?: number;
+
+  /** Body click → opens detail window. Receives the preset's primary repoId.
+   *  Suppressed when the preset has no installed files (no detail to show). */
+  onOpenDetail: (repoId: string) => void;
+  /** Settings only: explicit swap. Surface receives the preset id. */
+  onActivate?: (presetId: string) => void;
+  /** Both surfaces. Caller renders the confirmation modal. */
+  onDelete: (preset: ModelPreset, files: InstalledModel[]) => void;
+}
+
+const TAG_ICON: Record<PresetTag, ReactNode> = {
+  thinking: <IconBrain size={11} stroke={1.6} />,
+  coding: <IconCode size={11} stroke={1.6} />,
+  reasoning: <IconBulb size={11} stroke={1.6} />,
+  "tool use": <IconTool size={11} stroke={1.6} />,
+  agentic: <IconRobot size={11} stroke={1.6} />,
+  uncensored: <IconExclamationCircle size={11} stroke={1.6} />,
+  moe: <IconLayersIntersect size={11} stroke={1.6} />,
+  vision: <IconEye size={11} stroke={1.6} />,
+};
+
+const TAG_TONE: Record<PresetTag, string> = {
+  thinking: "violet",
+  coding: "green",
+  reasoning: "orange",
+  "tool use": "cyan",
+  agentic: "pink",
+  uncensored: "red",
+  moe: "yellow",
+  vision: "teal",
+};
+
+/** Stop click + pointerdown bubbling so action icons don't briefly transfer
+ *  focus to the wrapper (Mantine ActionIcon focuses on mousedown). */
+function stopClick(e: React.SyntheticEvent): void {
+  e.stopPropagation();
+}
+
+export function LocalModelCard({
+  preset,
+  installedFiles,
+  surface,
+  isActive = false,
+  isLoading = false,
+  measuredSpeed,
+  onOpenDetail,
+  onActivate,
+  onDelete,
+}: Props) {
+  const repoId = primaryRepoId(installedFiles);
+  const sizeBytes = totalBytes(installedFiles);
+  const fileCount = installedFiles.length;
+
+  // Pick a representative file's GGUF metadata for the description line —
+  // split-GGUF parts share the same model so any file's metadata works; for
+  // 0-file presets (preset registered but file missing on disk) we fall
+  // back to whatever the preset itself can tell us.
+  const sample = installedFiles[0];
+  const arch = sample?.ggufMetadata.architecture;
+  const quant = sample?.ggufMetadata.quantization;
+  const ctxValue = preset.contextSize ?? sample?.ggufMetadata.contextLength;
+
+  const tags = extractTags(preset);
+  const showActiveBadge = surface === "settings" && isActive;
+  const showActivateBtn = surface === "settings" && !isActive && Boolean(onActivate);
+  const showLoadingBar = surface === "settings" && isLoading;
+
+  const handleBodyClick = () => {
+    if (repoId) onOpenDetail(repoId);
+  };
+
+  const handleBodyKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!repoId) return;
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      onOpenDetail(repoId);
+    }
+  };
+
+  const ariaLabel = repoId
+    ? `Open details for ${preset.label} (${repoId})`
+    : preset.label;
+
+  // Description: assemble from whatever's known. Each segment is appended
+  // only when non-empty so we never show double bullets / trailing dots.
+  const descSegments: string[] = [];
+  if (repoId) descSegments.push(repoId);
+  if (arch) descSegments.push(arch);
+  if (quant) descSegments.push(quant);
+  if (fileCount > 1) descSegments.push(`${fileCount} files`);
+  const description = descSegments.join(" · ");
+
+  return (
+    <div
+      className={classes.wrapper}
+      role={repoId ? "button" : undefined}
+      tabIndex={repoId ? 0 : undefined}
+      onClick={repoId ? handleBodyClick : undefined}
+      onKeyDown={repoId ? handleBodyKey : undefined}
+      aria-label={repoId ? ariaLabel : undefined}
+      data-active={showActiveBadge || undefined}
+      data-surface={surface}
+    >
+      <PresetCard.Card>
+        <PresetCard.Header>
+          <PresetCard.Title>
+            <ModelAvatar preset={preset} size={20} />
+            <span className={classes.label}>{preset.label}</span>
+          </PresetCard.Title>
+          <div className={classes.headerEnd}>
+            <PresetCard.Meta>
+              {showActiveBadge && (
+                <PresetCard.Badge color="teal">ACTIVE</PresetCard.Badge>
+              )}
+              {sizeBytes > 0 && (
+                <PresetCard.MetaItem>{formatBytes(sizeBytes)}</PresetCard.MetaItem>
+              )}
+              {ctxValue !== undefined && (
+                <PresetCard.MetaItem>{formatContext(ctxValue)}</PresetCard.MetaItem>
+              )}
+              {measuredSpeed !== undefined && (
+                <PresetCard.MetaItem color="accent">
+                  {Math.round(measuredSpeed)} t/s
+                </PresetCard.MetaItem>
+              )}
+            </PresetCard.Meta>
+            <div
+              className={classes.actions}
+              onClick={stopClick}
+              onPointerDown={stopClick}
+            >
+              {showActivateBtn && (
+                <Tooltip label="Activate">
+                  <ActionIcon
+                    variant="subtle"
+                    size="sm"
+                    className={classes.activateBtn}
+                    aria-label={`Activate ${preset.label}`}
+                    onClick={() => onActivate?.(preset.id)}
+                  >
+                    <IconPlayerPlayFilled size={12} />
+                  </ActionIcon>
+                </Tooltip>
+              )}
+              <Tooltip label="Delete">
+                <ActionIcon
+                  variant="subtle"
+                  size="sm"
+                  className={classes.deleteBtn}
+                  aria-label={`Delete ${preset.label}`}
+                  onClick={() => onDelete(preset, installedFiles)}
+                  disabled={installedFiles.length === 0}
+                >
+                  <IconTrash size={12} />
+                </ActionIcon>
+              </Tooltip>
+            </div>
+          </div>
+        </PresetCard.Header>
+
+        {description && (
+          <PresetCard.Description>{description}</PresetCard.Description>
+        )}
+
+        {tags.length > 0 && (
+          <PresetCard.Tags>
+            {tags.map((t) => (
+              <span
+                key={t}
+                className={classes.tag}
+                data-tone={TAG_TONE[t]}
+                title={t}
+              >
+                {TAG_ICON[t]}
+              </span>
+            ))}
+          </PresetCard.Tags>
+        )}
+
+        {showLoadingBar && <div className={classes.loadingBar} aria-hidden />}
+      </PresetCard.Card>
+    </div>
+  );
+}

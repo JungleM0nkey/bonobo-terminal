@@ -1,0 +1,149 @@
+/*
+ * Wrapper around <PresetCard.Card>. Owns three things the compound parts
+ * don't provide: pointer affordance + click target, an active-state marker
+ * stripe on the leading edge, and the bottom loading bar (Settings only).
+ *
+ * Everything else — padding, base background, header layout, badge pills,
+ * meta items, description, tags row — stays on the @bonobo/ui PresetCard
+ * compound parts so the card looks identical to PresetCard mode="local"
+ * (per design choice 10b: keep the existing pill aesthetic).
+ */
+.wrapper {
+  position: relative;
+  /* Force flex children inside the compound parts to allow truncation —
+     long preset labels and repoIds otherwise force the card wider than
+     the panel (this was the horizontal-scrollbar root cause). */
+  min-width: 0;
+}
+
+/* Pointer affordance only when the body is actually clickable — presets
+   with no installed files leave role/tabIndex/onClick unset. */
+.wrapper[role="button"] {
+  cursor: pointer;
+}
+
+.wrapper:focus-visible {
+  outline: 2px solid var(--bonobo-color-blue-6);
+  outline-offset: -2px;
+}
+
+/* Active-state leading edge marker. Driven by the caller via `isActive`;
+   today only the Settings surface passes it — the Models surface treats
+   the tab as a pure inventory view (no active state). */
+.wrapper[data-active]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--bonobo-color-green-6);
+  z-index: 1;
+  pointer-events: none;
+}
+
+/* Long preset labels truncate with ellipsis instead of pushing the card
+   width — kills the source of the horizontal scrollbar. */
+.label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+/* Right-aligned cluster of Meta + action icons inside the header. The
+   compound <PresetCard.Header> already lays out children in a row; this
+   sub-cluster keeps the action icons visually attached to the Meta pills
+   while leaving the click target separation. */
+.headerEnd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+/* Same dimmed → red ramp the old InstalledTab.deleteBtn used. */
+.deleteBtn {
+  color: var(--bonobo-color-dimmed);
+}
+.deleteBtn:hover,
+.deleteBtn:focus-visible {
+  color: var(--bonobo-color-red-6);
+}
+
+.activateBtn {
+  color: var(--bonobo-color-dimmed);
+}
+.activateBtn:hover,
+.activateBtn:focus-visible {
+  color: var(--bonobo-color-teal-5);
+}
+
+/* ── Capability tags ─────────────────────────────────────────────
+   Mirrors the icon-only pill style from ModelPanel.module.css's
+   .tagThinking / .tagCoding etc. so the visual matches the existing
+   PresetCard mode="local" rendering. Greyscale at rest, full color
+   on card hover (the wrapper :hover hits because the tag is non-
+   interactive and inherits the wrapper hover state). */
+.tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 17px;
+  border: 1px solid currentColor;
+  color: var(--bonobo-color-dimmed);
+  filter: grayscale(1);
+  opacity: 0.5;
+  transition:
+    filter var(--duration-base, 80ms) var(--ease-default, ease),
+    opacity var(--duration-base, 80ms) var(--ease-default, ease);
+}
+
+.wrapper:hover .tag,
+.wrapper[data-active] .tag {
+  filter: none;
+  opacity: 1;
+}
+
+.tag[data-tone="violet"] { color: var(--bonobo-color-violet-5); }
+.tag[data-tone="green"]  { color: var(--bonobo-color-green-5); }
+.tag[data-tone="orange"] { color: var(--bonobo-color-orange-5); }
+.tag[data-tone="cyan"]   { color: var(--bonobo-color-cyan-5); }
+.tag[data-tone="pink"]   { color: var(--bonobo-color-pink-5); }
+.tag[data-tone="red"]    { color: var(--bonobo-color-red-5); }
+.tag[data-tone="yellow"] { color: var(--bonobo-color-yellow-5); }
+.tag[data-tone="teal"]   { color: var(--bonobo-color-teal-5); }
+
+/* ── Loading bar (Settings, swapping/starting/stopping) ─────────
+   Hoisted from the old ModelPanel.module.css .presetLoadingBar so each
+   instance owns its own animation instead of reaching across modules. */
+.loadingBar {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  width: 30%;
+  background: var(--bonobo-color-blue-6);
+  animation: localModelLoadingSlide 1.4s ease-in-out infinite;
+  pointer-events: none;
+  z-index: 1;
+}
+
+@keyframes localModelLoadingSlide {
+  0%   { left: -30%; width: 30%; }
+  50%  { left: 50%;  width: 40%; }
+  100% { left: 100%; width: 30%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loadingBar { animation: none; opacity: 0.6; }
+  .tag { transition: none; }
+}
