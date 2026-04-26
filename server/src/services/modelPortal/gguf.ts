@@ -1,6 +1,5 @@
 /**
- * GGUF header inspection (local file + remote range-fetch via HF) and the
- * tiny VRAM-fit classifier used by the Models tab traffic-light badge.
+ * GGUF header inspection — local file parsing and remote range-fetch via HF.
  *
  * Local parsing is defensive — every failure path falls back to filename-
  * derived metadata so callers can always proceed with a usable preset.
@@ -194,17 +193,3 @@ export async function inspectGgufRemote(
   }
 }
 
-/** Rough traffic-light classifier for "will this model fit in free VRAM?".
- *  green  → model * 1.15 < freeVram (comfortable headroom)
- *  yellow → model < freeVram (tight — possibly with layer offloading)
- *  red    → model >= freeVram (won't fit with any sane gpu_layers)
- *  unknown → freeVram is not available (e.g. CPU-only host) */
-export function vramFitClassifier(
-  modelBytes: number,
-  freeVramBytes: number | null,
-): "green" | "yellow" | "red" | "unknown" {
-  if (freeVramBytes == null) return "unknown";
-  if (modelBytes * 1.15 < freeVramBytes) return "green";
-  if (modelBytes < freeVramBytes) return "yellow";
-  return "red";
-}

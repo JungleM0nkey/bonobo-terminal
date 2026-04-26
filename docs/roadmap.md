@@ -179,8 +179,8 @@ Dev-only, low impact.
 
 Pulled from `docs/archive/2026-04-23-refactor-roadmap.md`. Ordering reflects dependency-respecting extraction.
 
-### 6a — `server/src/services/modelPortal.ts` (1,736 lines)
-Split into `services/modelPortal/{hfClient, ggufMetadata, bundleManager, verification, presetStore, updateChecker, migrationService, orphanDetector, vramClassifier, errors}.ts` + `index.ts` re-exports.
+### 6a — ~~`server/src/services/modelPortal.ts` (1,736 lines)~~ — ✅ DONE (2026-04-26, commit `73bb316` + cleanup)
+Shipped: 2,146-line monolith → 14-line shim + 15 focused modules under `services/modelPortal/`. Final layout: `events.ts`, `filenames.ts`, `gguf.ts`, `vramFit.ts`, `presets.ts`, `download.ts`, `updates.ts`, `inventory.ts`, `migration.ts`, `index.ts`, plus `hf/{client, failureCounter, search, repo, avatar, token}.ts`. Filenames diverge from the original proposal (e.g. `gguf.ts` not `ggufMetadata.ts`, `download.ts` not `bundleManager.ts`+`verification.ts`, `inventory.ts` not `orphanDetector.ts`) — coupling between bundle Map and finalize justified the merged `download.ts`; orphan detection lives inside the three-pass `reconcileModels` in `inventory.ts`. Public surface preserved verbatim via shim. Suite parity confirmed.
 
 ### 6b — `server/src/benchmarks/benchmarkRunner.ts` (1,290 lines)
 Split into `benchmarks/{streamingParser, benchmarkOrchestrator, testCases, reportGenerator}.ts`. Key extraction: `streamChat()` (lines 172–400, SSE + XML state machine) → `streamingParser.ts`.
@@ -212,7 +212,7 @@ Split into `knowledge/{knowledgeService, ingestionPipeline, chunker, vectorStore
 ### Refactor order (respects dependencies)
 
 ```
-Tier 1 (no deps on other splits)  : 6a modelPortal
+Tier 1 (no deps on other splits)  : 6a modelPortal ✅
 Tier 2 (high priority)            : 6b benchmarkRunner, 6c llamaManager
 Tier 3 (depends on 6c)            : 6d chatOrchestrator, 6e ltxService
 Tier 4 (frontend)                 : 6f modelsStore, 6g ChatInput, 6h useChatActions

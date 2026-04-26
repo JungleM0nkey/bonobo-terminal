@@ -9,7 +9,7 @@
 import { HFRepoInfoSchema, HFTreeRowSchema } from "@bonobo/shared-schemas";
 import type { HFSearchResult } from "../../../types/modelPortal.js";
 import { encodeRepoId, sanitizeRfilename, validateRev } from "../filenames.js";
-import { HF_API, hfFetch, parseIngressOrThrow, HFAuthError } from "./client.js";
+import { HF_API, hfFetch, parseIngressOrThrow } from "./client.js";
 
 export interface RepoInfo extends HFSearchResult {
   sha: string; // current repo commit sha
@@ -186,7 +186,3 @@ export async function resolveFile(
   return { commitSha, blobSha256, sizeBytes, downloadUrl };
 }
 
-// Re-export HFAuthError so tests/routes can import it from the same place
-// they import resolveFile (resolveFile is the function whose 401/403/429
-// translates into HFAuthError via hfFetch).
-export { HFAuthError };

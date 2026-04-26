@@ -1,7 +1,7 @@
 # Code Refactor Roadmap
 
 Generated: 2026-04-23
-Last Updated: 2026-04-24
+Last Updated: 2026-04-26
 
 ## Overview
 
@@ -9,7 +9,7 @@ Re-audit of `bonobo-terminal` codebase after changes on main. Status:
 
 | File | Prev Audit | Current | Change |
 |------|------------|---------|--------|
-| `modelPortal.ts` | 1,736 | **1,819** | 🔴 Worse — B-2 migration added |
+| `modelPortal.ts` | 1,736 | **14 (shim)** | 🟢 **DONE** — split into `modelPortal/` (15 modules, see below) |
 | `llamaManager.ts` | 851 | 851 | 🟡 Same |
 | `chatOrchestrator.ts` | 761 | 761 | 🟢 Better — 6 sub-modules extracted |
 | `ltxService.ts` | 521 | 521 | 🟡 Same |
@@ -19,54 +19,41 @@ Re-audit of `bonobo-terminal` codebase after changes on main. Status:
 | `ChatInput.tsx` | 423 | 423 | 🟡 Same |
 | `useChatActions.ts` | 276 | 276 | 🟡 Same |
 
-**Net assessment:** `modelPortal.ts` is the critical priority (grew, not shrank). Two frontend files (`modelsStore.ts`, `modelPortalApi.ts`) are now worse than previously audited. `chatOrchestrator.ts` refactored positively.
+**Net assessment:** `modelPortal.ts` SHIPPED — 2,146-line monolith split into 15 focused modules under `services/modelPortal/`, public surface preserved via 14-line shim (commit `73bb316` + cleanup follow-up). Two frontend files (`modelsStore.ts`, `modelPortalApi.ts`) remain worse than previously audited. `chatOrchestrator.ts` refactored positively.
 
 ---
 
 ## Priority 1: Critical — God Objects
 
-### 1. `server/src/services/modelPortal.ts` (1,819 lines)
+### 1. ~~`server/src/services/modelPortal.ts` (1,819 lines)~~ — ✅ DONE (2026-04-26, commit `73bb316` + cleanup)
 
-**Status:** 🔴 **GROWN since last audit** — now the largest file in the codebase (73KB).
+**Status:** 🟢 **SHIPPED.** 2,146-line monolith replaced with a 14-line shim that re-exports `modelPortal/index.ts`. All 22 named exports preserved; every consumer keeps `from "../services/modelPortal.js"` unchanged.
 
-**Why it's worse:** A ~400-line Cluster B-2 migration block was added (bare-path → subdirectory layout migration). This is a one-shot task that should NOT live in the main service file.
-
-**12+ distinct responsibilities still jammed together:**
-| Concern | Description |
-|---------|-------------|
-| HF API Client | Search, repo info, tree, resolve, token validation |
-| GGUF Metadata | Local + remote parsing |
-| Download Coordination | Start, pause, resume, cancel, finalize |
-| Verification | SHA-256 + file movement |
-| Preset Management | Upsert, delete, migration |
-| Update Checking | Single-flight caching/fencing |
-| Legacy Migration | Bare-path → namespaced subdirs (B-2 block — NEW) |
-| Orphan Detection | Orphan file scanning |
-| VRAM Classification | Fitting logic |
-| Error Handling | HF error classification + throttling |
-| Event Emission | SSE progress |
-
-**Proposed Split:**
+**Final layout (15 modules, 60–430 LOC each):**
 
 ```
 server/src/services/modelPortal/
-├── index.ts                 # Re-exports & backward compat alias
-├── hfClient.ts              # HuggingFace API calls only
-├── ggufMetadata.ts          # GGUF parsing (local + remote)
-├── bundleManager.ts         # Download orchestration (pause/resume/cancel)
-├── verification.ts          # SHA-256 + file movement
-├── presetStore.ts           # Preset CRUD + migration
-├── updateChecker.ts         # Update checking + caching
-├── migrationService.ts      # Legacy migration logic (B-1 + B-2)
-├── orphanDetector.ts        # Orphan file scanning
-├── vramClassifier.ts        # VRAM fitting classification
-└── errors.ts               # HF error classification + throttling
+├── index.ts               # Public barrel
+├── events.ts              # modelPortalEvents EventEmitter
+├── filenames.ts           # quantFromFilename, sanitizeRfilename, repoIdToSlug,
+│                          # validateRev, encodeRepoId, HFFileError
+├── gguf.ts                # parseGgufLocal, inspectGgufRemote/Hints, extractHFRepoHints
+├── vramFit.ts             # vramFitClassifier (own module — pure, no GGUF coupling)
+├── presets.ts             # currentHFPresetsPath, presetIdFor, upsert/remove
+├── download.ts            # Bundle Map + start/finalize/pause/resume/cancel + computeFileSha256
+├── updates.ts             # checkForUpdates + computeUpdate + token-gated single-flight
+├── inventory.ts           # listInstalled, deleteInstalled, reconcileModels, getCurrentModelsDir
+├── migration.ts           # migrateModelsToSubdirs + sentinel
+└── hf/
+    ├── client.ts          # hfFetch, HFAuthError, parseIngressOrThrow, cacheSet/pruneExpired
+    ├── failureCounter.ts  # classifyHFError, noteHF*, hfFailureCounter
+    ├── search.ts          # searchModels (own searchCache, 50 cap)
+    ├── repo.ts            # getRepoInfo, getRepoTree, resolveFile
+    ├── avatar.ts          # getAuthorAvatar (own avatarCache, 300 cap — was bug-capped at 50)
+    └── token.ts           # validateToken (bypasses hfFetch deliberately)
 ```
 
-**Priority extraction order:**
-1. `migrationService.ts` — Remove the B-2 migration block (253 lines, one-shot task)
-2. `bundleManager.ts` + `verification.ts` — Download lifecycle is the most complex remaining concern
-3. Remaining files
+**Folded-in cleanups:** `parseIngressOrThrow` rehomed from gguf to `hf/client.ts`; avatar cache eviction-cap bug fixed (`cacheSet` now takes per-cache `maxSize`).
 
 ---
 
@@ -280,10 +267,7 @@ The `server/src/benchmarks/` directory contains **5,195 lines** of benchmark cod
 ## Recommended Refactor Order
 
 ```
-Phase 1: Critical — modelPortal.ts
-  └─ Extract migrationService.ts (remove B-2 migration block)
-  └─ Extract bundleManager.ts + verification.ts
-  └─ Extract remaining: hfClient, ggufMetadata, presetStore, updateChecker, orphanDetector, vramClassifier, errors
+Phase 1: Critical — modelPortal.ts ✅ DONE (2026-04-26)
 
 Phase 2: High — Frontend + ltxService
   └─ modelsStore.ts → 3-store split (pair with modelPortalApi.ts split)

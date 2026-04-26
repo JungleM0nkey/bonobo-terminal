@@ -41,14 +41,16 @@ export {
   encodeRepoId,
 } from "./filenames.js";
 
-// GGUF inspection + VRAM
+// GGUF inspection
 export {
   parseGgufLocal,
   inspectGgufHints,
   inspectGgufRemote,
   extractHFRepoHints,
-  vramFitClassifier,
 } from "./gguf.js";
+
+// VRAM-fit classifier (independent of GGUF parsing — own module)
+export { vramFitClassifier } from "./vramFit.js";
 
 // HF Hub client surface
 export {
