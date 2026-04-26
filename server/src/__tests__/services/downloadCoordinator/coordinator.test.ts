@@ -246,5 +246,21 @@ describe("DownloadCoordinator", () => {
     it("markExternalError throws not implemented", () => {
       expect(() => coord.markExternalError("id", "something went wrong")).toThrow(/not implemented/i);
     });
+
+    it("getGroup throws not implemented", () => {
+      expect(() => coord.getGroup("some-group-id")).toThrow(/not implemented/i);
+    });
+
+    it("findGroupByMember throws not implemented", () => {
+      expect(() => coord.findGroupByMember("some-download-id")).toThrow(/not implemented/i);
+    });
+
+    it("listGroups throws not implemented", () => {
+      expect(() => coord.listGroups()).toThrow(/not implemented/i);
+    });
+
+    it("cancelGroup throws not implemented", async () => {
+      await expect(coord.cancelGroup("some-group-id")).rejects.toThrow(/not implemented/i);
+    });
   });
 });

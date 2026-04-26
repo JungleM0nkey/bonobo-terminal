@@ -208,6 +208,30 @@ export class DownloadCoordinator extends EventEmitter {
     );
   }
 
+  getGroup(_groupId: string): DownloadGroup | null {
+    throw new Error(
+      "getGroup: not implemented (Task 8)",
+    );
+  }
+
+  findGroupByMember(_downloadId: string): DownloadGroup | null {
+    throw new Error(
+      "findGroupByMember: not implemented (Task 8)",
+    );
+  }
+
+  listGroups(): DownloadGroup[] {
+    throw new Error(
+      "listGroups: not implemented (Task 8)",
+    );
+  }
+
+  async cancelGroup(_groupId: string): Promise<boolean> {
+    throw new Error(
+      "cancelGroup: not implemented (Task 8)",
+    );
+  }
+
   // -------------------------------------------------------------------------
   // Lifecycle
   // -------------------------------------------------------------------------
