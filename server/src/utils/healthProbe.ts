@@ -34,12 +34,12 @@ export async function probeHttp(
  * Probe a NetworkHost. Checks the first service with a healthPath,
  * falling back to an active SSH connection check.
  */
-export async function probeHost(host: NetworkHost): Promise<boolean> {
+export async function probeHost(host: NetworkHost, timeoutMs?: number): Promise<boolean> {
   if (host.id === "local") return true;
 
   const probeable = host.services.find((s) => s.healthPath);
   if (probeable) {
-    return probeHttp(host.hostname, probeable.port, probeable.healthPath!);
+    return probeHttp(host.hostname, probeable.port, probeable.healthPath!, timeoutMs);
   }
 
   // Fall back to SSH connection check
@@ -57,7 +57,8 @@ export async function probeService(
   hostname: string,
   port: number,
   healthPath?: string,
+  timeoutMs?: number,
 ): Promise<boolean> {
   if (!healthPath) return false;
-  return probeHttp(hostname, port, healthPath);
+  return probeHttp(hostname, port, healthPath, timeoutMs);
 }

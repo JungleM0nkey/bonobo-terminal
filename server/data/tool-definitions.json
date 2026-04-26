@@ -392,13 +392,14 @@
             "type": "boolean",
             "description": "Include per-host service details. Default: true"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "riskTier": "read",
       "annotations": {
         "readOnlyHint": true,
         "idempotentHint": true,
-        "openWorldHint": false
+        "openWorldHint": true
       }
     },
     {
