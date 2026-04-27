@@ -7,7 +7,7 @@ import type { DownloadEntry } from "../../../services/downloadCoordinator/types.
 // ---------------------------------------------------------------------------
 
 function makePersistence(initial: Partial<DownloadEntry>[] = []) {
-  let store: DownloadEntry[] = initial as DownloadEntry[];
+  let store: Record<string, unknown>[] = initial as Record<string, unknown>[];
   return {
     load: () => [...store],
     save: (entries: DownloadEntry[]) => {
@@ -90,7 +90,7 @@ describe("DownloadCoordinator", () => {
   });
 
   describe("4. Interrupted-download recovery", () => {
-    it.each(["downloading", "queued", "paused"] as const)(
+    it.each(["downloading", "queued", "paused", "verifying"] as const)(
       "status '%s' becomes 'error' with 'Server restarted' on load",
       (status) => {
         const entry = makeEntry({ status });

@@ -26,13 +26,13 @@ function ensureDataDir(): void {
  * Load entries from disk, applying schema upgrades for records written by the
  * legacy downloadManager (which lacked `source`, `groupId`, `startedAt`, `meta`).
  */
-export function loadPersistedEntries(): DownloadEntry[] {
+export function loadPersistedEntries(): Record<string, unknown>[] {
   if (!existsSync(DOWNLOADS_PATH)) return [];
   try {
     const raw = readFileSync(DOWNLOADS_PATH, "utf-8");
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.map(upgradeEntry);
+    return parsed;
   } catch (err) {
     log.warn(`downloads.json is corrupt, starting fresh: ${err}`);
     return [];

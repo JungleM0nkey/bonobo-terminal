@@ -21,7 +21,7 @@ const log = createLogger("downloadCoordinator");
 // ---------------------------------------------------------------------------
 
 export interface CoordinatorPersistence {
-  load: () => DownloadEntry[];
+  load: () => Record<string, unknown>[];
   save: (entries: DownloadEntry[]) => void;
 }
 
@@ -253,13 +253,14 @@ export class DownloadCoordinator extends EventEmitter {
     // upgradeEntry runs on every record regardless of the persistence adapter so
     // that schema defaults apply even when tests inject in-memory raw stubs.
     const raw = this.persistence.load();
-    const entries = raw.map((r) => upgradeEntry(r as unknown as Record<string, unknown>));
+    const entries = raw.map((r) => upgradeEntry(r));
     let resetCount = 0;
     for (const entry of entries) {
       if (
         entry.status === "downloading" ||
         entry.status === "queued" ||
-        entry.status === "paused"
+        entry.status === "paused" ||
+        entry.status === "verifying"
       ) {
         entry.status = "error";
         entry.error = "Server restarted";
@@ -292,4 +293,5 @@ export class DownloadCoordinator extends EventEmitter {
 }
 
 // Singleton — callers can import this directly once Task 4's shim routes to it.
+// TODO(phase10-followup): lazy initialisation can be revisited once Task 4 swaps the legacy shim
 export const downloadCoordinator = new DownloadCoordinator();
