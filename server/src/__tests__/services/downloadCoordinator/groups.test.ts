@@ -161,7 +161,7 @@ describe("DownloadCoordinator groups — completion", () => {
       processorRan = true;
       processorSawMembersCount = members.length;
     };
-    coord.registerGroupPostProcessor(group.id, processor);
+    coord.registerGroupPostProcessor({ groupId: group.id }, processor);
 
     const e1 = await coord.startManagedDownload({
       url: "https://example.com/a.bin",
@@ -232,8 +232,8 @@ describe("DownloadCoordinator groups — completion", () => {
     const groupProcessor: GroupPostProcessor = async () => {
       calls.push("group");
     };
-    coord.registerGroupPostProcessor("hf-model", kindProcessor);
-    coord.registerGroupPostProcessor(group.id, groupProcessor);
+    coord.registerGroupPostProcessor({ kind: "hf-model" }, kindProcessor);
+    coord.registerGroupPostProcessor({ groupId: group.id }, groupProcessor);
 
     const e1 = await coord.startManagedDownload({
       url: "https://example.com/a.bin",
@@ -252,7 +252,7 @@ describe("DownloadCoordinator groups — completion", () => {
     const processor: GroupPostProcessor = async () => {
       throw new Error("post-processing exploded");
     };
-    coord.registerGroupPostProcessor(group.id, processor);
+    coord.registerGroupPostProcessor({ groupId: group.id }, processor);
 
     const errorEvents: DownloadGroup[] = [];
     const completeEvents: DownloadGroup[] = [];
@@ -355,5 +355,169 @@ describe("DownloadCoordinator groups — cancelGroup", () => {
     const { coord } = makeCoordinator();
     const result = await coord.cancelGroup("ghost-group");
     expect(result).toBe(false);
+  });
+});
+
+describe("DownloadCoordinator groups — post-processor race conditions", () => {
+  it("cancelGroup mid-processor await emits exactly one group:error, no group:complete", async () => {
+    const { coord, fakes } = makeCoordinator();
+    const group = coord.createGroup({ kind: "hf-model" });
+
+    let resolveProc!: () => void;
+    const procPromise = new Promise<void>((r) => {
+      resolveProc = r;
+    });
+    const processor: GroupPostProcessor = async () => {
+      await procPromise;
+    };
+    coord.registerGroupPostProcessor({ groupId: group.id }, processor);
+
+    const events: Array<{ kind: string; status: string }> = [];
+    coord.on("group:update", (_id: string, g: DownloadGroup) =>
+      events.push({ kind: "update", status: g.status }),
+    );
+    coord.on("group:complete", (_id: string, g: DownloadGroup) =>
+      events.push({ kind: "complete", status: g.status }),
+    );
+    coord.on("group:error", (_id: string, g: DownloadGroup) =>
+      events.push({ kind: "error", status: g.status }),
+    );
+
+    const e1 = await coord.startManagedDownload({
+      url: "https://example.com/a.bin",
+      groupId: group.id,
+    });
+
+    // Drive the member to completion → group transitions to verifying →
+    // processor begins awaiting our controlled promise.
+    completeMember(fakes[0]!, e1);
+    await new Promise((r) => setImmediate(r));
+
+    expect(coord.getGroup(group.id)?.status).toBe("verifying");
+
+    // Cancel mid-await.
+    const cancelResult = await coord.cancelGroup(group.id);
+    expect(cancelResult).toBe(true);
+
+    const errorEvents = events.filter((e) => e.kind === "error");
+    expect(errorEvents.length).toBe(1);
+    expect(coord.getGroup(group.id)?.status).toBe("error");
+
+    // Resolve the processor *after* cancellation; the post-await guard must
+    // suppress the would-be group:complete emit.
+    resolveProc();
+    await new Promise((r) => setImmediate(r));
+
+    expect(events.filter((e) => e.kind === "complete").length).toBe(0);
+    expect(events.filter((e) => e.kind === "error").length).toBe(1);
+    expect(coord.getGroup(group.id)?.status).toBe("error");
+  });
+
+  it("cancelDownload of last member during processor await: exactly one group:error, no group:complete", async () => {
+    const { coord, fakes } = makeCoordinator();
+    const group = coord.createGroup({ kind: "hf-model" });
+
+    let resolveProc!: () => void;
+    const procPromise = new Promise<void>((r) => {
+      resolveProc = r;
+    });
+    const processor: GroupPostProcessor = async () => {
+      await procPromise;
+    };
+    coord.registerGroupPostProcessor({ groupId: group.id }, processor);
+
+    const events: Array<{ kind: string; status: string }> = [];
+    coord.on("group:complete", (_id: string, g: DownloadGroup) =>
+      events.push({ kind: "complete", status: g.status }),
+    );
+    coord.on("group:error", (_id: string, g: DownloadGroup) =>
+      events.push({ kind: "error", status: g.status }),
+    );
+
+    const e1 = await coord.startManagedDownload({
+      url: "https://example.com/a.bin",
+      groupId: group.id,
+    });
+
+    completeMember(fakes[0]!, e1);
+    await new Promise((r) => setImmediate(r));
+
+    expect(coord.getGroup(group.id)?.status).toBe("verifying");
+
+    // Cancel the only member while processor is awaiting → _failGroup fires.
+    coord.cancelDownload(e1.id);
+    await new Promise((r) => setImmediate(r));
+
+    expect(events.filter((e) => e.kind === "error").length).toBe(1);
+    expect(coord.getDownload(e1.id)).toBeNull();
+
+    // Resolve processor; no group:complete should ever fire.
+    resolveProc();
+    await new Promise((r) => setImmediate(r));
+
+    expect(events.filter((e) => e.kind === "complete").length).toBe(0);
+    expect(events.filter((e) => e.kind === "error").length).toBe(1);
+  });
+
+  it("cancelGroup on already-complete group is a no-op (returns false)", async () => {
+    const { coord, fakes } = makeCoordinator();
+    const group = coord.createGroup({ kind: "ad-hoc" });
+
+    const events: Array<{ kind: string; status: string }> = [];
+    coord.on("group:update", (_id: string, g: DownloadGroup) =>
+      events.push({ kind: "update", status: g.status }),
+    );
+    coord.on("group:complete", (_id: string, g: DownloadGroup) =>
+      events.push({ kind: "complete", status: g.status }),
+    );
+    coord.on("group:error", (_id: string, g: DownloadGroup) =>
+      events.push({ kind: "error", status: g.status }),
+    );
+
+    const e1 = await coord.startManagedDownload({
+      url: "https://example.com/a.bin",
+      groupId: group.id,
+    });
+    completeMember(fakes[0]!, e1);
+    await new Promise((r) => setImmediate(r));
+
+    expect(coord.getGroup(group.id)?.status).toBe("complete");
+    const eventCountBefore = events.length;
+
+    const result = await coord.cancelGroup(group.id);
+    expect(result).toBe(false);
+
+    expect(events.length).toBe(eventCountBefore);
+    expect(coord.getGroup(group.id)?.status).toBe("complete");
+  });
+
+  it("cancelGroup on already-errored group is a no-op (returns false)", async () => {
+    const { coord, fakes } = makeCoordinator();
+    const group = coord.createGroup({ kind: "hf-model" });
+
+    const processor: GroupPostProcessor = async () => {
+      throw new Error("post-processing exploded");
+    };
+    coord.registerGroupPostProcessor({ groupId: group.id }, processor);
+
+    const errorEvents: DownloadGroup[] = [];
+    coord.on("group:error", (_id: string, g: DownloadGroup) => errorEvents.push(g));
+
+    const e1 = await coord.startManagedDownload({
+      url: "https://example.com/a.bin",
+      groupId: group.id,
+    });
+    completeMember(fakes[0]!, e1);
+    await new Promise((r) => setImmediate(r));
+
+    expect(coord.getGroup(group.id)?.status).toBe("error");
+    expect(errorEvents.length).toBe(1);
+
+    const result = await coord.cancelGroup(group.id);
+    expect(result).toBe(false);
+
+    // No additional group:error emit.
+    expect(errorEvents.length).toBe(1);
+    expect(coord.getGroup(group.id)?.status).toBe("error");
   });
 });

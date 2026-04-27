@@ -140,7 +140,9 @@ export class DownloadCoordinator extends EventEmitter {
   // Extra headers for resume (need to reconstruct the transport)
   private extraHeaders = new Map<string, Record<string, string>>();
 
-  // Populated by Task 8
+  // NOTE: groups + postProcessors are NOT persisted across restarts.
+  // On restart, member entries reload as status="error" ("Server restarted")
+  // and group state is lost. Frontend must treat missing groups as failed.
   private groups = new Map<string, DownloadGroup>();
   private postProcessors = new Map<string, GroupPostProcessor>();
   /**
@@ -576,13 +578,16 @@ export class DownloadCoordinator extends EventEmitter {
   }
 
   /**
-   * Register a post-processor. The first parameter doubles as a `GroupKind`
-   * (default for any group of that kind) or a specific `group.id` (overrides
-   * the per-kind default for that group). Per-group registrations always win
-   * over per-kind ones.
+   * Register a post-processor. Pass `{ kind }` for a per-kind default (applies
+   * to every group of that kind) or `{ groupId }` for a single group override.
+   * Per-group registrations always win over per-kind ones.
    */
-  registerGroupPostProcessor(kindOrGroupId: string, fn: GroupPostProcessor): void {
-    this.postProcessors.set(kindOrGroupId, fn);
+  registerGroupPostProcessor(
+    target: { kind: GroupKind } | { groupId: string },
+    fn: GroupPostProcessor,
+  ): void {
+    const key = "kind" in target ? target.kind : target.groupId;
+    this.postProcessors.set(key, fn);
   }
 
   getGroup(groupId: string): DownloadGroup | null {
@@ -616,6 +621,9 @@ export class DownloadCoordinator extends EventEmitter {
   async cancelGroup(groupId: string): Promise<boolean> {
     const group = this.groups.get(groupId);
     if (!group) return false;
+    if (group.status === "complete" || group.status === "error") {
+      return false;
+    }
 
     // Set the suppression flag BEFORE the cancellation loop so each
     // cancelDownload call sees it and skips the per-member group failure.
@@ -663,15 +671,21 @@ export class DownloadCoordinator extends EventEmitter {
       this.downloads.get(id) ?? null,
     );
 
-    if (evalResult.kind === "incomplete") return;
-
-    if (evalResult.kind === "missing") {
-      this._failGroup(groupId, `Member ${evalResult.missingId} removed`);
-      return;
-    }
-    if (evalResult.kind === "errored") {
-      this._failGroup(groupId, `Member ${evalResult.failedId} failed`);
-      return;
+    switch (evalResult.kind) {
+      case "incomplete":
+        return;
+      case "missing":
+        this._failGroup(groupId, `Member ${evalResult.missingId} removed`);
+        return;
+      case "errored":
+        this._failGroup(groupId, `Member ${evalResult.failedId} failed`);
+        return;
+      case "ready":
+        break;
+      default: {
+        const _exhaustive: never = evalResult;
+        throw new Error(`unhandled evaluation result: ${JSON.stringify(_exhaustive)}`);
+      }
     }
 
     // All members complete → run the post-processor (if any).

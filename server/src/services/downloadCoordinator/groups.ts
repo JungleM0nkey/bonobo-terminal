@@ -41,6 +41,9 @@ export function evaluateMembersForCompletion(
   group: DownloadGroup,
   lookupMember: (id: string) => DownloadEntry | null,
 ): GroupEvaluation {
+  if (group.memberIds.length === 0) {
+    throw new Error(`evaluateMembersForCompletion: group ${group.id} has no members`);
+  }
   for (const memberId of group.memberIds) {
     const entry = lookupMember(memberId);
     if (!entry) {
@@ -52,14 +55,6 @@ export function evaluateMembersForCompletion(
     if (entry.status !== "complete") {
       return { kind: "incomplete" };
     }
-  }
-  // memberIds may be empty (a group with no downloads ever attached). We treat
-  // that as "incomplete" rather than spuriously marking it ready — the
-  // coordinator only invokes this evaluator from a member's onComplete hook,
-  // so the empty-array case is unreachable in practice. The defensive return
-  // keeps the helper total.
-  if (group.memberIds.length === 0) {
-    return { kind: "incomplete" };
   }
   return { kind: "ready" };
 }

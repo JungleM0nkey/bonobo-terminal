@@ -223,7 +223,7 @@ describe("DownloadCoordinator", () => {
     });
 
     it("registerGroupPostProcessor throws not implemented", () => {
-      expect(() => coord.registerGroupPostProcessor("hf-model", async () => {})).toThrow(/not implemented/i);
+      expect(() => coord.registerGroupPostProcessor({ kind: "hf-model" }, async () => {})).toThrow(/not implemented/i);
     });
 
     it("reportExternalProgress throws not implemented", () => {
