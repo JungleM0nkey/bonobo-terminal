@@ -1,7 +1,7 @@
 import { Button } from "@bonobo/ui";
 import { IconLoader2, IconX } from "@tabler/icons-react";
-import type { Phase } from "../useUpdateState";
-import classes from "../UpdatePanel.module.css";
+import type { Phase } from "./useUpdateState";
+import classes from "./UpdatePanel.module.css";
 
 /* ── Constants ────────────────────────────────────────────────── */
 

@@ -5,7 +5,7 @@ import {
   IconRefresh,
   IconTrash,
 } from "@tabler/icons-react";
-import { apiFetch } from "../../services/api";
+import { apiFetch } from "../../../services/api";
 import classes from "./CliToolSettings.module.css";
 
 /* ── Types ────────────────────────────────────────────────────── */

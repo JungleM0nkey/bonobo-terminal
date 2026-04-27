@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { Modal } from "@bonobo/ui";
 import { Loader, Text, ActionIcon, Tooltip, Button } from "@bonobo/ui";
 import { IconTerminal, IconTopologyStar3, IconDownload, IconCamera, IconRefresh, IconFileDownload, IconChartDots3, IconBrain, IconMap, IconTrash, IconGauge, IconDatabase, IconUpload, IconX, IconFolderCode, IconPlus, IconFolderShare, IconCpu, IconWand } from "@tabler/icons-react";
-import { UpdatePanel } from "../settings/UpdatePanel";
+import { UpdatePanel } from "../settings/update/UpdatePanel";
 import type { ScreenshotsRefHandle } from "../screenshots/ScreenshotsView";
 import type { DownloadsRefHandle } from "../downloads/DownloadsView";
 import { useConversationStore } from "../../stores/conversationStore.js";

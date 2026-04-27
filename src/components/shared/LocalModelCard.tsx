@@ -23,7 +23,7 @@ import {
   formatContext,
   type ModelPreset,
   type PresetTag,
-} from "../settings/modelPanelTypes.js";
+} from "../settings/models/modelPanelTypes.js";
 import { ModelAvatar } from "./ModelAvatar.js";
 import { totalBytes, primaryRepoId } from "./localModelGroups.js";
 import classes from "./LocalModelCard.module.css";

@@ -5,18 +5,17 @@ import {
   Tooltip,
 } from "@bonobo/ui";
 import { IconCopy, IconChevronDown } from "@tabler/icons-react";
-import { useModelPanelState } from "../../hooks/useModelPanelState";
+import { useModelPanelState } from "../../../hooks/useModelPanelState";
 import type { ModelPreset } from "./modelPanelTypes";
 import { InferenceTuning } from "./InferenceTuning";
 import { SpeedTestModal } from "./SpeedTestModal";
 import { ResourceBar } from "./ResourceBar.js";
 import { CrashHistoryPanel } from "./CrashHistoryPanel.js";
 import { ProviderGroup } from "./ProviderGroup.js";
-import { LocalModelCard } from "../shared/LocalModelCard.js";
-import { useDeleteModel } from "../shared/DeleteModelModal.js";
-import { groupInstalledByPreset } from "../shared/localModelGroups.js";
-import { useUIStore } from "../../stores/uiStore.js";
-import { useModelsStore } from "../../stores/modelsStore.js";
+import { LocalModelCard } from "../../shared/LocalModelCard.js";
+import { useDeleteModel } from "../../shared/DeleteModelModal.js";
+import { groupInstalledByPreset } from "../../shared/localModelGroups.js";
+import { useModelsStore } from "../../../stores/modelsStore.js";
 import classes from "./ModelPanel.module.css";
 
 /* ── ModelPanel ─────────────────────────────────────────────────── */
@@ -26,8 +25,6 @@ interface ModelPanelProps {
 }
 
 export function ModelPanel({ mode }: ModelPanelProps) {
-  const setActiveRightTab = useUIStore((s) => s.setActiveRightTab);
-  const toggleSettings = useUIStore((s) => s.toggleSettings);
   const installed = useModelsStore((s) => s.installed);
   const openModelDetail = useModelsStore((s) => s.openModelDetail);
   const {
@@ -110,9 +107,13 @@ export function ModelPanel({ mode }: ModelPanelProps) {
         const activeGroup = effectiveActiveId
           ? localGroups.find((g) => g.preset.id === effectiveActiveId)
           : null;
-        const inactiveGroups = activeGroup
+        // Hide inactive presets without files on disk — mirrors Models →
+        // Installed and ensures a deleted preset disappears immediately. The
+        // active preset stays even with no files so the user can still stop it.
+        const inactiveGroups = (activeGroup
           ? localGroups.filter((g) => g.preset.id !== effectiveActiveId)
-          : localGroups;
+          : localGroups
+        ).filter((g) => g.files.length > 0);
         const showOthers = !localCollapsed || !activeGroup;
 
         const handleLocalSelect = (presetId: string) => {
@@ -122,16 +123,6 @@ export function ModelPanel({ mode }: ModelPanelProps) {
 
         return (
           <>
-            <Button
-              size="compact-sm"
-              variant="subtle"
-              fullWidth
-              style={{ justifyContent: "flex-start", fontFamily: "var(--font-mono)", fontSize: 11 }}
-              onClick={() => { setActiveRightTab("models"); toggleSettings(); }}
-            >
-              Browse &amp; Download Models
-            </Button>
-
             <div className={classes.presetList}>
               <span className={classes.groupStatus} style={{ padding: "6px 10px 4px" }}>
                 <span className={classes.statusPulse} data-status={llamaStatus} />
@@ -149,14 +140,15 @@ export function ModelPanel({ mode }: ModelPanelProps) {
                 )}
               </span>
 
-              {/* Active preset — always visible at top */}
+              {/* Active preset — always visible at top, with resource bar and
+                  tuning parameters as attached footer rows. */}
               {activeGroup && (
                 <>
                   <LocalModelCard
                     preset={activeGroup.preset}
                     installedFiles={activeGroup.files}
                     surface="settings"
-                    isActive
+                    isActive={llamaStatus === "running"}
                     isLoading={swapping || llamaStatus === "starting" || llamaStatus === "stopping"}
                     measuredSpeed={measuredSpeeds[activeGroup.preset.id]}
                     onOpenDetail={openModelDetail}
@@ -173,6 +165,12 @@ export function ModelPanel({ mode }: ModelPanelProps) {
                       onSpeedTest={() => setSpeedModalOpen(true)}
                     />
                   )}
+                  <InferenceTuning
+                    presetId={activePresetId}
+                    isRemote={false}
+                    isRunning={llamaStatus === "running"}
+                    onRestartNeeded={() => handleAction("restart")}
+                  />
                 </>
               )}
 
@@ -228,13 +226,6 @@ export function ModelPanel({ mode }: ModelPanelProps) {
                 </Tooltip>
               </div>
             )}
-
-            <InferenceTuning
-              presetId={activePresetId}
-              isRemote={false}
-              isRunning={llamaStatus === "running"}
-              onRestartNeeded={() => handleAction("restart")}
-            />
           </>
         );
       })()}

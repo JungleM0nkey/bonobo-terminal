@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { Alert, Button, Modal, Text, notify } from "@bonobo/ui";
 import type { InstalledModel } from "@bonobo/shared-schemas";
-import type { ModelPreset } from "../settings/modelPanelTypes.js";
+import type { ModelPreset } from "../settings/models/modelPanelTypes.js";
 import { useModelsStore } from "../../stores/modelsStore.js";
 
 export interface PendingDelete {

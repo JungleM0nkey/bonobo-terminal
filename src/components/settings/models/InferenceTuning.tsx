@@ -7,8 +7,8 @@ import { Tooltip, NumberInput, Button, Select } from "@bonobo/ui";
 import { SquareToggle } from "@bonobo/ui";
 import { useDebouncedValue } from "@bonobo/ui";
 import { IconChevronRight, IconRefresh, IconAlertTriangle } from "@tabler/icons-react";
-import { apiFetch } from "../../services/api";
-import classes from "./ModelPanel.module.css";
+import { apiFetch } from "../../../services/api";
+import classes from "./InferenceTuning.module.css";
 
 interface OverrideValues {
   // GPU / offloading

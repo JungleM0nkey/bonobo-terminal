@@ -1,7 +1,7 @@
 import { Tooltip } from "@bonobo/ui";
-import type { VersionInfo, VersionMetadata, UpdateInfo } from "../useUpdateState";
+import type { VersionInfo, VersionMetadata, UpdateInfo } from "./useUpdateState";
 import { formatDate, basename } from "@bonobo/ui";
-import classes from "../UpdatePanel.module.css";
+import classes from "./UpdatePanel.module.css";
 
 /* ── Helpers ──────────────────────────────────────────────────── */
 

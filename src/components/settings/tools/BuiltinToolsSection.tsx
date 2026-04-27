@@ -1,8 +1,8 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { TextInput } from "@bonobo/ui";
 import { IconSearch, IconTools } from "@tabler/icons-react";
-import { apiFetch } from "../../services/api.js";
-import { SettingSection } from "./SettingSection.js";
+import { apiFetch } from "../../../services/api.js";
+import { SettingSection } from "../SettingSection.js";
 import { ToolCategoryCard } from "./ToolCategoryCard.js";
 import { ToolSchemaModal } from "./ToolSchemaModal.js";
 import type { EnrichedTool } from "./ToolRow.js";

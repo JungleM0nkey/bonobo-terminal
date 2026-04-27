@@ -12,18 +12,18 @@ import {
   IconBrain,
   IconDatabase,
 } from "@tabler/icons-react";
-import { ModelPanel } from "./ModelPanel";
-import { ExternalSourceSettings } from "./ExternalSourceSettings";
-import { InfrastructureSettings } from "./InfrastructureSettings";
-import { BuiltinToolsSection } from "./BuiltinToolsSection";
-import { ToolBudgetBar } from "./ToolBudgetBar";
-import { VideoModelSelector } from "./VideoModelSelector";
-import { AgentsPanel } from "./AgentsPanel";
+import { ModelPanel } from "./models/ModelPanel";
+import { ExternalSourceSettings } from "./knowledge/ExternalSourceSettings";
+import { InfrastructureSettings } from "./infrastructure/InfrastructureSettings";
+import { BuiltinToolsSection } from "./tools/BuiltinToolsSection";
+import { ToolBudgetBar } from "./tools/ToolBudgetBar";
+import { VideoModelSelector } from "./models/VideoModelSelector";
+import { AgentsPanel } from "./agents/AgentsPanel";
 import { GeneralSettingsTab } from "./GeneralSettingsTab";
-import { KbPanel } from "./KbPanel";
+import { KbPanel } from "./knowledge/KbPanel";
 import { SettingSection, SettingSectionAddBtn } from "./SettingSection";
-import { ProfilesFooter } from "./ProfilesFooter.js";
-import { ProfilesModal } from "./ProfilesModal.js";
+import { ProfilesFooter } from "./profiles/ProfilesFooter.js";
+import { ProfilesModal } from "./profiles/ProfilesModal.js";
 import { useUIStore, isSettingsTab, type SettingsTab } from "../../stores/uiStore.js";
 import { useSettingsStore } from "../../stores/settingsStore.js";
 import { onAuthRequired } from "../../utils/events.js";

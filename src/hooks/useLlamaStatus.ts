@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { STREAM_RECONNECT_MS, SSE_READ_TIMEOUT_MS } from "../config/timing";
 import { apiFetch } from "../services/api";
 import { useUIStore } from "../stores/uiStore.js";
-import type { LlamaStatus } from "../components/settings/modelPanelTypes";
+import type { LlamaStatus } from "../components/settings/models/modelPanelTypes";
 
 /**
  * Race a reader.read() against a timeout so dead/stale connections

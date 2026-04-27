@@ -6,8 +6,8 @@ import {
   IconChevronRight,
   IconTrash,
 } from "@tabler/icons-react";
-import { apiFetch, fetchJson } from "../../services/api";
-import type { McpServerInfo, OcliProfile, Mcp2cliSource, CliToolLayerStatus } from "../../types/api.js";
+import { apiFetch, fetchJson } from "../../../services/api";
+import type { McpServerInfo, OcliProfile, Mcp2cliSource, CliToolLayerStatus } from "../../../types/api.js";
 import classes from "./ExternalSourceSettings.module.css";
 
 type AccessLevels = Record<string, "read-only" | "read-write">;

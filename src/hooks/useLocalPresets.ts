@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { fetchJson } from "../services/api.js";
-import type { ModelPreset } from "../components/settings/modelPanelTypes.js";
+import type { ModelPreset } from "../components/settings/models/modelPanelTypes.js";
 import { useUIStore } from "../stores/uiStore.js";
 
 /**

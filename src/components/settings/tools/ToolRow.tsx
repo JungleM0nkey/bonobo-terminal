@@ -1,7 +1,7 @@
 import { SquareToggle } from "@bonobo/ui";
 import { IconLock } from "@tabler/icons-react";
 import { AVAIL_LABELS } from "./toolLabels.js";
-import { displayLabel } from "../../utils/displayLabel.js";
+import { displayLabel } from "../../../utils/displayLabel.js";
 import classes from "./ToolRow.module.css";
 
 type Availability = "always" | "triggered" | "conditional" | "discoverable";

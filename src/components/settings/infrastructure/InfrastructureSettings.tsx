@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { Button, Modal, TextInput } from "@bonobo/ui";
 import { IconPlugOff } from "@tabler/icons-react";
-import { apiFetch } from "../../services/api";
+import { apiFetch } from "../../../services/api";
 import classes from "./InfrastructureSettings.module.css";
 
 interface EnvironmentHost {

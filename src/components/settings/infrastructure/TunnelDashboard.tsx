@@ -9,7 +9,7 @@ import {
   Divider,
 } from "@bonobo/ui";
 import { IconX, IconRefresh, IconArrowRight } from "@tabler/icons-react";
-import { apiFetch } from "../../services/api";
+import { apiFetch } from "../../../services/api";
 
 interface TunnelInfo {
   id: string;

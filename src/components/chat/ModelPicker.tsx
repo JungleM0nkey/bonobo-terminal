@@ -3,8 +3,8 @@ import { Loader } from "@bonobo/ui";
 import { IconCpu, IconCloud } from "@tabler/icons-react";
 import { fetchJson } from "../../services/api.js";
 import { useUIStore } from "../../stores/uiStore.js";
-import type { ModelPreset } from "../settings/modelPanelTypes";
-import { formatContext } from "../settings/modelPanelTypes";
+import type { ModelPreset } from "../settings/models/modelPanelTypes";
+import { formatContext } from "../settings/models/modelPanelTypes";
 import { ModelAvatar } from "../shared/ModelAvatar.js";
 import classes from "./ModelPicker.module.css";
 

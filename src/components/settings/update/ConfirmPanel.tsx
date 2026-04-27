@@ -1,8 +1,8 @@
 import { Button } from "@bonobo/ui";
 import { IconDownload } from "@tabler/icons-react";
-import type { UpdateCheckResult, UpdateInfo } from "../useUpdateState";
+import type { UpdateCheckResult, UpdateInfo } from "./useUpdateState";
 import { formatBytes } from "@bonobo/ui";
-import classes from "../UpdatePanel.module.css";
+import classes from "./UpdatePanel.module.css";
 
 /* ── Helpers ──────────────────────────────────────────────────── */
 

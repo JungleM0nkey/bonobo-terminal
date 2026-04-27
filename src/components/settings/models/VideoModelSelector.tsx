@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
-import { apiFetch, fetchJson } from "../../services/api";
-import { SettingRow } from "./SettingSection";
+import { apiFetch, fetchJson } from "../../../services/api";
+import { SettingRow } from "../SettingSection";
 
 interface VideoModelDef {
   id: string;

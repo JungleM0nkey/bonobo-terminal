@@ -10,7 +10,7 @@ import {
 } from "@bonobo/ui";
 import { IconPlugOff } from "@tabler/icons-react";
 import { TunnelDashboard } from "./TunnelDashboard";
-import { apiFetch } from "../../services/api";
+import { apiFetch } from "../../../services/api";
 
 interface SshConnection {
   id: string;

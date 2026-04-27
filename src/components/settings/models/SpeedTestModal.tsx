@@ -8,11 +8,11 @@ import { useState, useEffect, useCallback, useRef, Fragment } from "react";
 import { Modal, Button } from "@bonobo/ui";
 import { Loader, Text, ActionIcon, Tooltip } from "@bonobo/ui";
 import { IconGauge, IconTrash, IconChevronRight, IconWand, IconRefresh } from "@tabler/icons-react";
-import { apiFetch } from "../../services/api";
-import { useUIStore } from "../../stores/uiStore.js";
+import { apiFetch } from "../../../services/api";
+import { useUIStore } from "../../../stores/uiStore.js";
 import { Scrollbar } from "@bonobo/ui";
 import { InferenceTuning } from "./InferenceTuning";
-import { ModelAvatar } from "../shared/ModelAvatar.js";
+import { ModelAvatar } from "../../shared/ModelAvatar.js";
 import classes from "./SpeedTestModal.module.css";
 
 interface ConfigSnapshot {

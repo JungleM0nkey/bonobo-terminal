@@ -8,11 +8,11 @@ import {
 } from "@tabler/icons-react";
 import { useUpdateState } from "./useUpdateState";
 import { formatBytes } from "@bonobo/ui";
-import { BuildList } from "./update/BuildList";
-import { ConfirmPanel } from "./update/ConfirmPanel";
-import { InstallProgress } from "./update/InstallProgress";
-import { VersionDetails } from "./update/VersionDetails";
-import { VersionTable } from "./update/VersionTable";
+import { BuildList } from "./BuildList";
+import { ConfirmPanel } from "./ConfirmPanel";
+import { InstallProgress } from "./InstallProgress";
+import { VersionDetails } from "./VersionDetails";
+import { VersionTable } from "./VersionTable";
 import classes from "./UpdatePanel.module.css";
 
 /* ── Constants ────────────────────────────────────────────────── */

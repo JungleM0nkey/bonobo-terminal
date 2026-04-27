@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
-import { fetchJson } from "../../services/api";
-import { useUIStore } from "../../stores/uiStore.js";
+import { fetchJson } from "../../../services/api";
+import { useUIStore } from "../../../stores/uiStore.js";
 import classes from "./ToolBudgetBar.module.css";
 
 interface LastToolSelection {

@@ -1,6 +1,6 @@
 import { IconChevronRight } from "@tabler/icons-react";
-import type { VersionInfo, UpdateInfo } from "../useUpdateState";
-import classes from "../UpdatePanel.module.css";
+import type { VersionInfo, UpdateInfo } from "./useUpdateState";
+import classes from "./UpdatePanel.module.css";
 
 /* ── Helpers ──────────────────────────────────────────────────── */
 

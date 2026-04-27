@@ -5,9 +5,9 @@ import {
   IconPlayerPlay,
   IconTrash,
 } from "@tabler/icons-react";
-import type { InstalledBuild } from "../useUpdateState";
+import type { InstalledBuild } from "./useUpdateState";
 import { formatBytes, formatDate } from "@bonobo/ui";
-import classes from "../UpdatePanel.module.css";
+import classes from "./UpdatePanel.module.css";
 
 /* ── Helpers ──────────────────────────────────────────────────── */
 

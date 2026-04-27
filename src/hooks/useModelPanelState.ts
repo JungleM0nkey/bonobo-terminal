@@ -6,8 +6,8 @@ import { apiFetch, fetchJson } from "../services/api";
 import { useSettingsStore } from "../stores/settingsStore.js";
 import { useUIStore } from "../stores/uiStore.js";
 import { useLlamaActions } from "./useLlamaActions";
-import type { ModelPreset, LlamaConfig, SyntheticStatusData, CrashRecord } from "../components/settings/modelPanelTypes";
-import type { ProviderStatus } from "../components/settings/ProviderGroup.js";
+import type { ModelPreset, LlamaConfig, SyntheticStatusData, CrashRecord } from "../components/settings/models/modelPanelTypes";
+import type { ProviderStatus } from "../components/settings/models/ProviderGroup.js";
 
 export function useModelPanelState() {
   // Preset state

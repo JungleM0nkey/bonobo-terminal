@@ -7,8 +7,8 @@ import {
   IconChevronRight,
   IconTrash,
 } from "@tabler/icons-react";
-import { apiFetch } from "../../services/api";
-import type { McpServerConfigEntry } from "../../types/api";
+import { apiFetch } from "../../../services/api";
+import type { McpServerConfigEntry } from "../../../types/api";
 import classes from "./McpServerSettings.module.css";
 
 interface McpServerSettingsProps {

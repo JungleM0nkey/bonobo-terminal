@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { PasswordInput, Loader, useDebouncedValue } from "@bonobo/ui";
-import { apiFetch } from "../../services/api";
+import { apiFetch } from "../../../services/api";
 import classes from "./ApiKeysSection.module.css";
 
 interface ProviderStatus {

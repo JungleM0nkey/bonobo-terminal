@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { Text } from "@bonobo/ui";
 import { IconDatabase, IconSparkles } from "@tabler/icons-react";
-import { fetchKbStatus } from "../../services/knowledgeService";
-import type { KbStatus } from "../../services/knowledgeService";
-import { SettingSection, SettingBlock } from "./SettingSection";
+import { fetchKbStatus } from "../../../services/knowledgeService";
+import type { KbStatus } from "../../../services/knowledgeService";
+import { SettingSection, SettingBlock } from "../SettingSection";
 import classes from "./KbPanel.module.css";
 
 export function KbPanel() {

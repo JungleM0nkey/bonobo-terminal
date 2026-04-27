@@ -1,9 +1,9 @@
 import { useState, useEffect, useCallback } from "react";
 import { Tooltip, Loader, Select } from "@bonobo/ui";
 import { IconRefresh } from "@tabler/icons-react";
-import { apiFetch, fetchJson } from "../../services/api.js";
-import { ModelAvatar } from "../shared/ModelAvatar.js";
-import classes from "./ModelPanel.module.css";
+import { apiFetch, fetchJson } from "../../../services/api.js";
+import { ModelAvatar } from "../../shared/ModelAvatar.js";
+import classes from "./AgentsPanel.module.css";
 
 interface AgentInfo {
   id: string;

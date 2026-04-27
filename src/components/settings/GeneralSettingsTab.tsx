@@ -19,7 +19,7 @@ import {
 } from "@tabler/icons-react";
 import { TERMINAL_THEMES, findTerminalTheme } from "../terminal/terminalThemes";
 import { TerminalThemeSwatch } from "../terminal/TerminalThemeSwatch";
-import { ApiKeysSection } from "./ApiKeysSection";
+import { ApiKeysSection } from "./infrastructure/ApiKeysSection";
 import { useUIStore } from "../../stores/uiStore.js";
 import { useSettingsStore } from "../../stores/settingsStore.js";
 import { SettingSection, SettingRow, SettingBlock } from "./SettingSection";

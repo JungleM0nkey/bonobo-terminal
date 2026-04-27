@@ -18,7 +18,7 @@ import { useShallow } from "zustand/react/shallow";
 import { useLlamaActions } from "../../hooks/useLlamaActions";
 import { useInputHistory } from "@bonobo/ui";
 import { useFileAttachment } from "../../hooks/useFileAttachment";
-import { formatQuotaRenewal } from "../settings/modelPanelTypes";
+import { formatQuotaRenewal } from "../settings/models/modelPanelTypes";
 import classes from "./ChatInput.module.css";
 
 interface ChatInputProps {

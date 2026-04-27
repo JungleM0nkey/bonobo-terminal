@@ -1,0 +1,197 @@
+/* Styles for ModelPanel.tsx only.
+   The Inference Tuning and Agents panels each own their own module
+   (InferenceTuning.module.css / AgentsPanel.module.css). Preset card,
+   resource bar, crash detail, quota bar, provider section, and tag
+   chip styles all moved to @bonobo/ui and have been removed from this
+   module. */
+
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.fetchError {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--bonobo-color-red-5);
+}
+
+/* ── Status indicator ────────────────────────────────────────── */
+
+.statusPulse {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+
+  &[data-status="running"],
+  &[data-status="connected"] {
+    background: var(--bonobo-color-green-6);
+    box-shadow: 0 0 4px var(--bonobo-color-green-6);
+  }
+
+  &[data-status="starting"],
+  &[data-status="stopping"] {
+    background: var(--bonobo-color-yellow-6);
+    animation: pulse 1.2s ease-in-out infinite;
+  }
+
+  &[data-status="stopped"],
+  &[data-status="offline"] {
+    background: var(--bonobo-color-dark-6);
+  }
+
+  &[data-status="error"] {
+    background: var(--bonobo-color-red-6);
+    box-shadow: 0 0 4px var(--bonobo-color-red-6);
+  }
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+.statusTextMuted {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-style: italic;
+  color: light-dark(
+    var(--bonobo-color-dark-5),
+    var(--bonobo-color-dark-3)
+  );
+}
+
+/* ── Preset list (active card stack) ─────────────────────────── */
+
+.presetList {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  background: var(--bonobo-color-border);
+  border: var(--border-default);
+}
+
+/* Blend ResourceBar and InferenceTuning into the .presetList card stack: drop
+   the per-section bg/border so each row reads as a continuation of the active
+   LocalModelCard above. The 1px parent gap still draws a seam between rows.
+   The extra 8px right padding aligns trailing icons (play / chevron) with the
+   active card's trash icon, which carries its own 8px scrollbar-clearance.
+
+   ResourceBar lives in @bonobo/ui (matched via :global) and InferenceTuning
+   lives in InferenceTuning.module.css (also matched via :global since CSS
+   Module hashing puts those classes in a sibling scope). */
+.presetList :global([class*="resourceBar"]) {
+  background: light-dark(var(--bonobo-color-white), var(--bonobo-color-dark-8));
+  border-top: none;
+  padding-right: 18px;
+}
+
+.presetList :global([class*="tuningSection"]) {
+  border: none;
+}
+
+.presetList :global([class*="tuningHeader"]) {
+  padding-right: 18px;
+}
+
+/* @bonobo/ui's PresetCard.Card (.presetItem) ships with width:100% but no
+   border-box, so its 10px lateral padding adds 20px of overflow and the
+   active card visually extends past the .presetList right edge while the
+   sibling ResourceBar / TuningHeader rows sit flush. Force border-box so the
+   card honors the column width. */
+.presetList :global([class*="presetItem"]) {
+  box-sizing: border-box;
+}
+
+.groupStatus {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  font-size: 9px;
+  color: var(--bonobo-color-dimmed);
+  background: light-dark(
+    var(--bonobo-color-dark-0),
+    var(--bonobo-color-dark-8)
+  );
+}
+
+/* ── Collapse toggle ─────────────────────────────────────────── */
+
+.collapseToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: auto;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--bonobo-color-dimmed);
+  transition: color 40ms ease;
+
+  &:hover {
+    color: var(--bonobo-color-text);
+  }
+}
+
+.collapseChevron {
+  transition: transform 80ms ease;
+
+  &[data-open] {
+    transform: rotate(180deg);
+  }
+}
+
+/* ── Animated collapse for inactive presets ──────────────────── */
+
+.inactiveGroup {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 220ms ease-out;
+}
+
+.inactiveGroup[data-open] {
+  grid-template-rows: 1fr;
+}
+
+.inactiveGroupInner {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  background: var(--bonobo-color-border);
+}
+
+/* ── Process controls ────────────────────────────────────────── */
+
+.controls {
+  display: flex;
+  gap: 4px;
+}
+
+/* ── Error text ──────────────────────────────────────────────── */
+
+.errorText {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--bonobo-color-red-6);
+}
+
+/* ── Reduced motion ──────────────────────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  .inactiveGroup { transition: none; }
+  .collapseChevron { transition: none; }
+}
