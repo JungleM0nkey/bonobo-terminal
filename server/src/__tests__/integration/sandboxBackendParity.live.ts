@@ -2,8 +2,9 @@
  * Cross-backend parity smoke — same script through both backends, identical
  * stdout/exit. Guards against regressions during the dual-backend window.
  *
- * Skips cleanly when either backend is unavailable (bwrap probe or smolvm
- * probe fails), so the test is safe to run in CI regardless of host config.
+ * `.live.ts` because it spawns real bwrap + smolvm (and `systemd-run` for
+ * cgroup limits) — bun test discovery skips this by filename. Run with
+ * `bun run test:live`. Skips cleanly when either backend is unavailable.
  */
 
 import { describe, it, expect } from "bun:test";
@@ -18,25 +19,25 @@ import { probeSmolvm } from "../../services/sandbox/probe.js";
 const bwrapAvailable = await probeBwrap();
 const smolvmAvailable = await probeSmolvm();
 
-// Bonus check: BwrapBackend uses systemd-run --scope when available, which
-// requires a working user-level systemd D-Bus connection. On hosts where the
-// user session is degraded ("Failed to start transient scope unit: Access
-// denied"), bwrap runs fail at the systemd layer. Detect by trying a trivial
-// scope and skip if denied — the parity assertion is meaningless without a
-// working bwrap path.
+// Bonus check: BwrapBackend prefixes with `systemd-run --user --scope` when
+// available (no polkit), falling back to system-mode `--scope` (which goes
+// through polkit and may prompt). Mirror that logic here so we skip cleanly
+// on hosts where neither path works, and never prompt the operator just to
+// gate the test.
 async function systemdScopeWorks(): Promise<boolean> {
-  // Mirror buildSystemdRunPrefix exactly (no --user, with -p MemoryMax) so we
-  // catch the same DBus permission state the real backend would hit.
-  try {
-    const proc = Bun.spawn(
-      ["systemd-run", "--scope", "--quiet", "-p", "MemoryMax=64M", "--", "/usr/bin/true"],
-      { stdout: "ignore", stderr: "ignore" },
-    );
-    const exit = await proc.exited;
-    return exit === 0;
-  } catch {
-    return false;
+  async function tryArgs(args: string[]): Promise<boolean> {
+    try {
+      const proc = Bun.spawn(args, { stdout: "ignore", stderr: "ignore", stdin: "ignore" });
+      return (await proc.exited) === 0;
+    } catch { return false; }
   }
+  // Prefer --user (no polkit). Only fall through to system-mode if the user
+  // manager is genuinely unavailable; on prompt-gated hosts that fall-through
+  // would also fail (or prompt), and we'd correctly report "scope unavailable".
+  if (await tryArgs(["systemd-run", "--user", "--scope", "--quiet", "-p", "MemoryMax=64M", "--", "/usr/bin/true"])) {
+    return true;
+  }
+  return tryArgs(["systemd-run", "--scope", "--quiet", "-p", "MemoryMax=64M", "--", "/usr/bin/true"]);
 }
 const systemdOk = await systemdScopeWorks();
 

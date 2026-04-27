@@ -115,6 +115,32 @@ export function getExtension(language: Language): string {
 
 let bwrapProbeResult: boolean | null = null;
 let systemdRunAvailable: boolean | null = null;
+// `--user` requires a working user manager (XDG_RUNTIME_DIR + DBUS session,
+// typically lingering enabled). When true, the system-bus polkit gate is
+// bypassed and no auth prompt is triggered.
+let systemdRunUserMode: boolean | null = null;
+
+/**
+ * Probe whether `systemd-run --user --scope` works on this host.
+ * Returns true only when the user manager is reachable AND can create
+ * transient scopes — both conditions are required to bypass polkit.
+ *
+ * Failure modes (all return false, no prompt):
+ *   - no XDG_RUNTIME_DIR / DBUS session       → exit 1, "No medium found"
+ *   - lingering disabled and no active login  → exit 1
+ *   - cgroup delegation off                   → exit non-zero with property error
+ */
+async function probeSystemdRunUserMode(): Promise<boolean> {
+  try {
+    const proc = Bun.spawn(
+      ["systemd-run", "--user", "--scope", "--quiet", "-p", "MemoryMax=64M", "--", "/usr/bin/true"],
+      { stdout: "ignore", stderr: "ignore", stdin: "ignore" },
+    );
+    return (await proc.exited) === 0;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Test if bubblewrap can create namespaces on this system.
@@ -144,8 +170,9 @@ export async function probeBwrap(): Promise<boolean> {
     bwrapProbeResult = false;
   }
 
-  // Probe systemd-run availability
+  // Probe systemd-run availability + preferred mode (user vs system).
   systemdRunAvailable = whichSync("systemd-run") !== null;
+  systemdRunUserMode = systemdRunAvailable ? await probeSystemdRunUserMode() : false;
 
   if (!bwrapProbeResult) {
     log.warn(
@@ -153,7 +180,12 @@ export async function probeBwrap(): Promise<boolean> {
       "Check kernel.unprivileged_userns_clone=1 or container security policy.",
     );
   } else {
-    log.info(`Sandbox available (bwrap OK, systemd-run: ${systemdRunAvailable ? "yes" : "no"})`);
+    const mode = !systemdRunAvailable
+      ? "no"
+      : systemdRunUserMode
+        ? "user"
+        : "skipped (no user manager — cgroup limits disabled)";
+    log.info(`Sandbox available (bwrap OK, systemd-run: ${mode})`);
   }
 
   return bwrapProbeResult;
@@ -310,15 +342,31 @@ export function buildBwrapArgs(opts: BwrapOpts): string[] {
 }
 
 /**
+ * Common header for any systemd-run scope invocation.
+ *
+ * Uses `--user --scope` exclusively — on user-lingered sessions this talks
+ * to the user manager and bypasses the system-bus polkit gate. Without a
+ * usable user manager we return [] (skip cgroup limits, best-effort) rather
+ * than fall back to system-mode `--scope`, which would polkit-prompt the
+ * operator for every transient scope. The bwrap namespace sandbox always
+ * applies regardless; cgroup limits are the only thing skipped here.
+ *
+ * Returns [] when systemd-run isn't installed OR when --user mode probe
+ * failed — both cases collapse to "no cgroup limits" (best-effort).
+ */
+function systemdRunHeader(): string[] {
+  if (!systemdRunAvailable || !systemdRunUserMode) return [];
+  return ["systemd-run", "--user", "--scope", "--quiet"];
+}
+
+/**
  * Build systemd-run prefix for memory limiting (best-effort).
  * Returns empty array when systemd-run is not available.
  */
 export function buildSystemdRunPrefix(memoryLimitMb: number): string[] {
-  if (!systemdRunAvailable) return [];
-  return [
-    "systemd-run", "--scope", "--quiet",
-    "-p", `MemoryMax=${memoryLimitMb}M`,
-  ];
+  const header = systemdRunHeader();
+  if (header.length === 0) return [];
+  return [...header, "-p", `MemoryMax=${memoryLimitMb}M`];
 }
 
 // ---------------------------------------------------------------------------
@@ -367,9 +415,10 @@ export interface ExecProfileLimits {
  * sandbox still applies; only the cgroup ceiling is best-effort.
  */
 export function buildSystemdRunPrefixExec(limits: ExecProfileLimits = EXEC_PROFILE_DEFAULTS): string[] {
-  if (!systemdRunAvailable) return [];
+  const header = systemdRunHeader();
+  if (header.length === 0) return [];
   return [
-    "systemd-run", "--scope", "--quiet",
+    ...header,
     "-p", `MemoryHigh=${limits.memoryHighMb}M`,
     "-p", `CPUQuota=${limits.cpuQuotaPct}%`,
     "-p", `TasksMax=${limits.tasksMax}`,
