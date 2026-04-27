@@ -22,6 +22,7 @@ import type {
   TransportHandle,
 } from "./transport/easydl.js";
 import { ProgressThrottler } from "./progressThrottler.js";
+import { evaluateMembersForCompletion } from "./groups.js";
 
 const log = createLogger("downloadCoordinator");
 
@@ -142,6 +143,13 @@ export class DownloadCoordinator extends EventEmitter {
   // Populated by Task 8
   private groups = new Map<string, DownloadGroup>();
   private postProcessors = new Map<string, GroupPostProcessor>();
+  /**
+   * Set of group ids currently being torn down via cancelGroup(). While a
+   * group id is in this set, member cancellations triggered by the fan-out
+   * loop must NOT re-fire a per-group `group:error` emit — cancelGroup itself
+   * owns that emit. Cleared at the end of cancelGroup().
+   */
+  private cancellingGroups = new Set<string>();
 
   private persistence: CoordinatorPersistence;
   private downloadDir: string;
@@ -234,11 +242,30 @@ export class DownloadCoordinator extends EventEmitter {
       ...(opts.meta ? { meta: opts.meta } : {}),
     };
 
+    // Validate group membership BEFORE we mutate any maps so a bad groupId
+    // doesn't leave a half-attached entry behind.
+    if (opts.groupId) {
+      const group = this.groups.get(opts.groupId);
+      if (!group) {
+        throw new Error(`Unknown group: ${opts.groupId}`);
+      }
+      if (group.status !== "downloading") {
+        // A terminal group cannot accept new members.
+        throw new Error(`Group ${opts.groupId} is not accepting new members (status: ${group.status})`);
+      }
+      group.memberIds.push(id);
+    }
+
     this.downloads.set(id, entry);
     if (opts.extraHeaders && Object.keys(opts.extraHeaders).length > 0) {
       this.extraHeaders.set(id, opts.extraHeaders);
     }
     this._persist();
+
+    if (opts.groupId) {
+      const group = this.groups.get(opts.groupId)!;
+      this.emit("group:update", group.id, group);
+    }
 
     this._startTransport(id, entry);
 
@@ -301,12 +328,20 @@ export class DownloadCoordinator extends EventEmitter {
     this.throttlers.delete(id);
 
     const entry = this.downloads.get(id)!;
+    const owningGroupId = entry.groupId;
     this._cleanupChunks(entry.destPath);
 
     this.downloads.delete(id);
     this.extraHeaders.delete(id);
     this._persist();
     this.emit("removed", id);
+
+    // If this member belonged to a group AND the group isn't already being
+    // torn down by cancelGroup(), fail the group. Mid-flight cancellation of
+    // one member breaks the group's "all members complete" invariant.
+    if (owningGroupId && !this.cancellingGroups.has(owningGroupId)) {
+      this._failGroup(owningGroupId, `Member ${id} cancelled`);
+    }
     return true;
   }
 
@@ -510,43 +545,184 @@ export class DownloadCoordinator extends EventEmitter {
   }
 
   // -------------------------------------------------------------------------
-  // Groups — NOT implemented (Task 8)
+  // Groups (Task 8)
   // -------------------------------------------------------------------------
 
-  createGroup(_opts: { kind: GroupKind; meta?: Record<string, unknown> }): DownloadGroup {
-    throw new Error(
-      "createGroup: not implemented (Task 8)",
-    );
+  /**
+   * Create a new download group. Members are attached later via
+   * `startManagedDownload({ ..., groupId })`. The optional `postProcessor`
+   * runs after every member transitions to `complete`; if omitted, the
+   * coordinator falls back to any per-kind processor previously registered
+   * via `registerGroupPostProcessor(kind, fn)`.
+   */
+  createGroup(opts: {
+    kind: GroupKind;
+    meta?: Record<string, unknown>;
+    postProcessor?: GroupPostProcessor;
+  }): DownloadGroup {
+    const group: DownloadGroup = {
+      id: crypto.randomUUID(),
+      kind: opts.kind,
+      memberIds: [],
+      status: "downloading",
+      startedAt: Date.now(),
+      meta: opts.meta ?? {},
+    };
+    this.groups.set(group.id, group);
+    if (opts.postProcessor) {
+      this.postProcessors.set(group.id, opts.postProcessor);
+    }
+    return group;
   }
 
-  registerGroupPostProcessor(_kind: GroupKind, _fn: GroupPostProcessor): void {
-    throw new Error(
-      "registerGroupPostProcessor: not implemented (Task 8)",
-    );
+  /**
+   * Register a post-processor. The first parameter doubles as a `GroupKind`
+   * (default for any group of that kind) or a specific `group.id` (overrides
+   * the per-kind default for that group). Per-group registrations always win
+   * over per-kind ones.
+   */
+  registerGroupPostProcessor(kindOrGroupId: string, fn: GroupPostProcessor): void {
+    this.postProcessors.set(kindOrGroupId, fn);
   }
 
-  getGroup(_groupId: string): DownloadGroup | null {
-    throw new Error(
-      "getGroup: not implemented (Task 8)",
-    );
+  getGroup(groupId: string): DownloadGroup | null {
+    return this.groups.get(groupId) ?? null;
   }
 
-  findGroupByMember(_downloadId: string): DownloadGroup | null {
-    throw new Error(
-      "findGroupByMember: not implemented (Task 8)",
-    );
+  /**
+   * Linear scan over groups looking for `downloadId` in `memberIds`. Member
+   * counts per group are small (≤4 typical for an HF model split) so a
+   * dedicated reverse index isn't worth the bookkeeping cost yet.
+   */
+  findGroupByMember(downloadId: string): DownloadGroup | null {
+    for (const group of this.groups.values()) {
+      if (group.memberIds.includes(downloadId)) return group;
+    }
+    return null;
   }
 
   listGroups(): DownloadGroup[] {
-    throw new Error(
-      "listGroups: not implemented (Task 8)",
-    );
+    return Array.from(this.groups.values());
   }
 
-  async cancelGroup(_groupId: string): Promise<boolean> {
-    throw new Error(
-      "cancelGroup: not implemented (Task 8)",
+  /**
+   * Cancel every member of a group, then mark the group itself as
+   * `error`. Emits a single `group:error` (not one per member) — the
+   * `cancellingGroups` flag suppresses the per-member fan-out from
+   * `cancelDownload`.
+   *
+   * Returns false if the groupId is unknown.
+   */
+  async cancelGroup(groupId: string): Promise<boolean> {
+    const group = this.groups.get(groupId);
+    if (!group) return false;
+
+    // Set the suppression flag BEFORE the cancellation loop so each
+    // cancelDownload call sees it and skips the per-member group failure.
+    this.cancellingGroups.add(groupId);
+    try {
+      // Iterate over a snapshot — cancelDownload mutates downstream state.
+      const memberIds = [...group.memberIds];
+      for (const memberId of memberIds) {
+        this.cancelDownload(memberId);
+      }
+
+      group.status = "error";
+      group.error = "Cancelled";
+      this.emit("group:error", group.id, group);
+    } finally {
+      this.cancellingGroups.delete(groupId);
+    }
+    return true;
+  }
+
+  // -------------------------------------------------------------------------
+  // Group state machine — private
+  // -------------------------------------------------------------------------
+
+  /**
+   * Drive a group through its terminal transitions when one of its members
+   * finishes. Idempotent on already-terminal groups.
+   *
+   * Event ordering when the LAST member completes:
+   *   1. (caller) emit per-member `update` with status === "complete"
+   *   2. group → "verifying"; emit `group:update`
+   *   3. await postProcessor(group, members)
+   *   4. group → "complete"; emit `group:complete`
+   * If the processor throws, step 4 is replaced by:
+   *   4'. group → "error"; emit `group:error`  (the throw is swallowed —
+   *       observable via the event)
+   * If a member is missing or errored, the group goes straight to "error".
+   */
+  private async _evaluateGroup(groupId: string): Promise<void> {
+    const group = this.groups.get(groupId);
+    if (!group) return;
+    if (group.status === "complete" || group.status === "error") return;
+
+    const evalResult = evaluateMembersForCompletion(group, (id) =>
+      this.downloads.get(id) ?? null,
     );
+
+    if (evalResult.kind === "incomplete") return;
+
+    if (evalResult.kind === "missing") {
+      this._failGroup(groupId, `Member ${evalResult.missingId} removed`);
+      return;
+    }
+    if (evalResult.kind === "errored") {
+      this._failGroup(groupId, `Member ${evalResult.failedId} failed`);
+      return;
+    }
+
+    // All members complete → run the post-processor (if any).
+    const members = group.memberIds
+      .map((id) => this.downloads.get(id))
+      .filter((m): m is DownloadEntry => m != null);
+
+    const processor =
+      this.postProcessors.get(group.id) ?? this.postProcessors.get(group.kind);
+
+    if (!processor) {
+      // No verifying step: skip straight to complete.
+      group.status = "complete";
+      this.emit("group:complete", group.id, group);
+      return;
+    }
+
+    group.status = "verifying";
+    this.emit("group:update", group.id, group);
+
+    try {
+      await processor(group, members);
+      // Re-check; cancelGroup may have raced us.
+      const stillTracked = this.groups.get(groupId);
+      if (!stillTracked || stillTracked.status === "error") return;
+      group.status = "complete";
+      this.emit("group:complete", group.id, group);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      // Don't go through _failGroup — we already mutated group.status to
+      // "verifying" and want a precise message ordering here.
+      const stillTracked = this.groups.get(groupId);
+      if (!stillTracked || stillTracked.status === "error") return;
+      group.status = "error";
+      group.error = message;
+      this.emit("group:error", group.id, group);
+    }
+  }
+
+  /**
+   * Transition a group to error and emit `group:error`. No-ops if the group
+   * is unknown or already terminal — making this safe to call from multiple
+   * member-failure paths without risking a double emit.
+   */
+  private _failGroup(groupId: string, reason: string): void {
+    const group = this.groups.get(groupId);
+    if (!group) return;
+    if (group.status === "complete" || group.status === "error") return;
+    group.status = "error";
+    group.error = reason;
+    this.emit("group:error", group.id, group);
   }
 
   // -------------------------------------------------------------------------
@@ -628,6 +804,12 @@ export class DownloadCoordinator extends EventEmitter {
           this.throttlers.delete(id);
           this._persist();
           this.emit("update", id, entry);
+          // Group state machine: now that this member is terminal, decide
+          // whether the group as a whole can advance. Fire-and-forget — the
+          // post-processor await is observed via group:complete / group:error.
+          if (entry.groupId) {
+            void this._evaluateGroup(entry.groupId);
+          }
         },
 
         onError: (err: Error) => {
@@ -639,6 +821,9 @@ export class DownloadCoordinator extends EventEmitter {
           this.throttlers.delete(id);
           this._persist();
           this.emit("update", id, entry);
+          if (entry.groupId) {
+            this._failGroup(entry.groupId, `Member ${id} failed: ${err.message}`);
+          }
         },
 
         onSizeLimitExceeded: (sizeBytes: number, limitBytes: number) => {
@@ -655,6 +840,9 @@ export class DownloadCoordinator extends EventEmitter {
           entry.speed = 0;
           this._persist();
           this.emit("update", id, entry);
+          if (entry.groupId) {
+            this._failGroup(entry.groupId, `Member ${id} failed: ${entry.error}`);
+          }
         },
       },
     );
