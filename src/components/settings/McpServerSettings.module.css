@@ -96,7 +96,7 @@
   }
 }
 
-/* ── Tool list (expanded) ────────────────────────────────── */
+/* ── Tool list / Config list (expanded) ──────────────────── */
 
 .toolList {
   display: flex;
@@ -148,6 +148,66 @@
     var(--bonobo-color-dark-0),
     var(--bonobo-color-dark-7)
   );
+}
+
+/* ── Status badges ────────────────────────────────────────── */
+
+.badge {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 1px 5px;
+  border-radius: 0;
+  flex-shrink: 0;
+
+  &[data-type="connected"] {
+    color: var(--bonobo-color-green-6);
+    background: color-mix(in srgb, var(--bonobo-color-green-5) 12%, transparent);
+  }
+
+  &[data-type="disabled"] {
+    color: var(--bonobo-color-dimmed);
+    background: light-dark(
+      var(--bonobo-color-dark-1),
+      color-mix(in srgb, white 4%, transparent)
+    );
+  }
+
+  &[data-type="custom"] {
+    color: var(--bonobo-color-purple-5);
+    background: color-mix(in srgb, var(--bonobo-color-purple-5) 12%, transparent);
+  }
+}
+
+/* ── Config rows (expanded) ───────────────────────────────── */
+
+.configRow {
+  display: flex;
+  gap: 8px;
+  padding: 4px 8px;
+  background: light-dark(
+    var(--bonobo-color-dark-0),
+    color-mix(in srgb, var(--bonobo-color-dark-7) 70%, var(--bonobo-color-dark-8))
+  );
+}
+
+.configLabel {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  color: var(--bonobo-color-dimmed);
+  white-space: nowrap;
+  flex-shrink: 0;
+  min-width: 130px;
+}
+
+.configValue {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--bonobo-color-text);
+  word-break: break-all;
 }
 
 /* ── Empty state ─────────────────────────────────────────── */

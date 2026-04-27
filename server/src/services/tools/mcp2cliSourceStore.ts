@@ -4,12 +4,17 @@
  * Manages the list of MCP server sources that mcp2cli can connect to.
  * Persisted to server/data/mcp2cli-sources.json with a TTL cache.
  *
+ * Default server entries are sourced from MCP_SERVERS (which resolves
+ * hostnames via networkRegistry). User-defined entries in mcp2cli-sources.json
+ * take precedence over defaults when names collide.
+ *
  * Extracted from cliToolLayer.ts to separate source management from
  * profile orchestration and CLI binary detection.
  */
 
 import { join } from "path";
 import { SERVER_DATA_DIR } from "../../config/paths.js";
+import { MCP_SERVERS } from "../../config/mcpServers.js";
 import { loadJson, saveJson } from "../../utils/jsonFileStore.js";
 import { createLogger } from "../../utils/logger.js";
 
@@ -45,17 +50,42 @@ const CACHE_TTL_MS = 30_000;
 // ---------------------------------------------------------------------------
 
 function loadSources(): Mcp2cliSource[] {
-  if (_sourcesCache && Date.now() - _sourcesCache.ts < CACHE_TTL_MS) return _sourcesCache.data;
-  try {
-    const data = loadJson<Mcp2cliSource[]>(MCP2CLI_SOURCES_PATH, []);
-    _sourcesCache = { data, ts: Date.now() };
-    return data;
-  } catch (err) {
-    log.warn(`Failed to load sources from ${MCP2CLI_SOURCES_PATH}: ${err}`);
-  }
-  const empty: Mcp2cliSource[] = [];
-  _sourcesCache = { data: empty, ts: Date.now() };
-  return empty;
+  if (_sourcesCache && Date.now() - _sourcesCache.ts < CACHE_TTL_MS)
+    return _sourcesCache.data;
+
+  const userSources: Mcp2cliSource[] = (() => {
+    try {
+      return loadJson<Mcp2cliSource[]>(MCP2CLI_SOURCES_PATH, []);
+    } catch (err) {
+      log.warn(
+        `Failed to load user sources from ${MCP2CLI_SOURCES_PATH}: ${err}`,
+      );
+      return [];
+    }
+  })();
+
+  const defaultSources: Mcp2cliSource[] = MCP_SERVERS.filter(
+    (s) =>
+      typeof s.url === "string" &&
+      (s.transport === "sse" || s.transport === "streamable-http"),
+  ).map((s) => ({
+    name: s.name,
+    type: "mcp" as const,
+    url: s.url!,
+    transport:
+      s.transport === "sse"
+        ? ("sse" as const)
+        : ("streamable" as const),
+  }));
+
+  const userNames = new Set(userSources.map((s) => s.name));
+  const merged = [
+    ...userSources,
+    ...defaultSources.filter((d) => !userNames.has(d.name)),
+  ];
+
+  _sourcesCache = { data: merged, ts: Date.now() };
+  return merged;
 }
 
 function saveSources(sources: Mcp2cliSource[]): void {

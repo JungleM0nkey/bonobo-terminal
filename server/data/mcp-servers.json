@@ -1,0 +1,39 @@
+{
+  "$schema": "./schemas/mcp-servers.schema.json",
+  "servers": [
+    {
+      "name": "crawl4ai",
+      "transport": "sse",
+      "url": "http://${MELMBOX_HOST}:11235/mcp/sse",
+      "enabled": true,
+      "autoReconnect": true,
+      "maxReconnectAttempts": 3
+    },
+    {
+      "name": "airis",
+      "transport": "sse",
+      "url": "http://${MELMBOX_HOST}:9400/sse",
+      "enabled": true,
+      "autoReconnect": true,
+      "maxReconnectAttempts": 5
+    },
+    {
+      "name": "searxng",
+      "transport": "streamable-http",
+      "url": "http://${RAIDBOX_HOST}:3000/mcp",
+      "enabled": true,
+      "autoReconnect": true,
+      "maxReconnectAttempts": 3
+    },
+    {
+      "name": "metube",
+      "transport": "stdio",
+      "command": "uvx",
+      "args": ["--from", "${HOME}/metube-mcp", "metube-mcp"],
+      "env": { "METUBE_URL": "http://${MELMBOX_HOST}:8081" },
+      "enabled": true,
+      "autoReconnect": true,
+      "maxReconnectAttempts": 3
+    }
+  ]
+}

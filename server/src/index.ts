@@ -54,7 +54,7 @@ import {
 import { ptyManager } from "./services/ptyManager.js";
 import { sshManager } from "./services/ssh/sshManager.js";
 import { mcpClient } from "./services/mcp/mcpClient.js";
-import { DEFAULT_MCP_SERVERS } from "./config/mcpServers.js";
+import { MCP_SERVERS } from "./config/mcpServers.js";
 import { init as initCliToolLayer } from "./services/tools/cliToolLayer.js";
 import { closeToolResultStore } from "./services/stores/toolResultStore.js";
 import { closeKnowledgeIndex } from "./services/knowledge/knowledgeIndex.js";
@@ -109,7 +109,7 @@ if (process.env.LLAMA_AUTO_START === "1" || process.env.LLAMA_AUTO_START === "tr
 // Wire LTX heartbeat to llamaManager (decoupled dependency)
 ltxService.setHeartbeat(() => llamaManager.markChunkReceived());
 
-for (const cfg of DEFAULT_MCP_SERVERS) {
+for (const cfg of MCP_SERVERS) {
   if (cfg.enabled !== false) {
     mcpClient.connect(cfg).catch((err) =>
       log.warn(`mcp failed to connect "${cfg.name}": ${err.message}`)

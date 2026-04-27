@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "mcp-servers.schema.json",
+  "title": "MCP Servers",
+  "description": "Default MCP server configurations for bonobo-terminal.",
+  "type": "object",
+  "required": ["servers"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Path to this JSON Schema file."
+    },
+    "servers": {
+      "type": "array",
+      "description": "List of MCP server configurations.",
+      "items": { "$ref": "#/$defs/McpServerEntry" }
+    }
+  },
+  "$defs": {
+    "McpServerEntry": {
+      "type": "object",
+      "required": ["name", "transport"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Unique identifier for the server."
+        },
+        "transport": {
+          "type": "string",
+          "enum": ["sse", "stdio", "streamable-http"],
+          "description": "MCP transport type."
+        },
+        "url": {
+          "type": "string",
+          "description": "URL for SSE or StreamableHTTP transport. Supports ${MELMBOX_HOST}, ${RAIDBOX_HOST} interpolation."
+        },
+        "command": {
+          "type": "string",
+          "description": "Executable for stdio transport."
+        },
+        "args": {
+          "type": "array",
+          "description": "Arguments for stdio transport.",
+          "items": { "type": "string" }
+        },
+        "env": {
+          "type": "object",
+          "description": "Extra environment variables for stdio transport.",
+          "additionalProperties": { "type": "string" }
+        },
+        "cwd": {
+          "type": "string",
+          "description": "Working directory for stdio transport."
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "Set to false to skip this server during batch connect. Defaults to true."
+        },
+        "autoReconnect": {
+          "type": "boolean",
+          "description": "Attempt to reconnect on disconnect. Defaults to false."
+        },
+        "maxReconnectAttempts": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Maximum number of reconnect attempts. Defaults to 3."
+        },
+        "trustAnnotations": {
+          "type": "boolean",
+          "description": "When true, server MCP ToolAnnotations may lower the runtime risk tier. When false, annotations can only escalate. Default derived from transport: stdio=true, sse/streamable-http=false."
+        }
+      }
+    }
+  }
+}

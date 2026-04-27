@@ -2,17 +2,14 @@ import { useState, useEffect, useCallback } from "react";
 import { Button, Modal, Select, TextInput } from "@bonobo/ui";
 import {
   IconPlugOff,
+  IconPlugConnected,
   IconRefresh,
   IconChevronRight,
+  IconTrash,
 } from "@tabler/icons-react";
 import { apiFetch } from "../../services/api";
+import type { McpServerConfigEntry } from "../../types/api";
 import classes from "./McpServerSettings.module.css";
-
-interface McpServerInfo {
-  name: string;
-  connected: boolean;
-  tools: Array<{ name: string; description?: string }>;
-}
 
 interface McpServerSettingsProps {
   addModalOpen: boolean;
@@ -20,15 +17,20 @@ interface McpServerSettingsProps {
 }
 
 export function McpServerSettings({ addModalOpen, onCloseAddModal }: McpServerSettingsProps) {
-  const [servers, setServers] = useState<McpServerInfo[]>([]);
+  const [servers, setServers] = useState<McpServerConfigEntry[]>([]);
   const [loading, setLoading] = useState(false);
-  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [expanded, setExpanded] = useState<Set<string>>(new Set([]));
+  const [toggling, setToggling] = useState<Set<string>>(new Set([]));
+  const [removing, setRemoving] = useState<Set<string>>(new Set([]));
 
   const fetchServers = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await apiFetch("/api/mcp/servers");
-      if (res.ok) setServers(await res.json());
+      const res = await apiFetch("/api/mcp/config");
+      if (res.ok) {
+        const data: McpServerConfigEntry[] = await res.json();
+        setServers(data);
+      }
     } catch (e) {
       console.debug("[McpServerSettings] failed to fetch servers:", e);
     } finally {
@@ -40,21 +42,52 @@ export function McpServerSettings({ addModalOpen, onCloseAddModal }: McpServerSe
     fetchServers();
   }, [fetchServers]);
 
-  const disconnectServer = (serverName: string) => {
-    apiFetch(`/api/mcp/servers/${encodeURIComponent(serverName)}`, {
-      method: "DELETE",
-    })
-      .then(() => fetchServers())
-      .catch(() => {});
+  const toggleEnabled = async (server: McpServerConfigEntry) => {
+    setToggling((prev) => new Set(prev).add(server.name));
+    try {
+      const res = await apiFetch(
+        `/api/mcp/config/${encodeURIComponent(server.name)}`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({ enabled: !server.enabled }),
+        },
+      );
+      if (res.ok) await fetchServers();
+    } catch (e) {
+      console.debug("[McpServerSettings] toggle failed:", e);
+    } finally {
+      setToggling((prev) => {
+        const next = new Set(prev);
+        next.delete(server.name);
+        return next;
+      });
+    }
+  };
+
+  const removeOverride = async (serverName: string) => {
+    setRemoving((prev) => new Set(prev).add(serverName));
+    try {
+      await apiFetch(`/api/mcp/config/${encodeURIComponent(serverName)}`, {
+        method: "DELETE",
+      });
+      await fetchServers();
+    } catch (e) {
+      console.debug("[McpServerSettings] remove failed:", e);
+    } finally {
+      setRemoving((prev) => {
+        const next = new Set(prev);
+        next.delete(serverName);
+        return next;
+      });
+    }
   };
 
   const testServer = async (serverName: string) => {
     try {
-      const res = await apiFetch(
+      await apiFetch(
         `/api/mcp/servers/${encodeURIComponent(serverName)}/test`,
         { method: "POST" },
       );
-      if (res.ok) await fetchServers();
     } catch (e) {
       console.debug("[McpServerSettings] test failed:", e);
     }
@@ -88,50 +121,95 @@ export function McpServerSettings({ addModalOpen, onCloseAddModal }: McpServerSe
                   </span>
                   <span className={classes.serverName}>{server.name}</span>
                   <span className={classes.serverToolCount}>
-                    {server.tools.length} tool{server.tools.length !== 1 ? "s" : ""}
+                    {server.transport}
                   </span>
+                  {server.connected && (
+                    <span className={classes.badge} data-type="connected">
+                      live
+                    </span>
+                  )}
+                  {!server.enabled && (
+                    <span className={classes.badge} data-type="disabled">
+                      off
+                    </span>
+                  )}
+                  {server._source !== "builtin" && (
+                    <span className={classes.badge} data-type="custom">
+                      custom
+                    </span>
+                  )}
                 </div>
                 <div className={classes.serverActions}>
                   <button
                     type="button"
                     className={classes.serverActionBtn}
-                    onClick={() => testServer(server.name)}
-                    title="Refresh tools"
+                    onClick={() => toggleEnabled(server)}
+                    title={server.enabled ? "Disable server" : "Enable server"}
+                    disabled={toggling.has(server.name)}
                   >
-                    <IconRefresh size={13} />
+                    {server.enabled ? (
+                      <IconPlugConnected size={13} />
+                    ) : (
+                      <IconPlugOff size={13} />
+                    )}
                   </button>
                   <button
                     type="button"
                     className={classes.serverActionBtn}
-                    data-danger
-                    onClick={() => disconnectServer(server.name)}
-                    title="Disconnect"
+                    onClick={() => testServer(server.name)}
+                    title="Test connection"
                   >
-                    <IconPlugOff size={13} />
+                    <IconRefresh size={13} />
                   </button>
+                  {!server._readonly && (
+                    <button
+                      type="button"
+                      className={classes.serverActionBtn}
+                      data-danger
+                      onClick={() => removeOverride(server.name)}
+                      title="Remove override (restore default)"
+                      disabled={removing.has(server.name)}
+                    >
+                      <IconTrash size={13} />
+                    </button>
+                  )}
                 </div>
               </div>
               {expanded.has(server.name) && (
                 <div className={classes.toolList}>
-                  {server.tools.length === 0 ? (
-                    <span className={classes.emptyTools}>No tools discovered</span>
-                  ) : (
-                    server.tools.map((tool) => (
-                      <div key={tool.name} className={classes.toolRow}>
-                        <span className={classes.toolName}>{tool.name}</span>
-                        {tool.description && (
-                          <span className={classes.toolDesc}>{tool.description}</span>
-                        )}
-                      </div>
-                    ))
+                  <div className={classes.configRow}>
+                    <span className={classes.configLabel}>url</span>
+                    <span className={classes.configValue}>
+                      {server.url ?? "—"}
+                    </span>
+                  </div>
+                  {server.command && (
+                    <div className={classes.configRow}>
+                      <span className={classes.configLabel}>command</span>
+                      <span className={classes.configValue}>
+                        {server.command}{server.args ? ` ${server.args.join(" ")}` : ""}
+                      </span>
+                    </div>
                   )}
+                  <div className={classes.configRow}>
+                    <span className={classes.configLabel}>autoReconnect</span>
+                    <span className={classes.configValue}>
+                      {server.autoReconnect ? "yes" : "no"}
+                    </span>
+                  </div>
+                  <div className={classes.configRow}>
+                    <span className={classes.configLabel}>maxReconnectAttempts</span>
+                    <span className={classes.configValue}>
+                      {server.maxReconnectAttempts}
+                    </span>
+                  </div>
                 </div>
               )}
             </div>
           ))}
         </div>
       ) : (
-        !loading && <div className={classes.empty}>No MCP servers connected.</div>
+        !loading && <div className={classes.empty}>No MCP servers configured.</div>
       )}
 
       {addModalOpen && (
@@ -178,7 +256,7 @@ function AddServerModal({
         if (args.trim()) body.args = args.split(/\s+/).filter(Boolean);
       }
 
-      const res = await apiFetch("/api/mcp/servers", {
+      const res = await apiFetch("/api/mcp/config", {
         method: "POST",
         body: JSON.stringify(body),
       });
@@ -253,7 +331,7 @@ function AddServerModal({
       <Modal.Footer>
         <Button variant="subtle" onClick={onClose}>Cancel</Button>
         <Button variant="filled" loading={adding} disabled={!canSubmit} onClick={handleSubmit}>
-          Connect
+          Save &amp; Connect
         </Button>
       </Modal.Footer>
     </Modal>

@@ -1,49 +1,27 @@
 /**
  * Default MCP server configurations.
  *
- * Extracted from mcpClient.ts so that server configs live alongside
- * other static configuration (model presets, network registry, etc.).
+ * Thin re-export layer on top of mcpServersStore.
+ * Exports the raw merged list (DEFAULT_MCP_SERVERS) for tests, and the
+ * filtered runtime list (MCP_SERVERS) for server startup.
  */
 
-import type { McpServerConfig } from "../services/mcp/mcpClient.js";
-import { MELMBOX_HOST, RAIDBOX_HOST } from "./networkRegistry.js";
+export {
+  getMcpServers,
+  getAllMcpServerEntries,
+  upsertServerOverride,
+  patchServerOverride,
+  removeServerOverride,
+  isBuiltIn,
+  isOverridden,
+  type McpServerEntry,
+} from "./mcpServersStore.js";
 
-export const DEFAULT_MCP_SERVERS: McpServerConfig[] = [
-  {
-    name: "crawl4ai",
-    transport: "sse",
-    url:
-      process.env.CRAWL4AI_MCP_URL ?? `http://${MELMBOX_HOST}:11235/mcp/sse`,
-    enabled: true,
-    autoReconnect: true,
-    maxReconnectAttempts: 3,
-  },
-  {
-    name: "airis",
-    transport: "sse",
-    url:
-      process.env.AIRIS_MCP_URL ?? `http://${MELMBOX_HOST}:9400/sse`,
-    enabled: true,
-    autoReconnect: true,
-    maxReconnectAttempts: 5,
-  },
-  {
-    name: "searxng",
-    transport: "streamable-http",
-    url:
-      process.env.SEARXNG_MCP_URL ?? `http://${RAIDBOX_HOST}:3000/mcp`,
-    enabled: true,
-    autoReconnect: true,
-    maxReconnectAttempts: 3,
-  },
-  {
-    name: "metube",
-    transport: "stdio",
-    command: "uvx",
-    args: ["--from", "/home/ishevchenko/metube-mcp", "metube-mcp"],
-    env: { METUBE_URL: process.env.METUBE_URL ?? `http://${MELMBOX_HOST}:8081` },
-    enabled: true,
-    autoReconnect: true,
-    maxReconnectAttempts: 3,
-  },
-];
+import { getMcpServers, getAllMcpServerEntries } from "./mcpServersStore.js";
+import type { McpServerConfig } from "../services/mcp/mcpClient.js";
+
+/** Raw merged server list — exported for test compatibility. */
+export const DEFAULT_MCP_SERVERS: McpServerConfig[] = getAllMcpServerEntries();
+
+/** Servers enabled via MCP_ENABLED_SERVERS (runtime startup set). */
+export const MCP_SERVERS: McpServerConfig[] = getMcpServers();

@@ -18,6 +18,25 @@ export interface McpServerInfo {
   tools: Array<{ name: string; description?: string }>;
 }
 
+export type McpTransportType = "sse" | "stdio" | "streamable-http";
+
+export interface McpServerConfigEntry {
+  name: string;
+  transport: McpTransportType;
+  url?: string;
+  command?: string;
+  args?: string[];
+  env?: Record<string, string>;
+  cwd?: string;
+  enabled: boolean;
+  autoReconnect: boolean;
+  maxReconnectAttempts: number;
+  trustAnnotations?: boolean;
+  connected: boolean;
+  _source: "builtin" | "base" | "override";
+  _readonly: boolean;
+}
+
 export interface OcliProfile {
   name: string;
   apiBaseUrl: string;
