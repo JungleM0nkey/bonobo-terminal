@@ -33,6 +33,10 @@ export interface TransportCallbacks {
 export interface TransportHandle {
   /** Cancel and tear down. Idempotent. */
   cancel(): void;
+  /** Optional pause hook. Transports that don't support pausing may omit. */
+  pause?(): void;
+  /** Optional resume hook. Transports that don't support resuming may omit. */
+  resume?(): void;
 }
 
 export interface EasyDLTransportOptions {

@@ -18,3 +18,8 @@ export type {
   TransportProgress,
   TransportCallbacks,
 } from "./transport/easydl.js";
+export { createFetchStreamTransport, NotImplementedError } from "./transport/fetchStream.js";
+export type {
+  FetchStreamTransportOptions,
+  FetchStreamFactory,
+} from "./transport/fetchStream.js";
