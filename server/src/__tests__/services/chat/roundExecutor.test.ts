@@ -77,34 +77,32 @@ import {
   executeRound,
   isCliDiscoveryCommand,
   DISCOVERY_TOOLS,
-  type RoundState,
+  RoundStateStore,
   type RoundContext,
 } from "../../../services/chat/roundExecutor.js";
-import { StuckDetector } from "../../../services/chat/stuckDetector.js";
+import type { ChatMessage } from "../../../types/index.js";
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
-function makeRoundState(overrides: Partial<RoundState> = {}): RoundState {
-  return {
-    currentMessages: [
-      { role: "system", content: "sys" },
-      { role: "user", content: "hello" },
-    ],
-    streamClosed: false,
-    isFollowUpRound: false,
-    totalContentChars: 0,
-    finalAssistantContent: "",
-    accumulatedThinking: "",
-    usedToolNames: new Set(),
-    stuckDetector: new StuckDetector(),
-    roundNumber: 1,
-    scrapeFailures: 0,
-    scrapeWarningInjected: false,
-    failedToolCallKeys: new Set(),
-    ...overrides,
-  };
+interface RoundStateOverrides {
+  currentMessages?: ChatMessage[];
+  streamClosed?: boolean;
+  isFollowUpRound?: boolean;
+  roundNumber?: number;
+}
+
+function makeRoundState(overrides: RoundStateOverrides = {}): RoundStateStore {
+  const messages = overrides.currentMessages ?? [
+    { role: "system", content: "sys" },
+    { role: "user", content: "hello" },
+  ];
+  const state = new RoundStateStore(messages);
+  if (overrides.streamClosed) state.markStreamClosed();
+  if (overrides.isFollowUpRound !== undefined) state.setFollowUpRound(overrides.isFollowUpRound);
+  state.setRoundNumber(overrides.roundNumber ?? 1);
+  return state;
 }
 
 function makeRoundContext(overrides: Partial<RoundContext> = {}): RoundContext {
@@ -258,7 +256,7 @@ describe("executeRound", () => {
     });
 
     // State should be updated with content
-    expect(state.finalAssistantContent).toBe("Hello world");
+    expect(state.getFinalAssistantContent()).toBe("Hello world");
     // Content delta should be forwarded via SSE
     const contentEvent = calls.find((c) => c.includes('"type":"content"'));
     expect(contentEvent).toBeDefined();
@@ -318,15 +316,15 @@ describe("executeRound", () => {
     expect(toolResultEvent).toBeDefined();
 
     // State should contain tool-related messages
-    const assistantMsg = state.currentMessages.find(
-      (m) => m.role === "assistant" && m.tool_calls,
+    const assistantMsg = state.getMessages().find(
+      (m: ChatMessage) => m.role === "assistant" && m.tool_calls,
     );
     expect(assistantMsg).toBeDefined();
-    const toolMsg = state.currentMessages.find((m) => m.role === "tool");
+    const toolMsg = state.getMessages().find((m: ChatMessage) => m.role === "tool");
     expect(toolMsg).toBeDefined();
 
     // Used tool names should be tracked
-    expect(state.usedToolNames.has("exec_command")).toBe(true);
+    expect(state.hasUsedToolName("exec_command")).toBe(true);
   });
 
   it("handles thinking deltas", async () => {
@@ -355,7 +353,7 @@ describe("executeRound", () => {
       fn,
     );
 
-    expect(state.accumulatedThinking).toBe("Let me think...");
+    expect(state.getAccumulatedThinking()).toBe("Let me think...");
     const thinkEvent = calls.find((c) => c.includes('"type":"thinking"'));
     expect(thinkEvent).toBeDefined();
   });
@@ -509,12 +507,12 @@ describe("executeRound", () => {
     expect(resultEvents.length).toBe(3);
 
     // All 3 tool messages should be in state
-    const toolMsgs = state.currentMessages.filter((m) => m.role === "tool");
+    const toolMsgs = state.getMessages().filter((m: ChatMessage) => m.role === "tool");
     expect(toolMsgs.length).toBe(3);
 
     // All tool names tracked
-    expect(state.usedToolNames.has("read_file")).toBe(true);
-    expect(state.usedToolNames.has("exec_command")).toBe(true);
+    expect(state.hasUsedToolName("read_file")).toBe(true);
+    expect(state.hasUsedToolName("exec_command")).toBe(true);
   });
 
   it("records telemetry for tool calls when roundTelemetry is provided", async () => {

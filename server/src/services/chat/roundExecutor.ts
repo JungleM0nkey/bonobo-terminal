@@ -23,7 +23,7 @@ import {
   recordToolCall,
 } from "../telemetryCollector.js";
 import type { RoundTelemetry, RequestTelemetry } from "../telemetryCollector.js";
-import type { StuckDetector } from "./stuckDetector.js";
+import { StuckDetector } from "./stuckDetector.js";
 import type { ChatMessage, ToolCall } from "../../types/index.js";
 
 const log = createLogger("round-executor");
@@ -68,33 +68,98 @@ export function isCliDiscoveryCommand(command?: string): boolean {
 // Types
 // ---------------------------------------------------------------------------
 
-/** Mutable state shared across rounds in the orchestration loop. */
-export interface RoundState {
-  /** Current message history (mutated by tool results). */
-  currentMessages: ChatMessage[];
-  /** Whether the SSE stream has been closed. */
-  streamClosed: boolean;
-  /** Whether this round follows a tool execution. */
-  isFollowUpRound: boolean;
-  /** Track content length for usage estimation fallback. */
-  totalContentChars: number;
-  /** Accumulated assistant content for post-hoc memory extraction. */
-  finalAssistantContent: string;
-  /** Accumulated thinking/reasoning text (for content rescue on empty responses). */
-  accumulatedThinking: string;
-  /** Tool names invoked across rounds (for pruning). */
-  usedToolNames: Set<string>;
-  /** Stuck detector instance. */
-  stuckDetector: StuckDetector;
-  /** Current round number. */
-  roundNumber: number;
-  /** Consecutive web_scrape failures in this request (for warning injection). */
-  scrapeFailures: number;
-  /** Whether the scrape-unavailable warning has already been injected. */
-  scrapeWarningInjected: boolean;
-  /** Tracks tool calls that failed in this request, keyed by "name:argHash".
-   *  Used to short-circuit duplicate calls with the same arguments. */
-  failedToolCallKeys: Set<string>;
+/**
+ * Mutable state shared across rounds in the orchestration loop.
+ *
+ * Owns every field that used to live on the `RoundState` struct. All
+ * mutations happen via methods so callers can no longer reach in and
+ * assign fields directly. Three content-update verbs are exposed because
+ * the live code uses three distinct patterns:
+ *   - `appendContent(delta)` for streaming chunks (was `+= delta`)
+ *   - `rollbackContent(n)` for tool-call leakage rollback (was `slice(0, -n)`)
+ *   - `replaceContent(text)` for the thinking-rescue overwrite
+ */
+export class RoundStateStore {
+  private _messages: ChatMessage[];
+  private _streamClosed = false;
+  private _isFollowUpRound = false;
+  private _roundNumber = 0;
+  private _totalContentChars = 0;
+  private _finalAssistantContent = "";
+  private _accumulatedThinking = "";
+  private readonly _usedToolNames = new Set<string>();
+  private readonly _stuckDetector: StuckDetector;
+  private _scrapeFailures = 0;
+  private _scrapeWarningInjected = false;
+  private readonly _failedToolCallKeys = new Set<string>();
+
+  constructor(initialMessages: ChatMessage[]) {
+    this._messages = initialMessages;
+    this._stuckDetector = new StuckDetector();
+  }
+
+  // --- messages ---
+  /** Returns the live messages array. Callers may mutate it (e.g. push)
+   *  but should prefer {@link appendMessage} when adding a single entry. */
+  getMessages(): ChatMessage[] { return this._messages; }
+  setMessages(msgs: ChatMessage[]): void { this._messages = msgs; }
+  appendMessage(msg: ChatMessage): void { this._messages.push(msg); }
+
+  // --- stream lifecycle ---
+  isStreamClosed(): boolean { return this._streamClosed; }
+  markStreamClosed(): void { this._streamClosed = true; }
+
+  // --- follow-up flag ---
+  isFollowUpRound(): boolean { return this._isFollowUpRound; }
+  setFollowUpRound(v: boolean): void { this._isFollowUpRound = v; }
+
+  // --- round number ---
+  getRoundNumber(): number { return this._roundNumber; }
+  setRoundNumber(n: number): void { this._roundNumber = n; }
+
+  // --- content aggregation ---
+  getTotalContentChars(): number { return this._totalContentChars; }
+  getFinalAssistantContent(): string { return this._finalAssistantContent; }
+  /** Streaming append: extend both the content string and the char counter. */
+  appendContent(delta: string): void {
+    this._finalAssistantContent += delta;
+    this._totalContentChars += delta.length;
+  }
+  /** Roll back the last `chars` of streamed content (used when tool-call
+   *  leakage was forwarded via delta.content but should not persist). */
+  rollbackContent(chars: number): void {
+    if (chars <= 0) return;
+    this._finalAssistantContent = this._finalAssistantContent.slice(0, -chars);
+    this._totalContentChars = Math.max(0, this._totalContentChars - chars);
+  }
+  /** Replace the entire content (used by the thinking-rescue path). */
+  replaceContent(content: string): void {
+    this._finalAssistantContent = content;
+    this._totalContentChars = content.length;
+  }
+
+  // --- thinking (append-only) ---
+  getAccumulatedThinking(): string { return this._accumulatedThinking; }
+  appendThinking(text: string): void { this._accumulatedThinking += text; }
+
+  // --- used tool names ---
+  getUsedToolNames(): ReadonlySet<string> { return this._usedToolNames; }
+  hasUsedToolName(name: string): boolean { return this._usedToolNames.has(name); }
+  addUsedToolName(name: string): void { this._usedToolNames.add(name); }
+
+  // --- stuck detector ---
+  getStuckDetector(): StuckDetector { return this._stuckDetector; }
+
+  // --- scrape failure tracking ---
+  getScrapeFailures(): number { return this._scrapeFailures; }
+  incrementScrapeFailures(): void { this._scrapeFailures++; }
+  resetScrapeFailures(): void { this._scrapeFailures = 0; }
+  isScrapeWarningInjected(): boolean { return this._scrapeWarningInjected; }
+  markScrapeWarningInjected(): void { this._scrapeWarningInjected = true; }
+
+  // --- failed tool-call dedup keys ---
+  hasFailedToolCallKey(key: string): boolean { return this._failedToolCallKeys.has(key); }
+  addFailedToolCallKey(key: string): void { this._failedToolCallKeys.add(key); }
 }
 
 /** Context needed for tool execution within a round. */
@@ -154,7 +219,7 @@ export interface RoundResult {
  */
 export async function executeRound(
   llmResponse: Response,
-  state: RoundState,
+  state: RoundStateStore,
   context: RoundContext,
   roundAbortCtrl: AbortController,
   reqTelemetry: RequestTelemetry,
@@ -234,14 +299,13 @@ export async function executeRound(
       stallTimeoutMs,
       {
         onContentDelta: async (delta) => {
-          state.finalAssistantContent += delta;
-          state.totalContentChars += delta.length;
+          state.appendContent(delta);
           await writeSSE(
             JSON.stringify({ type: "content", content: delta }),
           );
         },
         onThinkingDelta: async (delta) => {
-          state.accumulatedThinking += delta;
+          state.appendThinking(delta);
           await writeSSE(
             JSON.stringify({ type: "thinking", content: delta }),
           );
@@ -266,8 +330,7 @@ export async function executeRound(
           // message's `content` field alongside the tool_calls array.
           if (contentSoFar) {
             const rollbackLen = contentSoFar.length;
-            state.finalAssistantContent = state.finalAssistantContent.slice(0, -rollbackLen);
-            state.totalContentChars = Math.max(0, state.totalContentChars - rollbackLen);
+            state.rollbackContent(rollbackLen);
             await writeSSE(
               JSON.stringify({ type: "content_rollback", chars: rollbackLen }),
             );
@@ -284,10 +347,10 @@ export async function executeRound(
               })),
             }),
           );
-          if (state.streamClosed) return false;
+          if (state.isStreamClosed()) return false;
 
           // Append assistant message with tool calls (once)
-          state.currentMessages.push({
+          state.appendMessage({
             role: "assistant",
             content: contentSoFar || null,
             tool_calls: toolCalls.map((t) => ({
@@ -308,11 +371,11 @@ export async function executeRound(
 
           // Inject scraping-unavailable warning after 3+ consecutive failures.
           // Prevents the model from fabricating answers from search snippets.
-          if (state.scrapeFailures >= 3 && !state.scrapeWarningInjected) {
-            state.scrapeWarningInjected = true;
+          if (state.getScrapeFailures() >= 3 && !state.isScrapeWarningInjected()) {
+            state.markScrapeWarningInjected();
             // Set session-level flag so save_memory can tag unverified content
             getSessionState(conversationId).setScrapingDegraded(true);
-            state.currentMessages.push({
+            state.appendMessage({
               role: "user",
               content:
                 "[System] Web scraping has failed multiple times. The scraping service may be down. " +
@@ -326,14 +389,14 @@ export async function executeRound(
           processStuckDetection(toolCalls, state, logTag, conversationId);
 
           // Wrap-up nudge: after N tool-calling rounds, tell the model to produce output
-          if (state.roundNumber >= WRAP_UP_NUDGE_ROUND) {
-            const stuckCheck = state.stuckDetector.isStuck();
+          if (state.getRoundNumber() >= WRAP_UP_NUDGE_ROUND) {
+            const stuckCheck = state.getStuckDetector().isStuck();
             if (!stuckCheck.stuck) {
               log.warn(
-                `${logTag} Round ${state.roundNumber} -- injecting wrap-up nudge`,
+                `${logTag} Round ${state.getRoundNumber()} -- injecting wrap-up nudge`,
                 conversationId,
               );
-              state.currentMessages.push({
+              state.appendMessage({
                 role: "user",
                 content:
                   "[System] You have used many tool rounds. Stop gathering information and present your answer now. " +
@@ -342,7 +405,7 @@ export async function executeRound(
             }
           }
 
-          return !state.streamClosed;
+          return !state.isStreamClosed();
         },
         onStreamDone: async (assistantContent, interceptor) => {
           const rescued = interceptor.rescueXmlToolCalls(assistantContent);
@@ -351,7 +414,7 @@ export async function executeRound(
           }
           return rescued;
         },
-        isStreamClosed: () => state.streamClosed,
+        isStreamClosed: () => state.isStreamClosed(),
         onFirstContent: () => {
           if (currentRound && currentRound.ttftMs === null) {
             recordTTFT(reqTelemetry, currentRound.startMs);
@@ -398,7 +461,7 @@ export async function executeRound(
  */
 async function executeToolBatch(
   toolCalls: ToolCall[],
-  state: RoundState,
+  state: RoundStateStore,
   toolCtx: RoundToolContext,
   context: RoundContext,
   roundAbortCtrl: AbortController,
@@ -414,13 +477,13 @@ async function executeToolBatch(
   let approvalsSeen = 0;
 
   for (const tc of toolCalls) {
-    state.usedToolNames.add(tc.name);
+    state.addUsedToolName(tc.name);
 
     // Duplicate failed call detection: if the same tool+args already failed in
     // this request, short-circuit with an error instead of retrying.
     const callKey = `${tc.name}:${JSON.stringify(tc.arguments)}`;
-    if (state.failedToolCallKeys.has(callKey)) {
-      state.currentMessages.push({
+    if (state.hasFailedToolCallKey(callKey)) {
+      state.appendMessage({
         role: "tool",
         content: `Error: This exact ${tc.name} call already failed earlier in this request. Try a different approach or different arguments.`,
         tool_call_id: tc.id,
@@ -491,7 +554,7 @@ async function executeToolBatch(
 
     // Track failed calls for duplicate detection
     if (toolResult.status === "error") {
-      state.failedToolCallKeys.add(callKey);
+      state.addFailedToolCallKey(callKey);
     }
 
     const isDiscovery =
@@ -501,7 +564,7 @@ async function executeToolBatch(
     const charLimit = isDiscovery
       ? MAX_DISCOVERY_RESULT_CHARS
       : MAX_TOOL_RESULT_CHARS;
-    state.currentMessages.push({
+    state.appendMessage({
       role: "tool",
       content: truncateContent(toolResult.content, charLimit),
       tool_call_id: tc.id,
@@ -510,9 +573,9 @@ async function executeToolBatch(
     // Track consecutive web_scrape failures for warning injection
     if (tc.name === "web_scrape") {
       if (toolResult.status === "error") {
-        state.scrapeFailures++;
+        state.incrementScrapeFailures();
       } else {
-        state.scrapeFailures = 0; // Reset — only consecutive failures trigger warning
+        state.resetScrapeFailures(); // Reset — only consecutive failures trigger warning
       }
     }
 
@@ -524,7 +587,7 @@ async function executeToolBatch(
         result: toolResult,
       }),
     );
-    if (state.streamClosed) break;
+    if (state.isStreamClosed()) break;
   }
 }
 
@@ -535,14 +598,14 @@ async function executeToolBatch(
 /** Analyze tool calls and update stuck detection state. */
 function processStuckDetection(
   toolCalls: Array<{ id: string; name: string; arguments: Record<string, unknown> }>,
-  state: RoundState,
+  state: RoundStateStore,
   logTag: string,
   conversationId: string,
 ): void {
   // Detect when the model loops on read_terminal or repeatedly fails
   const allReadTerminal = toolCalls.every((tc) => tc.name === "read_terminal");
   const allErrors = toolCalls.every((tc) => {
-    const result = state.currentMessages.findLast(
+    const result = state.getMessages().findLast(
       (m: { tool_call_id?: string }) => m.tool_call_id === tc.id,
     );
     const content = typeof result?.content === "string" ? result.content : "";
@@ -552,27 +615,28 @@ function processStuckDetection(
     );
   });
 
+  const stuckDetector = state.getStuckDetector();
   // Record tool calls and errors into the StuckDetector
   if (allReadTerminal) {
-    state.stuckDetector.recordToolCall({ name: "read_terminal" });
+    stuckDetector.recordToolCall({ name: "read_terminal" });
   } else {
     const firstNonRT = toolCalls.find((tc) => tc.name !== "read_terminal");
-    if (firstNonRT) state.stuckDetector.recordToolCall({ name: firstNonRT.name });
+    if (firstNonRT) stuckDetector.recordToolCall({ name: firstNonRT.name });
   }
   if (allErrors) {
-    state.stuckDetector.recordError();
+    stuckDetector.recordError();
   } else {
-    state.stuckDetector.clearErrors();
+    stuckDetector.clearErrors();
   }
 
   // Break out if stuck
-  const stuckCheck = state.stuckDetector.isStuck();
+  const stuckCheck = stuckDetector.isStuck();
   if (stuckCheck.stuck) {
     log.warn(
-      `${logTag} Stuck detection: ${stuckCheck.reason} -- injecting hint (round ${state.roundNumber})`,
+      `${logTag} Stuck detection: ${stuckCheck.reason} -- injecting hint (round ${state.getRoundNumber()})`,
       conversationId,
     );
-    state.currentMessages.push({
+    state.appendMessage({
       role: "user",
       content:
         "[System] You appear to be stuck in a loop. Stop retrying and present what you have. " +
@@ -595,7 +659,7 @@ function processStuckDetection(
  */
 async function classifyAndReportStreamError(
   readErr: unknown,
-  state: RoundState,
+  state: RoundStateStore,
   roundUsage: RoundResult["roundUsage"],
   assistantContent: string,
   isRemote: boolean,
@@ -634,7 +698,7 @@ async function classifyAndReportStreamError(
       ? "The provider may be overloaded -- try again or switch to a local model."
       : "The model server connection was interrupted -- try sending your message again.";
     log.error(
-      `${logTag} ${source} stream aborted in round ${state.roundNumber}: ${msg}`,
+      `${logTag} ${source} stream aborted in round ${state.getRoundNumber()}: ${msg}`,
       conversationId,
     );
     await writeSSE(
@@ -649,7 +713,7 @@ async function classifyAndReportStreamError(
 
   // Unknown error -- log diagnostic info but let the caller re-throw
   log.error(
-    `${logTag} Stream read error in round ${state.roundNumber}: ${msg} | contentChars=${assistantContent.length} | roundUsage=${roundUsage ? `${roundUsage.prompt_tokens}p/${roundUsage.completion_tokens}c` : "none"}`,
+    `${logTag} Stream read error in round ${state.getRoundNumber()}: ${msg} | contentChars=${assistantContent.length} | roundUsage=${roundUsage ? `${roundUsage.prompt_tokens}p/${roundUsage.completion_tokens}c` : "none"}`,
     conversationId,
   );
   return null;
