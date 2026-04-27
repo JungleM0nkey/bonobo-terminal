@@ -122,6 +122,8 @@ describe("startModelDownload — namespaced path shape", () => {
     dlSpy = spyOn(downloadManager, "startDownload").mockImplementation(
       async (url: string, filename?: string) => ({
         id: `dl-${++idCounter}`,
+        groupId: null,
+        source: "easydl" as const,
         url,
         filename: filename ?? "download",
         destPath: join(tmp, "Downloads", filename ?? "download"),
@@ -130,6 +132,7 @@ describe("startModelDownload — namespaced path shape", () => {
         total: 0,
         speed: 0,
         percent: 0,
+        startedAt: Date.now(),
       }),
     );
   });
