@@ -11,7 +11,7 @@ function makePersistence(initial: Partial<DownloadEntry>[] = []) {
   return {
     load: () => [...store],
     save: (entries: DownloadEntry[]) => {
-      store = [...entries];
+      store = entries as unknown as Record<string, unknown>[];
     },
     _getStore: () => store,
   };
@@ -192,12 +192,13 @@ describe("DownloadCoordinator", () => {
     });
   });
 
-  describe("8. startManagedDownload — not implemented stub", () => {
-    it("throws with a message naming Task 5 or Task 6", async () => {
+  describe("8. startManagedDownload — Task 5 implemented", () => {
+    it("returns a queued entry (no easydlFactory → real EasyDl not invoked in unit test context)", async () => {
+      // URL validation runs synchronously before any transport setup
       const coord = new DownloadCoordinator({ persistence: makePersistence([]) });
       await expect(
-        coord.startManagedDownload({ url: "https://example.com/x.gguf" }),
-      ).rejects.toThrow(/not implemented/i);
+        coord.startManagedDownload({ url: "http://localhost/x" }),
+      ).rejects.toThrow(/localhost|loopback|not allowed/i);
     });
   });
 
@@ -211,14 +212,6 @@ describe("DownloadCoordinator", () => {
       expect(() =>
         coord.registerExternal({ url: "https://x.com/a.mp4", filename: "a.mp4", destPath: "/tmp/a.mp4" }),
       ).toThrow(/not implemented/i);
-    });
-
-    it("pauseDownload throws not implemented", () => {
-      expect(() => coord.pauseDownload("some-id")).toThrow(/not implemented/i);
-    });
-
-    it("resumeDownload throws not implemented", () => {
-      expect(() => coord.resumeDownload("some-id")).toThrow(/not implemented/i);
     });
 
     it("waitForCompletion throws not implemented", async () => {

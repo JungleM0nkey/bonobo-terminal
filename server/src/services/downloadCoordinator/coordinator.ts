@@ -1,5 +1,6 @@
 import { EventEmitter } from "events";
-import { resolve } from "path";
+import { resolve, basename } from "path";
+import { existsSync, readdirSync, unlinkSync } from "fs";
 import { createLogger } from "../../utils/logger.js";
 import {
   loadPersistedEntries,
@@ -13,8 +14,66 @@ import type {
   GroupKind,
   GroupPostProcessor,
 } from "./types.js";
+import {
+  startEasyDL,
+} from "./transport/easydl.js";
+import type {
+  EasyDLLike,
+  TransportHandle,
+} from "./transport/easydl.js";
+import { ProgressThrottler } from "./progressThrottler.js";
 
 const log = createLogger("downloadCoordinator");
+
+const MAX_CONCURRENT = 5;
+const PROGRESS_THROTTLE_MS = 500;
+
+// ---------------------------------------------------------------------------
+// URL Validation (ported verbatim from legacy downloadManager.ts)
+// ---------------------------------------------------------------------------
+
+/** Reject URLs targeting private/internal networks or non-HTTP schemes. */
+export function validateUrl(url: string): void {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new Error("Invalid URL");
+  }
+
+  const scheme = parsed.protocol.toLowerCase();
+  if (scheme !== "http:" && scheme !== "https:") {
+    throw new Error(`Blocked URL scheme: ${scheme}`);
+  }
+
+  const hostname = parsed.hostname.toLowerCase();
+
+  // Block obvious names
+  if (hostname === "localhost" || hostname === "::1" || hostname === "0.0.0.0") {
+    throw new Error("Downloads from localhost/loopback are not allowed");
+  }
+
+  // Block IPv6 loopback in bracket form
+  if (hostname === "[::1]") {
+    throw new Error("Downloads from localhost/loopback are not allowed");
+  }
+
+  // Check IPv4 private ranges
+  const ipv4Match = hostname.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4Match) {
+    const [, a, b] = ipv4Match.map(Number);
+    if (
+      a === 127 ||                         // 127.0.0.0/8
+      a === 10 ||                           // 10.0.0.0/8
+      (a === 172 && b >= 16 && b <= 31) ||  // 172.16.0.0/12
+      (a === 192 && b === 168) ||           // 192.168.0.0/16
+      (a === 169 && b === 254) ||           // 169.254.0.0/16 (link-local / cloud metadata)
+      a === 0                               // 0.0.0.0/8
+    ) {
+      throw new Error("Downloads from private/internal IP addresses are not allowed");
+    }
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Constructor options
@@ -33,6 +92,11 @@ export interface CoordinatorOptions {
   persistence?: CoordinatorPersistence;
   /** Directory where managed downloads are saved. Defaults to ~/Downloads. */
   downloadDir?: string;
+  /**
+   * DI seam for EasyDL factory — tests inject a FakeEasyDL here.
+   * Production callers omit this; the real EasyDl constructor is used.
+   */
+  easydlFactory?: (url: string, destPath: string, opts: unknown) => EasyDLLike;
 }
 
 const defaultPersistence: CoordinatorPersistence = {
@@ -46,12 +110,20 @@ const defaultPersistence: CoordinatorPersistence = {
 
 export class DownloadCoordinator extends EventEmitter {
   private downloads = new Map<string, DownloadEntry>();
+  // Active transport handles for managed downloads (keyed by download id)
+  private handles = new Map<string, TransportHandle>();
+  // Per-entry progress throttlers
+  private throttlers = new Map<string, ProgressThrottler>();
+  // Extra headers for resume (need to reconstruct the transport)
+  private extraHeaders = new Map<string, Record<string, string>>();
+
   // Populated by Task 8
   private groups = new Map<string, DownloadGroup>();
   private postProcessors = new Map<string, GroupPostProcessor>();
 
   private persistence: CoordinatorPersistence;
   private downloadDir: string;
+  private easydlFactory?: (url: string, destPath: string, opts: unknown) => EasyDLLike;
 
   constructor(opts: CoordinatorOptions = {}) {
     super();
@@ -61,6 +133,7 @@ export class DownloadCoordinator extends EventEmitter {
       (process.env.DOWNLOAD_DIR
         ? resolve(process.env.DOWNLOAD_DIR)
         : resolve(process.env.HOME ?? "/tmp", "Downloads"));
+    this.easydlFactory = opts.easydlFactory;
     this._loadFromDisk();
   }
 
@@ -82,17 +155,134 @@ export class DownloadCoordinator extends EventEmitter {
   }
 
   // -------------------------------------------------------------------------
-  // Cancellation — working (in-memory only; transport handles are Task 5+)
+  // Managed downloads — EasyDL transport (Task 5)
+  // -------------------------------------------------------------------------
+
+  /** Start a new managed download via EasyDL. Returns the entry immediately. */
+  async startManagedDownload(opts: {
+    url: string;
+    filename?: string;
+    extraHeaders?: Record<string, string>;
+    source?: DownloadSource;
+    groupId?: string;
+    meta?: Record<string, unknown>;
+  }): Promise<DownloadEntry> {
+    validateUrl(opts.url);
+
+    // Concurrency cap on active handles (same as legacy MAX_CONCURRENT = 5)
+    if (this.handles.size >= MAX_CONCURRENT) {
+      throw new Error(`Concurrency limit reached (max ${MAX_CONCURRENT} simultaneous downloads)`);
+    }
+
+    const id = crypto.randomUUID();
+    let { filename } = opts;
+
+    // Derive filename from URL if not provided
+    if (!filename) {
+      try {
+        const urlObj = new URL(opts.url);
+        const pathSegments = urlObj.pathname.split("/").filter(Boolean);
+        filename = decodeURIComponent(pathSegments[pathSegments.length - 1] || "download");
+      } catch {
+        filename = "download";
+      }
+    }
+
+    // Sanitize filename to prevent path traversal
+    filename = basename(filename);
+    if (!filename || filename === "." || filename === "..") {
+      filename = "download";
+    }
+
+    const destPath = resolve(this.downloadDir, filename);
+
+    const entry: DownloadEntry = {
+      id,
+      groupId: opts.groupId ?? null,
+      source: opts.source ?? "easydl",
+      url: opts.url,
+      filename,
+      destPath,
+      status: "queued",
+      downloaded: 0,
+      total: 0,
+      speed: 0,
+      percent: 0,
+      startedAt: Date.now(),
+      ...(opts.meta ? { meta: opts.meta } : {}),
+    };
+
+    this.downloads.set(id, entry);
+    if (opts.extraHeaders && Object.keys(opts.extraHeaders).length > 0) {
+      this.extraHeaders.set(id, opts.extraHeaders);
+    }
+    this._persist();
+
+    this._startTransport(id, entry);
+
+    return entry;
+  }
+
+  // -------------------------------------------------------------------------
+  // Pause / resume — Task 5
+  // -------------------------------------------------------------------------
+
+  /** Pause an active download. Only acts when status === "downloading". */
+  pauseDownload(id: string): DownloadEntry | null {
+    const entry = this.downloads.get(id);
+    if (!entry) return null;
+    if (entry.status !== "downloading") return entry;
+
+    const handle = this.handles.get(id);
+    if (handle) {
+      handle.cancel();
+      this.handles.delete(id);
+    }
+    this.throttlers.delete(id);
+
+    entry.status = "paused";
+    entry.speed = 0;
+    this._persist();
+    this.emit("update", id, entry);
+    return entry;
+  }
+
+  /** Resume a paused download. EasyDL auto-detects existing chunks. */
+  resumeDownload(id: string): DownloadEntry | null {
+    const entry = this.downloads.get(id);
+    if (!entry) return null;
+    if (entry.status !== "paused") return entry;
+
+    entry.status = "queued";
+    this._persist();
+    this.emit("update", id, entry);
+    this._startTransport(id, entry);
+    return entry;
+  }
+
+  // -------------------------------------------------------------------------
+  // Cancellation — working + transport teardown (Task 5)
   // -------------------------------------------------------------------------
 
   /**
    * Remove a download from the map and emit "removed".
-   * Returns true if the entry existed, false if not found.
-   * Transport-level teardown (destroying an active download handle) is Task 5.
+   * Also tears down the active transport handle and cleans up chunk files.
    */
   cancelDownload(id: string): boolean {
     if (!this.downloads.has(id)) return false;
+
+    const handle = this.handles.get(id);
+    if (handle) {
+      handle.cancel();
+      this.handles.delete(id);
+    }
+    this.throttlers.delete(id);
+
+    const entry = this.downloads.get(id)!;
+    this._cleanupChunks(entry.destPath);
+
     this.downloads.delete(id);
+    this.extraHeaders.delete(id);
     this._persist();
     this.emit("removed", id);
     return true;
@@ -102,7 +292,16 @@ export class DownloadCoordinator extends EventEmitter {
   cancelAll(): number {
     const ids = Array.from(this.downloads.keys());
     for (const id of ids) {
+      const handle = this.handles.get(id);
+      if (handle) {
+        handle.cancel();
+        this.handles.delete(id);
+      }
+      this.throttlers.delete(id);
+      const entry = this.downloads.get(id);
+      if (entry) this._cleanupChunks(entry.destPath);
       this.downloads.delete(id);
+      this.extraHeaders.delete(id);
       this.emit("removed", id);
     }
     this._persist();
@@ -110,19 +309,56 @@ export class DownloadCoordinator extends EventEmitter {
   }
 
   // -------------------------------------------------------------------------
-  // Managed downloads — NOT implemented (Task 5/6 wires transports)
+  // Back-compat aliases (Task 4 shim support)
   // -------------------------------------------------------------------------
 
-  async startManagedDownload(_opts: {
+  /**
+   * Back-compat alias for startManagedDownload.
+   * Used by legacy callers (downloadFile.ts, routes/downloads.ts, modelPortal/download.ts).
+   * Task 14+ will replace these with registerExternal where appropriate.
+   */
+  async startDownload(
+    url: string,
+    filename?: string,
+    options?: { extraHeaders?: Record<string, string> },
+  ): Promise<DownloadEntry> {
+    return this.startManagedDownload({
+      url,
+      filename,
+      extraHeaders: options?.extraHeaders,
+    });
+  }
+
+  /**
+   * Register an externally-completed download so it appears in the Downloads tab.
+   * Back-compat with the legacy registerCompleted() API.
+   * Will be retired in Task 14 when yt-dlp/gallery-dl get live progress.
+   */
+  registerCompleted(opts: {
     url: string;
-    filename?: string;
-    source?: DownloadSource;
-    groupId?: string;
-    meta?: Record<string, unknown>;
-  }): Promise<DownloadEntry> {
-    throw new Error(
-      "startManagedDownload: not implemented (Task 5/6 wires transports)",
-    );
+    filename: string;
+    destPath: string;
+    totalBytes: number;
+  }): DownloadEntry {
+    const id = crypto.randomUUID();
+    const entry: DownloadEntry = {
+      id,
+      groupId: null,
+      source: "easydl",
+      url: opts.url,
+      filename: opts.filename,
+      destPath: opts.destPath,
+      status: "complete",
+      downloaded: opts.totalBytes,
+      total: opts.totalBytes,
+      speed: 0,
+      percent: 100,
+      startedAt: Date.now(),
+    };
+    this.downloads.set(id, entry);
+    this._persist();
+    this.emit("update", id, entry);
+    return entry;
   }
 
   // -------------------------------------------------------------------------
@@ -160,22 +396,6 @@ export class DownloadCoordinator extends EventEmitter {
   markExternalError(_id: string, _error: string): void {
     throw new Error(
       "markExternalError: not implemented (Task 14+)",
-    );
-  }
-
-  // -------------------------------------------------------------------------
-  // Pause / resume — NOT implemented (Task 5 wires transport handles)
-  // -------------------------------------------------------------------------
-
-  pauseDownload(_id: string): DownloadEntry | null {
-    throw new Error(
-      "pauseDownload: not implemented (Task 5 wires transports)",
-    );
-  }
-
-  resumeDownload(_id: string): DownloadEntry | null {
-    throw new Error(
-      "resumeDownload: not implemented (Task 5 wires transports)",
     );
   }
 
@@ -236,8 +456,19 @@ export class DownloadCoordinator extends EventEmitter {
   // Lifecycle
   // -------------------------------------------------------------------------
 
-  /** Graceful shutdown: clears in-memory state (transport teardown is Task 5). */
+  /** Graceful shutdown: tears down active transport handles, then clears state. */
   destroy(): void {
+    // Tear down all active transport handles
+    for (const handle of this.handles.values()) {
+      try {
+        handle.cancel();
+      } catch {
+        // best effort
+      }
+    }
+    this.handles.clear();
+    this.throttlers.clear();
+    this.extraHeaders.clear();
     this.downloads.clear();
     this.groups.clear();
     this.postProcessors.clear();
@@ -247,6 +478,87 @@ export class DownloadCoordinator extends EventEmitter {
   // -------------------------------------------------------------------------
   // Private
   // -------------------------------------------------------------------------
+
+  /** Start the EasyDL transport for a download entry. */
+  private _startTransport(id: string, entry: DownloadEntry): void {
+    const extraHeaders = this.extraHeaders.get(id);
+    const throttler = new ProgressThrottler(PROGRESS_THROTTLE_MS);
+    this.throttlers.set(id, throttler);
+    let firstProgress = true;
+
+    const handle = startEasyDL(
+      {
+        url: entry.url,
+        destPath: entry.destPath,
+        extraHeaders,
+        factory: this.easydlFactory,
+      },
+      {
+        onMetadata: ({ totalBytes, savedFilePath }) => {
+          entry.total = totalBytes;
+          entry.destPath = savedFilePath;
+          entry.status = "downloading";
+          this._persist();
+          this.emit("update", id, entry);
+        },
+
+        onProgress: ({ downloaded, speed, percent }) => {
+          entry.downloaded = downloaded;
+          entry.speed = speed;
+          entry.percent = percent;
+          entry.status = "downloading";
+
+          // Always report the very first progress event so subscribers see something
+          // quickly; also tick the throttler so subsequent calls respect the window.
+          const ticked = throttler.shouldReport();
+          if (firstProgress || ticked) {
+            firstProgress = false;
+            this.emit("update", id, entry);
+          } else {
+            firstProgress = false;
+          }
+        },
+
+        onComplete: () => {
+          entry.status = "complete";
+          entry.percent = 100;
+          entry.downloaded = entry.total;
+          entry.speed = 0;
+          this.handles.delete(id);
+          this.throttlers.delete(id);
+          this._persist();
+          this.emit("update", id, entry);
+        },
+
+        onError: (err: Error) => {
+          entry.status = "error";
+          entry.error = err.message;
+          entry.speed = 0;
+          this.handles.delete(id);
+          this.throttlers.delete(id);
+          this._persist();
+          this.emit("update", id, entry);
+        },
+
+        onSizeLimitExceeded: (sizeBytes: number, limitBytes: number) => {
+          // Handle already destroyed by the transport
+          this.handles.delete(id);
+          this.throttlers.delete(id);
+          this._cleanupChunks(entry.destPath);
+
+          const sizeGb = (sizeBytes / 1024 / 1024 / 1024).toFixed(1);
+          const limitGb = (limitBytes / 1024 / 1024 / 1024).toFixed(1);
+          entry.status = "error";
+          entry.error = `File size ${sizeGb} GB exceeds ${limitGb} GB limit. Use exec_command with wget/curl for larger files.`;
+          entry.speed = 0;
+          this._persist();
+          this.emit("update", id, entry);
+        },
+      },
+    );
+
+    this.handles.set(id, handle);
+  }
 
   /** Restore persisted entries; mark interrupted downloads as error. */
   private _loadFromDisk(): void {
@@ -290,8 +602,33 @@ export class DownloadCoordinator extends EventEmitter {
       log.warn(`Failed to persist downloads: ${err}`);
     }
   }
+
+  /** Remove leftover chunk files (EasyDL creates .0, .1, etc.). Ported from legacy. */
+  private _cleanupChunks(destPath: string): void {
+    try {
+      // Remove the main file if it exists
+      if (existsSync(destPath)) unlinkSync(destPath);
+
+      // Remove chunk files (filename.0, filename.1, ...)
+      const dir = resolve(destPath, "..");
+      const base = destPath.split("/").pop() ?? "";
+      if (!base) return;
+
+      const files = readdirSync(dir);
+      for (const f of files) {
+        if (f.startsWith(base + ".") && /\.\d+$/.test(f)) {
+          try {
+            unlinkSync(resolve(dir, f));
+          } catch {
+            // ignore
+          }
+        }
+      }
+    } catch {
+      // best effort
+    }
+  }
 }
 
 // Singleton — callers can import this directly once Task 4's shim routes to it.
-// TODO(phase10-followup): lazy initialisation can be revisited once Task 4 swaps the legacy shim
 export const downloadCoordinator = new DownloadCoordinator();
