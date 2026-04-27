@@ -1,8 +1,8 @@
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
-import { ikLlamaUpdater, detectVariant, detectSourceBuild, GITHUB_REPO, type BinaryVariant } from "../services/llama/index.js";
-import { getErrorMessage } from "../utils/errorMessage.js";
-import { createLogger } from "../utils/logger.js";
+import { ikLlamaUpdater, detectVariant, detectSourceBuild, GITHUB_REPO, type BinaryVariant } from "../../../services/llama/index.js";
+import { getErrorMessage } from "../../../utils/errorMessage.js";
+import { createLogger } from "../../../utils/logger.js";
 
 const log = createLogger("updater");
 
@@ -13,7 +13,7 @@ let cachedVariant: BinaryVariant | null = null;
 // GET /llama/updates/info — static info (repo, variant, binary path, source build)
 llamaUpdateRoutes.get("/llama/updates/info", async (c) => {
   try {
-    const { llamaManager } = await import("../services/llama/index.js");
+    const { llamaManager } = await import("../../../services/llama/index.js");
     if (!cachedVariant) {
       cachedVariant = await detectVariant();
     }

@@ -1,6 +1,6 @@
 import { Hono } from "hono";
-import { screenshotManager } from "../services/screenshotManager.js";
-import { getErrorMessage } from "../utils/errorMessage.js";
+import { screenshotManager } from "../../services/screenshots/index.js";
+import { getErrorMessage } from "../../utils/errorMessage.js";
 
 const screenshotRoutes = new Hono();
 

@@ -1,8 +1,8 @@
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
-import { llamaManager } from "../services/llama/index.js";
-import { getDevAuthToken } from "../services/auth.js";
-import { getErrorMessage } from "../utils/errorMessage.js";
+import { llamaManager } from "../../../services/llama/index.js";
+import { getDevAuthToken } from "../../../services/auth.js";
+import { getErrorMessage } from "../../../utils/errorMessage.js";
 import {
   loadOverrides,
   getOverridesFor,
@@ -17,13 +17,13 @@ import {
   restoreRollbackSnapshot,
   clearRollbackSnapshot,
   type OverridableFields,
-} from "../config/presetOverrides.js";
-import { findPreset, ALL_PRESETS } from "../config/modelPresets.js";
-import { runAutoTune, AutoTuneError } from "../services/llama/index.js";
-import { insertAutoTuneSession, getAutoTuneSessions } from "../services/llama/index.js";
-import { getSpeedTests, getLatestSpeeds, deleteSpeedTest } from "../services/stores/speedTestDb.js";
-import { executeSpeedTest, SpeedTestError } from "../services/stores/speedTestService.js";
-import { jsonValidated } from "../lib/jsonValidated.js";
+} from "../../../config/presetOverrides.js";
+import { findPreset, ALL_PRESETS } from "../../../config/modelPresets.js";
+import { runAutoTune, AutoTuneError } from "../../../services/llama/index.js";
+import { insertAutoTuneSession, getAutoTuneSessions } from "../../../services/llama/index.js";
+import { getSpeedTests, getLatestSpeeds, deleteSpeedTest } from "../../../services/stores/speedTestDb.js";
+import { executeSpeedTest, SpeedTestError } from "../../../services/stores/speedTestService.js";
+import { jsonValidated } from "../../../lib/jsonValidated.js";
 import { ModelPresetListSchema } from "@bonobo/shared-schemas";
 
 const llamaRoutes = new Hono();

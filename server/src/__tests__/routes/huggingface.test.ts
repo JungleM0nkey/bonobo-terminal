@@ -7,7 +7,7 @@ import { describe, it, expect, beforeEach, afterEach } from "bun:test";
 
 import { initAuth } from "../../services/auth.js";
 import { Hono } from "hono";
-import { hfRoutes } from "../../routes/huggingface.js";
+import { hfRoutes } from "../../routes/models/_deprecated/huggingface.js";
 
 let authToken: string;
 

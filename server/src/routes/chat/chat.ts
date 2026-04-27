@@ -1,22 +1,22 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { streamSSE } from "hono/streaming";
-import type { ChatMessage, ContentPart } from "../types/index.js";
-import { historySchema } from "../schemas/chatMessage.js";
+import type { ChatMessage, ContentPart } from "../../types/index.js";
+import { historySchema } from "../../schemas/chatMessage.js";
 import {
   orchestrateChat,
   prepareOrchestration,
-} from "../services/chat/chatOrchestrator.js";
-import { getErrorMessage } from "../utils/errorMessage.js";
-import { createLogger } from "../utils/logger.js";
-import { acquireConversationLock } from "../utils/conversationLock.js";
-import { createDebugDump } from "../services/debugDumpService.js";
+} from "../../services/chat/chatOrchestrator.js";
+import { getErrorMessage } from "../../utils/errorMessage.js";
+import { createLogger } from "../../utils/logger.js";
+import { acquireConversationLock } from "../../utils/conversationLock.js";
+import { createDebugDump } from "../../services/debugDumpService.js";
 import {
   processUploadedFile,
   checkVisionSupport,
   clampSamplingParams,
   FileUploadError,
-} from "../services/fileUploadService.js";
+} from "../../services/fileUploadService.js";
 
 const log = createLogger("chat");
 const chatRoutes = new Hono();

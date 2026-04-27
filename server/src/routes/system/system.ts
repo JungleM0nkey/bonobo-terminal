@@ -8,48 +8,48 @@
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
-import { knowledgeMapEvents } from "../services/knowledgeMapEvents.js";
-import { chatMessageSchema } from "../schemas/chatMessage.js";
-import { getLocalDistro } from "../services/distroDetector.js";
-import { collectAllMetrics, getVramUsage, getProcessMemory } from "../services/metrics/resourceCollector.js";
+import { knowledgeMapEvents } from "../../services/knowledgeMapEvents.js";
+import { chatMessageSchema } from "../../schemas/chatMessage.js";
+import { getLocalDistro } from "../../services/distroDetector.js";
+import { collectAllMetrics, getVramUsage, getProcessMemory } from "../../services/metrics/resourceCollector.js";
 import {
   isEmbeddingAvailable,
   getEmbeddingStats,
-} from "../services/knowledge/embeddingService.js";
-import { memoryService } from "../services/knowledge/memoryService.js";
-import { isSummarizerAvailable } from "../services/summarizerService.js";
-import { mcpClient } from "../services/mcp/mcpClient.js";
-import { llamaManager } from "../services/llama/index.js";
-import { findPreset, isNativeToolCalling } from "../config/modelPresets.js";
-import { computePromptBudget } from "../services/chat/contextManager.js";
-import { getRegisteredToolNames } from "../services/tools/toolExecutor.js";
-import { getLastToolSelection } from "../services/sessionState.js";
-import { buildMemoryGraph } from "../services/knowledge/memoryGraphService.js";
-import { TOOL_TRIGGERS, DISCOVERABLE_TOOL_NAMES } from "../services/tools/toolRouter.js";
+} from "../../services/knowledge/embeddingService.js";
+import { memoryService } from "../../services/knowledge/memoryService.js";
+import { isSummarizerAvailable } from "../../services/summarizer/index.js";
+import { mcpClient } from "../../services/mcp/mcpClient.js";
+import { llamaManager } from "../../services/llama/index.js";
+import { findPreset, isNativeToolCalling } from "../../config/modelPresets.js";
+import { computePromptBudget } from "../../services/chat/contextManager.js";
+import { getRegisteredToolNames } from "../../services/tools/toolExecutor.js";
+import { getLastToolSelection } from "../../services/sessionState.js";
+import { buildMemoryGraph } from "../../services/knowledge/memoryGraphService.js";
+import { TOOL_TRIGGERS, DISCOVERABLE_TOOL_NAMES } from "../../services/tools/toolRouter.js";
 import {
   CORE_TOOL_DEFINITIONS,
   MEMORY_TOOLS,
   RUN_CODE_TOOLS,
   SUB_AGENT_TOOLS,
   META_TOOLS,
-} from "../config/toolDefinitions.js";
-import { jsonValidated } from "../lib/jsonValidated.js";
+} from "../../config/toolDefinitions.js";
+import { jsonValidated } from "../../lib/jsonValidated.js";
 import {
   KnowledgeMapResponseSchema,
   type KnowledgeMapResponse,
   type KnowledgeMapToolGroup,
 } from "@bonobo/shared-schemas";
-import { createLogger } from "../utils/logger.js";
+import { createLogger } from "../../utils/logger.js";
 import {
   VIDEO_MODELS,
   getActiveVideoModelId,
   setActiveVideoModel,
-} from "../config/videoModels.js";
-import { getPathsStatus, setModelsDir, PathsConfigError } from "../config/paths.js";
-import { restartModelsWatcher } from "../services/modelsWatcher.js";
-import { reconcileModels } from "../services/modelPortal.js";
-import type { ChatMessage } from "../types/index.js";
-import { getTrackedTaskStats } from "../utils/trackedTask.js";
+} from "../../config/videoModels.js";
+import { getPathsStatus, setModelsDir, PathsConfigError } from "../../config/paths.js";
+import { restartModelsWatcher } from "../../services/modelsWatcher.js";
+import { reconcileModels } from "../../services/modelPortal.js";
+import type { ChatMessage } from "../../types/index.js";
+import { getTrackedTaskStats } from "../../utils/trackedTask.js";
 
 const log = createLogger("knowledgeMap");
 

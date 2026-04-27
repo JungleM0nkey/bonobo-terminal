@@ -17,7 +17,7 @@ import {
   discoverOpenApiSpec,
   listAccessLevels,
   setAccessLevel as setProfileAccessLevel,
-} from "../services/tools/cliToolLayer.js";
+} from "../../services/tools/cliToolLayer.js";
 
 export const cliToolRoutes = new Hono();
 

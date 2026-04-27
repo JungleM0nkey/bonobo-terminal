@@ -12,7 +12,7 @@
 import { describe, it, expect, beforeAll } from "bun:test";
 import { Hono } from "hono";
 import "../../tools/index.js"; // side-effect registerTool() calls
-import { systemRoutes } from "../../routes/system.js";
+import { systemRoutes } from "../../routes/system/system.js";
 import { getRegisteredToolNames } from "../../services/tools/toolExecutor.js";
 import { CORE_TOOL_DEFINITIONS } from "../../config/toolDefinitions.js";
 import { KnowledgeMapResponseSchema } from "@bonobo/shared-schemas";

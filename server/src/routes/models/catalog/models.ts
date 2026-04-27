@@ -16,8 +16,8 @@ import {
   HFTokenSetRequestSchema,
   AuthorAvatarSchema,
 } from "@bonobo/shared-schemas";
-import { LLM_BASE_URL } from "../services/llama/index.js";
-import { getErrorMessage } from "../utils/errorMessage.js";
+import { LLM_BASE_URL } from "../../../services/llama/index.js";
+import { getErrorMessage } from "../../../utils/errorMessage.js";
 import {
   searchModels,
   getRepoInfo,
@@ -40,11 +40,11 @@ import {
   validateToken,
   modelPortalEvents,
   getHfToken,
-} from "../services/modelPortal.js";
-import { downloadManager, type DownloadEntry } from "../services/downloadManager.js";
-import { saveApiKey } from "../services/apiKeyStore.js";
-import { HttpError, httpErrorStatus } from "../lib/errors.js";
-import { jsonValidated } from "../lib/jsonValidated.js";
+} from "../../../services/modelPortal.js";
+import { downloadManager, type DownloadEntry } from "../../../services/downloadManager.js";
+import { saveApiKey } from "../../../services/apiKeyStore.js";
+import { HttpError, httpErrorStatus } from "../../../lib/errors.js";
+import { jsonValidated } from "../../../lib/jsonValidated.js";
 
 // ---------------------------------------------------------------------------
 // Per-bundle download completion tracker
@@ -508,7 +508,7 @@ modelRoutes.get("/models/events", (c) => {
 // the user explicitly invoked it.
 modelRoutes.post("/models/match-orphans", async (c) => {
   try {
-    const { matchAllOrphans } = await import("../services/orphanMatcher.js");
+    const { matchAllOrphans } = await import("../../../services/orphanMatcher/index.js");
     const summary = await matchAllOrphans();
     return c.json(summary);
   } catch (err) {

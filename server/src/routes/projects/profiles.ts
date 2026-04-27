@@ -1,6 +1,6 @@
 import { Hono } from "hono";
-import { ConfigProfiles } from "../config/configProfiles.js";
-import { authMiddleware } from "../auth/middleware.js";
+import { ConfigProfiles } from "../../config/configProfiles.js";
+import { authMiddleware } from "../../auth/middleware.js";
 
 const profilesRoutes = new Hono();
 

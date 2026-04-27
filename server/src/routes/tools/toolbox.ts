@@ -1,14 +1,14 @@
 import { Hono } from "hono";
 import { join } from "node:path";
-import { SERVER_DATA_DIR } from "../config/paths.js";
-import { loadJson, saveJson } from "../utils/jsonFileStore.js";
-import type { ExternalSource, InfrastructureServer } from "../config/configProfiles.js";
-import { TOOL_CATEGORIES, getCategoryForTool, computeAvailability, computeToggleable, getToolTokenCost } from "../config/toolDisplay.js";
-import { ALL_TOOL_DEFINITIONS } from "../config/toolDefinitions.js";
-import { getDisabledTools, reloadDisabledTools } from "../config/builtinToolState.js";
-import { TOOL_TRIGGERS } from "../services/tools/toolRouter.js";
-import type { EnrichedTool, ToolCatalogResponse } from "../types/toolDisplay.js";
-import { createLogger } from "../utils/logger.js";
+import { SERVER_DATA_DIR } from "../../config/paths.js";
+import { loadJson, saveJson } from "../../utils/jsonFileStore.js";
+import type { ExternalSource, InfrastructureServer } from "../../config/configProfiles.js";
+import { TOOL_CATEGORIES, getCategoryForTool, computeAvailability, computeToggleable, getToolTokenCost } from "../../config/toolDisplay.js";
+import { ALL_TOOL_DEFINITIONS } from "../../config/toolDefinitions.js";
+import { getDisabledTools, reloadDisabledTools } from "../../config/builtinToolState.js";
+import { TOOL_TRIGGERS } from "../../services/tools/toolRouter.js";
+import type { EnrichedTool, ToolCatalogResponse } from "../../types/toolDisplay.js";
+import { createLogger } from "../../utils/logger.js";
 const log = createLogger("toolbox");
 
 export const toolboxRoutes = new Hono();

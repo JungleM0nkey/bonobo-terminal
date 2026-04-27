@@ -2,18 +2,18 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { statSync } from "fs";
 import { resolve } from "path";
-import type { ConversationMeta } from "../types/index.js";
-import { archiveConversation } from "../services/conversationArchiver.js";
-import { trackedTask } from "../utils/trackedTask.js";
-import { destroySessionState } from "../services/sessionState.js";
-import { ptyManager } from "../services/ptyManager.js";
+import type { ConversationMeta } from "../../types/index.js";
+import { archiveConversation } from "../../services/conversationArchiver.js";
+import { trackedTask } from "../../utils/trackedTask.js";
+import { destroySessionState } from "../../services/sessionState.js";
+import { ptyManager } from "../../services/ptyManager.js";
 import {
   getConversation,
   setConversation,
   deleteConversation,
   hasConversation,
   listConversations,
-} from "../services/conversationStore.js";
+} from "../../services/conversationStore.js";
 
 const conversationRoutes = new Hono();
 
@@ -97,4 +97,4 @@ conversationRoutes.delete("/conversations/:id", async (c) => {
 export { conversationRoutes };
 
 // Re-export for backward compatibility
-export { getConversation } from "../services/conversationStore.js";
+export { getConversation } from "../../services/conversationStore.js";

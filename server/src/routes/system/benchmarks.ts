@@ -1,16 +1,16 @@
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
-import { runToolModeBenchmark } from "../benchmarks/benchmarkRunner.js";
-import { getErrorMessage } from "../utils/errorMessage.js";
-import { createLogger } from "../utils/logger.js";
+import { runToolModeBenchmark } from "../../benchmarks/benchmarkRunner.js";
+import { getErrorMessage } from "../../utils/errorMessage.js";
+import { createLogger } from "../../utils/logger.js";
 import {
   acquireBenchmarkLock,
   releaseBenchmarkLock,
   listBenchmarkResults,
   getBenchmarkResult,
   deleteBenchmarkResult,
-} from "../services/stores/benchmarkResultStore.js";
-import type { BenchmarkMode } from "../benchmarks/benchmarkTypes.js";
+} from "../../services/stores/benchmarkResultStore.js";
+import type { BenchmarkMode } from "../../benchmarks/benchmarkTypes.js";
 
 const log = createLogger("benchmarks");
 

@@ -12,7 +12,7 @@
  */
 
 import { Hono } from "hono";
-import { getProxyConfig, setProxyUrl, testProxyHealth, PROXY_REGIONS } from "../config/proxyConfig.js";
+import { getProxyConfig, setProxyUrl, testProxyHealth, PROXY_REGIONS } from "../../config/proxyConfig.js";
 
 export const vpnGatewayRoutes = new Hono();
 

@@ -3,9 +3,9 @@ import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import { resolve } from "path";
 import { readFileSync, existsSync } from "fs";
-import { downloadManager, type DownloadEntry } from "../services/downloadManager.js";
-import { getErrorMessage } from "../utils/errorMessage.js";
-import { DUMPS_DIR, DOWNLOADS_DIR } from "../config/paths.js";
+import { downloadManager, type DownloadEntry } from "../../../services/downloadManager.js";
+import { getErrorMessage } from "../../../utils/errorMessage.js";
+import { DUMPS_DIR, DOWNLOADS_DIR } from "../../../config/paths.js";
 
 const downloadRoutes = new Hono();
 

@@ -7,30 +7,30 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { logger } from "hono/logger";
 import { serveStatic } from "hono/bun";
-import { chatRoutes } from "./routes/chat.js";
-import { conversationRoutes } from "./routes/conversations.js";
-import { modelRoutes } from "./routes/models.js";
-import { mcpRoutes } from "./routes/mcp.js";
-import { sshRoutes } from "./routes/ssh.js";
-import { llamaRoutes } from "./routes/llama.js";
-import { syntheticRoutes } from "./routes/synthetic.js";
-import { systemRoutes } from "./routes/system.js";
-import { cliToolRoutes } from "./routes/cliTools.js";
-import { downloadRoutes } from "./routes/downloads.js";
-import { screenshotRoutes } from "./routes/screenshots.js";
-import { llamaUpdateRoutes } from "./routes/llamaUpdate.js";
-import { benchmarkRoutes } from "./routes/benchmarks.js";
-import { knowledgeRoutes } from "./routes/knowledge.js";
-import { hfRoutes } from "./routes/huggingface.js";
-import { hfPresetRoutes } from "./routes/hfPresets.js";
-import { mediaRoutes } from "./routes/media.js";
-import { vpnGatewayRoutes } from "./routes/vpnGateway.js";
-import { agentRoutes } from "./routes/agents.js";
-import { projectRoutes } from "./routes/projects.js";
-import { bonoboUiRoutes } from "./routes/bonoboUi.js";
-import { profilesRoutes } from "./routes/profiles.js";
-import { toolboxRoutes } from "./routes/toolbox.js";
-import { skillsRoutes } from "./routes/skills.js";
+import { chatRoutes } from "./routes/chat/chat.js";
+import { conversationRoutes } from "./routes/chat/conversations.js";
+import { modelRoutes } from "./routes/models/catalog/models.js";
+import { downloadRoutes } from "./routes/models/catalog/downloads.js";
+import { llamaRoutes } from "./routes/models/engine/llama.js";
+import { llamaUpdateRoutes } from "./routes/models/engine/llamaUpdate.js";
+import { syntheticRoutes } from "./routes/models/remote/synthetic.js";
+import { agentRoutes } from "./routes/models/agents/agents.js";
+import { hfRoutes } from "./routes/models/_deprecated/huggingface.js";
+import { hfPresetRoutes } from "./routes/models/_deprecated/hfPresets.js";
+import { mcpRoutes } from "./routes/tools/mcp.js";
+import { cliToolRoutes } from "./routes/tools/cliTools.js";
+import { knowledgeRoutes } from "./routes/tools/knowledge.js";
+import { toolboxRoutes } from "./routes/tools/toolbox.js";
+import { skillsRoutes } from "./routes/tools/skills.js";
+import { systemRoutes } from "./routes/system/system.js";
+import { screenshotRoutes } from "./routes/system/screenshots.js";
+import { benchmarkRoutes } from "./routes/system/benchmarks.js";
+import { vpnGatewayRoutes } from "./routes/system/vpnGateway.js";
+import { bonoboUiRoutes } from "./routes/system/bonoboUi.js";
+import { projectRoutes } from "./routes/projects/projects.js";
+import { profilesRoutes } from "./routes/projects/profiles.js";
+import { sshRoutes } from "./routes/infra/ssh.js";
+import { mediaRoutes } from "./routes/infra/media.js";
 import { initSkillSubsystem } from "./services/skills/skillBootstrap.js";
 import { llamaManager, ikLlamaUpdater } from "./services/llama/index.js";
 import { downloadManager } from "./services/downloadManager.js";
@@ -62,10 +62,10 @@ import { closeProjectDb } from "./services/stores/projectStore.js";
 import { destroyResourceCollector } from "./services/metrics/resourceCollector.js";
 import { sudoCache } from "./services/sudoCache.js";
 import { repomapService } from "./services/repomapService.js";
-import { screenshotManager } from "./services/screenshotManager.js";
+import { screenshotManager } from "./services/screenshots/index.js";
 import { LIMITS } from "./config/limits.js";
-import { ltxService } from "./services/ltxService.js";
-import { initLocalSummarizer, shutdownLocalSummarizer } from "./services/localSummarizerService.js";
+import { ltxService } from "./services/ltx/index.js";
+import { initLocalSummarizer, shutdownLocalSummarizer } from "./services/summarizer/index.js";
 import { initSshHostTriggers } from "./services/tools/toolRouter.js";
 import { reconcileModels, migrateModelsToSubdirs } from "./services/modelPortal.js";
 import { startModelsWatcher } from "./services/modelsWatcher.js";
@@ -161,7 +161,7 @@ setImmediate(() => {
       // need a separate sweep. Fire-and-forget so a slow SHA pass doesn't
       // delay the file watcher; the matcher is internally serial so it
       // won't compete with itself.
-      import("./services/orphanMatcher.js")
+      import("./services/orphanMatcher/index.js")
         .then((m) => m.matchAllOrphans())
         .catch((err) => log.debug(`[models] boot orphan-match failed: ${err}`));
     })

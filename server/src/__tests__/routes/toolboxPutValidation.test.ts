@@ -1,6 +1,6 @@
 import { describe, it, expect } from "bun:test";
 import { Hono } from "hono";
-import { toolboxRoutes } from "../../routes/toolbox.js";
+import { toolboxRoutes } from "../../routes/tools/toolbox.js";
 
 const app = new Hono().route("/api", toolboxRoutes);
 

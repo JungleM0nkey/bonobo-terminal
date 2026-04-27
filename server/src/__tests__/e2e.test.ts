@@ -35,9 +35,9 @@ afterAll(() => {
 // We need to build a mini Hono app with the routes for testing,
 // since index.ts also starts Bun.serve which we don't want.
 import { Hono } from "hono";
-import { chatRoutes } from "../routes/chat.js";
-import { conversationRoutes } from "../routes/conversations.js";
-import { modelRoutes } from "../routes/models.js";
+import { chatRoutes } from "../routes/chat/chat.js";
+import { conversationRoutes } from "../routes/chat/conversations.js";
+import { modelRoutes } from "../routes/models/catalog/models.js";
 import { extractBearerToken } from "../services/auth.js";
 
 const app = new Hono();

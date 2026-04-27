@@ -10,7 +10,7 @@
 import { describe, it, expect, beforeAll } from "bun:test";
 import { Hono } from "hono";
 import "../../tools/index.js"; // register tools
-import { systemRoutes } from "../../routes/system.js";
+import { systemRoutes } from "../../routes/system/system.js";
 import { knowledgeMapEvents } from "../../services/knowledgeMapEvents.js";
 import { KnowledgeMapResponseSchema } from "@bonobo/shared-schemas";
 

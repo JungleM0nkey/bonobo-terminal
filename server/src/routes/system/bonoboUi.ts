@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { getErrorMessage } from "../utils/errorMessage.js";
+import { getErrorMessage } from "../../utils/errorMessage.js";
 
 const GITEA_BASE = process.env.BONOBO_UI_GITEA_BASE ?? "http://192.168.20.2:3032";
 const GITEA_ORG = process.env.BONOBO_UI_GITEA_ORG ?? "m0nkey";

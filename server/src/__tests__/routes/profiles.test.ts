@@ -11,7 +11,7 @@ import { initAuth } from "../../services/auth.js";
 import { ConfigProfiles } from "../../config/configProfiles.js";
 import { SERVER_DATA_DIR } from "../../config/paths.js";
 import { Hono } from "hono";
-import { profilesRoutes } from "../../routes/profiles.js";
+import { profilesRoutes } from "../../routes/projects/profiles.js";
 
 const PROFILES_PATH = join(SERVER_DATA_DIR, "config-profiles.json");
 

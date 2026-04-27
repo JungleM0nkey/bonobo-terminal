@@ -29,9 +29,9 @@ import {
   readProjectFileContent,
   getProjectsForConversation,
   findScriptByPath,
-} from "../services/stores/projectStore.js";
-import { runShell } from "../services/tools/runAsUser.js";
-import { extToLanguage } from "../config/languageMap.js";
+} from "../../services/stores/projectStore.js";
+import { runShell } from "../../services/tools/runAsUser.js";
+import { extToLanguage } from "../../config/languageMap.js";
 import { existsSync, mkdirSync, readdirSync } from "fs";
 import { extname, relative, basename, resolve } from "path";
 

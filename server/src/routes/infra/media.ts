@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { existsSync, statSync } from "fs";
 import { resolve, basename } from "path";
-import { DOWNLOADS_DIR } from "../config/paths.js";
+import { DOWNLOADS_DIR } from "../../config/paths.js";
 
 const mediaRoutes = new Hono();
 

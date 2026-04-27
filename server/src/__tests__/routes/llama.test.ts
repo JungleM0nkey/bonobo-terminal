@@ -10,7 +10,7 @@ import * as authModule from "../../services/auth.js";
 import { initAuth, validateToken, extractBearerToken } from "../../services/auth.js";
 import { llamaManager } from "../../services/llama/process/llamaManager.js";
 import { Hono } from "hono";
-import { llamaRoutes } from "../../routes/llama.js";
+import { llamaRoutes } from "../../routes/models/engine/llama.js";
 
 // ---------------------------------------------------------------------------
 // Test app setup — mirrors index.ts auth middleware with /api/llama/config exception

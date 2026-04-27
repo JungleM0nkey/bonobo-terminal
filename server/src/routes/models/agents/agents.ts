@@ -6,7 +6,7 @@ import {
   resetAgentOverride,
   checkModelAvailable,
   discoverOllamaModels,
-} from "../services/agents/agentConfigService.js";
+} from "../../../services/agents/agentConfigService.js";
 
 // --- Routes ---
 

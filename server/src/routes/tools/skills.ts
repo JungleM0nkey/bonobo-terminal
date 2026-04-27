@@ -5,7 +5,7 @@
 import { Hono } from "hono";
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { createLogger } from "../utils/logger.js";
+import { createLogger } from "../../utils/logger.js";
 import {
   getSkillSubsystemAvailable,
   getSkillStore,
@@ -14,9 +14,9 @@ import {
   importOneSkill,
   unimportSkill,
   rescanSources,
-} from "../services/skills/skillBootstrap.js";
-import { scanSkill } from "../services/skills/skillSanitizer.js";
-import type { ImportedSkill } from "../services/skills/skillTypes.js";
+} from "../../services/skills/skillBootstrap.js";
+import { scanSkill } from "../../services/skills/skillSanitizer.js";
+import type { ImportedSkill } from "../../services/skills/skillTypes.js";
 
 const log = createLogger("route-skills");
 export const skillsRoutes = new Hono();

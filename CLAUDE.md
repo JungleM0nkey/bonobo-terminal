@@ -77,25 +77,32 @@ POST /api/chat → chatOrchestrator
 
 ### API routes (`server/src/routes/`)
 
+Files are grouped by domain bucket. The bucket folder is the second path segment.
+
 | Prefix | File | Purpose |
 |---|---|---|
-| `/api/chat` | chat.ts | SSE streaming chat |
-| `/api/conversations` | conversations.ts | conversation CRUD |
-| `/api/llama` + `/api/llama/updates` | llama.ts, llamaUpdate.ts | llama-server control + ik_llama.cpp updater |
-| `/api/models` | models.ts | proxy to `/v1/models` |
-| `/api/screenshots` | screenshots.ts | save/list/thumb/delete |
-| `/api/downloads` | downloads.ts | download manager + SSE progress |
-| `/api/mcp` | mcp.ts | MCP config + discovery |
-| `/api/cli-tools` | cliTools.ts | ocli/mcp2cli profiles |
-| `/api/synthetic` | synthetic.ts | remote API status/quota |
-| `/api/system` | system.ts | health, knowledge map, memory graph, env, tracked-tasks |
-| `/api/toolbox` | toolbox.ts | tools catalog, disabled list, profiles |
-| `/api/ssh` | ssh.ts | SSH connections |
-| `/api/knowledge` | knowledge.ts | RAG ingestion |
-| `/api/benchmarks` | benchmarks.ts | streaming perf benchmarks |
-| `/api/agents` | agents.ts | sub-agent model config |
-| `/api/skills` | skills.ts | SKILL.md import/list/toggle/rescan |
-| `/api/bonobo-ui` | bonoboUi.ts | proxy to Gitea releases for `/components` viewer |
+| `/api/chat` | chat/chat.ts | SSE streaming chat |
+| `/api/conversations` | chat/conversations.ts | conversation CRUD |
+| `/api/models` | models/catalog/models.ts | HF search/repo/inspect/installed/download |
+| `/api/downloads` | models/catalog/downloads.ts | download manager + SSE progress |
+| `/api/llama` + `/api/llama/updates` | models/engine/{llama,llamaUpdate}.ts | llama-server control + ik_llama.cpp updater |
+| `/api/synthetic` | models/remote/synthetic.ts | remote API status/quota |
+| `/api/agents` | models/agents/agents.ts | sub-agent model config |
+| `/api/huggingface`, `/api/hf-presets` | models/_deprecated/{huggingface,hfPresets}.ts | 308 redirect shims, slated for removal next deploy |
+| `/api/mcp` | tools/mcp.ts | MCP config + discovery |
+| `/api/cli-tools` | tools/cliTools.ts | ocli/mcp2cli profiles |
+| `/api/knowledge` | tools/knowledge.ts | RAG ingestion |
+| `/api/toolbox` | tools/toolbox.ts | tools catalog, disabled list, profiles |
+| `/api/skills` | tools/skills.ts | SKILL.md import/list/toggle/rescan |
+| `/api/system` | system/system.ts | health, knowledge map, memory graph, env, tracked-tasks |
+| `/api/screenshots` | system/screenshots.ts | save/list/thumb/delete |
+| `/api/benchmarks` | system/benchmarks.ts | streaming perf benchmarks |
+| `/api/vpn-gateway` | system/vpnGateway.ts | VPN gateway status |
+| `/api/bonobo-ui` | system/bonoboUi.ts | proxy to Gitea releases for `/components` viewer |
+| `/api/projects` | projects/projects.ts | project CRUD + script-runner |
+| `/api/profiles` | projects/profiles.ts | config profile snapshots |
+| `/api/ssh` | infra/ssh.ts | SSH connections |
+| `/api/media` | infra/media.ts | media file streaming |
 
 ### LLM integration
 
@@ -148,7 +155,7 @@ JSON↔runtime tier parity is asserted at startup (`assertNoToolTierDrift()`); d
 ### Tool safety guardrails (`config/limits.ts`)
 
 - **`run_code`** dispatches via `services/sandbox/dispatcher.ts → executeWithFallback()`. Default = SmolVM libkrun microVM (probe checks binary on PATH + `~/.local/share/smolvm/agent-rootfs`); auto-falls-back to bwrap, and **transparently retries through bwrap** mid-call on `SandboxSetupError`. Pin with `SANDBOX_BACKEND=auto|smolvm|bwrap` env or `limits.json.sandboxBackend` (env wins). Pre-pull OCI images: `bun run sandbox:warmup-images`. **Known divergence:** SmolVM mounts cwd ro WITHOUT bwrap's per-file `.env`/`.auth-token` overlay masks (virtiofs is dir-only). Mitigated by no-network default + chat visibility. Result JSON includes `backend_used` + `backend_fallback_reason`. Operator docs: `docs/sandbox-smolvm.md`.
-- **`exec_command` / `exec_script` / `routes/projects.ts` script-runner** route through `runShell()` (`services/tools/runAsUser.ts`). With bwrap available: `exec_profile` sandbox (tmpfs `$HOME` + ro `~/.gitconfig`/`~/.bun`/`~/.config/bun`; rw-bind cwd; mask `.env*`/`.auth-token` in cwd; `--unshare-user/pid/ipc/uts`; network on; `--cap-drop ALL`). Cgroup limits via `systemd-run` — prefers `--user --scope` (no polkit prompt; requires `loginctl enable-linger` or active login), falls back to system-mode `--scope` (polkit-gated): MemoryHigh=1GiB, CPUQuota=200%, TasksMax=256 (`EXEC_PROFILE_DEFAULTS` in `config/sandboxPolicy.ts`). **Sudo bypasses the sandbox** (cap-drop incompat) and stays unconfined under approval.
+- **`exec_command` / `exec_script` / `routes/projects/projects.ts` script-runner** route through `runShell()` (`services/tools/runAsUser.ts`). With bwrap available: `exec_profile` sandbox (tmpfs `$HOME` + ro `~/.gitconfig`/`~/.bun`/`~/.config/bun`; rw-bind cwd; mask `.env*`/`.auth-token` in cwd; `--unshare-user/pid/ipc/uts`; network on; `--cap-drop ALL`). Cgroup limits via `systemd-run` — prefers `--user --scope` (no polkit prompt; requires `loginctl enable-linger` or active login), falls back to system-mode `--scope` (polkit-gated): MemoryHigh=1GiB, CPUQuota=200%, TasksMax=256 (`EXEC_PROFILE_DEFAULTS` in `config/sandboxPolicy.ts`). **Sudo bypasses the sandbox** (cap-drop incompat) and stays unconfined under approval.
 - `exec_command`: 5min timeout; sudo password prompt with 10min TTL cache.
 - `exec_script`: 2min default / 10min max, `set -euo pipefail`, no sudo. Use for multi-step ops with single approval.
 - `exec_tool_chain`: 5min (`CHAIN_TIMEOUT_MS`); model JS via AsyncFunction or worker (`CHAIN_USE_WORKER`). Pre-flight: banned-globals scan (`chainScanner.ts`) + static plan extraction (`chainPlanExtractor.ts`); approval shows code + per-call risk badges + warning when calls are dynamic / in-loop. Runtime: `write`/`execute` inner calls re-prompt (with "approve all remaining"); `destructive` inner calls hard-blocked. **Rejection is uncatchable**: `state.rejected` short-circuits subsequent bindings, worker is terminated, and `runChain` discards any return value the body tried to produce — even when wrapped in `try/catch`.
@@ -219,7 +226,7 @@ Animation tokens (`:global(:root)`): `--duration-fast` 40ms, `--duration-base` 8
 
 Lives in `http://192.168.20.2:3032/m0nkey/bonobo-ui` (Gitea). No workspace mirror. Two consumption paths:
 - **Build-time**: Verdaccio (`@bonobo:registry=http://192.168.100.133:4873/`), pinned `@bonobo/ui@^1.0.1` in `src/package.json`.
-- **Runtime (`/components` viewer)**: Module Federation bundle from Gitea releases via `/api/bonobo-ui/*` proxy. Wiring: `server/src/routes/bonoboUi.ts` + `src/components/viewer/{remoteResolver,remoteLoader}.ts`. `VITE_BONOBO_UI_LOCAL=1` swaps to `http://localhost:5000/remoteEntry.js` for local iteration.
+- **Runtime (`/components` viewer)**: Module Federation bundle from Gitea releases via `/api/bonobo-ui/*` proxy. Wiring: `server/src/routes/system/bonoboUi.ts` + `src/components/viewer/{remoteResolver,remoteLoader}.ts`. `VITE_BONOBO_UI_LOCAL=1` swaps to `http://localhost:5000/remoteEntry.js` for local iteration.
 
 **Theming contract**: library owns `html, body` base rules and all theme tokens (`src/theme/tokens.css`). `BonoboProvider` only flips `data-theme` and `.light`/`.dark` on `<html>`; never write `--bonobo-*` from JS. `--mantine-*` tokens were removed in 1.0.0 — use `--bonobo-*` directly.
 

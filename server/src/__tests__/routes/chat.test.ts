@@ -25,7 +25,7 @@ afterAll(() => {
 
 // --- Mini Hono app with auth + chatRoutes ---
 import { Hono } from "hono";
-import { chatRoutes } from "../../routes/chat.js";
+import { chatRoutes } from "../../routes/chat/chat.js";
 
 const app = new Hono();
 

@@ -26,7 +26,7 @@ import {
   createProject,
   listProjects,
 } from "../../services/stores/projectStore.js";
-import { projectRoutes } from "../../routes/projects.js";
+import { projectRoutes } from "../../routes/projects/projects.js";
 
 const tmpRoot = mkdtempSync(join(tmpdir(), "projects-route-test-"));
 

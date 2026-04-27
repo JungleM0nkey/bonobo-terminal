@@ -1,8 +1,8 @@
 import { Hono } from "hono";
-import { getErrorMessage } from "../utils/errorMessage.js";
-import { getProxyForUrl } from "../config/proxyConfig.js";
-import { PROVIDERS, getProviderConfig, saveApiKey } from "../services/apiKeyStore.js";
-import { getUsage, recordUsage, setBudget } from "../services/providerUsageService.js";
+import { getErrorMessage } from "../../../utils/errorMessage.js";
+import { getProxyForUrl } from "../../../config/proxyConfig.js";
+import { PROVIDERS, getProviderConfig, saveApiKey } from "../../../services/apiKeyStore.js";
+import { getUsage, recordUsage, setBudget } from "../../../services/providerUsageService.js";
 
 const syntheticRoutes = new Hono();
 

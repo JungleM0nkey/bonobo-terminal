@@ -1,6 +1,6 @@
 import { Hono } from "hono";
-import { getErrorMessage } from "../utils/errorMessage.js";
-import { createLogger } from "../utils/logger.js";
+import { getErrorMessage } from "../../utils/errorMessage.js";
+import { createLogger } from "../../utils/logger.js";
 import {
   ingestDocument,
   ingestChatExport,
@@ -12,15 +12,15 @@ import {
   isQdrantAvailable,
   getEmbeddingInfo,
   type ChatMessage,
-} from "../services/knowledge/knowledgeService.js";
+} from "../../services/knowledge/knowledgeService.js";
 import {
   MAX_FILE_SIZE,
   ALLOWED_EXTENSIONS,
   ALLOWED_NO_EXT,
   getExtension,
-} from "./_shared/knowledgeUploadRules.js";
-import { getEmbeddingStats } from "../services/knowledge/embeddingService.js";
-import { memoryService } from "../services/knowledge/memoryService.js";
+} from "../_shared/knowledgeUploadRules.js";
+import { getEmbeddingStats } from "../../services/knowledge/embeddingService.js";
+import { memoryService } from "../../services/knowledge/memoryService.js";
 
 const log = createLogger("knowledge-routes");
 

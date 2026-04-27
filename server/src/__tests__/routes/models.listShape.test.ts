@@ -13,7 +13,7 @@
 import { describe, it, expect, beforeEach, afterEach } from "bun:test";
 import { Hono } from "hono";
 import { initAuth } from "../../services/auth.js";
-import { modelRoutes } from "../../routes/models.js";
+import { modelRoutes } from "../../routes/models/catalog/models.js";
 import {
   HFSearchResponseSchema,
   InstalledModelListSchema,
