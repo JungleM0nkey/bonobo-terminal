@@ -2,8 +2,8 @@
   "name": "bonobo-terminal",
   "private": true,
   "scripts": {
-    "dev": "(cd server && bun run dev) & (cd src && bun run dev) & wait",
-    "dev:hot": "bun run --filter server dev:watch & bun run --filter bonobo-terminal-client dev & wait",
+    "dev": "trap 'kill 0' INT TERM HUP; (cd server && bun run dev) & (cd src && bun run dev) & wait",
+    "dev:hot": "trap 'kill 0' INT TERM HUP; bun run --filter server dev:watch & bun run --filter bonobo-terminal-client dev & wait",
     "dev:server": "bun run --filter server dev",
     "dev:client": "bun run --filter bonobo-terminal-client dev",
     "build": "bun run --filter bonobo-terminal-client build",
