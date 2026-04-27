@@ -9,7 +9,7 @@
    SettingSection.module.css (same border, hover, transition). No delta
    rules needed; the shared primitive already matches this use. */
 .filterIconBtn {
-  composes: headerAddBtn from "./SettingSection.module.css";
+  composes: headerAddBtn from "../SettingSection.module.css";
 }
 
 /* Input slot — 0 width collapsed, ~180px expanded. Width + opacity
@@ -51,7 +51,7 @@
 }
 
 .skeletonCard {
-  composes: pulse from "../../styles/animations.module.css";
+  composes: pulse from "../../../styles/animations.module.css";
   height: 36px;
   background: light-dark(
     var(--bonobo-color-white),
@@ -90,6 +90,6 @@
    padding to give the empty placeholder more breathing room inside the
    filled section body. */
 .empty {
-  composes: empty from "../../styles/utilities.module.css";
+  composes: empty from "../../../styles/utilities.module.css";
   padding: 16px 12px;
 }
