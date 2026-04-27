@@ -142,12 +142,12 @@ describe("startEasyDL", () => {
       startEasyDL(opts, cb);
 
       fake.emitMetadata(1_000_000, "/tmp/file.bin");
-      fake.emitProgress(500_000, 100_000, 0.5);
+      fake.emitProgress(500_000, 100_000, 50);
 
       expect(cb.progress).toHaveLength(1);
       expect(cb.progress[0].downloaded).toBe(500_000);
       expect(cb.progress[0].speed).toBe(100_000);
-      // percent = Math.round(0.5 * 100) / 100 = 50
+      // percent = Math.round(50 * 100) / 100 = 50
       expect(cb.progress[0].percent).toBe(50);
     });
 
@@ -157,7 +157,7 @@ describe("startEasyDL", () => {
       startEasyDL(opts, cb);
 
       fake.emitMetadata(1_000_000, "/tmp/file.bin");
-      fake.emitProgress(453_210, 100_000, 0.45321);
+      fake.emitProgress(453_210, 100_000, 45.321);
 
       expect(cb.progress[0].percent).toBe(45.32);
     });

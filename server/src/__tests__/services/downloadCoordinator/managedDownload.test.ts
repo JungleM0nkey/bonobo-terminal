@@ -178,7 +178,7 @@ describe("DownloadCoordinator — managed downloads (Task 5)", () => {
       // Clear metadata update
       const preCount = updates.length;
 
-      fake.emit("progress", { total: { bytes: 100_000, speed: 50_000, percentage: 0.1 } });
+      fake.emit("progress", { total: { bytes: 100_000, speed: 50_000, percentage: 10 } });
 
       expect(updates.length).toBe(preCount + 1);
     });
@@ -197,7 +197,7 @@ describe("DownloadCoordinator — managed downloads (Task 5)", () => {
 
       // Fire 5 progress events in rapid succession (same ms clock)
       for (let i = 1; i <= 5; i++) {
-        fake.emit("progress", { total: { bytes: i * 100_000, speed: 50_000, percentage: i * 0.1 } });
+        fake.emit("progress", { total: { bytes: i * 100_000, speed: 50_000, percentage: i * 10 } });
       }
 
       // Only one of the 5 progress events should have fired (throttle window = 500ms by default)
@@ -213,8 +213,8 @@ describe("DownloadCoordinator — managed downloads (Task 5)", () => {
       const entry = await coord.startManagedDownload({ url: "https://example.com/f.bin" });
       fake.emit("metadata", { size: 1_000_000, savedFilePath: "/tmp/f.bin" });
 
-      fake.emit("progress", { total: { bytes: 100_000, speed: 50_000, percentage: 0.1 } });
-      fake.emit("progress", { total: { bytes: 200_000, speed: 50_000, percentage: 0.2 } });
+      fake.emit("progress", { total: { bytes: 100_000, speed: 50_000, percentage: 10 } });
+      fake.emit("progress", { total: { bytes: 200_000, speed: 50_000, percentage: 20 } });
 
       // In-memory entry should reflect latest
       const current = coord.getDownload(entry.id)!;

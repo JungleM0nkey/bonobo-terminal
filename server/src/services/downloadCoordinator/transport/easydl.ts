@@ -113,8 +113,8 @@ export function startEasyDL(
     const downloaded = report.total.bytes ?? 0;
     const speed = report.total.speed ?? 0;
     const rawPercent = report.total.percentage ?? 0;
-    // EasyDL percentage is 0-1 fraction; convert to 0-100 and round to 0.01 precision
-    const percent = Math.round(rawPercent * 100 * 100) / 100;
+    // EasyDL percentage is 0-100; round to 0.01 precision
+    const percent = Math.round(rawPercent * 100) / 100;
 
     callbacks.onProgress({ downloaded, total: 0, speed, percent });
   });
