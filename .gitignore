@@ -26,6 +26,7 @@ server/*.png
 server/*.jpg
 server/*.jpeg
 .auth-token
+docs/audit/
 
 # Playwright / e2e artifacts
 test-results/
