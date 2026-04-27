@@ -1,6 +1,7 @@
 export {
   DownloadCoordinator,
   downloadCoordinator,
+  UnknownDownloadError,
 } from "./coordinator.js";
 export type { CoordinatorOptions, CoordinatorPersistence } from "./coordinator.js";
 export type {

@@ -76,6 +76,28 @@ export function validateUrl(url: string): void {
 }
 
 // ---------------------------------------------------------------------------
+// Errors
+// ---------------------------------------------------------------------------
+
+/** Thrown by waitForCompletion when the requested id is not tracked. */
+export class UnknownDownloadError extends Error {
+  constructor(public readonly id: string) {
+    super(`Unknown download id: ${id}`);
+    this.name = "UnknownDownloadError";
+  }
+}
+
+function makeFailureError(entry: DownloadEntry): Error {
+  const msg = entry.error ?? "Download failed";
+  // Preserve the original message in .cause so callers can branch on it.
+  return new Error(`Download ${entry.id} failed: ${msg}`, { cause: new Error(msg) });
+}
+
+function makeAbortError(): Error {
+  return new DOMException("The operation was aborted", "AbortError");
+}
+
+// ---------------------------------------------------------------------------
 // Constructor options
 // ---------------------------------------------------------------------------
 
@@ -401,16 +423,90 @@ export class DownloadCoordinator extends EventEmitter {
   }
 
   // -------------------------------------------------------------------------
-  // Wait helper — NOT implemented (Task 7)
+  // Wait helper (Task 7)
   // -------------------------------------------------------------------------
 
-  async waitForCompletion(
-    _id: string,
-    _opts?: { timeoutMs?: number },
+  /**
+   * Resolve when `id`'s entry reaches a terminal state.
+   *
+   * - status === "complete"   -> resolves with the entry
+   * - status === "error"      -> rejects with Error whose .cause carries the original message
+   * - "removed" emit for `id` -> rejects with cancellation Error
+   * - signal aborts           -> cancels the underlying download and rejects with AbortError
+   * - id unknown at call time -> rejects synchronously with UnknownDownloadError
+   *
+   * Listeners are removed on every exit path; no leaks.
+   */
+  waitForCompletion(
+    id: string,
+    opts?: { signal?: AbortSignal },
   ): Promise<DownloadEntry> {
-    throw new Error(
-      "waitForCompletion: not implemented (Task 7)",
-    );
+    const signal = opts?.signal;
+
+    return new Promise<DownloadEntry>((resolve, reject) => {
+      const existing = this.downloads.get(id);
+      if (!existing) {
+        reject(new UnknownDownloadError(id));
+        return;
+      }
+
+      // Synchronous short-circuit for already-terminal entries.
+      if (existing.status === "complete") {
+        resolve(existing);
+        return;
+      }
+      if (existing.status === "error") {
+        reject(makeFailureError(existing));
+        return;
+      }
+
+      if (signal?.aborted) {
+        // Best-effort cancel; entry may already be gone.
+        this.cancelDownload(id);
+        reject(makeAbortError());
+        return;
+      }
+
+      const onUpdate = (updatedId: string, entry: DownloadEntry): void => {
+        if (updatedId !== id) return;
+        if (entry.status === "complete") {
+          cleanup();
+          resolve(entry);
+          return;
+        }
+        if (entry.status === "error") {
+          cleanup();
+          reject(makeFailureError(entry));
+        }
+      };
+
+      const onRemoved = (removedId: string): void => {
+        if (removedId !== id) return;
+        cleanup();
+        reject(new Error(`Download ${id} was cancelled`));
+      };
+
+      const onAbort = (): void => {
+        cleanup();
+        // Cancel under the listener-cleanup so we don't observe our own removed event.
+        this.cancelDownload(id);
+        reject(makeAbortError());
+      };
+
+      const cleanup = (): void => {
+        this.off("update", onUpdate);
+        this.off("removed", onRemoved);
+        if (signal) {
+          signal.removeEventListener("abort", onAbort);
+        }
+      };
+
+      this.on("update", onUpdate);
+      this.on("removed", onRemoved);
+      if (signal) {
+        signal.addEventListener("abort", onAbort, { once: true });
+      }
+    });
   }
 
   // -------------------------------------------------------------------------
