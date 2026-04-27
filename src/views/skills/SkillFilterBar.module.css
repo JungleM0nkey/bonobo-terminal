@@ -1,0 +1,71 @@
+.bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--bonobo-color-border);
+  flex-shrink: 0;
+}
+
+.search {
+  width: 100%;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 2px;
+  border: 1px solid var(--bonobo-color-border);
+  background: transparent;
+  color: var(--bonobo-color-dimmed);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, "JetBrains Mono", monospace);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition:
+    color var(--duration-base, 80ms) var(--ease-default, ease),
+    background var(--duration-base, 80ms) var(--ease-default, ease),
+    border-color var(--duration-base, 80ms) var(--ease-default, ease);
+  appearance: none;
+}
+
+.chip:hover {
+  color: var(--bonobo-color-text);
+  border-color: var(--bonobo-color-dimmed);
+}
+
+.chip[data-active] {
+  color: var(--bonobo-color-text);
+  border-color: var(--bonobo-color-blue-6);
+  background: color-mix(in srgb, var(--bonobo-color-blue-6) 10%, transparent);
+}
+
+.chip[data-active] .chipCount {
+  color: var(--bonobo-color-blue-6);
+}
+
+.chip[data-empty]:not([data-active]) {
+  opacity: 0.4;
+}
+
+.chipLabel {
+  display: inline-block;
+}
+
+.chipCount {
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: var(--bonobo-color-dimmed);
+  min-width: 1.2em;
+  text-align: right;
+}

@@ -127,7 +127,7 @@
 
 .content {
   position: relative;
-  padding: 14px 16px;
+  padding: 0 16px 14px;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -146,6 +146,10 @@
      `.bonobo-scrollbar-thin` on the element forces a classic (non-overlay)
      scrollbar via explicit ::-webkit-scrollbar width. */
   scrollbar-gutter: stable;
+}
+
+.content > :first-child {
+  margin-top: 0;
 }
 
 /* Section primitives (.sectionRow, .sectionLabel, .sectionDivider, .addIconBtn,

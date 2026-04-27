@@ -15,6 +15,7 @@ import {
   IconDatabase,
   IconFolderCode,
   IconCpu,
+  IconWand,
 } from "@tabler/icons-react";
 import { TERMINAL_THEMES, findTerminalTheme } from "../terminal/terminalThemes";
 import { TerminalThemeSwatch } from "../terminal/TerminalThemeSwatch";
@@ -35,6 +36,7 @@ const PANEL_TABS = [
   { key: "kb", label: "Knowledge Base", icon: <IconDatabase size={14} /> },
   { key: "projects", label: "Projects", icon: <IconFolderCode size={14} /> },
   { key: "models", label: "Models", icon: <IconCpu size={14} /> },
+  { key: "skills", label: "Skills", icon: <IconWand size={14} /> },
 ] as const;
 
 interface ProxyRegion { id: string; label: string; url: string }

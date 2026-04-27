@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Modal } from "@bonobo/ui";
 import { Loader, Text, ActionIcon, Tooltip, Button } from "@bonobo/ui";
-import { IconTerminal, IconTopologyStar3, IconDownload, IconCamera, IconRefresh, IconFileDownload, IconChartDots3, IconBrain, IconMap, IconTrash, IconGauge, IconDatabase, IconUpload, IconX, IconFolderCode, IconPlus, IconFolderShare, IconCpu } from "@tabler/icons-react";
+import { IconTerminal, IconTopologyStar3, IconDownload, IconCamera, IconRefresh, IconFileDownload, IconChartDots3, IconBrain, IconMap, IconTrash, IconGauge, IconDatabase, IconUpload, IconX, IconFolderCode, IconPlus, IconFolderShare, IconCpu, IconWand } from "@tabler/icons-react";
 import { UpdatePanel } from "../settings/UpdatePanel";
 import type { ScreenshotsRefHandle } from "../screenshots/ScreenshotsView";
 import type { DownloadsRefHandle } from "../downloads/DownloadsView";
@@ -51,6 +51,9 @@ const ProjectsView = lazy(() =>
 const ModelsPage = lazy(() =>
   import("../../views/models/ModelsPage").then((m) => ({ default: m.ModelsPage })),
 );
+const SkillsPage = lazy(() =>
+  import("../../views/skills/SkillsPage").then((m) => ({ default: m.SkillsPage })),
+);
 
 export function RightPanel() {
   const activeConversationId = useConversationStore((s) => s.activeConversationId);
@@ -70,6 +73,9 @@ export function RightPanel() {
   const [downloadCount, setDownloadCount] = useState(0);
   const kbUploadRef = useRef<(() => void) | null>(null);
   const projectsCreateRef = useRef<(() => void) | null>(null);
+  const skillsRescanRef = useRef<(() => void) | null>(null);
+  const skillNewCount = useUIStore((s) => s.skillNewCount);
+  const setSkillNewCount = useUIStore((s) => s.setSkillNewCount);
   const hiddenTabs = useSettingsStore((s) => s.hiddenTabs);
   const diagramPanelSvg = useUIStore((s) => s.diagramPanelSvg);
   const closeDiagramPanel = useUIStore((s) => s.closeDiagramPanel);
@@ -116,6 +122,14 @@ export function RightPanel() {
       .catch(() => {});
   }, []);
 
+  // Skills tab badge — one-shot newCount fetch on mount. The Skills page
+  // calls markViewed() and clears the counter when it actually renders.
+  useEffect(() => {
+    fetchJson<{ newCount?: number }>("/api/skills")
+      .then((d) => { if (d?.newCount != null) setSkillNewCount(d.newCount); })
+      .catch(() => {});
+  }, [setSkillNewCount]);
+
   // Fallback to terminal if the active tab gets hidden
   useEffect(() => {
     if (activeTab !== "terminal" && hiddenTabs.includes(activeTab)) {
@@ -129,6 +143,13 @@ export function RightPanel() {
       screenshotsRefreshRef.current?.();
     }
   }, [activeTab]);
+
+  // Clear the Skills badge whenever the tab is active. Driven by activeTab
+  // (not by SkillsPage mount) because PanelTabs keeps panels mounted after
+  // first activation, so a mount-only clear wouldn't fire on re-navigation.
+  useEffect(() => {
+    if (activeTab === "skills") setSkillNewCount(0);
+  }, [activeTab, setSkillNewCount]);
 
   const placeholder = (msg: string) => (
     <div className={classes.placeholder}>
@@ -248,6 +269,15 @@ export function RightPanel() {
                 </Tooltip>
               </PanelTabs.Actions>
             )}
+            {activeTab === "skills" && (
+              <PanelTabs.Actions>
+                <Tooltip label="Rescan skills directories">
+                  <ActionIcon variant="subtle" size="sm" color="teal" aria-label="Rescan skills" onClick={() => skillsRescanRef.current?.()} className={classes.tabActionBtn}>
+                    <IconRefresh size={15} stroke={1.5} />
+                  </ActionIcon>
+                </Tooltip>
+              </PanelTabs.Actions>
+            )}
           </>
         }
       >
@@ -274,6 +304,11 @@ export function RightPanel() {
         )}
         {!hiddenTabs.includes("models") && (
           <PanelTabs.Tab value="models" icon={<IconCpu size={14} />}>Models</PanelTabs.Tab>
+        )}
+        {!hiddenTabs.includes("skills") && (
+          <PanelTabs.Tab value="skills" icon={<IconWand size={14} />} indicator={skillNewCount > 0 && activeTab !== "skills"}>
+            Skills
+          </PanelTabs.Tab>
         )}
         {diagramPanelSvg && (
           <PanelTabs.Tab value="diagram" icon={<IconChartDots3 size={14} />}>Diagram</PanelTabs.Tab>
@@ -380,6 +415,14 @@ export function RightPanel() {
         <PanelTabs.Panel value="models">
           <Suspense fallback={loader}>
             <ModelsPage />
+          </Suspense>
+        </PanelTabs.Panel>
+      )}
+
+      {!hiddenTabs.includes("skills") && (
+        <PanelTabs.Panel value="skills">
+          <Suspense fallback={loader}>
+            <SkillsPage onRescanRef={skillsRescanRef} />
           </Suspense>
         </PanelTabs.Panel>
       )}

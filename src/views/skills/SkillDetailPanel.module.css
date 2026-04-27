@@ -1,0 +1,229 @@
+.wrap {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+
+.scroll {
+  flex: 1;
+  min-height: 0;
+}
+
+.body {
+  /* Soft fade on every detail-content swap so selecting a different skill
+     feels like a transition instead of a blink. Cheap, no layout cost. */
+  composes: fadeIn from "../../styles/animations.module.css";
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px 16px 24px;
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  height: 100%;
+  color: var(--bonobo-color-dimmed);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  text-transform: lowercase;
+  letter-spacing: 0.05em;
+}
+
+.emptyDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--bonobo-color-border);
+}
+
+/* ── header ───────────────────────────────────────────── */
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.headerTopline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.title {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--bonobo-color-text);
+  letter-spacing: -0.005em;
+}
+
+.path {
+  font-size: 11px;
+  color: var(--bonobo-color-dimmed);
+  word-break: break-all;
+}
+
+.description {
+  margin-top: 2px;
+  line-height: 1.5;
+}
+
+/* ── alert ─────────────────────────────────────────────── */
+.alert {
+  font-size: 12px;
+}
+
+/* ── meta strip ────────────────────────────────────────── */
+.metaGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px 16px;
+  padding: 8px 0;
+  border-top: 1px solid color-mix(in srgb, var(--bonobo-color-text) 4%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--bonobo-color-text) 4%, transparent);
+}
+
+.meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.metaLabel {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--bonobo-color-dimmed);
+}
+
+.metaValue {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  color: var(--bonobo-color-text);
+}
+
+.divider {
+  margin: 0;
+}
+
+/* ── toggles ───────────────────────────────────────────── */
+.toggles {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.toggleRow {
+  display: grid;
+  grid-template-columns: 22px 1fr auto;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--bonobo-color-text) 5%, transparent);
+  background: color-mix(in srgb, var(--bonobo-color-text) 2%, transparent);
+  transition: border-color var(--duration-base, 80ms) var(--ease-default, ease);
+}
+
+.toggleRow[data-tone="warn"] {
+  border-color: color-mix(in srgb, var(--bonobo-color-yellow) 40%, transparent);
+  background: color-mix(in srgb, var(--bonobo-color-yellow) 5%, transparent);
+}
+
+.toggleRow[data-disabled] {
+  opacity: 0.5;
+}
+
+.toggleIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--bonobo-color-dimmed);
+}
+
+.toggleRow[data-tone="warn"] .toggleIcon {
+  color: var(--bonobo-color-yellow);
+}
+
+.toggleText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.toggleLabel {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  color: var(--bonobo-color-text);
+}
+
+.toggleHint {
+  font-size: 11px;
+  color: var(--bonobo-color-dimmed);
+  line-height: 1.4;
+}
+
+/* ── collapsible sections ──────────────────────────────── */
+/*
+  CollapsibleSection from @bonobo/ui defaults to --bonobo-color-cyan-0
+  (pale cyan #e0f9ff) for the surface and --bonobo-color-cyan-1 for the
+  toggle-button hover. In dark mode those render as bright pastel rectangles
+  that break the terminal aesthetic. Override every custom prop the
+  component exposes so the section blends with the surrounding surface.
+*/
+.collapse {
+  --cs-bg: color-mix(in srgb, var(--bonobo-color-text) 3%, transparent);
+  /* transparent left accent — keep the prop set so the component's own
+     `border-left` reserves space but renders invisibly, matching the flat
+     terminal look the user asked for. */
+  --cs-accent: transparent;
+  --cs-hover: color-mix(in srgb, var(--bonobo-color-text) 8%, transparent);
+  --cs-color: var(--bonobo-color-text);
+}
+
+.fmList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 12px;
+}
+
+.fmRow {
+  display: grid;
+  grid-template-columns: minmax(110px, max-content) 1fr;
+  gap: 12px;
+  align-items: baseline;
+}
+
+.fmRow dt {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--bonobo-color-dimmed);
+}
+
+.fmRow dd {
+  margin: 0;
+  font-size: 12px;
+  word-break: break-word;
+}
+
+/* ── sticky action row ────────────────────────────────── */
+.actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  padding: 10px 16px;
+  border-top: 1px solid var(--bonobo-color-border);
+  flex-shrink: 0;
+}

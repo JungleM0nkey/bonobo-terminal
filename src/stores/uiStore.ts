@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { ScreenshotEntry } from "@bonobo/ui";
 
-export type SettingsTab = "local" | "remote" | "toolbox" | "agents" | "kb" | "skills" | "general";
+export type SettingsTab = "local" | "remote" | "toolbox" | "agents" | "kb" | "general";
 
 const SETTINGS_TAB_VALUES: readonly SettingsTab[] = [
   "local",
@@ -10,7 +10,6 @@ const SETTINGS_TAB_VALUES: readonly SettingsTab[] = [
   "toolbox",
   "agents",
   "kb",
-  "skills",
   "general",
 ];
 
@@ -83,6 +82,8 @@ export interface UIStore {
   scrollToMessageIndex: number | null;
   projectsUpdatedSeq: number;
   scrollToBottomSeq: number;
+  /** Skills tab badge count — newly-discovered skills since last visit. */
+  skillNewCount: number;
 
   // Actions
   setPresetSynced: (synced: boolean) => void;
@@ -138,6 +139,7 @@ export interface UIStore {
   signalProjectsUpdated: () => void;
   signalScrollToBottom: () => void;
   setSendToTerminal: (fn: ((data: string) => void) | null) => void;
+  setSkillNewCount: (n: number) => void;
 }
 
 export const useUIStore = create<UIStore>()(
@@ -186,6 +188,7 @@ export const useUIStore = create<UIStore>()(
     scrollToMessageIndex: null,
     projectsUpdatedSeq: 0,
     scrollToBottomSeq: 0,
+    skillNewCount: 0,
 
     setPresetSynced: (synced) => set({ presetSynced: synced }),
     toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
@@ -270,6 +273,7 @@ export const useUIStore = create<UIStore>()(
     setSendToTerminal: (fn) => set({ sendToTerminal: fn }),
     signalProjectsUpdated: () => set((s) => ({ projectsUpdatedSeq: s.projectsUpdatedSeq + 1 })),
     signalScrollToBottom: () => set((s) => ({ scrollToBottomSeq: s.scrollToBottomSeq + 1 })),
+    setSkillNewCount: (n) => set({ skillNewCount: n }),
   }),
     {
       name: "bonobo.ui.v1",
