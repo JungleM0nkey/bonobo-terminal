@@ -1,4 +1,5 @@
 import { useState, useCallback } from "react";
+import { apiFetch } from "../services/api.js";
 
 export type SkillOrigin = "personal" | "bonobo-native" | "plugin-cache";
 
@@ -38,15 +39,7 @@ export interface SkillsPayload {
 }
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
-  const token = localStorage.getItem("authToken") || "";
-  const res = await fetch(`/api${path}`, {
-    ...init,
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-      ...(init?.headers ?? {}),
-    },
-  });
+  const res = await apiFetch(`/api${path}`, init);
   if (!res.ok) {
     const body = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
     throw Object.assign(new Error(body.error ?? "request failed"), { status: res.status, body });
