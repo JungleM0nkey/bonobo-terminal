@@ -198,6 +198,7 @@ async function tryYtdlp(
           filename: baseName,
           destPath: filePath,
           totalBytes: fileSize,
+          source: "yt-dlp",
         });
       } catch (err) {
         log.warn(`Failed to register download in manager: ${err}`);

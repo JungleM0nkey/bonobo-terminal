@@ -12,3 +12,9 @@ export type {
   GroupPostProcessor,
   StartDownloadOptions,
 } from "./types.js";
+export type {
+  EasyDLLike,
+  TransportHandle,
+  TransportProgress,
+  TransportCallbacks,
+} from "./transport/easydl.js";

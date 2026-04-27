@@ -9,7 +9,7 @@ import { describe, it, expect } from "bun:test";
 import { EventEmitter } from "events";
 import { DownloadCoordinator } from "../../../services/downloadCoordinator/coordinator.js";
 import type { DownloadEntry } from "../../../services/downloadCoordinator/types.js";
-import type { EasyDLLike } from "../../../services/downloadCoordinator/transport/easydl.js";
+import type { EasyDLLike } from "../../../services/downloadCoordinator/index.js";
 
 // ---------------------------------------------------------------------------
 // Fake EasyDL

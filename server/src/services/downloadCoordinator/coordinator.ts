@@ -339,12 +339,13 @@ export class DownloadCoordinator extends EventEmitter {
     filename: string;
     destPath: string;
     totalBytes: number;
+    source?: DownloadSource;
   }): DownloadEntry {
     const id = crypto.randomUUID();
     const entry: DownloadEntry = {
       id,
       groupId: null,
-      source: "easydl",
+      source: opts.source ?? "easydl",
       url: opts.url,
       filename: opts.filename,
       destPath: opts.destPath,
@@ -495,6 +496,7 @@ export class DownloadCoordinator extends EventEmitter {
       },
       {
         onMetadata: ({ totalBytes, savedFilePath }) => {
+          if (!this.downloads.has(id)) return;
           entry.total = totalBytes;
           entry.destPath = savedFilePath;
           entry.status = "downloading";
@@ -503,6 +505,7 @@ export class DownloadCoordinator extends EventEmitter {
         },
 
         onProgress: ({ downloaded, speed, percent }) => {
+          if (!this.downloads.has(id)) return;
           entry.downloaded = downloaded;
           entry.speed = speed;
           entry.percent = percent;
@@ -520,6 +523,7 @@ export class DownloadCoordinator extends EventEmitter {
         },
 
         onComplete: () => {
+          if (!this.downloads.has(id)) return;
           entry.status = "complete";
           entry.percent = 100;
           entry.downloaded = entry.total;
@@ -531,6 +535,7 @@ export class DownloadCoordinator extends EventEmitter {
         },
 
         onError: (err: Error) => {
+          if (!this.downloads.has(id)) return;
           entry.status = "error";
           entry.error = err.message;
           entry.speed = 0;
@@ -541,6 +546,7 @@ export class DownloadCoordinator extends EventEmitter {
         },
 
         onSizeLimitExceeded: (sizeBytes: number, limitBytes: number) => {
+          if (!this.downloads.has(id)) return;
           // Handle already destroyed by the transport
           this.handles.delete(id);
           this.throttlers.delete(id);

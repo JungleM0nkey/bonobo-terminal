@@ -133,6 +133,7 @@ export async function dispatchDeviantart(
               filename: f,
               destPath: filePath,
               totalBytes: size,
+              source: "gallery-dl",
             });
           } catch (err) {
             log.warn(`Failed to register ${f}: ${err}`);
