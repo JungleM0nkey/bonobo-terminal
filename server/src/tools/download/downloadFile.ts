@@ -11,23 +11,62 @@ const DOWNLOAD_TIMEOUT_MS = 300_000; // 5 minutes
  * Compose multiple AbortSignals into one — any constituent aborting trips
  * the result. Prefers AbortSignal.any when available (Node 20+/Bun) which
  * cleans up its source listeners on garbage collection.
+ *
+ * The fallback path attaches `addEventListener("abort", ...)` to each parent
+ * signal. Those listeners survive until either (a) the parent signal aborts
+ * or (b) the parent signal is garbage-collected. Long-lived parent signals
+ * (e.g. per-request `context.signal` reused across many downloads) would
+ * leak one listener per call, so we return a `cleanup()` callback the caller
+ * MUST invoke from a `finally` block. `cleanup()` is a no-op on the fast
+ * paths (zero/one signal, AbortSignal.any) and idempotent everywhere.
  */
-function composeSignals(...signals: Array<AbortSignal | undefined>): AbortSignal {
+export function composeSignals(
+  ...signals: Array<AbortSignal | undefined>
+): { signal: AbortSignal; cleanup: () => void } {
   const real = signals.filter((s): s is AbortSignal => Boolean(s));
-  if (real.length === 0) return new AbortController().signal;
-  if (real.length === 1) return real[0];
+  if (real.length === 0) {
+    return { signal: new AbortController().signal, cleanup: () => {} };
+  }
+  if (real.length === 1) {
+    return { signal: real[0], cleanup: () => {} };
+  }
   const anyFn = (AbortSignal as unknown as { any?: (sigs: AbortSignal[]) => AbortSignal }).any;
-  if (typeof anyFn === "function") return anyFn(real);
-  // Fallback — small leak window, scoped to the lifetime of the caller's signal.
+  if (typeof anyFn === "function") {
+    return { signal: anyFn(real), cleanup: () => {} };
+  }
+  // Manual fallback. Track every listener so we can detach it on cleanup.
   const ctl = new AbortController();
+  type Attached = { signal: AbortSignal; listener: () => void };
+  const attached: Attached[] = [];
+  let cleaned = false;
+
+  function cleanup(): void {
+    if (cleaned) return;
+    cleaned = true;
+    for (const { signal, listener } of attached) {
+      try {
+        signal.removeEventListener("abort", listener);
+      } catch {
+        // best effort
+      }
+    }
+    attached.length = 0;
+  }
+
   for (const s of real) {
     if (s.aborted) {
-      ctl.abort();
-      return ctl.signal;
+      ctl.abort(s.reason ?? new Error("composed parent signal aborted"));
+      cleanup();
+      return { signal: ctl.signal, cleanup };
     }
-    s.addEventListener("abort", () => ctl.abort(), { once: true });
+    const listener = (): void => {
+      ctl.abort(s.reason ?? new Error("composed parent signal aborted"));
+      cleanup();
+    };
+    attached.push({ signal: s, listener });
+    s.addEventListener("abort", listener, { once: true });
   }
-  return ctl.signal;
+  return { signal: ctl.signal, cleanup };
 }
 
 registerTool("download_file", async (args, context) => {
@@ -56,6 +95,7 @@ registerTool("download_file", async (args, context) => {
   let progressHandler: ((id: string) => void) | null = null;
   const timeoutCtl = new AbortController();
   let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
+  let signalCleanup: (() => void) | null = null;
 
   try {
     context.onProgress?.("Starting download...");
@@ -87,7 +127,11 @@ registerTool("download_file", async (args, context) => {
 
     // Compose the caller's signal with a 5-minute timeout.
     timeoutHandle = setTimeout(() => timeoutCtl.abort(), DOWNLOAD_TIMEOUT_MS);
-    const composedSignal = composeSignals(context.signal, timeoutCtl.signal);
+    const { signal: composedSignal, cleanup } = composeSignals(
+      context.signal,
+      timeoutCtl.signal,
+    );
+    signalCleanup = cleanup;
 
     const completed = await downloadManager.waitForCompletion(entry.id, {
       signal: composedSignal,
@@ -121,6 +165,9 @@ registerTool("download_file", async (args, context) => {
     if (timeoutHandle) clearTimeout(timeoutHandle);
     if (progressHandler) {
       downloadManager.removeListener("update", progressHandler);
+    }
+    if (signalCleanup) {
+      signalCleanup();
     }
   }
 });

@@ -13,12 +13,12 @@ export type {
   GroupPostProcessor,
   StartDownloadOptions,
 } from "./types.js";
+export type { EasyDLLike } from "./transport/easydl.js";
 export type {
-  EasyDLLike,
   TransportHandle,
   TransportProgress,
   TransportCallbacks,
-} from "./transport/easydl.js";
+} from "./transport/types.js";
 export { createFetchStreamTransport, NotImplementedError } from "./transport/fetchStream.js";
 export type {
   FetchStreamTransportOptions,

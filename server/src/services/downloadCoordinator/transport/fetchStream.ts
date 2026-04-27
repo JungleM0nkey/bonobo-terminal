@@ -11,15 +11,21 @@
  *
  * The `factory` parameter is the DI seam for tests; production callers omit
  * it and the default factory uses real fetch() with proxy + auth headers
- * resolved from the project's auth chain and proxy config.
+ * resolved from the project's auth chain and proxy config. The factory only
+ * controls *how* the request is dispatched — header resolution always runs
+ * through the auth chain so injecting a factory cannot accidentally drop
+ * Authorization headers.
  */
 
 import { rmSync } from "node:fs";
 import { LIMITS } from "../../../config/limits.js";
 import { getProxyForUrl } from "../../../config/proxyConfig.js";
+import { createLogger } from "../../../utils/logger.js";
 import { resolveHeaders } from "../auth/authChain.js";
 import { ProgressThrottler } from "../progressThrottler.js";
-import type { TransportCallbacks, TransportHandle } from "./easydl.js";
+import type { TransportCallbacks, TransportHandle } from "./types.js";
+
+const log = createLogger("fetchStream");
 
 // ---------------------------------------------------------------------------
 // Public contracts
@@ -31,7 +37,11 @@ const DEFAULT_PROGRESS_INTERVAL_MS = 500;
 export interface FetchStreamTransportOptions {
   url: string;
   destPath: string;
-  /** Optional content-length hint when caller already knows the size. */
+  /**
+   * Fallback content-length hint. Only consulted when the server's
+   * `Content-Length` header is missing or zero — the server header always
+   * wins when present.
+   */
   expectedBytes?: number;
   /** Override the size limit. Defaults to LIMITS.maxDownloadSizeBytes. */
   maxBytes?: number;
@@ -42,6 +52,7 @@ export interface FetchStreamTransportOptions {
   /**
    * DI hook for tests — defaults to a real fetch() with proxy + auth headers.
    * Receives the resolved url, an AbortSignal, and the merged headers map.
+   * Auth-chain header resolution is independent of this hook.
    */
   factory?: FetchStreamFactory;
 }
@@ -94,8 +105,11 @@ export function createFetchStreamTransport(
   const throttler = new ProgressThrottler(interval);
   let cancelled = false;
   let finished = false;
-  let metadataFired = false;
   let removedPartial = false;
+
+  // Auth-chain headers always resolve here, regardless of factory. The factory
+  // is purely a request-dispatch seam — it must never influence auth.
+  const mergedHeaders = resolveHeaders(url, options.extraHeaders);
 
   function removePartial(): void {
     if (removedPartial) return;
@@ -126,12 +140,6 @@ export function createFetchStreamTransport(
     throw new NotImplementedError("fetch-stream transport does not support resume in v1");
   }
 
-  // Headers: auth chain + caller overrides. Only built for the default
-  // factory; test factories receive a clean slate to avoid surprise headers.
-  const mergedHeaders = options.factory
-    ? options.extraHeaders ?? {}
-    : resolveHeaders(url, options.extraHeaders);
-
   // Kick off async work. Errors are reported via onError.
   void runStream();
 
@@ -142,13 +150,34 @@ export function createFetchStreamTransport(
   };
 
   async function runStream(): Promise<void> {
+    // Bun's FileSink writer (assigned once we know we'll be writing).
     let writer: ReturnType<ReturnType<typeof Bun.file>["writer"]> | null = null;
+
+    /**
+     * Idempotent writer cleanup. Awaits FileSink.end() (which returns a
+     * Promise) so `removePartial()` cannot race the flush. Swallows errors
+     * but logs at warn level — a stuck writer would otherwise be invisible.
+     */
+    async function closeWriter(): Promise<void> {
+      const w = writer;
+      if (!w) return;
+      writer = null;
+      try {
+        await w.end();
+      } catch (err) {
+        log.warn("writer.end() failed during cleanup", err);
+      }
+    }
+
     try {
       const response = await factory(url, {
         signal: controller.signal,
         headers: mergedHeaders,
       });
-      if (cancelled) return;
+      if (cancelled) {
+        await closeWriter();
+        return;
+      }
 
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}${response.statusText ? ` ${response.statusText}` : ""}`);
@@ -168,7 +197,6 @@ export function createFetchStreamTransport(
       }
 
       callbacks.onMetadata({ totalBytes, savedFilePath: destPath });
-      metadataFired = true;
 
       const body = response.body;
       if (!body) {
@@ -180,15 +208,17 @@ export function createFetchStreamTransport(
       let firstProgress = true;
 
       for await (const chunk of body as AsyncIterable<Uint8Array>) {
-        if (cancelled) return;
+        if (cancelled) {
+          await closeWriter();
+          return;
+        }
 
         const projectedSize = downloaded + chunk.byteLength;
         if (projectedSize > limit) {
           // Reject before writing the over-limit chunk
           cancelled = true;
           try { controller.abort(); } catch {}
-          try { writer.end(); } catch {}
-          writer = null;
+          await closeWriter();
           removePartial();
           callbacks.onSizeLimitExceeded(projectedSize, limit);
           return;
@@ -201,6 +231,7 @@ export function createFetchStreamTransport(
         // promptly; otherwise respect the throttle window.
         if (firstProgress || throttler.shouldReport()) {
           firstProgress = false;
+          // fetch gives raw bytes; convert to 0-100 with 2 decimals
           const percent = totalBytes > 0
             ? Math.round((downloaded / totalBytes) * 10000) / 100
             : 0;
@@ -213,16 +244,21 @@ export function createFetchStreamTransport(
         }
       }
 
-      if (cancelled) return;
+      if (cancelled) {
+        await closeWriter();
+        return;
+      }
 
-      await writer.end();
-      writer = null;
+      // Success path — flush the writer, then mark finished. Order matters:
+      // closeWriter() must complete before onComplete() so consumers can stat
+      // a fully-flushed file.
+      await closeWriter();
       finished = true;
       callbacks.onComplete();
     } catch (err) {
-      if (writer) {
-        try { writer.end(); } catch {}
-      }
+      // Always flush/discard the writer BEFORE removing the partial file so
+      // rmSync can't race a still-open FileSink.
+      await closeWriter();
 
       if (cancelled) {
         // Cancellation already cleaned up; suppress fetch-abort errors.
@@ -232,11 +268,6 @@ export function createFetchStreamTransport(
       removePartial();
 
       const error = err instanceof Error ? err : new Error(String(err));
-      // AbortError that wasn't a cancel still maps to a clean error report;
-      // partial file is already removed.
-      if (!metadataFired) {
-        // Surface the fetch failure as-is.
-      }
       callbacks.onError(error);
     }
   }

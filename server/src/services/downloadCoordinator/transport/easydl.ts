@@ -10,34 +10,15 @@
 
 import EasyDl from "easydl";
 import { LIMITS } from "../../../config/limits.js";
+import type { TransportCallbacks, TransportHandle } from "./types.js";
 
 // ---------------------------------------------------------------------------
 // Public contracts
 // ---------------------------------------------------------------------------
 
-export interface TransportProgress {
-  downloaded: number;
-  total: number;
-  speed: number;
-  percent: number;
-}
-
-export interface TransportCallbacks {
-  onMetadata: (meta: { totalBytes: number; savedFilePath: string }) => void;
-  onProgress: (p: TransportProgress) => void;
-  onComplete: () => void;
-  onError: (err: Error) => void;
-  onSizeLimitExceeded: (sizeBytes: number, limitBytes: number) => void;
-}
-
-export interface TransportHandle {
-  /** Cancel and tear down. Idempotent. */
-  cancel(): void;
-  /** Optional pause hook. Transports that don't support pausing may omit. */
-  pause?(): void;
-  /** Optional resume hook. Transports that don't support resuming may omit. */
-  resume?(): void;
-}
+// Re-export the shared transport types so existing deep imports (legacy
+// callers that imported from "./transport/easydl") keep working.
+export type { TransportCallbacks, TransportHandle, TransportProgress } from "./types.js";
 
 export interface EasyDLTransportOptions {
   url: string;
