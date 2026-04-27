@@ -53,6 +53,9 @@ export function useTerminal({ conversationId }: UseTerminalOptions) {
     term.loadAddon(searchAddon);
     term.open(container);
 
+    // Style xterm's scrollback scrollbar to match the rest of the app.
+    container.querySelector(".xterm-viewport")?.classList.add("bonobo-scrollbar-thin");
+
     // GPU-accelerated rendering (must load after open)
     try {
       term.loadAddon(new WebglAddon());

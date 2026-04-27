@@ -36,7 +36,7 @@ export const useSettingsStore = create<SettingsStore>()(
       authToken: "",
       username: "",
       hiddenTabs: [],
-      codeWordWrap: false,
+      codeWordWrap: true,
       terminalTheme: "default",
       terminalFontSize: 14,
       defaultPlanMode: false,

@@ -367,7 +367,7 @@ export function BrowseTab() {
           placeholder="Search GGUF models on Hugging Face..."
           value={query}
           onChange={(e) => setQuery(e.currentTarget.value)}
-          style={{ marginLeft: "auto", flex: 1, maxWidth: 400, minWidth: 0 }}
+          style={{ width: 320 }}
         />
       </div>
       <div className={classes.layout}>

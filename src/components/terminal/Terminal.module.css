@@ -2,9 +2,13 @@
   position: relative;
   width: 100%;
   height: 100%;
+  /* Seal against PanelTabs.Panel's `overflow: auto` — sub-pixel rounding
+     in the xterm subtree must never bubble up to the parent scroll. */
+  overflow: hidden;
 }
 
 .root {
+  box-sizing: border-box;
   width: 100%;
   height: 100%;
   padding: 4px;
