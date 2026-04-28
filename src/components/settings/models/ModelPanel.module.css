@@ -77,34 +77,24 @@
   border: var(--border-default);
 }
 
-/* Blend ResourceBar and InferenceTuning into the .presetList card stack: drop
-   the per-section bg/border so each row reads as a continuation of the active
-   LocalModelCard above. The 1px parent gap still draws a seam between rows.
-   The extra 8px right padding aligns trailing icons (play / chevron) with the
-   active card's trash icon, which carries its own 8px scrollbar-clearance.
+/* Blend ResourceBar into the .presetList card stack: drop the per-section
+   bg/border so the row reads as a continuation of the active LocalModelCard
+   above. The 1px parent gap still draws a seam between rows. The extra 8px
+   right padding aligns trailing icons (play / chevron) with the active
+   card's trash icon, which carries its own 8px scrollbar-clearance.
 
-   ResourceBar lives in @bonobo/ui (matched via :global) and InferenceTuning
-   lives in InferenceTuning.module.css (also matched via :global since CSS
-   Module hashing puts those classes in a sibling scope). */
+   ResourceBar lives in @bonobo/ui (matched via :global). */
 .presetList :global([class*="resourceBar"]) {
   background: light-dark(var(--bonobo-color-white), var(--bonobo-color-dark-8));
   border-top: none;
   padding-right: 18px;
 }
 
-.presetList :global([class*="tuningSection"]) {
-  border: none;
-}
-
-.presetList :global([class*="tuningHeader"]) {
-  padding-right: 18px;
-}
-
 /* @bonobo/ui's PresetCard.Card (.presetItem) ships with width:100% but no
    border-box, so its 10px lateral padding adds 20px of overflow and the
    active card visually extends past the .presetList right edge while the
-   sibling ResourceBar / TuningHeader rows sit flush. Force border-box so the
-   card honors the column width. */
+   sibling ResourceBar row sits flush. Force border-box so the card honors
+   the column width. */
 .presetList :global([class*="presetItem"]) {
   box-sizing: border-box;
 }
@@ -113,6 +103,12 @@
   display: flex;
   align-items: center;
   gap: 4px;
+  /* Tuning's collapsible header used to sit below ResourceBar — without it,
+     the status row needs a hair more breathing room before the model card
+     opens, and a thin separator below to read as a section header rather
+     than an appended tag on the card stack. */
+  padding: 6px 10px 5px;
+  border-bottom: 1px solid var(--bonobo-color-border);
   font-family: var(--font-mono);
   font-weight: 400;
   letter-spacing: 0;

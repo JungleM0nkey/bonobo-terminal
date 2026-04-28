@@ -7,7 +7,6 @@ import {
 import { IconCopy, IconChevronDown } from "@tabler/icons-react";
 import { useModelPanelState } from "../../../hooks/useModelPanelState";
 import type { ModelPreset } from "./modelPanelTypes";
-import { InferenceTuning } from "./InferenceTuning";
 import { SpeedTestModal } from "./SpeedTestModal";
 import { ResourceBar } from "./ResourceBar.js";
 import { CrashHistoryPanel } from "./CrashHistoryPanel.js";
@@ -124,7 +123,7 @@ export function ModelPanel({ mode }: ModelPanelProps) {
         return (
           <>
             <div className={classes.presetList}>
-              <span className={classes.groupStatus} style={{ padding: "6px 10px 4px" }}>
+              <span className={classes.groupStatus}>
                 <span className={classes.statusPulse} data-status={llamaStatus} />
                 {llamaStatus}
                 {config && <span className={classes.statusTextMuted}>:{config.port}</span>}
@@ -140,8 +139,9 @@ export function ModelPanel({ mode }: ModelPanelProps) {
                 )}
               </span>
 
-              {/* Active preset — always visible at top, with resource bar and
-                  tuning parameters as attached footer rows. */}
+              {/* Active preset — always visible at top, with resource bar
+                  attached as a footer row. Tuning lives in the floating
+                  detail window now (opened via the per-card details button). */}
               {activeGroup && (
                 <>
                   <LocalModelCard
@@ -153,6 +153,7 @@ export function ModelPanel({ mode }: ModelPanelProps) {
                     measuredSpeed={measuredSpeeds[activeGroup.preset.id]}
                     onOpenDetail={openModelDetail}
                     onActivate={handleLocalSelect}
+                    suppressPlayButton={resources !== null}
                     onDelete={(p, f) => requestDelete({ preset: p, files: f })}
                   />
                   {resources && (
@@ -165,12 +166,6 @@ export function ModelPanel({ mode }: ModelPanelProps) {
                       onSpeedTest={() => setSpeedModalOpen(true)}
                     />
                   )}
-                  <InferenceTuning
-                    presetId={activePresetId}
-                    isRemote={false}
-                    isRunning={llamaStatus === "running"}
-                    onRestartNeeded={() => handleAction("restart")}
-                  />
                 </>
               )}
 

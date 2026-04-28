@@ -5,6 +5,7 @@ import {
   FloatingWindow,
   PresetCard,
   Scrollbar,
+  Tabs,
   formatBytes,
   formatRelativeTime,
 } from "@bonobo/ui";
@@ -14,16 +15,23 @@ import {
   IconFiles,
   IconHeart,
 } from "@tabler/icons-react";
-import type { HFSearchResult, RepoTreeFile } from "@bonobo/shared-schemas";
+import type {
+  HFSearchResult,
+  RepoTreeFile,
+  Sibling,
+} from "@bonobo/shared-schemas";
 import { useModelsStore } from "../../../stores/modelsStore.js";
 import { useVram } from "../../../hooks/useVram.js";
+import { usePresetForRepo } from "../../../hooks/usePresetForRepo.js";
 import {
   apiGetRepo,
   apiGetRepoTree,
 } from "../../../services/modelPortalApi.js";
 import { AuthorAvatar } from "./AuthorAvatar.js";
 import { QuantPickerRow } from "./QuantPickerRow.js";
+import { InferenceTuning } from "../../../components/settings/models/InferenceTuning.js";
 import classes from "./ModelDetailWindow.module.css";
+import { PanelLoading } from "../../../components/shared/PanelLoading.js";
 
 /** Mounted at AppLayout root so the floating window can be opened from
  *  anywhere in the app — Models tab and chat alike. When no repoId is open,
@@ -49,6 +57,14 @@ function ModelDetailWindowBody({ repoId, onClose }: BodyProps) {
   const updates = useModelsStore((s) => s.updates);
   const vram = useVram();
   const freeVramMB = vram ? Math.max(0, vram.totalMB - vram.usedMB) : null;
+
+  // When this repo maps to a locally-installed preset, render the tuning
+  // section. Hook returns null for HF-search-only repos, gating the UI.
+  // The detail window is read-mostly — start/stop/restart still live in
+  // Providers > Local. We pass isRunning=false so the tuning panel doesn't
+  // show its in-place "Restart to apply" button; overrides still save on
+  // edit and take effect on the next start of this preset.
+  const matchedPreset = usePresetForRepo(repoId);
 
   // Seed is an HFSearchResult; the refreshed repo-info response adds an
   // optional `description`. Declaring it on the state type narrows cleanly
@@ -105,6 +121,10 @@ function ModelDetailWindowBody({ repoId, onClose }: BodyProps) {
   const lastMod = result?.lastModified ? new Date(result.lastModified).getTime() : null;
 
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
+  // Tabs are only rendered when matchedPreset is non-null; the value sticks
+  // for the lifetime of the open window (closing+reopening resets to "quants"
+  // because ModelDetailWindowBody is keyed by repoId).
+  const [tab, setTab] = useState<"quants" | "tuning">("quants");
   const sortedSiblings = useMemo(() => {
     return [...siblings].sort((a, b) => {
       const sa = a.size ?? sizesByFilename[a.rfilename];
@@ -119,6 +139,7 @@ function ModelDetailWindowBody({ repoId, onClose }: BodyProps) {
 
   return (
     <FloatingWindow
+      className="bonoboFloating bonoboFloating-noDim"
       title={repoId}
       titleIcon={<AuthorAvatar author={ownerName} size={16} />}
       onClose={onClose}
@@ -218,48 +239,135 @@ function ModelDetailWindowBody({ repoId, onClose }: BodyProps) {
             </div>
           </section>
 
-          <section className={classes.section}>
-            <div className={classes.sectionTitle}>
-              Quantizations ({siblings.length})
-            </div>
-            {loading && !result && (
-              <div className={classes.loading}>Loading…</div>
-            )}
-            {result && siblings.length === 0 && (
-              <div className={classes.loading}>No GGUF files in this repo.</div>
-            )}
-            {siblings.length > 0 && (
-              <>
-                <div className={classes.quantsHeader}>
-                  <span>Quant</span>
-                  <span>File</span>
-                  <button
-                    type="button"
-                    className={classes.quantsHeaderSortBtn}
-                    onClick={() => setSortDir((d) => (d === "asc" ? "desc" : "asc"))}
-                    aria-label={`Sort by size ${sortDir === "asc" ? "descending" : "ascending"}`}
-                  >
-                    Size {sortDir === "asc" ? "▲" : "▼"}
-                  </button>
-                  <span />
-                  <span />
-                </div>
-                <div className={classes.quantsTable}>
-                  {sortedSiblings.map((s) => (
-                    <QuantPickerRow
-                      key={s.rfilename}
-                      sibling={s}
-                      repoId={repoId}
-                      freeVramMB={freeVramMB}
-                      sizeOverride={sizesByFilename[s.rfilename]}
-                    />
-                  ))}
-                </div>
-              </>
-            )}
-          </section>
+          {/* Quantizations and Tuning live in tabs when both are relevant.
+              Tuning is gated on `matchedPreset` (= model is installed AND has
+              a preset) — for HF-search-only repos we drop the tabs UI and
+              show the file list directly. */}
+          {matchedPreset ? (
+            <Tabs
+              value={tab}
+              onChange={(v) => v && setTab(v as "quants" | "tuning")}
+              variant="subtle"
+              className={classes.tabs}
+            >
+              <Tabs.List>
+                <Tabs.Tab value="quants">
+                  Quantizations{siblings.length > 0 ? ` (${siblings.length})` : ""}
+                </Tabs.Tab>
+                <Tabs.Tab value="tuning">Tuning</Tabs.Tab>
+              </Tabs.List>
+              <Tabs.Panel value="quants" className={classes.tabPanel}>
+                <QuantizationsList
+                  loading={loading}
+                  hasResult={!!result}
+                  siblings={siblings}
+                  sortedSiblings={sortedSiblings}
+                  sortDir={sortDir}
+                  onToggleSort={() =>
+                    setSortDir((d) => (d === "asc" ? "desc" : "asc"))
+                  }
+                  repoId={repoId}
+                  freeVramMB={freeVramMB}
+                  sizesByFilename={sizesByFilename}
+                />
+              </Tabs.Panel>
+              <Tabs.Panel value="tuning" className={classes.tabPanel}>
+                <InferenceTuning
+                  presetId={matchedPreset.id}
+                  isRemote={false}
+                  isRunning={false}
+                  headless
+                />
+              </Tabs.Panel>
+            </Tabs>
+          ) : (
+            <section className={classes.section}>
+              <div className={classes.sectionTitle}>
+                Quantizations ({siblings.length})
+              </div>
+              <QuantizationsList
+                loading={loading}
+                hasResult={!!result}
+                siblings={siblings}
+                sortedSiblings={sortedSiblings}
+                sortDir={sortDir}
+                onToggleSort={() =>
+                  setSortDir((d) => (d === "asc" ? "desc" : "asc"))
+                }
+                repoId={repoId}
+                freeVramMB={freeVramMB}
+                sizesByFilename={sizesByFilename}
+              />
+            </section>
+          )}
         </Scrollbar>
       </div>
     </FloatingWindow>
+  );
+}
+
+/* ── Quantizations list ────────────────────────────────────────
+   Hoisted so the same body works whether we render under Tabs (when a
+   matching local preset exists) or as a flat section (HF-search-only repos).
+   Holds no local state — sort/loading live in the parent. */
+
+interface QuantizationsListProps {
+  loading: boolean;
+  hasResult: boolean;
+  siblings: Sibling[];
+  sortedSiblings: Sibling[];
+  sortDir: "asc" | "desc";
+  onToggleSort: () => void;
+  repoId: string;
+  freeVramMB: number | null;
+  sizesByFilename: Record<string, number>;
+}
+
+function QuantizationsList({
+  loading,
+  hasResult,
+  siblings,
+  sortedSiblings,
+  sortDir,
+  onToggleSort,
+  repoId,
+  freeVramMB,
+  sizesByFilename,
+}: QuantizationsListProps) {
+  if (loading && !hasResult) {
+    return <PanelLoading variant="list" rows={4} rowHeight={44} />;
+  }
+  if (hasResult && siblings.length === 0) {
+    return <div className={classes.loading}>No GGUF files in this repo.</div>;
+  }
+  if (siblings.length === 0) return null;
+  return (
+    <>
+      <div className={classes.quantsHeader}>
+        <span>Quant</span>
+        <span>File</span>
+        <button
+          type="button"
+          className={classes.quantsHeaderSortBtn}
+          onClick={onToggleSort}
+          aria-label={`Sort by size ${sortDir === "asc" ? "descending" : "ascending"}`}
+        >
+          Size {sortDir === "asc" ? "▲" : "▼"}
+        </button>
+        <span />
+        <span />
+      </div>
+      <div className={classes.quantsTable}>
+        {sortedSiblings.map((s) => (
+          <QuantPickerRow
+            key={s.rfilename}
+            sibling={s}
+            repoId={repoId}
+            freeVramMB={freeVramMB}
+            sizeOverride={sizesByFilename[s.rfilename]}
+          />
+        ))}
+      </div>
+    </>
   );
 }

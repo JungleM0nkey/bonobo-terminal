@@ -11,6 +11,7 @@ import {
   IconCode,
   IconEye,
   IconExclamationCircle,
+  IconInfoCircle,
   IconLayersIntersect,
   IconPlayerPlayFilled,
   IconRobot,
@@ -20,11 +21,11 @@ import {
 import type { InstalledModel } from "@bonobo/shared-schemas";
 import {
   extractTags,
-  formatContext,
   type ModelPreset,
   type PresetTag,
 } from "../settings/models/modelPanelTypes.js";
 import { ModelAvatar } from "./ModelAvatar.js";
+import { ContextBadge } from "./ContextBadge.js";
 import { totalBytes, primaryRepoId } from "./localModelGroups.js";
 import classes from "./LocalModelCard.module.css";
 
@@ -42,11 +43,18 @@ interface Props {
    *  When undefined, the t/s pill is hidden. */
   measuredSpeed?: number;
 
-  /** Body click → opens detail window. Receives the preset's primary repoId.
-   *  Suppressed when the preset has no installed files (no detail to show). */
+  /** Click target for both the body and (on the Settings surface) the
+   *  explicit details icon button. Receives the preset's primary repoId.
+   *  Suppressed when the preset has no installed files. */
   onOpenDetail: (repoId: string) => void;
   /** Settings only: explicit swap. Surface receives the preset id. */
   onActivate?: (presetId: string) => void;
+  /** Settings only: when true, suppress the play button on this card
+   *  regardless of isActive. Use for the active preset row where the
+   *  ResourceBar below it owns the start affordance — without this flag the
+   *  card would show a duplicate play when the model is stopped. Inactive
+   *  cards never set this (their play button means "swap to me"). */
+  suppressPlayButton?: boolean;
   /** Both surfaces. Caller renders the confirmation modal. */
   onDelete: (preset: ModelPreset, files: InstalledModel[]) => void;
 }
@@ -88,6 +96,7 @@ export function LocalModelCard({
   measuredSpeed,
   onOpenDetail,
   onActivate,
+  suppressPlayButton = false,
   onDelete,
 }: Props) {
   const repoId = primaryRepoId(installedFiles);
@@ -105,7 +114,12 @@ export function LocalModelCard({
 
   const tags = extractTags(preset);
   const showActiveBadge = surface === "settings" && isActive;
-  const showActivateBtn = surface === "settings" && !isActive && Boolean(onActivate);
+  const showActivateBtn =
+    surface === "settings"
+    && !isActive
+    && !suppressPlayButton
+    && Boolean(onActivate);
+  const showDetailsBtn = surface === "settings" && Boolean(repoId);
   const showLoadingBar = surface === "settings" && isLoading;
 
   const handleBodyClick = () => {
@@ -159,7 +173,9 @@ export function LocalModelCard({
                 <PresetCard.MetaItem>{formatBytes(sizeBytes)}</PresetCard.MetaItem>
               )}
               {ctxValue !== undefined && (
-                <PresetCard.MetaItem>{formatContext(ctxValue)}</PresetCard.MetaItem>
+                <PresetCard.MetaItem>
+                  <ContextBadge value={ctxValue} />
+                </PresetCard.MetaItem>
               )}
               {measuredSpeed !== undefined && (
                 <PresetCard.MetaItem color="accent">
@@ -185,18 +201,33 @@ export function LocalModelCard({
                   </ActionIcon>
                 </Tooltip>
               )}
-              <Tooltip label="Delete">
-                <ActionIcon
-                  variant="subtle"
-                  size="sm"
-                  className={classes.deleteBtn}
-                  aria-label={`Delete ${preset.label}`}
-                  onClick={() => onDelete(preset, installedFiles)}
-                  disabled={installedFiles.length === 0}
-                >
-                  <IconTrash size={12} />
-                </ActionIcon>
-              </Tooltip>
+              {showDetailsBtn && repoId && (
+                <Tooltip label="Details">
+                  <ActionIcon
+                    variant="subtle"
+                    size="sm"
+                    className={classes.detailsBtn}
+                    aria-label={`Details for ${preset.label}`}
+                    onClick={() => onOpenDetail(repoId)}
+                  >
+                    <IconInfoCircle size={12} />
+                  </ActionIcon>
+                </Tooltip>
+              )}
+              {surface === "models" && (
+                <Tooltip label="Delete">
+                  <ActionIcon
+                    variant="subtle"
+                    size="sm"
+                    className={classes.deleteBtn}
+                    aria-label={`Delete ${preset.label}`}
+                    onClick={() => onDelete(preset, installedFiles)}
+                    disabled={installedFiles.length === 0}
+                  >
+                    <IconTrash size={12} />
+                  </ActionIcon>
+                </Tooltip>
+              )}
             </div>
           </div>
         </PresetCard.Header>

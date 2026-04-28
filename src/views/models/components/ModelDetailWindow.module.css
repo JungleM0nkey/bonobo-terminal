@@ -80,6 +80,19 @@
   margin-top: 16px;
 }
 
+/* Tabs host: keep tabs flush with the existing 16px section spacing above
+   so the boundary between Repository stats and Quantizations/Tuning reads
+   as a single transition rather than a tab strip popping out of the layout. */
+.tabs {
+  margin-top: 16px;
+}
+
+/* Tab panels carry no extra padding — the inner content (QuantizationsList
+   or InferenceTuning headless body) already supplies its own rhythm. */
+.tabPanel {
+  padding-top: 12px;
+}
+
 .sectionTitle {
   font-size: 10px;
   font-weight: 600;

@@ -69,6 +69,13 @@
   flex-shrink: 0;
 }
 
+/* Settings drawer renders cards edge-to-edge, so the trailing scrollbar
+   sits flush against the card. Push the action icons in slightly so the
+   scrollbar can't draw over the delete/activate buttons. */
+.wrapper[data-surface="settings"] .actions {
+  padding-right: 8px;
+}
+
 /* Same dimmed → red ramp the old InstalledTab.deleteBtn used. */
 .deleteBtn {
   color: var(--bonobo-color-dimmed);
@@ -84,6 +91,14 @@
 .activateBtn:hover,
 .activateBtn:focus-visible {
   color: var(--bonobo-color-teal-5);
+}
+
+.detailsBtn {
+  color: var(--bonobo-color-dimmed);
+}
+.detailsBtn:hover,
+.detailsBtn:focus-visible {
+  color: var(--bonobo-color-blue-5);
 }
 
 /* ── Capability tags ─────────────────────────────────────────────
