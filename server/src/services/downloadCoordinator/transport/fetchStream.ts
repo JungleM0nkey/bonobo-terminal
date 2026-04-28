@@ -21,6 +21,7 @@ import { rmSync } from "node:fs";
 import { LIMITS } from "../../../config/limits.js";
 import { getProxyForUrl } from "../../../config/proxyConfig.js";
 import { createLogger } from "../../../utils/logger.js";
+import { getErrorMessage } from "../../../utils/errorMessage.js";
 import { resolveHeaders } from "../auth/authChain.js";
 import { ProgressThrottler } from "../progressThrottler.js";
 import type { TransportCallbacks, TransportHandle } from "./types.js";
@@ -165,7 +166,7 @@ export function createFetchStreamTransport(
       try {
         await w.end();
       } catch (err) {
-        log.warn("writer.end() failed during cleanup", err);
+        log.warn(`writer.end() failed during cleanup: ${getErrorMessage(err)}`);
       }
     }
 

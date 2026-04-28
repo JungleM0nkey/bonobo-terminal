@@ -225,7 +225,7 @@ describe("createFetchStreamTransport", () => {
   describe("cancel during stream", () => {
     it("aborts the fetch, removes partial file, and stops progress callbacks", async () => {
       const cb = makeCallbacks();
-      let releaseSecondChunk: (() => void) | null = null;
+      let releaseSecondChunk!: () => void;
       const gate = new Promise<void>((r) => {
         releaseSecondChunk = r;
       });
@@ -251,7 +251,7 @@ describe("createFetchStreamTransport", () => {
       await waitFor(() => cb.metadata.length > 0 && cb.progress.length > 0);
 
       handle.cancel();
-      releaseSecondChunk?.();
+      releaseSecondChunk();
 
       // Give the suppressed abort time to settle
       await delay(20);
