@@ -16,11 +16,11 @@ import { useModelsStore } from "../../stores/modelsStore.js";
 import classes from "./AppLayout.module.css";
 
 const HtmlPreviewWindow = lazy(() =>
-  import("../chat/HtmlPreviewWindow").then((m) => ({ default: m.HtmlPreviewWindow })),
+  import("../chat/floating/HtmlPreviewWindow").then((m) => ({ default: m.HtmlPreviewWindow })),
 );
 
 const FloatingChatWindow = lazy(() =>
-  import("../chat/FloatingChatWindow").then((m) => ({ default: m.FloatingChatWindow })),
+  import("../chat/floating/FloatingChatWindow").then((m) => ({ default: m.FloatingChatWindow })),
 );
 
 const FloatingScreenshotViewer = lazy(() =>
@@ -62,6 +62,15 @@ export function AppLayout() {
       .catch(() => {});
   }, []);
 
+  // Bootstrap the local-presets store at app start and refresh on every
+  // preset-change signal (auto-registration, swap, deletion). Single-source
+  // ownership avoids the duplicate fetches we used to trigger from
+  // useModelPanelState + usePresetForRepo independently.
+  const presetChangedSeq = useUIStore((s) => s.presetChangedSeq);
+  useEffect(() => {
+    void useModelsStore.getState().loadPresets();
+  }, [presetChangedSeq]);
+
   // Global screenshot shortcut: Ctrl+Shift+S (or Cmd+Shift+S on Mac)
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -74,9 +83,25 @@ export function AppLayout() {
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, []);
 
+  // Click on the dim overlay: close every open, non-minimized floating window.
+  // Visibility of the overlay itself is controlled in CSS via :has() — it only
+  // appears when at least one floating window is not minimized — so by the
+  // time this fires we know there's something to dismiss.
+  const handleDimClick = () => {
+    const ui = useUIStore.getState();
+    if (htmlPreviewOpen) ui.closeHtmlPreview();
+    if (projectEditorOpen) ui.closeProjectEditor();
+    if (screenshotViewerEntry) ui.closeScreenshotViewer();
+    if (floatingChats.size > 0) {
+      for (const convId of floatingChats.keys()) ui.closeFloatingChat(convId);
+    }
+    if (modelDetailOpen) useModelsStore.getState().closeModelDetail();
+  };
+
   return (
     <AppShell footer={{ height: 32 }} padding={0}>
       <SettingsDrawer />
+      <div className={classes.dimOverlay} aria-hidden="true" onClick={handleDimClick} />
       {htmlPreviewOpen && (
         <Suspense fallback={null}>
           <HtmlPreviewWindow />

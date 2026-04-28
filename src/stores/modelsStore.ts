@@ -1,10 +1,12 @@
 import { create } from "zustand";
-import type {
-  DownloadProgress,
-  HFSearchResult,
-  InstalledModel,
-  TokenHint,
-  UpdateStatus,
+import {
+  ModelPresetListSchema,
+  type DownloadProgress,
+  type HFSearchResult,
+  type InstalledModel,
+  type ModelPresetEgress,
+  type TokenHint,
+  type UpdateStatus,
 } from "@bonobo/shared-schemas";
 import {
   apiCancelDownload,
@@ -19,6 +21,7 @@ import {
   apiStartDownload,
   PortalError,
 } from "../services/modelPortalApi.js";
+import { fetchJsonValidated } from "../services/api.js";
 import { useUIStore } from "./uiStore.js";
 
 // ---------------------------------------------------------------------------
@@ -166,6 +169,15 @@ export interface ModelsStore {
   detailRepoId: string | null;
   openModelDetail: (repoId: string) => void;
   closeModelDetail: () => void;
+
+  // Local presets — fetched once at app boot from `/api/llama/presets` and
+  // refreshed when `useUIStore.presetChangedSeq` bumps (auto-registration,
+  // swap, deletion). Held here rather than in `useModelPanelState` so the
+  // floating `<ModelDetailWindow>` can read them synchronously without
+  // duplicate-fetching its own copy. Also includes remote presets — the
+  // ingress shape is shared; consumers filter by `!p.remote` as needed.
+  localPresets: ModelPresetEgress[];
+  loadPresets: () => Promise<void>;
 }
 
 // ---------------------------------------------------------------------------
@@ -252,6 +264,10 @@ export const useModelsStore = create<ModelsStore>()((set, get) => ({
           (m) => !(m.repoId === repoId && m.filename === filename)
         ),
       }));
+      // Server-side `deleteInstalled` also drops the auto-preset from
+      // hf-presets.json, so refresh any surfaces that read /api/llama/presets
+      // (ChatInput's ModelPicker, useLocalPresets consumers, etc.).
+      useUIStore.getState().signalPresetChanged();
     } catch (err) {
       console.error("[modelsStore] removeInstalled error:", err);
       routePortalError(err, {
@@ -543,4 +559,23 @@ export const useModelsStore = create<ModelsStore>()((set, get) => ({
   detailRepoId: null,
   openModelDetail: (repoId) => set({ detailRepoId: repoId }),
   closeModelDetail: () => set({ detailRepoId: null }),
+
+  // -------------------------------------------------------------------------
+  // Local presets
+  // -------------------------------------------------------------------------
+  localPresets: [],
+
+  loadPresets: async () => {
+    try {
+      const data = await fetchJsonValidated(
+        "/api/llama/presets",
+        ModelPresetListSchema,
+      );
+      if (data) set({ localPresets: data });
+    } catch (err) {
+      // Surface in devtools so schema drift / network outages don't
+      // silently leave consumers staring at an empty preset list.
+      console.error("[modelsStore] loadPresets failed:", err);
+    }
+  },
 }));

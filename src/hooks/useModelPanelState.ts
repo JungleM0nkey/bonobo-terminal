@@ -2,16 +2,30 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { useDebouncedValue } from "@bonobo/ui";
 import { FEEDBACK_RESET_MS } from "../config/timing";
 import { useVram } from "./useVram";
-import { apiFetch, fetchJson } from "../services/api";
+import { apiFetch, fetchJsonValidated } from "../services/api";
 import { useSettingsStore } from "../stores/settingsStore.js";
 import { useUIStore } from "../stores/uiStore.js";
+import { useModelsStore } from "../stores/modelsStore.js";
 import { useLlamaActions } from "./useLlamaActions";
+import {
+  LlamaConfigSchema,
+  LlamaStatusSchema,
+  SpeedTestLatestSchema,
+  SyntheticStatusSchema,
+  ProviderStatusSchema,
+  ProviderUsageSchema,
+} from "@bonobo/shared-schemas";
 import type { ModelPreset, LlamaConfig, SyntheticStatusData, CrashRecord } from "../components/settings/models/modelPanelTypes";
 import type { ProviderStatus } from "../components/settings/models/ProviderGroup.js";
 
 export function useModelPanelState() {
-  // Preset state
-  const [presets, setPresets] = useState<ModelPreset[]>([]);
+  // Presets are owned by `modelsStore` — bootstrapped once at app start
+  // (AppLayout) and refreshed on `presetChangedSeq`. Reading via selector
+  // gives all consumers (this panel, `usePresetForRepo`, etc.) a single
+  // source of truth and removes the first-render flash that the per-hook
+  // fetch introduced. The egress shape is structurally compatible with
+  // `ModelPreset` (the @bonobo/ui UI type) — single cast at the boundary.
+  const presets = useModelsStore((s) => s.localPresets) as ModelPreset[];
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
   const [swapping, setSwapping] = useState(false);
   const [swapError, setSwapError] = useState<string | null>(null);
@@ -53,23 +67,24 @@ export function useModelPanelState() {
   const llamaStatus = useUIStore((s) => s.llamaStatus);
   const llamaError = useUIStore((s) => s.llamaError);
   const presetSynced = useUIStore((s) => s.presetSynced);
+  const presetChangedSeq = useUIStore((s) => s.presetChangedSeq);
 
   const activePreset = presets.find((p) => p.id === activePresetId);
 
   /* ── Data fetching ─────────────────────────────────────────── */
 
+  // Presets come from `modelsStore` (loaded by AppLayout). This hook still
+  // owns config — the active preset id, port, and auth token are panel-local
+  // and follow swap operations directly via `handleSwap` below.
   const fetchState = useCallback(async () => {
     try {
-      const [configData, presetsData] = await Promise.all([
-        fetchJson<LlamaConfig>("/api/llama/config"),
-        fetchJson<ModelPreset[]>("/api/llama/presets"),
-      ]);
+      const configData = await fetchJsonValidated(
+        "/api/llama/config",
+        LlamaConfigSchema,
+      );
       if (configData) {
-        setConfig(configData);
+        setConfig(configData as LlamaConfig);
         setActivePresetId(configData.activePresetId);
-      }
-      if (presetsData) {
-        setPresets(presetsData);
         setFetchError(false);
       }
     } catch (e) {
@@ -84,7 +99,7 @@ export function useModelPanelState() {
       if (presetSynced) return;
     }
     fetchState();
-  }, [fetchState, debouncedToken, presetSynced]);
+  }, [fetchState, debouncedToken, presetSynced, presetChangedSeq]);
 
   // Fetch crash history when entering error state
   useEffect(() => {
@@ -92,9 +107,9 @@ export function useModelPanelState() {
       setCrashHistory([]);
       return;
     }
-    fetchJson<{ crashHistory?: CrashRecord[] }>("/api/llama/status")
+    fetchJsonValidated("/api/llama/status", LlamaStatusSchema)
       .then((data) => {
-        if (data?.crashHistory) setCrashHistory(data.crashHistory);
+        if (data?.crashHistory) setCrashHistory(data.crashHistory as CrashRecord[]);
       })
       .catch(() => {});
   }, [llamaStatus]);
@@ -110,17 +125,17 @@ export function useModelPanelState() {
       providers.map(async (provider) => {
         try {
           if (provider === "Synthetic") {
-            const data = await fetchJson<SyntheticStatusData>("/api/synthetic/status");
+            const data = await fetchJsonValidated("/api/synthetic/status", SyntheticStatusSchema);
             if (data) {
-              results[provider] = data;
-              setSyntheticStatus(data);
+              results[provider] = data as SyntheticStatusData;
+              setSyntheticStatus(data as SyntheticStatusData);
             } else {
               results[provider] = { connected: false, error: "Unreachable" };
             }
           } else {
-            const data = await fetchJson<ProviderStatus>(`/api/synthetic/provider-status/${encodeURIComponent(provider)}`);
+            const data = await fetchJsonValidated(`/api/synthetic/provider-status/${encodeURIComponent(provider)}`, ProviderStatusSchema);
             if (data) {
-              results[provider] = data;
+              results[provider] = data as ProviderStatus;
             } else {
               results[provider] = { connected: false, error: "Unreachable" };
             }
@@ -141,7 +156,7 @@ export function useModelPanelState() {
     await Promise.all(
       pricedProviders.map(async (provider) => {
         try {
-          const data = await fetchJson<{ spent: number; budget: number; inputTokens: number; outputTokens: number }>(`/api/synthetic/usage/${encodeURIComponent(provider)}`);
+          const data = await fetchJsonValidated(`/api/synthetic/usage/${encodeURIComponent(provider)}`, ProviderUsageSchema);
           if (data) usageResults[provider] = data;
         } catch { /* ignore */ }
       }),
@@ -164,7 +179,7 @@ export function useModelPanelState() {
         presets.filter((p) => p.remote && p.pricing).map((p) => p.provider).filter(Boolean),
       )] as string[];
       for (const provider of pricedProviders) {
-        fetchJson<{ spent: number; budget: number; inputTokens: number; outputTokens: number }>(`/api/synthetic/usage/${encodeURIComponent(provider)}`)
+        fetchJsonValidated(`/api/synthetic/usage/${encodeURIComponent(provider)}`, ProviderUsageSchema)
           .then((data) => {
             if (data) setProviderUsage((s) => ({ ...s, [provider]: data }));
           })
@@ -207,9 +222,9 @@ export function useModelPanelState() {
           method: "POST",
           body: JSON.stringify({ presetId }),
         });
-        const data = await fetchJson<LlamaConfig>("/api/llama/config");
+        const data = await fetchJsonValidated("/api/llama/config", LlamaConfigSchema);
         if (data) {
-          setConfig(data);
+          setConfig(data as LlamaConfig);
           setActivePresetId(data.activePresetId);
         }
       } catch (e) {
@@ -236,7 +251,7 @@ export function useModelPanelState() {
 
   // Load persisted latest speeds on mount
   useEffect(() => {
-    fetchJson<Record<string, number>>("/api/llama/speed-tests/latest")
+    fetchJsonValidated("/api/llama/speed-tests/latest", SpeedTestLatestSchema)
       .then((data) => setMeasuredSpeeds(data ?? {}))
       .catch(() => {});
   }, []);
