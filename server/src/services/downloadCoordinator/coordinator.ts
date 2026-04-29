@@ -22,6 +22,7 @@ import type {
   TransportHandle,
 } from "./transport/easydl.js";
 import { ProgressThrottler } from "./progressThrottler.js";
+import { runOrphanCleanup } from "./orphanCleanup.js";
 import { evaluateMembersForCompletion } from "./groups.js";
 
 const log = createLogger("downloadCoordinator");
@@ -120,6 +121,10 @@ export interface CoordinatorOptions {
    * Production callers omit this; the real EasyDl constructor is used.
    */
   easydlFactory?: (url: string, destPath: string, opts: unknown) => EasyDLLike;
+  /** Skip startup orphan-file GC. Tests with hermetic tmp dirs use this so
+   *  the cleanup pass doesn't touch fixtures. Production paths leave it
+   *  unset so cleanup runs once per process. */
+  skipOrphanCleanup?: boolean;
 }
 
 const defaultPersistence: CoordinatorPersistence = {
@@ -171,6 +176,19 @@ export class DownloadCoordinator extends EventEmitter {
         : resolve(process.env.HOME ?? "/tmp", "Downloads"));
     this.easydlFactory = opts.easydlFactory;
     this._loadFromDisk();
+
+    // GC orphan .part / chunk files left over from previous runs (e.g. process
+    // killed mid-download). Live entries are protected via knownPaths; files
+    // newer than 5 minutes are also skipped to avoid racing in-flight work.
+    if (!opts.skipOrphanCleanup) {
+      const knownPaths = new Set<string>();
+      for (const e of this.downloads.values()) {
+        if (e.status === "downloading" || e.status === "paused" || e.status === "queued") {
+          knownPaths.add(e.destPath);
+        }
+      }
+      runOrphanCleanup({ root: this.downloadDir, knownPaths });
+    }
   }
 
   // -------------------------------------------------------------------------
