@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "bun:test";
+import { describe, it, expect } from "bun:test";
 import { DownloadCoordinator } from "../../../services/downloadCoordinator/coordinator.js";
 import type { DownloadEntry } from "../../../services/downloadCoordinator/types.js";
 
