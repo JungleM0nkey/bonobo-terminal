@@ -2,21 +2,25 @@
  * deviantartDispatch — Pure download logic for DeviantArt, dispatched by download_media.
  *
  * dispatchDeviantart(url, options, ctx) is the callable entry point.
+ *
+ * Live progress is parsed via {@link parseGalleryDlLine} and streamed into
+ * the DownloadCoordinator using the external-source API. Each saved file is
+ * registered as an external entry inside a DownloadGroup so the Downloads
+ * tab can show the batch as a single unit.
  */
 import { runAsUser } from "../../services/tools/runAsUser.js";
 import { getErrorMessage } from "../../utils/errorMessage.js";
 import { createLogger } from "../../utils/logger.js";
-import { downloadManager } from "../../services/downloadManager.js";
-import { mkdirSync, statSync, readdirSync } from "fs";
+import { downloadCoordinator } from "../../services/downloadCoordinator/index.js";
+import { parseGalleryDlLine } from "../../services/downloadCoordinator/parsers/galleryDlProgress.js";
+import type { DownloadGroup } from "../../services/downloadCoordinator/types.js";
+import { mkdirSync, statSync } from "fs";
 import { DOWNLOADS_DIR } from "../../config/paths.js";
 import { join } from "path";
 
 const log = createLogger("da-download");
 
 const DA_DIR = join(DOWNLOADS_DIR, "deviantart");
-
-/** Image/media extensions to register in DownloadManager */
-const MEDIA_EXT = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "tiff", "mp4", "webm"]);
 
 export interface DeviantartDispatchContext {
   convId: string;
@@ -69,12 +73,6 @@ export async function dispatchDeviantart(
     );
   }
 
-  // ── Snapshot existing files to detect new downloads ──
-  const beforeFiles = new Set<string>();
-  try {
-    for (const f of readdirSync(DA_DIR)) beforeFiles.add(f);
-  } catch { /* empty dir */ }
-
   // ── Build command ──
   // Shell-escape the URL by single-quoting it (replace internal ' with '"'"')
   const safeUrl = "'" + url.replace(/'/g, "'\"'\"'") + "'";
@@ -93,69 +91,110 @@ export async function dispatchDeviantart(
   ctx.onProgress?.("Starting DeviantArt download...");
   log.info(`Downloading from ${url}${limit > 0 ? ` (limit: ${limit})` : ""}`);
 
-  // ── Execute gallery-dl with progress reporting ──
+  // ── Execute gallery-dl with live coordinator updates ──
+  // Group is created lazily on first fileSaved so a "no new artwork" run
+  // doesn't leave behind an empty group that would confuse _evaluateGroup.
+  //
+  // IMPORTANT: members register in "downloading" state and are marked
+  // complete in a sweep AFTER the runAsUser loop returns. We can't mark
+  // them complete inline because gallery-dl saves files sequentially:
+  // marking member 1 complete while no other members exist would transition
+  // the group to "complete" via _evaluateGroup, and the very next
+  // registerExternal would throw ("group not accepting new members").
+  // The members + sizes are queued here and drained below.
+  let group: DownloadGroup | null = null;
   let lastProgressAt = 0;
   const THROTTLE_MS = 1000;
   let fileCount = 0;
+  const newFilenames: string[] = [];
+  const pendingCompletions: Array<{ id: string; size: number }> = [];
 
   const result = await runAsUser(cmd, {
     cwd: DA_DIR,
     timeout: 600_000, // 10 minutes — large galleries can be slow
     onStdout: (line) => {
-      const status = parseGalleryDlProgress(line);
-      if (status) {
-        if (status.type === "file") fileCount++;
-        if (ctx.onProgress) {
-          const now = Date.now();
-          if (now - lastProgressAt >= THROTTLE_MS) {
-            lastProgressAt = now;
-            const prefix = fileCount > 0 ? `[${fileCount}] ` : "";
-            ctx.onProgress(`${prefix}${status.text}`);
+      const ev = parseGalleryDlLine(line);
+      if (!ev) return;
+
+      if (ev.kind === "fileSaved") {
+        const filename = ev.path.split("/").pop() ?? "file";
+        try {
+          const stats = statSync(ev.path);
+          if (!group) {
+            group = downloadCoordinator.createGroup({
+              kind: "yt-dlp-playlist",
+              meta: { url, source: "gallery-dl", primaryFilename: filename },
+            });
           }
+          const entry = downloadCoordinator.registerExternal({
+            url,
+            filename,
+            destPath: ev.path,
+            source: "gallery-dl",
+            groupId: group.id,
+          });
+          pendingCompletions.push({ id: entry.id, size: stats.size });
+          fileCount++;
+          newFilenames.push(filename);
+          if (ctx.onProgress) {
+            const now = Date.now();
+            if (now - lastProgressAt >= THROTTLE_MS) {
+              lastProgressAt = now;
+              ctx.onProgress(`[${fileCount}] Saved ${filename}`);
+            }
+          }
+        } catch (err) {
+          log.warn(`Failed to register ${filename}: ${getErrorMessage(err)}`);
+        }
+        return;
+      }
+
+      if (ev.kind === "info" && ctx.onProgress) {
+        const now = Date.now();
+        if (now - lastProgressAt >= THROTTLE_MS) {
+          lastProgressAt = now;
+          ctx.onProgress(ev.message);
         }
       }
     },
   });
 
-  // ── Register new files with DownloadManager ──
-  const newFiles: string[] = [];
-  try {
-    for (const f of readdirSync(DA_DIR)) {
-      if (!beforeFiles.has(f)) {
-        const ext = f.split(".").pop()?.toLowerCase() ?? "";
-        if (MEDIA_EXT.has(ext)) {
-          newFiles.push(f);
-          const filePath = join(DA_DIR, f);
-          try {
-            const size = statSync(filePath).size;
-            downloadManager.registerCompleted({
-              url,
-              filename: f,
-              destPath: filePath,
-              totalBytes: size,
-              source: "gallery-dl",
-            });
-          } catch (err) {
-            log.warn(`Failed to register ${f}: ${err}`);
-          }
-        }
-      }
+  // Drain pending completions. With no post-processor registered, the last
+  // markExternalComplete call drives _evaluateGroup → group:complete in one
+  // shot once every member is complete.
+  if (result.exitCode === 0) {
+    for (const pending of pendingCompletions) {
+      downloadCoordinator.markExternalComplete(pending.id, { totalBytes: pending.size });
     }
-  } catch (err) {
-    log.warn(`Failed to scan download dir: ${getErrorMessage(err)}`);
   }
 
   // ── Build result string ──
   if (result.exitCode === 0) {
-    if (newFiles.length === 0 && fileCount === 0) {
+    if (newFilenames.length === 0) {
+      // No fileSaved events fired — nothing to track. The lazy-group strategy
+      // means there's no empty group to clean up either.
       return `No new artwork downloaded from ${url} — files may already exist in ${DA_DIR}`;
     }
-    const summary = newFiles.length > 0
-      ? `Downloaded ${newFiles.length} file${newFiles.length === 1 ? "" : "s"} to ${DA_DIR}`
-      : `Processed ${fileCount} file${fileCount === 1 ? "" : "s"} — ${DA_DIR}`;
-    const listing = newFiles.slice(0, 20).map((f) => `  - ${f}`).join("\n");
-    const more = newFiles.length > 20 ? `\n  ... and ${newFiles.length - 20} more` : "";
+    // markExternalComplete(...) on each member already drives the group state
+    // machine: with no post-processor, _evaluateGroup transitions
+    // downloading → complete immediately once the last member is marked done,
+    // which is exactly what happens above.
+    const summary =
+      `Downloaded ${newFilenames.length} file${newFilenames.length === 1 ? "" : "s"} to ${DA_DIR}`;
+    const listing = newFilenames.slice(0, 20).map((f) => `  - ${f}`).join("\n");
+    const more =
+      newFilenames.length > 20 ? `\n  ... and ${newFilenames.length - 20} more` : "";
     return `${summary}\n${listing}${more}`;
+  }
+
+  // Non-zero exit — fail the group so any partial members get rolled into
+  // a single group:error on the SSE feed.
+  if (group !== null) {
+    try {
+      await downloadCoordinator.cancelGroup((group as DownloadGroup).id);
+    } catch (err) {
+      log.warn(`cancelGroup after gallery-dl failure threw: ${getErrorMessage(err)}`);
+    }
   }
 
   // Extract meaningful error lines
@@ -167,30 +206,4 @@ export async function dispatchDeviantart(
     .join("\n");
 
   return `gallery-dl failed (exit ${result.exitCode}): ${errorLines || output.slice(0, 500)}`;
-}
-
-/**
- * Parse gallery-dl stdout into progress information.
- *
- * In a real (non-simulate) run, gallery-dl outputs:
- *   /home/user/Downloads/deviantart/filename.png   (saved file path)
- *   [deviantart][info] Requesting ...              (info messages)
- *   [download][info] Writing ...                   (write status)
- */
-function parseGalleryDlProgress(
-  line: string,
-): { type: "file" | "info"; text: string } | null {
-  // Actual file download path (absolute path output from gallery-dl)
-  if (line.startsWith("/") && !line.startsWith("[")) {
-    const filename = line.split("/").pop()?.trim();
-    if (filename) return { type: "file", text: `Saved ${filename}` };
-  }
-
-  // Info/warning messages from gallery-dl
-  const infoMatch = line.match(/\[[\w.-]+\]\[(?:info|warning)\]\s*(.+)/);
-  if (infoMatch) {
-    return { type: "info", text: infoMatch[1] };
-  }
-
-  return null;
 }
