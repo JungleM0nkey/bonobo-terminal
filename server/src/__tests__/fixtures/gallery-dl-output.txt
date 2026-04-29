@@ -1,0 +1,16 @@
+# Synthetic gallery-dl output fixture (Task 13). Modeled on real
+# gallery-dl output patterns; not from a live run.
+[deviantart][info] Requesting https://www.deviantart.com/artist/gallery
+[deviantart][info] Requesting https://www.deviantart.com/artist/gallery?offset=24
+/home/user/Downloads/deviantart/title_by_artist.png
+/home/user/Downloads/deviantart/another_artwork.jpg
+[download][info] Writing /home/user/Downloads/deviantart/third_piece.gif
+/home/user/Downloads/deviantart/third_piece.gif
+/home/user/Downloads/deviantart/fourth_piece.png
+[deviantart][info] Requesting https://www.deviantart.com/artist/gallery?offset=48
+/home/user/Downloads/deviantart/fifth_piece.jpg
+[deviantart][warning] HTTP 429: too many requests
+[deviantart][error] Authentication failed
+[deviantart]
+[deviantart][info]
+random unrelated noise
