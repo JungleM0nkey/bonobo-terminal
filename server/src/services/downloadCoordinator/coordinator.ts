@@ -139,6 +139,10 @@ export class DownloadCoordinator extends EventEmitter {
   private throttlers = new Map<string, ProgressThrottler>();
   // Extra headers for resume (need to reconstruct the transport)
   private extraHeaders = new Map<string, Record<string, string>>();
+  // Per-entry progress throttlers for externally-driven entries
+  // (yt-dlp / gallery-dl). Kept separate from `throttlers` so the lifecycles
+  // don't collide with managed-transport bookkeeping.
+  private externalThrottlers = new Map<string, { throttler: ProgressThrottler; firstProgress: boolean }>();
 
   // NOTE: groups + postProcessors are NOT persisted across restarts.
   // On restart, member entries reload as status="error" ("Server restarted")
@@ -328,6 +332,7 @@ export class DownloadCoordinator extends EventEmitter {
       this.handles.delete(id);
     }
     this.throttlers.delete(id);
+    this.externalThrottlers.delete(id);
 
     const entry = this.downloads.get(id)!;
     const owningGroupId = entry.groupId;
@@ -357,6 +362,7 @@ export class DownloadCoordinator extends EventEmitter {
         this.handles.delete(id);
       }
       this.throttlers.delete(id);
+      this.externalThrottlers.delete(id);
       const entry = this.downloads.get(id);
       if (entry) this._cleanupChunks(entry.destPath);
       this.downloads.delete(id);
@@ -422,10 +428,22 @@ export class DownloadCoordinator extends EventEmitter {
   }
 
   // -------------------------------------------------------------------------
-  // External downloads — NOT implemented (Task 14+)
+  // External downloads (Task 14) — entries driven by an external process
+  // (yt-dlp, gallery-dl, ...) where progress is parsed from stdout instead
+  // of being emitted by a managed transport.
+  //
+  // Persistence policy: we _persist() only on terminal transitions
+  // (registerExternal / markExternalComplete / markExternalError) so a chatty
+  // progress stream doesn't thrash the JSON file. The transient `downloaded`
+  // / `speed` / `percent` fields are intentionally non-durable.
   // -------------------------------------------------------------------------
 
-  registerExternal(_opts: {
+  /**
+   * Track an externally-driven download. The returned entry starts in
+   * "downloading" state — callers that have already finished the file should
+   * use {@link registerCompleted} instead.
+   */
+  registerExternal(opts: {
     url: string;
     filename: string;
     destPath: string;
@@ -433,30 +451,146 @@ export class DownloadCoordinator extends EventEmitter {
     groupId?: string;
     meta?: Record<string, unknown>;
   }): DownloadEntry {
-    throw new Error(
-      "registerExternal: not implemented (Task 14+)",
-    );
+    // Validate group membership BEFORE we mutate any maps.
+    if (opts.groupId) {
+      const group = this.groups.get(opts.groupId);
+      if (!group) {
+        throw new Error(`Unknown group: ${opts.groupId}`);
+      }
+      if (group.status !== "downloading") {
+        throw new Error(
+          `Group ${opts.groupId} is not accepting new members (status: ${group.status})`,
+        );
+      }
+    }
+
+    const id = crypto.randomUUID();
+    const entry: DownloadEntry = {
+      id,
+      groupId: opts.groupId ?? null,
+      source: opts.source ?? "yt-dlp",
+      url: opts.url,
+      filename: opts.filename,
+      destPath: opts.destPath,
+      status: "downloading",
+      downloaded: 0,
+      total: 0,
+      speed: 0,
+      percent: 0,
+      startedAt: Date.now(),
+      ...(opts.meta ? { meta: opts.meta } : {}),
+    };
+
+    this.downloads.set(id, entry);
+
+    if (opts.groupId) {
+      const group = this.groups.get(opts.groupId)!;
+      group.memberIds.push(id);
+      this._persist();
+      this.emit("update", id, entry);
+      this.emit("group:update", group.id, group);
+    } else {
+      this._persist();
+      this.emit("update", id, entry);
+    }
+
+    return entry;
   }
 
+  /**
+   * Update an external entry's progress fields. Silent no-op when `id` is
+   * unknown — by the time a parser line lands, the entry may already have
+   * been cancelled, and the caller has no easy way to know.
+   *
+   * Throttled per-entry to roughly one emit every {@link PROGRESS_THROTTLE_MS},
+   * with the first call always firing so subscribers see progress immediately.
+   * Does NOT trigger group evaluation; only {@link markExternalComplete}
+   * advances the group state machine.
+   */
   reportExternalProgress(
-    _id: string,
-    _p: { downloaded: number; total: number; speed: number; percent: number },
+    id: string,
+    p: { downloaded: number; total: number; speed: number; percent: number },
   ): void {
-    throw new Error(
-      "reportExternalProgress: not implemented (Task 14+)",
-    );
+    const entry = this.downloads.get(id);
+    if (!entry) return;
+
+    entry.downloaded = p.downloaded;
+    entry.total = p.total;
+    entry.speed = p.speed;
+    entry.percent = p.percent;
+    entry.status = "downloading";
+
+    let bookkeeping = this.externalThrottlers.get(id);
+    if (!bookkeeping) {
+      bookkeeping = {
+        throttler: new ProgressThrottler(PROGRESS_THROTTLE_MS),
+        firstProgress: true,
+      };
+      this.externalThrottlers.set(id, bookkeeping);
+    }
+
+    const ticked = bookkeeping.throttler.shouldReport();
+    if (bookkeeping.firstProgress || ticked) {
+      bookkeeping.firstProgress = false;
+      this.emit("update", id, entry);
+    } else {
+      bookkeeping.firstProgress = false;
+    }
+    // Note: no _persist() here — see "Persistence policy" comment above.
   }
 
-  markExternalComplete(_id: string, _opts?: { totalBytes?: number }): void {
-    throw new Error(
-      "markExternalComplete: not implemented (Task 14+)",
-    );
+  /**
+   * Mark an external entry complete. If `opts.totalBytes` is supplied AND it
+   * exceeds the entry's current total (which can happen when the parser only
+   * ever saw 0% or the file size wasn't visible mid-stream), both `total`
+   * and `downloaded` are reset to the authoritative byte count. Otherwise
+   * `downloaded` snaps to `total` so the progress bar lands at 100%.
+   *
+   * Triggers group evaluation if this entry belongs to one.
+   */
+  markExternalComplete(id: string, opts?: { totalBytes?: number }): void {
+    const entry = this.downloads.get(id);
+    if (!entry) return;
+
+    entry.status = "complete";
+    entry.percent = 100;
+    entry.speed = 0;
+    if (opts?.totalBytes !== undefined && opts.totalBytes > entry.total) {
+      entry.total = opts.totalBytes;
+      entry.downloaded = opts.totalBytes;
+    } else {
+      entry.downloaded = entry.total;
+    }
+
+    this.externalThrottlers.delete(id);
+    this._persist();
+    this.emit("update", id, entry);
+
+    if (entry.groupId) {
+      void this._evaluateGroup(entry.groupId);
+    }
   }
 
-  markExternalError(_id: string, _error: string): void {
-    throw new Error(
-      "markExternalError: not implemented (Task 14+)",
-    );
+  /**
+   * Mark an external entry as errored. Cleans up the throttler bookkeeping
+   * and (if the entry belongs to a group) fails the group via the existing
+   * private helper.
+   */
+  markExternalError(id: string, error: string): void {
+    const entry = this.downloads.get(id);
+    if (!entry) return;
+
+    entry.status = "error";
+    entry.error = error;
+    entry.speed = 0;
+
+    this.externalThrottlers.delete(id);
+    this._persist();
+    this.emit("update", id, entry);
+
+    if (entry.groupId) {
+      this._failGroup(entry.groupId, `Member ${id} failed: ${error}`);
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -793,6 +927,7 @@ export class DownloadCoordinator extends EventEmitter {
     }
     this.handles.clear();
     this.throttlers.clear();
+    this.externalThrottlers.clear();
     this.extraHeaders.clear();
     this.downloads.clear();
     this.groups.clear();
