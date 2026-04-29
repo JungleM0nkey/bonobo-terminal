@@ -644,6 +644,44 @@ export class DownloadCoordinator extends EventEmitter {
     return true;
   }
 
+  /**
+   * Pause every member of a group. Per-member `update` events fire as each
+   * member transitions to `"paused"`. The group itself stays in
+   * `"downloading"` — pause is a member-level concern, not a group-state
+   * transition.
+   *
+   * Returns false if the groupId is unknown or the group is already terminal.
+   */
+  pauseGroup(groupId: string): boolean {
+    const group = this.groups.get(groupId);
+    if (!group) return false;
+    if (group.status === "complete" || group.status === "error") {
+      return false;
+    }
+    for (const memberId of [...group.memberIds]) {
+      this.pauseDownload(memberId);
+    }
+    return true;
+  }
+
+  /**
+   * Resume every paused member of a group. Mirror of pauseGroup — group
+   * status is unchanged; per-member `update` events drive the state.
+   *
+   * Returns false if the groupId is unknown or the group is already terminal.
+   */
+  resumeGroup(groupId: string): boolean {
+    const group = this.groups.get(groupId);
+    if (!group) return false;
+    if (group.status === "complete" || group.status === "error") {
+      return false;
+    }
+    for (const memberId of [...group.memberIds]) {
+      this.resumeDownload(memberId);
+    }
+    return true;
+  }
+
   // -------------------------------------------------------------------------
   // Group state machine — private
   // -------------------------------------------------------------------------

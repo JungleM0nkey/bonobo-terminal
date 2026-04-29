@@ -521,3 +521,68 @@ describe("DownloadCoordinator groups — post-processor race conditions", () => 
     expect(coord.getGroup(group.id)?.status).toBe("error");
   });
 });
+
+describe("DownloadCoordinator groups — pauseGroup / resumeGroup", () => {
+  it("pauseGroup pauses every member; group stays in downloading", async () => {
+    const { coord, fakes } = makeCoordinator();
+    const group = coord.createGroup({ kind: "hf-model" });
+
+    const e1 = await coord.startManagedDownload({
+      url: "https://example.com/a.bin",
+      groupId: group.id,
+    });
+    const e2 = await coord.startManagedDownload({
+      url: "https://example.com/b.bin",
+      groupId: group.id,
+    });
+    // Drive each member into "downloading" (transport sends metadata).
+    fakes[0]!.emit("metadata", { size: 100, savedFilePath: e1.destPath });
+    fakes[1]!.emit("metadata", { size: 100, savedFilePath: e2.destPath });
+
+    const result = coord.pauseGroup(group.id);
+    expect(result).toBe(true);
+    expect(coord.getDownload(e1.id)?.status).toBe("paused");
+    expect(coord.getDownload(e2.id)?.status).toBe("paused");
+    // Group itself is not a paused state — pause is a per-member concern.
+    expect(coord.getGroup(group.id)?.status).toBe("downloading");
+  });
+
+  it("resumeGroup resumes every paused member", async () => {
+    const { coord, fakes } = makeCoordinator();
+    const group = coord.createGroup({ kind: "hf-model" });
+
+    const e1 = await coord.startManagedDownload({
+      url: "https://example.com/a.bin",
+      groupId: group.id,
+    });
+    fakes[0]!.emit("metadata", { size: 100, savedFilePath: e1.destPath });
+    coord.pauseGroup(group.id);
+    expect(coord.getDownload(e1.id)?.status).toBe("paused");
+
+    const result = coord.resumeGroup(group.id);
+    expect(result).toBe(true);
+    // resumeDownload flips the entry to "queued" and restarts the transport.
+    expect(coord.getDownload(e1.id)?.status).toBe("queued");
+  });
+
+  it("pauseGroup / resumeGroup return false on unknown groupId", () => {
+    const { coord } = makeCoordinator();
+    expect(coord.pauseGroup("ghost-group")).toBe(false);
+    expect(coord.resumeGroup("ghost-group")).toBe(false);
+  });
+
+  it("pauseGroup / resumeGroup return false when group is terminal", async () => {
+    const { coord, fakes } = makeCoordinator();
+    const group = coord.createGroup({ kind: "hf-model" });
+    const e1 = await coord.startManagedDownload({
+      url: "https://example.com/a.bin",
+      groupId: group.id,
+    });
+    completeMember(fakes[0]!, e1);
+    await new Promise((r) => setImmediate(r));
+
+    expect(coord.getGroup(group.id)?.status).toBe("complete");
+    expect(coord.pauseGroup(group.id)).toBe(false);
+    expect(coord.resumeGroup(group.id)).toBe(false);
+  });
+});
