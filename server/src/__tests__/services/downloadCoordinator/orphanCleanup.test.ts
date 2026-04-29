@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync, statSync, utimesSync, existsSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync, statSync, utimesSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runOrphanCleanup } from "../../../services/downloadCoordinator/orphanCleanup.js";
@@ -94,6 +94,18 @@ describe("runOrphanCleanup", () => {
     const result = runOrphanCleanup({ root, knownPaths: new Set() });
     expect(result.deleted).toEqual([]);
     expect(existsSync(unrelated)).toBe(true);
+  });
+
+  it("skips directories whose basename matches the chunk regex", () => {
+    // Real-world example: a release like `wt_launcher_linux_1.0.3.40` ends
+    // in `.40` and would otherwise be a unlink target.
+    const versionDir = join(root, "release_1.0.3.40");
+    mkdirSync(versionDir);
+    age(versionDir, SIX_MIN);
+
+    const result = runOrphanCleanup({ root, knownPaths: new Set() });
+    expect(result.deleted).toEqual([]);
+    expect(existsSync(versionDir)).toBe(true);
   });
 
   it("respects the injected `now` clock for tests", () => {

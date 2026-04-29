@@ -85,14 +85,23 @@ export function runOrphanCleanup(opts: OrphanCleanupOptions): OrphanCleanupResul
     }
 
     // Age guard: skip files that may belong to an in-flight download whose
-    // entry hasn't been persisted yet.
+    // entry hasn't been persisted yet. Also skip directories — a release
+    // dir like `wt_launcher_linux_1.0.3.40` matches the chunk regex on its
+    // basename but obviously must not be unlinked.
     const fullPath = join(root, name);
     let mtimeMs: number;
+    let isFile: boolean;
     try {
-      mtimeMs = statSync(fullPath).mtimeMs;
+      const st = statSync(fullPath);
+      if (!st.isFile()) {
+        continue;
+      }
+      mtimeMs = st.mtimeMs;
+      isFile = true;
     } catch {
       continue;
     }
+    if (!isFile) continue;
     if (now() - mtimeMs < MIN_AGE_MS) {
       preserved++;
       continue;
