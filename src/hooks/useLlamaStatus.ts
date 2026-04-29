@@ -28,6 +28,12 @@ function readWithTimeout(
 export function useLlamaStatus(authToken: string | null) {
   const prevStatusRef = useRef<LlamaStatus>("stopped");
   const prevPresetRef = useRef<string | null>(null);
+  // The first SSE snapshot delivers the *current* active preset, not a
+  // change. Without this flag we'd bump `presetChangedSeq` on every fresh
+  // mount (and on each StrictMode double-fire) just because prevPresetRef
+  // started null — forcing every store subscriber to refetch at boot for
+  // no reason.
+  const presetInitializedRef = useRef(false);
   const setLlamaStatus = useUIStore((s) => s.setLlamaStatus);
 
   useEffect(() => {
@@ -68,10 +74,17 @@ export function useLlamaStatus(authToken: string | null) {
                       const errMsg = payload.error ?? "unknown error";
                       useUIStore.getState().showToast(`Model crashed: ${errMsg}`);
                     }
-                    // Detect preset changes from other clients or backend-initiated swaps
+                    // Detect preset changes from other clients or backend-
+                    // initiated swaps. Skip the very first snapshot — it's
+                    // the initial state, not a change. Subsequent diffs
+                    // (real swaps, reconnects after a backend-side preset
+                    // change) still bump the signal counter normally.
                     if (payload.activePresetId && payload.activePresetId !== prevPresetRef.current) {
                       prevPresetRef.current = payload.activePresetId;
-                      useUIStore.getState().signalPresetChanged();
+                      if (presetInitializedRef.current) {
+                        useUIStore.getState().signalPresetChanged();
+                      }
+                      presetInitializedRef.current = true;
                     }
                     prevStatusRef.current = newStatus;
                   } catch (e) {
