@@ -55,6 +55,11 @@ export const RISK_TIERS: Record<string, RiskTier> = {
   call_tool: "execute",
   exec_tool_chain: "execute",
   analyze_image: "read",
+  // Install pipeline tools
+  install_model_for_hardware: "write",
+  pick_optimal_quant: "read",
+  auto_tune_preset: "write",
+  swap_active_model: "execute",
 };
 
 // Read-only commands that are safe to auto-approve (no approval prompt)
