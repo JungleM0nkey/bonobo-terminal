@@ -46,7 +46,7 @@ Vite proxies `/api` and `/ws` to the backend in dev.
 Tests mirror source under `server/src/__tests__/` (e.g. `services/chat/chatOrchestrator.ts` → `__tests__/services/chat/chatOrchestrator.test.ts`).
 
 **Static config** (`server/data/*.json` with JSON Schemas in `schemas/`, loaded by `server/src/config/`):
-- `model-presets.json` — `$base` inheritance + `${HOME}` interpolation
+- `model-presets.json` — local presets only (`$base` inheritance + `${HOME}` interpolation). Remote provider presets (synthetic/deepinfra/minimax) live in the `remote_models` SQLite table; the runtime list is fetched dynamically via `/api/remote-models/*` and surfaced through `getEnabledRemotePresets()` in `services/remoteModels/presetBridge.ts`.
 - `tool-definitions.json` — flat 42-tool array; entries carry `title`, `category` (10-bucket enum), `riskTier`, optional `annotations` + `deprecated`
 - `network-hosts.json`, `limits.json`, `language-map.json`, `video-models.json`, `task-patterns.json`, `preset-overrides.json`
 
@@ -54,6 +54,7 @@ Tests mirror source under `server/src/__tests__/` (e.g. `services/chat/chatOrche
 - `chat/` — orchestration pipeline, streaming, context compression, round execution
 - `llama/` — local LLM process, updater, auto-tune, HTTP client. **Always import via `services/llama/index.ts` barrel** outside the folder; deep imports are tests-only.
 - `modelPortal/` — HF Hub client, GGUF inspection, download/finalize, update checker, inventory/reconcile, one-shot migration. **Always import via `services/modelPortal.js`** (a 14-line shim that re-exports `modelPortal/index.ts`) — never reach into the focused submodules (`hf/{client,search,repo,avatar,token,failureCounter}.ts`, `gguf.ts`, `download.ts`, `presets.ts`, `inventory.ts`, `migration.ts`, `updates.ts`, `vramFit.ts`, `events.ts`, `filenames.ts`) from outside the package.
+- `modelPortal/installPipeline/` — auto-install + tune state machine (resolve → select → download → bench → tune → activate). Exposed via `installPipeline/index.ts` barrel; SSE relay via `installPipelineEvents`; SQLite store with `resumeOrphans` on boot. Backed by the `/api/install-runs/*` route and the `install_model_for_hardware` macro tool (risk-tier `destructive`).
 - `metrics/`, `tools/`, `ssh/`, `mcp/`, `agents/`, `stores/`, `skills/`, `guidance/`
 - `knowledge/` — split transport (`ports/`, `clients/`) from policy (`memory/memoryStore.ts`, `lifecycle.ts`); `memoryService.ts` is a backward-compat shim Plan 3 retires
 - root: `auth.ts`, `sessionState.ts`, `systemPrompt.ts`, `summarizerService.ts`, `localSummarizerService.ts`, `telemetryCollector.ts`
@@ -85,7 +86,9 @@ Files are grouped by domain bucket. The bucket folder is the second path segment
 | `/api/conversations` | chat/conversations.ts | conversation CRUD |
 | `/api/models` | models/catalog/models.ts | HF search/repo/inspect/installed/download |
 | `/api/downloads` | models/catalog/downloads.ts | download manager + SSE progress |
+| `/api/install-runs` | models/catalog/installRuns.ts | install pipeline list/get/SSE/cancel (auto-install + tune macro) |
 | `/api/llama` + `/api/llama/updates` | models/engine/{llama,llamaUpdate}.ts | llama-server control + ik_llama.cpp updater |
+| `/api/remote-models` | models/remote/remoteModels.ts | remote model catalog (SQLite-backed source of truth for synthetic/deepinfra/minimax presets) |
 | `/api/synthetic` | models/remote/synthetic.ts | remote API status/quota |
 | `/api/agents` | models/agents/agents.ts | sub-agent model config |
 | `/api/huggingface`, `/api/hf-presets` | models/_deprecated/{huggingface,hfPresets}.ts | 308 redirect shims, slated for removal next deploy |
@@ -138,6 +141,7 @@ Two injection modes (`preset.nativeToolCalling`): **Native** (OpenAI tools API, 
 | SSH | `\bssh\b`, `\bscp\b`, remote host, deploy to/on | ssh_connect, ssh_run, ssh_script, ssh_read/write_file, ssh_tunnel, ssh_list/disconnect |
 | Browser | click/form/navigate | browse_web |
 | Knowledge | knowledge/document/uploaded | search_knowledge |
+| Model install | install/download/tune/swap/activate + model/gguf/llama/qwen/etc., or `<family>\d` | install_model_for_hardware, swap_active_model, auto_tune_preset, pick_optimal_quant (last 2 cap-droppable but recoverable via `find_tool`) |
 | Sub-agent (cond) | image/photo/screenshot (when `!preset.vision`) | analyze_image |
 
 **Discoverable** (via `find_tool`/`call_tool`, `DISCOVERABLE_TOOL_NAMES` in `toolRouter.ts`): `generate_video`, `download_media`, `download_file`, `get_system_info`, `check_llama_updates`, `generate_network_diagram`.
@@ -154,7 +158,7 @@ JSON↔runtime tier parity is asserted at startup (`assertNoToolTierDrift()`); d
 
 ### Tool safety guardrails (`config/limits.ts`)
 
-- **`run_code`** dispatches via `services/sandbox/dispatcher.ts → executeWithFallback()`. Default = SmolVM libkrun microVM (probe checks binary on PATH + `~/.local/share/smolvm/agent-rootfs`); auto-falls-back to bwrap, and **transparently retries through bwrap** mid-call on `SandboxSetupError`. Pin with `SANDBOX_BACKEND=auto|smolvm|bwrap` env or `limits.json.sandboxBackend` (env wins). Pre-pull OCI images: `bun run sandbox:warmup-images`. **Known divergence:** SmolVM mounts cwd ro WITHOUT bwrap's per-file `.env`/`.auth-token` overlay masks (virtiofs is dir-only). Mitigated by no-network default + chat visibility. Result JSON includes `backend_used` + `backend_fallback_reason`. Operator docs: `docs/sandbox-smolvm.md`.
+- **`run_code`** dispatches via `services/sandbox/dispatcher.ts → executeWithFallback()`. Default = SmolVM libkrun microVM (probe checks binary on PATH + `~/.local/share/smolvm/agent-rootfs`); auto-falls-back to bwrap, and **transparently retries through bwrap** mid-call on `SandboxSetupError`. Pin with `SANDBOX_BACKEND=auto|smolvm|bwrap` env or `limits.json.sandboxBackend` (env wins). Pre-pull OCI images: `bun run sandbox:warmup-images`. **Known divergence:** SmolVM mounts cwd ro WITHOUT bwrap's per-file `.env`/`.auth-token` overlay masks (virtiofs is dir-only). Mitigated by no-network default + chat visibility. Result JSON includes `backend_used` + `backend_fallback_reason`. Operator docs: `docs/reference/sandbox-smolvm.md`.
 - **`exec_command` / `exec_script` / `routes/projects/projects.ts` script-runner** route through `runShell()` (`services/tools/runAsUser.ts`). With bwrap available: `exec_profile` sandbox (tmpfs `$HOME` + ro `~/.gitconfig`/`~/.bun`/`~/.config/bun`; rw-bind cwd; mask `.env*`/`.auth-token` in cwd; `--unshare-user/pid/ipc/uts`; network on; `--cap-drop ALL`). Cgroup limits via `systemd-run` — prefers `--user --scope` (no polkit prompt; requires `loginctl enable-linger` or active login), falls back to system-mode `--scope` (polkit-gated): MemoryHigh=1GiB, CPUQuota=200%, TasksMax=256 (`EXEC_PROFILE_DEFAULTS` in `config/sandboxPolicy.ts`). **Sudo bypasses the sandbox** (cap-drop incompat) and stays unconfined under approval.
 - `exec_command`: 5min timeout; sudo password prompt with 10min TTL cache.
 - `exec_script`: 2min default / 10min max, `set -euo pipefail`, no sudo. Use for multi-step ops with single approval.
@@ -230,7 +234,7 @@ Lives in `http://192.168.20.2:3032/m0nkey/bonobo-ui` (Gitea). No workspace mirro
 
 **Theming contract**: library owns `html, body` base rules and all theme tokens (`src/theme/tokens.css`). `BonoboProvider` only flips `data-theme` and `.light`/`.dark` on `<html>`; never write `--bonobo-*` from JS. `--mantine-*` tokens were removed in 1.0.0 — use `--bonobo-*` directly.
 
-**Version floor**: `@bonobo/ui@>=1.0.0` requires `--bonobo-*` tokens (the `--mantine-*` compat layer was dropped). Older floor (`>=0.7.1` for `BonoboProvider`-only dark-mode fix — see `docs/dark-mode-regression-0.7.0.md`) is subsumed.
+**Version floor**: `@bonobo/ui@>=1.0.0` requires `--bonobo-*` tokens (the `--mantine-*` compat layer was dropped). Older floor (`>=0.7.1` for `BonoboProvider`-only dark-mode fix — see `docs/archive/dark-mode-regression-0.7.0.md`) is subsumed.
 
 **Build target**: host `src/vite.config.ts` requires `build.target = "esnext"` — MF runtime uses top-level await.
 
@@ -262,6 +266,7 @@ CLI auto-provisioning: `cliToolLayer.init()` provisions `ocli` profiles for serv
 - **SSE event types**: `tools`, `content`, `content_rollback`, `thinking`, `tool_calls`, `tool_call_delta`, `tool_result`, `tool_executing`, `usage`, `fallback`, `rate_limit`, `auth_error`, `error`, `[DONE]`. `tool_call_delta` carries the live in-flight value of an authored-content arg (`write_file`/`exec_script`/`exec_tool_chain`) so the UI can stream it.
 - **WS approval**: `requestApproval` may include `toolCall.displayName?` (the tool's `title` from `tool-definitions.json`); frontend resolves via `displayLabel(payload, tool)`, falling back to `tool.title` then `tool.name`.
 - **Chat request body** (POST `/api/chat` and `/api/chat/upload`): `message`, `conversationId`, `model?`, `history?`, `projectId?`, `planMode?: boolean`. The upload route accepts `planMode` as the FormData string `"true"`.
+- **Docs lifecycle**: Active plans live in `docs/roadmaps/`; reference guides in `docs/reference/`; research notes in `docs/research/` (append-only — supersede, don't archive). When a roadmap is finished (all phases shipped / status reads "Complete"), `git mv` it to `docs/archive/` and update cross-refs in `CLAUDE.md`, `README.md`, `CHANGELOG.md`, and sibling docs. `docs/roadmaps/` + `docs/research/` are gitignored working content; `docs/archive/`, `docs/reference/`, `docs/api/` are tracked.
 
 ## Known issues
 
