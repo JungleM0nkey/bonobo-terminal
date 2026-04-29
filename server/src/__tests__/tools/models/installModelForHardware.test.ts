@@ -29,12 +29,21 @@ mock.module("../../../services/modelPortal/installPipeline/index.js", () => ({
   getInstallRun: getMock,
   isPipelineActive: isActiveMock,
   getActiveRunId: getActiveMock,
+  // Re-exports preserved for sibling tests that share the bun:test process.
+  selectQuant: () => ({ error: "no_candidates" }),
+  listInstallRuns: () => [],
+  listActiveInstallRuns: () => [],
+  resumeOrphans: async () => undefined,
+  cancelPipeline: () => false,
+  installPipelineEvents: { on: () => undefined, off: () => undefined, emit: () => undefined },
 }));
 
-const patchMock = mock((_id: string, _delta: object) => undefined);
-mock.module("../../../services/modelPortal/installPipeline/store/installRunsDb.js", () => ({
-  patchInstallRun: patchMock,
-}));
+// NOTE: we do NOT mock installRunsDb here. The tool imports `patchInstallRun`
+// from it directly, but in this test the runId is never persisted in the
+// real DB (createInstallRun is mocked above to return "run-id-1"), so any
+// patchInstallRun call is a no-op against a non-existent row. Mocking the
+// store module would corrupt sibling pipeline tests that share the bun:test
+// process — they rely on test-seam exports like __setInstallRunsDbForTest.
 
 const registerToolMock = mock((_name: string, _fn: unknown) => undefined);
 mock.module("../../../services/tools/toolExecutor.js", () => ({
@@ -47,7 +56,6 @@ beforeEach(() => {
   getMock.mockClear();
   isActiveMock.mockClear();
   getActiveMock.mockClear();
-  patchMock.mockClear();
   registerToolMock.mockClear();
 });
 
