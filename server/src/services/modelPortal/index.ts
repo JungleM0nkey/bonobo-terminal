@@ -95,17 +95,16 @@ export {
   upsertHFPreset,
 } from "./presets.js";
 
-// Download coordinator + finalizer
+// Download orchestration
+//
+// Phase 10 / Task 10 retired the in-memory `Bundle` abstraction; HF model
+// downloads now flow through the DownloadCoordinator's group machinery.
+// Lifecycle/lookup APIs (pause/resume/cancel/getGroup/findGroupByMember)
+// live on `downloadManager` (the coordinator). Routes import them from
+// `services/downloadManager.js` directly.
 export {
   startModelDownload,
-  finalizeBundle,
   computeFileSha256,
-  getBundle,
-  findBundleByDownloadId,
-  pauseBundle,
-  resumeBundle,
-  cancelBundle,
-  type Bundle,
   type StartModelDownloadInput,
   type StartModelDownloadResult,
 } from "./download.js";

@@ -1,16 +1,21 @@
 /**
- * Download coordinator + finalizer.
+ * Download orchestration for HF model bundles.
  *
- * Owns the in-memory `bundles` Map: every concurrent download lives here
- * keyed by bundleId. The finalizer reads from the same Map (after every
- * part completes), verifies SHA256, moves files into MODELS_DIR, parses
- * the GGUF header, mints the auto-preset, and writes the installed_models
- * row. Bundles are evicted from the Map on success or failure to keep the
- * structure bounded.
+ * Phase 10 / Task 10: the legacy `Bundle` Map has been retired. HF model
+ * downloads now flow through the DownloadCoordinator's group machinery —
+ * `startModelDownload` creates an `hf-model` group, attaches each part as a
+ * managed member download, and registers a post-processor that runs after
+ * every part transitions to `complete`. The post-processor verifies SHA256,
+ * moves files into MODELS_DIR, parses the GGUF header, mints the auto-preset,
+ * and writes the installed_models row.
  *
- * Combined into one file because finalize directly reads bundle state —
- * splitting them would force a module-private accessor for one cross-section
- * Map reader and gain nothing in clarity.
+ * Lifecycle controls (`pause`/`resume`/`cancel`) and lookups
+ * (`getGroup`/`findGroupByMember`) live on the coordinator now — routes call
+ * those directly. This file keeps just the download enqueue + finalize wiring.
+ *
+ * Group state is in-memory only. Restart loses group records; member entries
+ * reload as `error("Server restarted")` per the coordinator's persistence
+ * contract. Frontends treat unknown groupIds as failed.
  */
 
 import { join, sep, dirname } from "path";
@@ -22,6 +27,11 @@ import { createHash } from "crypto";
 import type { HFPreset, InstalledModel } from "../../types/modelPortal.js";
 import { getModelsDir } from "../../config/paths.js";
 import { downloadManager } from "../downloadManager.js";
+import type {
+  DownloadEntry,
+  DownloadGroup,
+  GroupPostProcessor,
+} from "../downloadCoordinator/types.js";
 import { upsertInstalledModel, getInstalledModel as storeGet } from "../stores/modelPortalStore.js";
 
 import { modelPortalEvents } from "./events.js";
@@ -37,28 +47,48 @@ import { getRepoInfo, resolveFile } from "./hf/repo.js";
 import { parseGgufLocal } from "./gguf.js";
 import { presetIdFor, upsertHFPreset } from "./presets.js";
 
-/** In-memory tracking of in-flight bundles (not persisted — bundles are
- *  ephemeral; per-file download progress persists in downloadManager). */
-export interface Bundle {
-  bundleId: string;
+// ── Internal HF group meta shape ──────────────────────────────────────
+//
+// Stored on `DownloadGroup.meta` at create time and read back by the
+// post-processor. The cast through `unknown` is acceptable because the meta
+// is constructed and consumed inside this module — the boundary is internal.
+
+interface HfPart {
+  /** HF-side filename (may include directory components in pathological repos,
+   *  but those are sanitized at enqueue). */
+  filename: string;
+  /** Hex sha256 from the HF resolve HEAD. */
+  sha256: string;
+  /** Size in bytes from the HF resolve HEAD. */
+  size: number;
+  /** Intended destination path under `<modelsRoot>/<owner>_<repo>/<filename>`. */
+  path: string;
+  /** Basename used to match this part back to a coordinator member by entry filename. */
+  partFilename: string;
+  /** Resolved CDN URL captured at enqueue time so we don't have to
+   *  re-resolve when starting the managed download. Not persisted across
+   *  restarts (group state is in-memory only). */
+  downloadUrl: string;
+}
+
+interface HfGroupMeta extends Record<string, unknown> {
   repoId: string;
   primaryFilename: string;
   commitSha: string;
   blobSha256: string;
   sizeBytes: number;
-  downloadIds: string[];
-  parts: Array<{ filename: string; sha256: string; size: number; path: string; downloadId: string }>;
+  parts: HfPart[];
   mmprojFilename: string | null;
   splitParts: string[] | null;
-  startedAt: number;
-  status: "downloading" | "verifying" | "complete" | "error";
-  /** MODELS_DIR at the moment the bundle was enqueued. Used as the finalize-
+  /** MODELS_DIR at the moment the group was enqueued. Used as the finalize-
    *  time guard root so a `setModelsDir()` call mid-download can't invalidate
-   *  a bundle whose part paths were built against the older root. */
+   *  a group whose part paths were built against the older root. */
   modelsRoot: string;
 }
 
-const bundles = new Map<string, Bundle>();
+function readHfMeta(meta: Record<string, unknown>): HfGroupMeta {
+  return meta as HfGroupMeta;
+}
 
 export interface StartModelDownloadInput {
   repoId: string;
@@ -74,7 +104,7 @@ export interface StartModelDownloadResult {
 }
 
 /** Begin a model download. Resolves HEAD, detects split + mmproj, and
- *  enqueues all necessary file downloads through downloadManager. */
+ *  enqueues all necessary file downloads as members of an `hf-model` group. */
 export async function startModelDownload(
   input: StartModelDownloadInput,
 ): Promise<StartModelDownloadResult> {
@@ -98,12 +128,6 @@ export async function startModelDownload(
   const mmprojSibling = detectMmprojSibling(siblings);
   const mmprojPrompt = mmprojSibling != null && input.includeMmproj === undefined;
 
-  // Use crypto.randomUUID() for consistency with downloadManager and to get
-  // collision-resistant IDs (the previous Math.random slice was only ~30 bits
-  // of entropy — plenty for a handful of concurrent bundles, but worth
-  // strengthening while we're touching this path).
-  const bundleId = crypto.randomUUID();
-
   // Pre-flight: confirm the configured MODELS_DIR exists. paths.ts mkdir-p's
   // it on startup and again whenever setModelsDir() accepts a new value, so
   // this should only fail if someone removed the directory out-of-band.
@@ -123,105 +147,103 @@ export async function startModelDownload(
   // each other on delete). `repoIdToSlug` validates the repoId shape.
   const ownerSlug = repoIdToSlug(input.repoId);
 
-  const parts: Bundle["parts"] = [];
-  const downloadIds: string[] = [];
+  // Resolve every part up-front so we can validate destinations + collisions
+  // BEFORE creating the group / enqueueing any members. Failing here means we
+  // never had a group to roll back.
+  const parts: HfPart[] = [];
   const token = getHfToken();
 
-  try {
-    for (const f of filesToDownload) {
-      // Final sanity check before any filesystem/URL interpolation — resolveFile
-      // also sanitizes, but doing it here too means destPath is safe before we
-      // call join().
-      sanitizeRfilename(f);
-      const resolved = await resolveFile(input.repoId, f, commitSha);
-      // Intended final destination — finalizeBundle moves the file here after
-      // SHA verification. Namespaced by <owner>_<repo>/ subdir; mkdir-p happens
-      // inside finalizeBundle right before the move so the race between
-      // enqueue and finalize stays tight.
-      const destPath = join(modelsRoot, ownerSlug, f);
+  for (const f of filesToDownload) {
+    // Final sanity check before any filesystem/URL interpolation — resolveFile
+    // also sanitizes, but doing it here too means destPath is safe before we
+    // call join().
+    sanitizeRfilename(f);
+    const resolved = await resolveFile(input.repoId, f, commitSha);
+    // Intended final destination — the post-processor moves files here after
+    // SHA verification. Namespaced by <owner>_<repo>/ subdir; mkdir-p happens
+    // inside the post-processor right before the move so the race between
+    // enqueue and finalize stays tight.
+    const destPath = join(modelsRoot, ownerSlug, f);
 
-      // Collision guard (defense in depth): the subdir namespace should
-      // already prevent same-(owner, repo) double-installs from stomping
-      // each other, but if a stale file is sitting at destPath from a prior
-      // botched run AND no installed_models row references it, refuse to
-      // start. Legitimate re-installs of the same (repoId, filename) are
-      // allowed through — upsertInstalledModel updates the existing row.
-      if (existsSync(destPath)) {
-        const existing = storeGet(input.repoId, f);
-        if (!existing || existing.modelPath !== destPath) {
-          throw new Error(
-            `Refusing to overwrite ${destPath}: file exists and is not registered to ${input.repoId}/${f}. Remove it manually or register it before retrying.`,
-          );
-        }
-      }
-      // Auth: only send Authorization header if NOT a pre-signed CDN URL.
-      // HF's CDN (cdn-lfs.hf.co) signs URLs via query string — adding
-      // Authorization on top can 400 the request.
-      const shouldAuth = token && !resolved.downloadUrl.includes("cdn-lfs.hf.co");
-      const entry = await downloadManager.startDownload(
-        resolved.downloadUrl,
-        // Pass only the basename — downloadManager strips directory components
-        // anyway. The manager places files in its own downloadDir; Task 11
-        // moves them to MODELS_DIR after SHA verification.
-        f.includes("/") ? f.split("/").pop()! : f,
-        shouldAuth ? { extraHeaders: { Authorization: `Bearer ${token}` } } : undefined,
-      );
-      const dlId = entry.id;
-      downloadIds.push(dlId);
-      parts.push({
-        filename: f,
-        sha256: resolved.blobSha256,
-        size: resolved.sizeBytes,
-        path: destPath,
-        downloadId: dlId,
-      });
-    }
-  } catch (err) {
-    // Roll back: cancel any downloads that were already enqueued so we don't
-    // leave orphan EasyDL instances pulling gigabytes with no bundle record.
-    for (const id of downloadIds) {
-      try {
-        downloadManager.cancelDownload(id);
-      } catch {
-        // best-effort — ignore cancel errors
+    // Collision guard (defense in depth): the subdir namespace should
+    // already prevent same-(owner, repo) double-installs from stomping
+    // each other, but if a stale file is sitting at destPath from a prior
+    // botched run AND no installed_models row references it, refuse to
+    // start. Legitimate re-installs of the same (repoId, filename) are
+    // allowed through — upsertInstalledModel updates the existing row.
+    if (existsSync(destPath)) {
+      const existing = storeGet(input.repoId, f);
+      if (!existing || existing.modelPath !== destPath) {
+        throw new Error(
+          `Refusing to overwrite ${destPath}: file exists and is not registered to ${input.repoId}/${f}. Remove it manually or register it before retrying.`,
+        );
       }
     }
-    throw err;
+
+    const partFilename = f.includes("/") ? f.split("/").pop()! : f;
+    parts.push({
+      filename: f,
+      sha256: resolved.blobSha256,
+      size: resolved.sizeBytes,
+      path: destPath,
+      partFilename,
+      downloadUrl: resolved.downloadUrl,
+    });
   }
 
+  // Find the primary part to seed top-level meta fields used by the
+  // group-event relay (e.g. `meta.primaryFilename`).
   const primary = parts.find((p) => p.filename === input.filename) ?? parts[0];
-  bundles.set(bundleId, {
-    bundleId,
+
+  const coord = downloadManager;
+  const groupMeta: HfGroupMeta = {
     repoId: input.repoId,
     primaryFilename: input.filename,
     commitSha,
     blobSha256: primary.sha256,
     sizeBytes: primary.size,
-    downloadIds,
     parts,
     mmprojFilename: mmprojSibling && input.includeMmproj ? mmprojSibling : null,
     splitParts: splitSet ?? null,
-    startedAt: Date.now(),
-    status: "downloading",
     modelsRoot,
-  });
+  };
+  const group = coord.createGroup({ kind: "hf-model", meta: groupMeta });
 
-  return { bundleId, downloadIds, mmprojPrompt };
-}
+  const downloadIds: string[] = [];
 
-export function getBundle(bundleId: string): Bundle | undefined {
-  return bundles.get(bundleId);
-}
-
-/** Look up the bundle whose parts include this downloadId. */
-export function findBundleByDownloadId(downloadId: string): Bundle | undefined {
-  for (const b of bundles.values()) {
-    if (b.downloadIds.includes(downloadId)) return b;
+  try {
+    for (const part of parts) {
+      // Auth: only send Authorization header if NOT a pre-signed CDN URL.
+      // HF's CDN (cdn-lfs.hf.co) signs URLs via query string — adding
+      // Authorization on top can 400 the request.
+      const shouldAuth = token && !part.downloadUrl.includes("cdn-lfs.hf.co");
+      const entry = await coord.startManagedDownload({
+        url: part.downloadUrl,
+        // Pass only the basename — coordinator strips directory components
+        // anyway. The coordinator places files in its own downloadDir; the
+        // post-processor moves them to MODELS_DIR after SHA verification.
+        filename: part.partFilename,
+        extraHeaders: shouldAuth ? { Authorization: `Bearer ${token}` } : undefined,
+        groupId: group.id,
+        source: "easydl",
+        meta: { partFilename: part.partFilename, blobSha256: part.sha256 },
+      });
+      downloadIds.push(entry.id);
+    }
+  } catch (err) {
+    // Roll back: cancel any members already enqueued so we don't leave orphan
+    // EasyDL instances pulling gigabytes with no group record. Cancelling the
+    // group transitions it to `error` and fans out to every member.
+    await coord.cancelGroup(group.id).catch(() => {});
+    throw err;
   }
-  return undefined;
+
+  coord.registerGroupPostProcessor({ groupId: group.id }, makeHfPostProcessor());
+
+  return { bundleId: group.id, downloadIds, mmprojPrompt };
 }
 
-// ── Finalization ─────────────────────────────────────────────────────
+// ── SHA helpers ─────────────────────────────────────────────────────
 
 /** Stream a file through sha256 and return the hex digest. Uses `pipeline()`
  *  from `node:stream/promises` so stream errors (including the rare "error
@@ -239,69 +261,54 @@ async function verifyFileSha256(filePath: string, expected: string): Promise<boo
   return actual === expected.toLowerCase();
 }
 
-/** Called when every part of a bundle has finished downloading.
- *  Verifies SHA256 for each, moves files from ~/Downloads to MODELS_DIR,
- *  parses GGUF metadata from the primary file, creates an HFPreset, and
- *  writes the installed_models row. Removes the bundle from the in-memory
- *  map on both success and failure. */
-export async function finalizeBundle(bundleId: string): Promise<InstalledModel> {
-  const bundle = bundles.get(bundleId);
-  if (!bundle) throw new Error(`Unknown bundleId: ${bundleId}`);
+// ── Post-processor factory ───────────────────────────────────────────
 
-  // Cancel race: if the bundle was cancelled or errored between part completion
-  // and the invocation of finalizeBundle (the completion handler in
-  // routes/models.ts already guards this, but we defend here too in case the
-  // function is called from another entry point), bail out with a no-op. We
-  // return a deliberately bogus minimal result to satisfy the return type —
-  // callers should check bundle state before expecting installed rows.
-  if (bundle.status !== "downloading") {
-    throw new Error(
-      `finalizeBundle called on bundle in status=${bundle.status}; skipping (likely cancelled mid-finalize)`,
-    );
-  }
+/**
+ * Build the `hf-model` group post-processor. The coordinator invokes this
+ * after every member transitions to `complete`, having already emitted
+ * `group:update(verifying)` (which the route-layer relay translates into
+ * `download.verifying`). On SHA-mismatch we just throw — the coordinator
+ * catches and emits `group:error`, the relay translates it to
+ * `download.error`. On success we emit `download.complete` directly because
+ * the relay deliberately does NOT bridge `group:complete` (the
+ * `installedModel` payload is unique to the post-processor).
+ */
+function makeHfPostProcessor(): GroupPostProcessor {
+  return async (group: DownloadGroup, members: DownloadEntry[]): Promise<void> => {
+    const meta = readHfMeta(group.meta);
 
-  try {
-    bundle.status = "verifying";
-    modelPortalEvents.emit("download.verifying", {
-      bundleId,
-      filename: bundle.primaryFilename,
-    });
+    // Index members by their on-disk filename so each part can find the
+    // coordinator entry that downloaded it.
+    const memberByFilename = new Map<string, DownloadEntry>();
+    for (const m of members) memberByFilename.set(m.filename, m);
 
     // Verify and move every part. `part.path` is the intended MODELS_DIR
-    // destination; the actual download lives at downloadManager's entry.destPath.
-    for (const part of bundle.parts) {
-      // Defense in depth: the filename was sanitized before entering the bundle,
-      // but re-assert that the destination path still lives under MODELS_DIR
-      // before rename(). This catches any future regression where part.path
-      // could be constructed from an unsanitized source.
-      // Use the bundle's snapshot of MODELS_DIR at enqueue time, not the
-      // currently-configured value. If the user changed the path mid-download,
-      // the bundle's part paths are still under the OLD root — that's fine,
-      // existing rows store absolute modelPath so they stay reachable. The
-      // startsWith check exists to catch unsanitized-path regressions, not to
-      // re-enforce the runtime setting.
-      if (!part.path.startsWith(bundle.modelsRoot + sep) && part.path !== bundle.modelsRoot) {
+    // destination; the actual download lives at the coordinator entry's
+    // destPath.
+    for (const part of meta.parts) {
+      // Defense in depth: the filename was sanitized before entering the
+      // group, but re-assert that the destination path still lives under
+      // MODELS_DIR before rename(). This catches any future regression where
+      // part.path could be constructed from an unsanitized source. Use the
+      // group's snapshot of MODELS_DIR at enqueue time, not the currently-
+      // configured value.
+      if (!part.path.startsWith(meta.modelsRoot + sep) && part.path !== meta.modelsRoot) {
         throw new HFFileError(
-          `refusing to finalize to path outside bundle MODELS_DIR root: ${part.path}`,
+          `refusing to finalize to path outside group MODELS_DIR root: ${part.path}`,
         );
       }
-      const entry = downloadManager.getDownload(part.downloadId);
-      const sourcePath = entry?.destPath ?? part.path; // fallback (shouldn't happen)
+      const member = memberByFilename.get(part.partFilename);
+      const sourcePath = member?.destPath ?? part.path; // fallback (shouldn't happen)
       const ok = await verifyFileSha256(sourcePath, part.sha256);
       if (!ok) {
         try { await unlink(sourcePath); } catch { /* best-effort */ }
-        const err = `SHA256 mismatch on ${part.filename}`;
-        modelPortalEvents.emit("download.error", {
-          bundleId,
-          downloadId: part.downloadId,
-          filename: part.filename,
-          error: err,
-          retriable: true,
-        });
-        bundle.status = "error";
-        throw new Error(err);
+        // Don't emit download.error here — let the coordinator's group:error
+        // path drive it via the relay (single source of truth, avoids dupes).
+        // The throw propagates up, the coordinator catches and emits
+        // group:error.
+        throw new Error(`SHA256 mismatch on ${part.filename}`);
       }
-      // Move (rename) from downloadDir to MODELS_DIR if different
+      // Move (rename) from coordinator downloadDir to MODELS_DIR if different.
       if (sourcePath !== part.path) {
         // Ensure the <owner>_<repo>/ subdirectory exists before the rename.
         // mkdir-p is idempotent; doing it per-part is cheap and keeps each
@@ -322,21 +329,21 @@ export async function finalizeBundle(bundleId: string): Promise<InstalledModel> 
       }
     }
 
-    const primary = bundle.parts.find((p) => p.filename === bundle.primaryFilename)!;
-    const mmprojPart = bundle.mmprojFilename
-      ? bundle.parts.find((p) => p.filename === bundle.mmprojFilename)
+    const primary = meta.parts.find((p) => p.filename === meta.primaryFilename)!;
+    const mmprojPart = meta.mmprojFilename
+      ? meta.parts.find((p) => p.filename === meta.mmprojFilename)
       : null;
 
     // Parse GGUF metadata from the final file
     const ggufMetadata = await parseGgufLocal(primary.path, primary.filename, !!mmprojPart);
 
     // Auto-create preset using the existing HFPreset shape
-    const presetId = presetIdFor(bundle.repoId, bundle.primaryFilename);
-    const repoTail = bundle.repoId.split("/").pop() ?? bundle.repoId;
+    const presetId = presetIdFor(meta.repoId, meta.primaryFilename);
+    const repoTail = meta.repoId.split("/").pop() ?? meta.repoId;
     const preset: HFPreset = {
       id: presetId,
       label: `${repoTail} (${ggufMetadata.quantization})`,
-      description: `Auto-added from Hugging Face: ${bundle.repoId}`,
+      description: `Auto-added from Hugging Face: ${meta.repoId}`,
       modelPath: primary.path,
       contextSize: ggufMetadata.contextLength,
       flashAttention: true,
@@ -353,17 +360,17 @@ export async function finalizeBundle(bundleId: string): Promise<InstalledModel> 
     // already captured in `modelPath` (installed.modelPath = primary.path).
     // Keeping the primary out of splitPaths avoids duplicate unlink() attempts
     // in `deleteInstalled` and a duplicate basename in `scanModelsDir`'s
-    // companion set. If the bundle has no split parts, splitPaths is [].
-    const splitPaths = bundle.splitParts
-      ? bundle.parts
-          .filter((p) => p.filename !== bundle.mmprojFilename && p.filename !== bundle.primaryFilename)
+    // companion set. If the group has no split parts, splitPaths is null.
+    const splitPaths = meta.splitParts
+      ? meta.parts
+          .filter((p) => p.filename !== meta.mmprojFilename && p.filename !== meta.primaryFilename)
           .map((p) => p.path)
       : null;
 
     const installed: InstalledModel = {
-      repoId: bundle.repoId,
-      filename: bundle.primaryFilename,
-      commitSha: bundle.commitSha,
+      repoId: meta.repoId,
+      filename: meta.primaryFilename,
+      commitSha: meta.commitSha,
       blobSha256: primary.sha256,
       sizeBytes: primary.size,
       modelPath: primary.path,
@@ -376,54 +383,8 @@ export async function finalizeBundle(bundleId: string): Promise<InstalledModel> 
     };
     upsertInstalledModel(installed);
 
-    bundle.status = "complete";
-    modelPortalEvents.emit("download.complete", { bundleId, installedModel: installed });
-    return installed;
-  } finally {
-    // Always evict the bundle from the in-memory map — success OR failure.
-    // Prevents the Map from growing unbounded across long-running sessions.
-    bundles.delete(bundleId);
-  }
+    // The relay does NOT bridge group:complete (it can't see installedModel),
+    // so this emit is the sole source of `download.complete` for HF bundles.
+    modelPortalEvents.emit("download.complete", { bundleId: group.id, installedModel: installed });
+  };
 }
-
-// ── Bundle lifecycle controls ────────────────────────────────────
-
-/** Pause all downloads in a bundle. Returns true on success, false if bundle missing. */
-export function pauseBundle(bundleId: string): boolean {
-  const b = bundles.get(bundleId);
-  if (!b) return false;
-  for (const id of b.downloadIds) downloadManager.pauseDownload(id);
-  return true;
-}
-
-/** Resume all paused downloads in a bundle. Returns true on success, false if bundle missing. */
-export function resumeBundle(bundleId: string): boolean {
-  const b = bundles.get(bundleId);
-  if (!b) return false;
-  for (const id of b.downloadIds) downloadManager.resumeDownload(id);
-  return true;
-}
-
-/** Cancel a bundle: stops all downloads and removes partial files.
- *  Returns true on success, false if bundle missing.
- *
- *  Note: the update handler in routes/models.ts filters out non-"downloading"
- *  bundles, so setting status to "error" here also short-circuits any still-
- *  in-flight part-completion events that race with cancel. */
-export async function cancelBundle(bundleId: string): Promise<boolean> {
-  const b = bundles.get(bundleId);
-  if (!b) return false;
-  // Flag the bundle as terminal BEFORE awaiting anything. Any concurrent
-  // downloadManager "update" events that fire for this bundle's parts will
-  // now see status !== "downloading" and skip the doneSet/finalize path.
-  b.status = "error";
-  for (const id of b.downloadIds) {
-    try { downloadManager.cancelDownload(id); } catch { /* best-effort */ }
-  }
-  for (const p of b.parts) {
-    try { await unlink(p.path); } catch { /* best-effort */ }
-  }
-  bundles.delete(bundleId);
-  return true;
-}
-
