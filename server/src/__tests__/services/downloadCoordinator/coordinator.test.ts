@@ -202,58 +202,7 @@ describe("DownloadCoordinator", () => {
     });
   });
 
-  describe("9. Future-task stubs — each throws 'not implemented (Task N)'", () => {
-    let coord: DownloadCoordinator;
-    beforeEach(() => {
-      coord = new DownloadCoordinator({ persistence: makePersistence([]) });
-    });
-
-    it("registerExternal throws not implemented", () => {
-      expect(() =>
-        coord.registerExternal({ url: "https://x.com/a.mp4", filename: "a.mp4", destPath: "/tmp/a.mp4" }),
-      ).toThrow(/not implemented/i);
-    });
-
-    it("waitForCompletion throws not implemented", async () => {
-      await expect(coord.waitForCompletion("some-id")).rejects.toThrow(/not implemented/i);
-    });
-
-    it("createGroup throws not implemented", () => {
-      expect(() => coord.createGroup({ kind: "hf-model", meta: {} })).toThrow(/not implemented/i);
-    });
-
-    it("registerGroupPostProcessor throws not implemented", () => {
-      expect(() => coord.registerGroupPostProcessor({ kind: "hf-model" }, async () => {})).toThrow(/not implemented/i);
-    });
-
-    it("reportExternalProgress throws not implemented", () => {
-      expect(() =>
-        coord.reportExternalProgress("id", { downloaded: 0, total: 0, speed: 0, percent: 0 }),
-      ).toThrow(/not implemented/i);
-    });
-
-    it("markExternalComplete throws not implemented", () => {
-      expect(() => coord.markExternalComplete("id")).toThrow(/not implemented/i);
-    });
-
-    it("markExternalError throws not implemented", () => {
-      expect(() => coord.markExternalError("id", "something went wrong")).toThrow(/not implemented/i);
-    });
-
-    it("getGroup throws not implemented", () => {
-      expect(() => coord.getGroup("some-group-id")).toThrow(/not implemented/i);
-    });
-
-    it("findGroupByMember throws not implemented", () => {
-      expect(() => coord.findGroupByMember("some-download-id")).toThrow(/not implemented/i);
-    });
-
-    it("listGroups throws not implemented", () => {
-      expect(() => coord.listGroups()).toThrow(/not implemented/i);
-    });
-
-    it("cancelGroup throws not implemented", async () => {
-      await expect(coord.cancelGroup("some-group-id")).rejects.toThrow(/not implemented/i);
-    });
-  });
+  // Section 9 (future-task stubs) was deleted — every API listed there is
+  // now implemented in Tasks 5-15 and covered by its own dedicated test
+  // file (managedDownload, waitForCompletion, groups, external).
 });

@@ -109,12 +109,16 @@ describe("DownloadCoordinator — managed downloads (Task 5)", () => {
       const fake = new FakeEasyDL();
       const { coord } = makeCoordinator(() => fake);
 
+      // Create the group first — Task 8 added validation that rejects
+      // unknown groupIds (was a no-op stub when this test was originally written).
+      const group = coord.createGroup({ kind: "ad-hoc" });
+
       const entry = await coord.startManagedDownload({
         url: "https://example.com/model.gguf",
-        groupId: "group-abc",
+        groupId: group.id,
       });
 
-      expect(entry.groupId).toBe("group-abc");
+      expect(entry.groupId).toBe(group.id);
     });
 
     it("persists the entry to the persistence adapter", async () => {

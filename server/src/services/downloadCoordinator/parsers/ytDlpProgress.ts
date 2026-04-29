@@ -69,9 +69,9 @@ function parseEta(value: string): number | null {
 const DESTINATION_RE = /^\[download\] Destination: (.+)$/;
 const MERGE_RE = /^\[Merger\] Merging formats into "(.+)"$/;
 const ALREADY_DONE_RE = /^\[download\] (.+?) has already been downloaded(?:.*)?$/;
-// percent | total-num | total-unit | speed-num-or-Unknown | speed-unit (optional, /s suffix) | eta
+// percent | total-num | total-unit | speed-num-or-Unknown | speed-unit (optional /s suffix; may be space-separated when speed is "Unknown") | eta
 const PROGRESS_RE =
-  /^\[download\]\s+([\d.]+)%\s+of\s+~?\s*([\d.]+)(\S+)\s+(?:at\s+([\d.]+|Unknown)(\S*)\s+ETA\s+(\S+)|in\s+(\S+))$/;
+  /^\[download\]\s+([\d.]+)%\s+of\s+~?\s*([\d.]+)(\S+)\s+(?:at\s+([\d.]+|Unknown)\s*(\S*)\s+ETA\s+(\S+)|in\s+(\S+))$/;
 
 export function parseYtDlpLine(line: string): YtDlpProgressEvent | null {
   const trimmed = line.replace(/\r$/, "");
