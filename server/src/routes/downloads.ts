@@ -4,6 +4,7 @@ import { z } from "zod";
 import { resolve } from "path";
 import { readFileSync, existsSync } from "fs";
 import { downloadManager, type DownloadEntry } from "../services/downloadManager.js";
+import type { DownloadGroup } from "../services/downloadCoordinator/types.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
 import { DUMPS_DIR, DOWNLOADS_DIR } from "../config/paths.js";
 
@@ -102,6 +103,71 @@ downloadRoutes.get("/downloads/:id/progress", (c) => {
     });
 
     cleanup();
+  });
+});
+
+// GET /downloads/stream — global SSE feed of every coordinator event.
+// One subscription per client; the frontend Downloads tab uses this instead
+// of opening a per-entry SSE per visible row. Initial snapshot contains all
+// current entries + groups so the client can render without backfill calls.
+downloadRoutes.get("/downloads/stream", (c) => {
+  return streamSSE(c, async (stream) => {
+    // Initial snapshot
+    await stream.writeSSE({
+      event: "snapshot",
+      data: JSON.stringify({
+        entries: downloadManager.listDownloads(),
+        groups: downloadManager.listGroups(),
+      }),
+    });
+
+    let aborted = false;
+    const safeWrite = async (event: string, payload: unknown): Promise<void> => {
+      if (aborted) return;
+      try {
+        await stream.writeSSE({ event, data: JSON.stringify(payload) });
+      } catch {
+        aborted = true;
+      }
+    };
+
+    const onEntryUpdate = (id: string, entry: DownloadEntry): void => {
+      void safeWrite("entry.update", { id, entry });
+    };
+    const onEntryRemoved = (id: string): void => {
+      void safeWrite("entry.removed", { id });
+    };
+    const onGroupUpdate = (id: string, group: DownloadGroup): void => {
+      void safeWrite("group.update", { id, group });
+    };
+    const onGroupComplete = (id: string, group: DownloadGroup): void => {
+      void safeWrite("group.complete", { id, group });
+    };
+    const onGroupError = (id: string, group: DownloadGroup): void => {
+      void safeWrite("group.error", { id, group });
+    };
+
+    downloadManager.on("update", onEntryUpdate);
+    downloadManager.on("removed", onEntryRemoved);
+    downloadManager.on("group:update", onGroupUpdate);
+    downloadManager.on("group:complete", onGroupComplete);
+    downloadManager.on("group:error", onGroupError);
+
+    const cleanup = (): void => {
+      aborted = true;
+      downloadManager.off("update", onEntryUpdate);
+      downloadManager.off("removed", onEntryRemoved);
+      downloadManager.off("group:update", onGroupUpdate);
+      downloadManager.off("group:complete", onGroupComplete);
+      downloadManager.off("group:error", onGroupError);
+    };
+
+    await new Promise<void>((resolve) => {
+      stream.onAbort(() => {
+        cleanup();
+        resolve();
+      });
+    });
   });
 });
 

@@ -6,7 +6,7 @@ Supersedes the two prior roadmap files:
 - `REFACTOR_ROADMAP.md` (dated 2026-04-23, archived at `docs/archive/2026-04-23-refactor-roadmap.md`)
 - `docs/dependency-roadmap.md` (merged into this doc, deleted)
 
-Ordering is by **ship-now → ship-later** and within each tier by **value-to-risk ratio**. Phase 0 captures work already in flight this session; Phases 1–7 track the backlog.
+Ordering is by **ship-now → ship-later** and within each tier by **value-to-risk ratio**. Phase 0 captures work already in flight this session; Phases 1–10 track the backlog.
 
 ## TL;DR
 
@@ -22,6 +22,7 @@ Ordering is by **ship-now → ship-later** and within each tier by **value-to-ri
 | 7 | Mantine decoupling — migrate remaining 10 files + resolve pre-existing TS errors | Med | iterative | — |
 | 8 | `api-chart` completion + tracking (untracked experimental scaffold) | Low–Med | ~2 hr | — |
 | 9 | Automation (outdated / audit / lint as CI gates) | Low | ~1 hr | After Phase 1–3 stable |
+| 10 | Download subsystem unification — single coordinator, groups, live external progress | Med–High | ~29 hr / 4 PRs | Independent of 1–9 |
 
 ---
 
@@ -306,6 +307,49 @@ Each of these requires specific Mantine-compatible prop parity (searchable Selec
 
 ---
 
+## Phase 10 — Download subsystem unification
+
+**Goal:** Collapse every download codepath (managed HTTP, HF model bundles, yt-dlp, gallery-dl, ik_llama updater, `download_file` LLM tool) into a single `DownloadCoordinator` with first-class group abstraction, live external-source progress, and one SSE stream feeding the Downloads tab. Retire the parallel `Bundle` state machine in `services/modelPortal/download.ts` and the off-channel `ikLlamaUpdater` EventEmitter, so the Downloads tab reflects every byte moving across the wire.
+
+**Spec:** `docs/superpowers/specs/2026-04-26-download-subsystem-unification-design.md`
+**Plan:** `docs/superpowers/plans/2026-04-26-download-subsystem-unification.md`
+
+### Why now
+
+- ikLlama binary updates download invisibly to the UI — `services/llama/updater/download.ts` calls `fetch` directly, never registers in `downloadManager`.
+- yt-dlp + gallery-dl batch-register only after exit; cancellation orphans `*.part` files.
+- `services/modelPortal/download.ts` (430 LOC) co-owns a `Bundle` state machine that duplicates `downloadManager` persistence, plus a 75-line update-handler in `routes/models.ts:50–123` that reaches across modules to gate finalization.
+- Throttle constants (500/1000/2000 ms) and retry policies diverge per call site.
+- `download_file` tool reimplements wait-for-complete in 90 lines that should be a single `await coord.waitForCompletion(id, opts)`.
+
+### Phasing (each landed as its own PR)
+
+| Sub-phase | Scope | Risk | Effort |
+|---|---|---|---|
+| 10a — Foundation | Throttle/retry/auth utilities + coordinator skeleton + `downloadManager` shim | Low | ~3 h |
+| 10b — Managed transports | Extract EasyDL transport, add fetch-stream transport, `waitForCompletion`, migrate `download_file` | Low | ~5 h |
+| 10c — Groups + Bundle retirement | `DownloadGroup` + post-processors, migrate HF model downloads, delete `Bundle` + `bundles` Map + 75-line update handler | **High** | ~8 h |
+| 10d — External sources + ikLlama | yt-dlp/gallery-dl stdout parsers, `registerExternal` integration, ikLlama via `fetch-stream` transport | Med–High | ~6 h |
+| 10e — Frontend + SSE | `GET /api/downloads/stream`, `@bonobo/ui` type bump, `useDownloads` global stream, group rendering | Medium | ~5 h |
+| 10f — Cleanup + docs | Orphan `*.part` GC sweep, CLAUDE.md updates, operator guide | Low | ~2 h |
+
+**Total: ~29 h.** Best landed across **4 PRs** along these phase boundaries: PR1=10a+10b, PR2=10c (isolated worktree, gated on HF e2e), PR3=10d+first half of 10e, PR4=rest.
+
+### Validation gate
+
+```bash
+cd server && bun test                  # 132+ pass (pre-existing)
+cd shared && bun test                  # all pass
+cd server && bun run typecheck         # clean
+cd src && bun run typecheck            # clean
+cd src && bun run lint:css             # warn baseline preserved
+bun run test:e2e                       # Downloads tab + models-browse extension passes
+```
+
+Plus per-phase manual checks: HF model download (single + split + mmproj), yt-dlp single video + 3-item playlist, gallery-dl 5-item gallery, ikLlama updater visible in Downloads tab, server-restart `*.part` cleanup.
+
+---
+
 ## Execution notes
 
 - **Phase 0 ships first** — clears accumulated library changes so downstream phases see a stable base.
@@ -313,6 +357,7 @@ Each of these requires specific Mantine-compatible prop parity (searchable Selec
 - **Phase 4 should precede Phase 5b.** Cleaning `any` first means TypeScript 6 surfaces real problems, not noise.
 - **Phase 5e is the single riskiest item** — Friday-afternoon merge only if rollback confidence is high.
 - **Phase 6 can interleave with Phases 1–5** — monolith extractions are mostly independent of dependency upgrades. `6d chatOrchestrator` imports `6c llamaManager`, but the public API doesn't change across either split, so they can land in any order.
+- **Phase 10 is independent of 1–9** but overlaps Phase 6 conceptually (`modelPortal` is a Phase 6 monolith target). If both phases land in the same window, do 10c first — it shrinks `services/modelPortal/download.ts` by ~150 LOC and simplifies any subsequent split.
 
 ---
 

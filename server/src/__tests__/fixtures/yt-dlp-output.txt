@@ -1,0 +1,24 @@
+# Synthetic yt-dlp output fixture (Task 12). Modeled on real yt-dlp output
+# patterns; not from a live run. If yt-dlp's format changes, update this
+# fixture and the parser together.
+[youtube] aqz-KE-bpKQ: Downloading webpage
+[youtube] aqz-KE-bpKQ: Downloading android player API JSON
+[info] aqz-KE-bpKQ: Downloading 1 format(s): 248
+[download] Destination: ./Big Buck Bunny [aqz-KE-bpKQ].webm
+[download]   0.1% of   15.84MiB at    1.20MiB/s ETA 00:13
+[download]   1.4% of   15.84MiB at    2.34MiB/s ETA 00:06
+[download]   8.7% of   15.84MiB at    3.10MiB/s ETA 00:04
+[download]  17.5% of   15.84MiB at    3.25MiB/s ETA 00:04
+[download]  28.4% of   15.84MiB at    2.98MiB/s ETA 00:03
+[download]  45.2% of   15.84MiB at    2.34MiB/s ETA 00:05
+[download]  61.8% of   15.84MiB at  Unknown B/s ETA Unknown
+[download]  72.1% of   15.84MiB at    2.10MiB/s ETA 00:02
+[download]  85.5% of   15.84MiB at    2.20MiB/s ETA 00:01
+[download]  93.0% of   15.84MiB at  Unknown B/s ETA Unknown
+[download]  99.0% of   15.84MiB at    2.40MiB/s ETA 00:00
+[download] 100.0% of   15.84MiB in 00:06
+[Merger] Merging formats into "./Big Buck Bunny [aqz-KE-bpKQ].mp4"
+[download] ./Big Buck Bunny [aqz-KE-bpKQ].mp4 has already been downloaded
+
+[ExtractAudio] Destination: ./song.mp3
+[PostProcessor] Some post-processing step

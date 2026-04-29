@@ -26,12 +26,6 @@ import {
   inspectGgufRemote,
   HFAuthError,
   startModelDownload,
-  finalizeBundle,
-  pauseBundle,
-  resumeBundle,
-  cancelBundle,
-  getBundle,
-  findBundleByDownloadId,
   listInstalled,
   deleteInstalled,
   reconcileModels,
@@ -45,34 +39,31 @@ import { downloadManager, type DownloadEntry } from "../services/downloadManager
 import { saveApiKey } from "../services/apiKeyStore.js";
 import { HttpError, httpErrorStatus } from "../lib/errors.js";
 import { jsonValidated } from "../lib/jsonValidated.js";
+import { wireGroupEventRelay } from "./_shared/groupEventRelay.js";
 
 // ---------------------------------------------------------------------------
-// Per-bundle download completion tracker
-// Wire downloadManager "update" events → progress relay + finalizeBundle.
-// Must register on module load so it captures all bundles regardless of which
-// SSE client (if any) is connected.
+// Per-member progress relay
+//
+// HF model downloads attach to a DownloadCoordinator group (Task 10); each
+// member emits `update` events as bytes arrive. The relay fans those out to
+// SSE subscribers as `download.progress`. Group-level transitions
+// (verifying / error) are bridged separately by `wireGroupEventRelay`.
 // ---------------------------------------------------------------------------
-
-const bundlePartsCompleted = new Map<string, Set<string>>();
 
 downloadManager.on("update", (entryId: string, entry: DownloadEntry) => {
-  const bundle = findBundleByDownloadId(entryId);
-  if (!bundle) return;
+  if (!entry.groupId) return;
+  const group = downloadManager.getGroup(entry.groupId);
+  // Only relay progress while the group is actively downloading. Once the
+  // group transitions to verifying/complete/error, member updates are no
+  // longer interesting (the group-event relay drives those phases).
+  if (!group || group.status !== "downloading") return;
 
-  // If the bundle was cancelled (or already errored/finalized), drop the
-  // update. Without this guard, a stray completion event that arrives AFTER
-  // the user calls cancelBundle() can push the doneSet to size N and kick
-  // finalizeBundle for an evicted bundle — which then throws "Unknown bundleId".
-  // Only "downloading" bundles are eligible for progress relay + finalize.
-  if (bundle.status !== "downloading") return;
-
-  // Relay progress to SSE subscribers via modelPortalEvents
   modelPortalEvents.emit("download.progress", {
-    bundleId: bundle.bundleId,
+    bundleId: group.id,
     downloadId: entryId,
-    filename: bundle.parts.find((p) => p.downloadId === entryId)?.filename ?? bundle.primaryFilename,
+    filename: entry.filename,
     downloaded: entry.downloaded,
-    total: entry.total || bundle.sizeBytes,
+    total: entry.total,
     speed: entry.speed,
     percent: entry.percent,
     status: (
@@ -85,42 +76,18 @@ downloadManager.on("update", (entryId: string, entry: DownloadEntry) => {
             : "downloading"
     ) as "downloading" | "paused" | "error" | "complete",
   });
-
-  // If the download failed at the network/IO layer (not SHA verify), surface it
-  // as a terminal SSE event and evict the bundle so it doesn't leak.
-  if (entry.status === "error") {
-    modelPortalEvents.emit("download.error", {
-      bundleId: bundle.bundleId,
-      downloadId: entryId,
-      filename: bundle.parts.find((p) => p.downloadId === entryId)?.filename ?? bundle.primaryFilename,
-      error: (entry as { error?: string }).error ?? "Download failed",
-      retriable: true,
-    });
-    bundlePartsCompleted.delete(bundle.bundleId);
-    // Proactive bundle eviction to avoid memory leak on flaky downloads.
-    // The bundle in modelPortal's Map isn't auto-cleaned on this path.
-    cancelBundle(bundle.bundleId).catch(() => {});
-    return;
-  }
-
-  if (entry.status !== "complete") return;
-
-  // Track per-bundle part completion
-  let doneSet = bundlePartsCompleted.get(bundle.bundleId);
-  if (!doneSet) {
-    doneSet = new Set();
-    bundlePartsCompleted.set(bundle.bundleId, doneSet);
-  }
-  doneSet.add(entryId);
-
-  if (doneSet.size === bundle.downloadIds.length) {
-    bundlePartsCompleted.delete(bundle.bundleId);
-    finalizeBundle(bundle.bundleId).catch((err) => {
-      // finalizeBundle already emits download.error internally; log here as fallback
-      console.warn(`[models] finalizeBundle ${bundle.bundleId} threw: ${String(err)}`);
-    });
-  }
 });
+
+// ---------------------------------------------------------------------------
+// DownloadCoordinator group-event relay
+//
+// Wires coord.on("group:update" | "group:error") → modelPortalEvents.
+// `download.complete` is emitted by the HF post-processor directly (it owns
+// the `installedModel` payload the coordinator can't see), so the relay
+// deliberately does NOT bridge `group:complete`.
+// ---------------------------------------------------------------------------
+
+wireGroupEventRelay(downloadManager, modelPortalEvents);
 
 // ---------------------------------------------------------------------------
 // Route helpers
@@ -323,17 +290,17 @@ modelRoutes.post("/models/download", async (c) => {
 modelRoutes.get("/models/download/:bundleId/progress", (c) => {
   const bundleId = c.req.param("bundleId");
 
-  // Validate bundle exists before opening SSE
-  const bundle = getBundle(bundleId);
-  if (!bundle) {
+  // Validate group exists before opening SSE
+  const group = downloadManager.getGroup(bundleId);
+  if (!group) {
     return c.json({ error: "Bundle not found" }, 404);
   }
 
   return streamSSE(c, async (stream) => {
-    // If bundle already terminal, emit current state and close
-    if (bundle.status === "complete" || bundle.status === "error") {
+    // If group already terminal, emit current state and close
+    if (group.status === "complete" || group.status === "error") {
       await stream.writeSSE({
-        event: bundle.status === "complete" ? "download.complete" : "download.error",
+        event: group.status === "complete" ? "download.complete" : "download.error",
         data: JSON.stringify({ bundleId }),
       });
       return;
@@ -391,19 +358,19 @@ modelRoutes.get("/models/download/:bundleId/progress", (c) => {
 
 // POST /api/models/download/:bundleId/pause
 modelRoutes.post("/models/download/:bundleId/pause", (c) => {
-  const ok = pauseBundle(c.req.param("bundleId"));
+  const ok = downloadManager.pauseGroup(c.req.param("bundleId"));
   return ok ? c.json({ ok: true }) : c.json({ error: "bundle not found" }, 404);
 });
 
 // POST /api/models/download/:bundleId/resume
 modelRoutes.post("/models/download/:bundleId/resume", (c) => {
-  const ok = resumeBundle(c.req.param("bundleId"));
+  const ok = downloadManager.resumeGroup(c.req.param("bundleId"));
   return ok ? c.json({ ok: true }) : c.json({ error: "bundle not found" }, 404);
 });
 
 // DELETE /api/models/download/:bundleId
 modelRoutes.delete("/models/download/:bundleId", async (c) => {
-  const ok = await cancelBundle(c.req.param("bundleId"));
+  const ok = await downloadManager.cancelGroup(c.req.param("bundleId"));
   return ok ? c.json({ ok: true }) : c.json({ error: "bundle not found" }, 404);
 });
 
