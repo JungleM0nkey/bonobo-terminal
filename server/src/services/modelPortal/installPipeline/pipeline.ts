@@ -189,6 +189,23 @@ export function getActiveRunId(): string | null {
   return controllers.keys().next().value ?? null;
 }
 
+// Register default phase handlers at module-load time so any caller of
+// startPipeline gets a populated registry. Tests use __setPhaseRegistryForTest
+// to swap in stubs.
+import { resolveCandidate } from "./phases/resolveCandidate.js";
+import { selectQuantPhase } from "./phases/selectQuantPhase.js";
+import { downloadPhase } from "./phases/download.js";
+import { benchPhase } from "./phases/bench.js";
+import { autotunePhase } from "./phases/autotune.js";
+import { activatePhase } from "./phases/activate.js";
+
+registerPhase("resolving", resolveCandidate);
+registerPhase("selecting", selectQuantPhase);
+registerPhase("downloading", downloadPhase);
+registerPhase("benching", benchPhase);
+registerPhase("tuning", autotunePhase);
+registerPhase("activating", activatePhase);
+
 /** Re-drive any rows left in non-terminal status across a server restart.
  *  - downloading: real phase resumes from byte offset (HF Range support)
  *  - benching/tuning/activating: restart phase from scratch (cheap, idempotent)
