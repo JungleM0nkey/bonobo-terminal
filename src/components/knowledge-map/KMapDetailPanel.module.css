@@ -1,0 +1,14 @@
+/* Hide the library panel's built-in icon when we're overlaying a real
+   model avatar via React portal. The portal injects an additional child
+   into the same iconWrap container, so we only hide the pre-existing
+   <svg> the library renders. */
+.wrapper[data-has-avatar="true"] :global([class*="detailIconWrap"]) > svg {
+  display: none;
+}
+
+/* Tighten the wrap so the avatar fills the slot cleanly. */
+.wrapper[data-has-avatar="true"] :global([class*="detailIconWrap"]) {
+  background: transparent !important;
+  padding: 0;
+  overflow: hidden;
+}

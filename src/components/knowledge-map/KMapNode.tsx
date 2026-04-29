@@ -17,6 +17,7 @@ import {
   PolyCompass,
 } from "./polyIcons";
 import type { KMapNodeData, NodeCategory } from "./knowledgeMapData";
+import { ModelAvatar } from "../shared/ModelAvatar.js";
 import classes from "./KMapNode.module.css";
 
 /* ── Category colors (primary + secondary per category) ── */
@@ -51,6 +52,9 @@ const ICON_MAP: Record<string, IconRenderer> = {
   browser:          (s, p, a) => <PolyWindow size={s} primary={p} secondary={a} />,
   "server-2":       (s, p, a) => <PolyShield size={s} primary={p} secondary={a} />,
   plug:             (s, p, a) => <PolyPlug size={s} primary={p} secondary={a} />,
+  shield:           (s, p, a) => <PolyShield size={s} primary={p} secondary={a} />,
+  robot:            (s, p, a) => <PolyTools size={s} primary={p} secondary={a} />,
+  eye:              (s, p, a) => <PolyCompass size={s} primary={p} secondary={a} />,
 };
 
 /* ── Status accent (for dot) ── */
@@ -105,11 +109,22 @@ function KMapNodeInner({ data }: NodeProps) {
         />
       )}
 
-      {/* Icon */}
-      {renderIcon && (
+      {/* Icon — real model avatar on the root LLM node when avatarAuthor is
+          known, otherwise fall back to the category poly-icon. */}
+      {isRoot && d.avatarAuthor ? (
         <div className={classes.iconWrap}>
-          {renderIcon(isRoot ? 20 : 16, catColors.primary, catColors.secondary)}
+          <ModelAvatar
+            avatarAuthor={d.avatarAuthor}
+            presetLabel={d.label}
+            size={22}
+          />
         </div>
+      ) : (
+        renderIcon && (
+          <div className={classes.iconWrap}>
+            {renderIcon(isRoot ? 20 : 16, catColors.primary, catColors.secondary)}
+          </div>
+        )
       )}
 
       {/* Text block: label + status */}
@@ -123,9 +138,9 @@ function KMapNodeInner({ data }: NodeProps) {
         </div>
       </div>
 
-      {/* Handles — bottom target (from parent below), top source (to children above) */}
-      <Handle type="target" position={Position.Bottom} className={classes.handle} />
-      <Handle type="source" position={Position.Top} id="st" className={classes.handle} />
+      {/* Handles — left target (incoming from parent), right source (to children) */}
+      <Handle type="target" position={Position.Left} className={classes.handle} />
+      <Handle type="source" position={Position.Right} id="st" className={classes.handle} />
     </div>
   );
 }

@@ -22,6 +22,7 @@ import { useKnowledgeMapStream } from "./useKnowledgeMapStream";
 import { KMapNode } from "./KMapNode";
 import { KMapLegend, CATEGORY_COLOR } from "./KMapLegend";
 import { KMapDetailPanel } from "./KMapDetailPanel";
+import { useUIStore } from "../../stores/uiStore.js";
 import classes from "./KnowledgeMapView.module.css";
 
 const nodeTypes: NodeTypes = { kmap: KMapNode };
@@ -39,6 +40,7 @@ function KnowledgeMapInner({ legendOpen }: { legendOpen: boolean }) {
   const rfInstanceRef = useRef<ReactFlowInstance | null>(null);
 
   const { data, error, status, refresh } = useKnowledgeMapStream();
+  const presetAvatarAuthor = useUIStore((s) => s.presetAvatarAuthor);
   const loading = data === null && status !== "error";
 
   // Robust fitView
@@ -75,10 +77,17 @@ function KnowledgeMapInner({ legendOpen }: { legendOpen: boolean }) {
   useEffect(() => {
     if (!data) return;
     const graph = buildGraph(data);
-    setNodes(graph.nodes);
+    // Inject the active preset's HF avatar handle into the LLM root node so
+    // KMapNode can render <ModelAvatar> instead of the generic poly-brain.
+    const nodesWithAvatar = graph.nodes.map((n) =>
+      n.id === "model"
+        ? { ...n, data: { ...n.data, avatarAuthor: presetAvatarAuthor } }
+        : n,
+    );
+    setNodes(nodesWithAvatar);
     setEdges(graph.edges);
     baseEdgesRef.current = graph.edges;
-  }, [data, setNodes, setEdges]);
+  }, [data, presetAvatarAuthor, setNodes, setEdges]);
 
   useEffect(() => {
     if (nodes.length > 0) doFitView();

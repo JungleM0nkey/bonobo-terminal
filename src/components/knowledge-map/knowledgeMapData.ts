@@ -1,4 +1,5 @@
 import type { Node, Edge } from "@xyflow/react";
+import dagre from "@dagrejs/dagre";
 import type {
   KnowledgeMapResponse,
   KnowledgeMapToolGroup,
@@ -23,152 +24,63 @@ export interface KMapNodeData {
   dimmed?: boolean;
   selected?: boolean;
   badge?: string;
+  /** Optional HF author handle — when set, KMapNode renders a real avatar
+   *  via <ModelAvatar> instead of the generic poly icon. Used for the LLM
+   *  root node so the active model's branding is visible at a glance. */
+  avatarAuthor?: string | null;
   [key: string]: unknown;
 }
 
 /**
- * Compact tree layout — root at bottom, children grow upward.
- *
- * Leaf children of a node are arranged in a grid (max MAX_COLS columns)
- * so wide branches (like tools with 12+ children) stay compact.
- * Branch children (those with their own children) get a full horizontal
- * row above the leaf grid so their subtrees can expand naturally.
+ * Hierarchical layout via dagre. Root (LLM) on the left, branches grow
+ * rightward (rankdir=LR). LR keeps the overall canvas tall-and-narrow
+ * rather than ultra-wide, since each rank stacks siblings vertically
+ * instead of fanning them across the screen.
  */
-function treeLayout(
+function dagreLayout(
   nodes: Node<KMapNodeData>[],
   edges: Edge[],
   rootId: string,
 ) {
-  const NODE_W = 158;
+  const NODE_W = 168;
+  const NODE_W_ROOT = 220;
   const NODE_H = 44;
-  const H_GAP = 14;
-  const V_GAP = 44;
-  const MAX_COLS = 3; // max leaf children per row
+  const NODE_H_ROOT = 56;
 
-  const nodeMap = new Map(nodes.map((n) => [n.id, n]));
-  const childrenOf = new Map<string, string[]>();
-  for (const e of edges) {
-    const list = childrenOf.get(e.source) ?? [];
-    list.push(e.target);
-    childrenOf.set(e.source, list);
-  }
+  const g = new dagre.graphlib.Graph({ multigraph: false, compound: false });
+  g.setGraph({
+    rankdir: "LR",          // root on left, children stacked vertically per rank
+    align: "UL",
+    nodesep: 16,            // vertical gap between siblings within a rank
+    ranksep: 96,             // horizontal gap between ranks
+    edgesep: 12,
+    marginx: 24,
+    marginy: 24,
+    ranker: "tight-tree",
+  });
+  g.setDefaultEdgeLabel(() => ({}));
 
-  const isLeaf = (id: string) => {
-    const kids = childrenOf.get(id);
-    return !kids || kids.length === 0;
-  };
-
-  // Compute the bounding box { w, h } each subtree needs (upward from root).
-  // Returns { w: pixels wide, h: pixels tall (above the node) }
-  type Box = { w: number; h: number };
-  const boxCache = new Map<string, Box>();
-
-  function subtreeBox(id: string): Box {
-    if (boxCache.has(id)) return boxCache.get(id)!;
-    const kids = childrenOf.get(id);
-    if (!kids || kids.length === 0) {
-      const b = { w: NODE_W, h: 0 };
-      boxCache.set(id, b);
-      return b;
-    }
-
-    // Split children into branches (have kids) and leaves (no kids)
-    const branches = kids.filter((k) => !isLeaf(k));
-    const leaves = kids.filter((k) => isLeaf(k));
-
-    // Leaf grid: rows of MAX_COLS
-    const leafCols = Math.min(leaves.length, MAX_COLS);
-    const leafRows = Math.ceil(leaves.length / MAX_COLS);
-    const leafGridW = leafCols > 0 ? leafCols * NODE_W + (leafCols - 1) * H_GAP : 0;
-    const leafGridH = leafRows > 0 ? leafRows * NODE_H + (leafRows - 1) * H_GAP : 0;
-
-    // Branch row: each branch subtree side by side
-    let branchRowW = 0;
-    let branchRowH = 0;
-    for (const b of branches) {
-      const bb = subtreeBox(b);
-      branchRowW += bb.w;
-      branchRowH = Math.max(branchRowH, NODE_H + bb.h);
-    }
-    if (branches.length > 1) branchRowW += (branches.length - 1) * H_GAP;
-
-    // Total width: max of leaf grid and branch row
-    const totalW = Math.max(NODE_W, leafGridW, branchRowW);
-
-    // Total height: leaf grid above parent, then V_GAP, then branches above that
-    let totalH = 0;
-    if (leafGridH > 0) totalH += V_GAP + leafGridH;
-    if (branchRowH > 0) totalH += V_GAP + branchRowH;
-
-    const box = { w: totalW, h: totalH };
-    boxCache.set(id, box);
-    return box;
-  }
-  subtreeBox(rootId);
-
-  // Place nodes. Root at (cx, rootY), children grow upward.
-  function place(id: string, cx: number, y: number) {
-    const node = nodeMap.get(id);
-    if (node) node.position = { x: cx - NODE_W / 2, y };
-
-    const kids = childrenOf.get(id);
-    if (!kids || kids.length === 0) return;
-
-    const branches = kids.filter((k) => !isLeaf(k));
-    const leaves = kids.filter((k) => isLeaf(k));
-
-    let nextY = y;
-
-    // Place leaf grid directly above parent
-    if (leaves.length > 0) {
-      const leafCols = Math.min(leaves.length, MAX_COLS);
-      const leafRows = Math.ceil(leaves.length / MAX_COLS);
-      const leafGridW = leafCols * NODE_W + (leafCols - 1) * H_GAP;
-      const gridLeft = cx - leafGridW / 2;
-
-      for (let i = 0; i < leaves.length; i++) {
-        const col = i % MAX_COLS;
-        const row = Math.floor(i / MAX_COLS);
-        // Bottom row closest to parent, additional rows stack above
-        const lx = gridLeft + col * (NODE_W + H_GAP);
-        const ly = y - V_GAP - NODE_H - row * (NODE_H + H_GAP);
-        const leafNode = nodeMap.get(leaves[i]);
-        if (leafNode) leafNode.position = { x: lx, y: ly };
-      }
-
-      const leafGridH = leafRows * NODE_H + (leafRows - 1) * H_GAP;
-      nextY = y - V_GAP - leafGridH;
-    }
-
-    // Place branches above the leaf grid
-    if (branches.length > 0) {
-      let branchRowW = 0;
-      for (const b of branches) branchRowW += subtreeBox(b).w;
-      if (branches.length > 1) branchRowW += (branches.length - 1) * H_GAP;
-
-      let cursor = cx - branchRowW / 2;
-      const branchY = nextY - V_GAP;
-
-      for (const b of branches) {
-        const bb = subtreeBox(b);
-        const bCx = cursor + bb.w / 2;
-        place(b, bCx, branchY);
-        cursor += bb.w + H_GAP;
-      }
-    }
-  }
-
-  // Start root at y=0, everything above is negative Y.
-  // Then shift so the topmost node has y=0.
-  place(rootId, 0, 0);
-
-  // Find min Y and shift everything down so top is at y=0
-  let minY = Infinity;
   for (const n of nodes) {
-    if (n.position.y < minY) minY = n.position.y;
+    const isRoot = n.id === rootId;
+    g.setNode(n.id, {
+      width: isRoot ? NODE_W_ROOT : NODE_W,
+      height: isRoot ? NODE_H_ROOT : NODE_H,
+    });
   }
-  if (minY < 0) {
-    for (const n of nodes) n.position.y -= minY;
+  for (const e of edges) {
+    g.setEdge(e.source, e.target);
+  }
+
+  dagre.layout(g);
+
+  for (const n of nodes) {
+    const layout = g.node(n.id);
+    if (!layout) continue;
+    // dagre returns the centre point; React Flow positions are top-left.
+    n.position = {
+      x: layout.x - layout.width / 2,
+      y: layout.y - layout.height / 2,
+    };
   }
 }
 
@@ -403,6 +315,26 @@ export function buildGraph(data: KnowledgeMapResponse): {
     category: "system",
     description: "Recent terminal scrollback activity injected so the model can reference what the user sees",
   });
+  add("skills", "Skills", "idle", {
+    icon: "tool",
+    category: "system",
+    detail: "SKILL.md bundles",
+    description: "User-imported SKILL.md bundles surfaced to the model with a description + matching triggers",
+    items: ["Per-skill toggle", "Skill script gate (auto-escalates risk)", "Broken/pendingReview skills are hard-rejected"],
+  });
+  add("planmode", "Plan Mode", "idle", {
+    icon: "list-check",
+    category: "system",
+    detail: "per-conversation",
+    description: "When the Plan Mode chip is on, a Plan-First Workflow block is appended to the system prompt",
+  });
+  add("taskpatterns", "Task Patterns", "idle", {
+    icon: "list-check",
+    category: "system",
+    detail: "trigger-matched",
+    description: "Step-by-step guides injected on trigger keyword match (600-token cap, priority-ordered)",
+    items: ["video-generation", "ssh-operations", "browser-interaction", "web-research", "download-workflows", "sandbox-code"],
+  });
   edge("system", "rules");
   edge("system", "session");
   edge("system", "memctx");
@@ -410,6 +342,9 @@ export function buildGraph(data: KnowledgeMapResponse): {
   edge("system", "clitools");
   edge("system", "ssh");
   edge("system", "termctx");
+  edge("system", "skills");
+  edge("system", "planmode");
+  edge("system", "taskpatterns");
 
   // ---- Ring 2: Context Manager children ----
   const embOnline = data.melmbox.embedding;
@@ -481,6 +416,15 @@ export function buildGraph(data: KnowledgeMapResponse): {
   edge("context", "embed");
   edge("context", "knowledgebase");
 
+  add("localsum", "Local Summarizer", "idle", {
+    icon: "file-analytics",
+    category: "context",
+    detail: "Granite 350M",
+    description: "Local Ollama (port 11434) summarizer used by tool result aging, query expansion, and the local-only fallback path",
+    items: ["Granite 4.0 350M", "<1GB RAM, CPU-only", "~100ms latency", "Auto-started on boot"],
+  });
+  edge("context", "localsum");
+
   // ---- Ring 2: Tool System children (data-driven from data.tools.groups) ----
   for (const group of data.tools.groups) {
     if (group.tools.length === 0) continue; // e.g. SUB_AGENT_TOOLS may be empty
@@ -499,6 +443,39 @@ export function buildGraph(data: KnowledgeMapResponse): {
     edge("tools", nodeId);
   }
 
+  // Sandbox layer used by run_code / exec_command / exec_script.
+  add("sandbox", "Sandbox", "idle", {
+    icon: "shield",
+    category: "tools",
+    detail: "SmolVM / bwrap",
+    description: "run_code dispatcher: SmolVM libkrun microVM with bwrap fallback. exec_command/exec_script run under bwrap exec_profile (cap-drop ALL, network on, cgroup limits)",
+    items: ["SmolVM libkrun microVM", "bwrap exec_profile fallback", "MemoryHigh=1GiB, CPUQuota=200%", "Pre-flight banned-globals scan (chains)"],
+  });
+  edge("tools", "sandbox");
+
+  // ---- Ring 1: Sub-agents (delegation when active model lacks capability) ----
+  add("subagents", "Sub-agents", "idle", {
+    icon: "robot",
+    category: "tools",
+    detail: "delegation",
+    description: "Specialist agents invoked when the active model lacks a capability (vision, deep research)",
+  });
+  add("vision-agent", "Vision Agent", "idle", {
+    icon: "eye",
+    category: "tools",
+    detail: "gemma3:4b → remote",
+    description: "analyze_image: melmbox Ollama gemma3:4b (60s) → remote vision (30s). Injected only when the active preset is non-vision",
+  });
+  add("research-agent", "Research Agent", "idle", {
+    icon: "search",
+    category: "tools",
+    detail: "qwen3:1.7b → 8b",
+    description: "delegate_research: up to 6 rounds of internet_search + web_scrape. Local qwen3:1.7b → melmbox qwen3:8b-q4_K_M",
+  });
+  edge("model", "subagents");
+  edge("subagents", "vision-agent");
+  edge("subagents", "research-agent");
+
   // ---- Ring 2: MCP servers ----
   for (const server of data.mcp) {
     const sid = `mcp-${server.name}`;
@@ -513,7 +490,7 @@ export function buildGraph(data: KnowledgeMapResponse): {
     edge("tools", sid);
   }
 
-  treeLayout(nodes, edges, "model");
+  dagreLayout(nodes, edges, "model");
 
   return { nodes, edges };
 }

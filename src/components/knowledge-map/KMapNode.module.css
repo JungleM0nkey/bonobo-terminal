@@ -50,12 +50,12 @@
     0 0 0 1px color-mix(in srgb, var(--cat-color) 15%, transparent);
 }
 
-/* ── Colored connection square — bottom center, 50% outside ── */
+/* ── Colored connection square — left center, 50% outside (LR flow: parent edge enters left) ── */
 .colorSquare {
   position: absolute;
-  bottom: -3px;
-  left: 50%;
-  transform: translateX(-50%);
+  left: -3px;
+  top: 50%;
+  transform: translateY(-50%);
   width: 6px;
   height: 6px;
   border-radius: 1px;
