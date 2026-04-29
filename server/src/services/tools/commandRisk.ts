@@ -55,8 +55,11 @@ export const RISK_TIERS: Record<string, RiskTier> = {
   call_tool: "execute",
   exec_tool_chain: "execute",
   analyze_image: "read",
-  // Install pipeline tools
-  install_model_for_hardware: "write",
+  // Install pipeline tools. install_model_for_hardware is "destructive" rather
+  // than "write" because the macro runs a 10+ minute pipeline that downloads
+  // multi-GB files, swaps the active llama-server, and writes preset overrides
+  // — the "write" approval badge would understate the blast radius.
+  install_model_for_hardware: "destructive",
   pick_optimal_quant: "read",
   auto_tune_preset: "write",
   swap_active_model: "execute",

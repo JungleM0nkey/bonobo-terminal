@@ -1,18 +1,22 @@
 import { useEffect, useMemo } from "react";
 import {
-  Button,
+  ActionIcon,
   Loader,
   Scrollbar,
   Stack,
   Text,
+  Tooltip,
   notify,
 } from "@bonobo/ui";
 import { SavePathStrip } from "./components/SavePathStrip.js";
+import { InstallProgressCard } from "./components/InstallProgressCard.js";
 import { IconRefresh } from "@tabler/icons-react";
 import { useModelsStore } from "../../stores/modelsStore.js";
 import { useLocalPresets } from "../../hooks/useLocalPresets.js";
+import { useActiveInstallRuns } from "../../hooks/useActiveInstallRuns.js";
 import { LocalModelCard } from "../../components/shared/LocalModelCard.js";
 import { useDeleteModel } from "../../components/shared/DeleteModelModal.js";
+import { PanelLoading } from "../../components/shared/PanelLoading.js";
 import { groupInstalledByPreset } from "../../components/shared/localModelGroups.js";
 import styles from "./InstalledTab.module.css";
 
@@ -42,6 +46,7 @@ export function InstalledTab() {
 
   const { presets, loading: presetsLoading } = useLocalPresets();
   const { request: requestDelete, modal: deleteModal } = useDeleteModel();
+  const { active: activeRuns } = useActiveInstallRuns();
 
   // Auto-refresh on mount — the watcher may have mutated installed_models
   // while the tab wasn't focused. No silent scan call; the watcher already
@@ -80,29 +85,32 @@ export function InstalledTab() {
 
   return (
     <div className={styles.tab}>
-      <SavePathStrip />
-      <div className={styles.toolbar}>
-        <Text size="sm" c="dimmed">
-          {groups.length} installed model{groups.length === 1 ? "" : "s"}
-        </Text>
-        <Button
-          variant="outline"
-          size="xs"
-          onClick={() => void handleRescan()}
-          disabled={scanning}
-          leftSection={
-            scanning ? <Loader size="xs" /> : <IconRefresh size={14} />
-          }
-        >
-          {scanning ? "Rescanning..." : "Rescan models directory"}
-        </Button>
-      </div>
+      <SavePathStrip
+        rightSlot={
+          <Tooltip label={scanning ? "Rescanning..." : "Rescan models directory"} position="top">
+            <ActionIcon
+              variant="subtle"
+              size="sm"
+              aria-label="Rescan models directory"
+              onClick={() => void handleRescan()}
+              disabled={scanning}
+            >
+              {scanning ? <Loader size="xs" /> : <IconRefresh size={14} />}
+            </ActionIcon>
+          </Tooltip>
+        }
+      />
 
       <Scrollbar variant="thin" overflowX="hidden" className={styles.scrollArea}>
+        {activeRuns.length > 0 && (
+          <Stack gap="xs" p="sm">
+            {activeRuns.map((r) => (
+              <InstallProgressCard key={r.id} runId={r.id} />
+            ))}
+          </Stack>
+        )}
         {isLoading && !hasAnyData ? (
-          <div style={{ padding: "var(--space-3)" }}>
-            <Text c="dimmed">Loading...</Text>
-          </div>
+          <PanelLoading variant="list" rows={6} rowHeight={64} />
         ) : !hasAnyData ? (
           <div className={styles.installedEmpty}>
             <Text c="dimmed">No models installed yet. Head to Browse to install one.</Text>

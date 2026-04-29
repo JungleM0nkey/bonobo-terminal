@@ -78,6 +78,43 @@ describe("resolveCandidate", () => {
     expect(result.patch?.candidates).toHaveLength(3);
   });
 
+  test("non-family-name query with runaway-downloads top → auto-picks", async () => {
+    // Query lacks a family-name owner (no qwen/llama/mistral/etc), so the
+    // trust-tier auto-pick rule does not apply. Top has 50× the next repo's
+    // downloads, well above ABS_FLOOR — dominance fallback should auto-pick.
+    searchMock.mockImplementation(async () => [
+      makeResult("bartowski/Some-Coder-8B-GGUF", 50_000),
+      makeResult("randomuser/Some-Coder-8B-GGUF", 1_000),
+    ]);
+    const id = createInstallRun({ query: "8b coder model", quality: "balanced", ctxTarget: 16384 });
+    const result = await resolveCandidate(ctx(id), new AbortController().signal);
+    expect(result.kind).toBe("advance");
+    if (result.kind !== "advance") return;
+    expect(result.patch?.candidateRepo).toBe("bartowski/Some-Coder-8B-GGUF");
+  });
+
+  test("non-dominant top → still halts for clarification", async () => {
+    // Top has fewer than 3× the runner-up — ambiguous, halt.
+    searchMock.mockImplementation(async () => [
+      makeResult("foo/Some-Model-GGUF", 12_000),
+      makeResult("bar/Some-Model-GGUF", 8_000),
+      makeResult("baz/Some-Model-GGUF", 6_000),
+    ]);
+    const id = createInstallRun({ query: "some random model", quality: "balanced", ctxTarget: 16384 });
+    const result = await resolveCandidate(ctx(id), new AbortController().signal);
+    expect(result.kind).toBe("halt");
+  });
+
+  test("dominant ratio but below absolute floor → halts", async () => {
+    searchMock.mockImplementation(async () => [
+      makeResult("foo/Tiny-Model-GGUF", 200),
+      makeResult("bar/Tiny-Model-GGUF", 10),
+    ]);
+    const id = createInstallRun({ query: "obscure thing", quality: "balanced", ctxTarget: 16384 });
+    const result = await resolveCandidate(ctx(id), new AbortController().signal);
+    expect(result.kind).toBe("halt");
+  });
+
   test("zero matches → fail", async () => {
     searchMock.mockImplementation(async () => []);
     const id = createInstallRun({ query: "fake-xyz", quality: "balanced", ctxTarget: 16384 });

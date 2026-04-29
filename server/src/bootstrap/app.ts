@@ -14,6 +14,7 @@ import { chatRoutes } from "../routes/chat/chat.js";
 import { conversationRoutes } from "../routes/chat/conversations.js";
 import { modelRoutes } from "../routes/models/catalog/models.js";
 import { downloadRoutes } from "../routes/models/catalog/downloads.js";
+import { installRunsRoutes } from "../routes/models/catalog/installRuns.js";
 import { llamaRoutes } from "../routes/models/engine/llama.js";
 import { llamaUpdateRoutes } from "../routes/models/engine/llamaUpdate.js";
 import { syntheticRoutes } from "../routes/models/remote/synthetic.js";
@@ -96,6 +97,7 @@ export function buildApp(): Hono {
   app.route("/api", systemRoutes);
   app.route("/api", cliToolRoutes);
   app.route("/api", downloadRoutes);
+  app.route("/api", installRunsRoutes);
   app.route("/api", screenshotRoutes);
   app.route("/api", llamaUpdateRoutes);
   app.route("/api", benchmarkRoutes);

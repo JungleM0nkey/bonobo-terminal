@@ -64,3 +64,13 @@ export const MCP_TOOLS            = byName("discover_tools", "connect_mcp_server
 export const KNOWLEDGE_TOOLS      = byName("search_knowledge");
 export const SUB_AGENT_TOOLS      = byName("analyze_image");
 export const RESEARCH_AGENT_TOOLS = byName("delegate_research");
+// MODEL_INSTALL_TOOLS uses explicit byName(...) order: the macro fires first
+// since it covers most user intents end-to-end; swap is the second most common
+// standalone intent; auto_tune + pick_optimal_quant are recoverable via
+// find_tool when the 16-tool router cap drops them (see toolRouter.test.ts).
+export const MODEL_INSTALL_TOOLS  = byName(
+  "install_model_for_hardware",
+  "swap_active_model",
+  "auto_tune_preset",
+  "pick_optimal_quant",
+);

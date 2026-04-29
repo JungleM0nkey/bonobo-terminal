@@ -63,6 +63,8 @@ export async function resolveCandidate(
     };
   }
 
+  const downloadsByRepo = new Map(ggufOnly.map((r) => [r.id, r.downloads]));
+
   const ranked: Candidate[] = ggufOnly
     .slice(0, 20)
     .map((r) => ({
@@ -91,6 +93,22 @@ export async function resolveCandidate(
         patch: { candidateRepo: top.repoId, candidates: ranked.slice(0, 5) },
       };
     }
+  }
+
+  // Downloads-dominance fallback: when no family-name owner is in the query
+  // (e.g. "8B coder model", "latest reasoning model"), auto-pick if the top
+  // result is a runaway downloader. Prevents always halting for clarification
+  // when one repo is obviously the right pick.
+  const topDl = downloadsByRepo.get(top.repoId) ?? 0;
+  const second = ranked[1];
+  const secondDl = second ? downloadsByRepo.get(second.repoId) ?? 0 : 0;
+  const DOMINANCE_RATIO = 3;
+  const ABS_FLOOR = 10_000;
+  if (topDl >= ABS_FLOOR && (!second || topDl >= secondDl * DOMINANCE_RATIO)) {
+    return {
+      kind: "advance",
+      patch: { candidateRepo: top.repoId, candidates: ranked.slice(0, 5) },
+    };
   }
 
   return {

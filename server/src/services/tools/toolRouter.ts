@@ -17,6 +17,7 @@ import {
   META_TOOLS,
   TOOL_RESULT_TOOLS,
   RESEARCH_AGENT_TOOLS,
+  MODEL_INSTALL_TOOLS,
 } from "../../config/toolDefinitions.js";
 
 // Memory tools are always available (not gated behind keywords).
@@ -129,6 +130,12 @@ export const TOOL_TRIGGERS: Array<{
     pattern:
       /\b(connect.*(?:mcp|server)|add.*(?:mcp|tool server)|install.*mcp|mcp.*(?:server|connect|add|setup)|new tools?|npx.*mcp)\b/i,
     tools: MCP_TOOLS,
+  },
+  {
+    label: "model-install",
+    pattern:
+      /\b(install|download|tune|swap|activate|switch\s+to)\b[^.]*\b(model|gguf|llama|qwen|mistral|gemma|deepseek|phi|granite|quant)\b|\b(qwen|llama|mistral|gemma|deepseek|phi|granite)[-_\s]?\d/i,
+    tools: MODEL_INSTALL_TOOLS,
   },
 ];
 

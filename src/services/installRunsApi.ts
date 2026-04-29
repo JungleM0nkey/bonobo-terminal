@@ -1,13 +1,12 @@
 /**
  * Typed wrappers around /api/install-runs/* endpoints.
  *
- * Uses the shared apiFetch (auth-aware) for normal calls. SSE goes through a
- * raw EventSource because the EventSource API can't carry custom headers —
- * if the backend's auth middleware doesn't accept ?token= query strings on
- * the SSE route, this needs an upstream tweak (or a one-shot ticket route).
+ * Uses the shared apiFetch (auth-aware) for normal calls. The SSE subscription
+ * lives in src/hooks/useInstallRun.ts and uses fetch + manual stream parse so
+ * Authorization headers travel correctly (EventSource cannot send headers).
  */
 
-import { apiFetch, getAuthToken } from "./api.js";
+import { apiFetch } from "./api.js";
 
 export type InstallRunStatus =
   | "pending"
@@ -65,9 +64,4 @@ export async function listInstallRuns(): Promise<{ active: InstallRun[]; recent:
 
 export async function cancelInstallRun(id: string): Promise<void> {
   await apiFetch(`/api/install-runs/${id}/cancel`, { method: "POST" });
-}
-
-/** EventSource cannot send headers, so the token rides on the URL. */
-export function installRunSseUrl(id: string): string {
-  return `/api/install-runs/${id}/sse?token=${encodeURIComponent(getAuthToken() ?? "")}`;
 }

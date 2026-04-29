@@ -58,7 +58,9 @@ export async function downloadPhase(
     const bytesTotal = bundle.sizeBytes;
     if (bytesTotal > 0) await ctx.patch({ bytesDone, bytesTotal });
 
-    if (bundle.status === "complete" || bundle.status === "verifying") break;
+    // Wait for `complete` only. Breaking on `verifying` and calling
+    // finalizeBundle concurrently would race against the in-flight SHA pass.
+    if (bundle.status === "complete") break;
     if (bundle.status === "error") {
       return {
         kind: "fail",
