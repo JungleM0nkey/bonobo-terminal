@@ -45,6 +45,7 @@ import { downloadManager, type DownloadEntry } from "../services/downloadManager
 import { saveApiKey } from "../services/apiKeyStore.js";
 import { HttpError, httpErrorStatus } from "../lib/errors.js";
 import { jsonValidated } from "../lib/jsonValidated.js";
+import { wireGroupEventRelay } from "./_shared/groupEventRelay.js";
 
 // ---------------------------------------------------------------------------
 // Per-bundle download completion tracker
@@ -121,6 +122,23 @@ downloadManager.on("update", (entryId: string, entry: DownloadEntry) => {
     });
   }
 });
+
+// ---------------------------------------------------------------------------
+// DownloadCoordinator group-event relay (Task 9)
+//
+// Wires coord.on("group:update" | "group:error") → modelPortalEvents. Currently
+// dead-code in production: no path creates a DownloadGroup at runtime yet.
+// Task 10 migrates HF model downloads from Bundle to DownloadGroup, at which
+// point this becomes live and the legacy `bundlePartsCompleted` handler above
+// is retired.
+//
+// `download.complete` is emitted by post-processors directly (Task 10) — they
+// own the `installedModel` data the coordinator does not see, so the relay
+// deliberately does NOT bridge `group:complete`. `download.progress` continues
+// to flow through the per-member `update` path above.
+// ---------------------------------------------------------------------------
+
+wireGroupEventRelay(downloadManager, modelPortalEvents);
 
 // ---------------------------------------------------------------------------
 // Route helpers
