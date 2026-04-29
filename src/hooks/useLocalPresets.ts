@@ -1,47 +1,27 @@
-import { useEffect, useState } from "react";
-import { fetchJson } from "../services/api.js";
 import type { ModelPreset } from "../components/settings/models/modelPanelTypes.js";
-import { useUIStore } from "../stores/uiStore.js";
+import { useModelsStore } from "../stores/modelsStore.js";
 
 /**
- * Lightweight `/api/llama/presets` fetch for surfaces that need the preset
- * list but don't want `useModelPanelState`'s heavyweight surface (provider
- * status fetches, swap/auth-token plumbing, etc.).
+ * Lightweight read of local + remote presets for surfaces that need the
+ * preset list but don't want `useModelPanelState`'s heavyweight surface
+ * (provider statuses, swap/auth-token plumbing, etc.).
  *
- * Re-fetches when `presetChangedSeq` increments — the same counter
- * `useModelPanelState.handleSwap` bumps after a successful swap — so a
- * download-induced auto-registration shows up here within one tick of the
- * Models tab calling `loadInstalled` (which the SSE-complete handler also
- * triggers).
+ * Backed by `modelsStore.localPresets` — bootstrapped once at app start by
+ * `<AppLayout>` and refreshed on every `presetChangedSeq` bump. This hook
+ * was previously a per-mount fetcher; the lift to the store removes the
+ * duplicate request and the first-render-empty flash.
+ *
+ * `loading` is true only until the very first store load resolves; after
+ * that, refetches keep `loaded` true so consumers don't flicker on swap
+ * / auto-registration. `error` is unused (errors log to console at the
+ * store layer); kept in the return shape for backward compat.
  */
 export function useLocalPresets(): {
   presets: ModelPreset[];
   loading: boolean;
   error: string | null;
 } {
-  const [presets, setPresets] = useState<ModelPreset[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const presetChangedSeq = useUIStore((s) => s.presetChangedSeq);
-
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    setError(null);
-    fetchJson<ModelPreset[]>("/api/llama/presets")
-      .then((data) => {
-        if (cancelled) return;
-        setPresets(data ?? []);
-      })
-      .catch((e) => {
-        if (cancelled) return;
-        setError(String(e));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => { cancelled = true; };
-  }, [presetChangedSeq]);
-
-  return { presets, loading, error };
+  const presets = useModelsStore((s) => s.localPresets) as ModelPreset[];
+  const loaded = useModelsStore((s) => s.localPresetsLoaded);
+  return { presets, loading: !loaded, error: null };
 }

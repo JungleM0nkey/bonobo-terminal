@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { PasswordInput, Loader, useDebouncedValue } from "@bonobo/ui";
 import { apiFetch } from "../../../services/api";
+import { useModelsStore } from "../../../stores/modelsStore.js";
 import classes from "./ApiKeysSection.module.css";
 
 interface ProviderStatus {
@@ -25,37 +26,41 @@ export function ApiKeysSection() {
   const debouncedApiKeys = useDebouncedValue(apiKeyInputs, 800);
   const savedKeysRef = useRef<Record<string, string>>({});
 
-  // Discover providers from remote presets + fetch statuses (re-runs on mount)
+  // Discover providers from remote presets + fetch statuses. Presets come
+  // from `modelsStore` (loaded by AppLayout); subscribing means this re-runs
+  // when a remote preset is added/removed (auto-registration, deletion).
+  const presets = useModelsStore((s) => s.localPresets);
   useEffect(() => {
+    const seen = new Set<string>();
+    const names: string[] = [];
+    for (const p of presets) {
+      if (p.remote && p.provider && !seen.has(p.provider)) {
+        seen.add(p.provider);
+        names.push(p.provider);
+      }
+    }
+    if (names.length === 0) {
+      setProviders([]);
+      return;
+    }
+    let cancelled = false;
     (async () => {
-      try {
-        const res = await apiFetch("/api/llama/presets");
-        if (!res.ok) return;
-        const presets: { remote?: boolean; provider?: string }[] = await res.json();
-        const seen = new Set<string>();
-        const names: string[] = [];
-        for (const p of presets) {
-          if (p.remote && p.provider && !seen.has(p.provider)) {
-            seen.add(p.provider);
-            names.push(p.provider);
-          }
-        }
-        const entries: ProviderEntry[] = await Promise.all(
-          names.map(async (name) => {
-            try {
-              const endpoint = name === "Synthetic"
-                ? "/api/synthetic/status"
-                : `/api/synthetic/provider-status/${encodeURIComponent(name)}`;
-              const r = await apiFetch(endpoint);
-              if (r.ok) return { name, status: await r.json() };
-            } catch { /* ignore */ }
-            return { name, status: null };
-          }),
-        );
-        setProviders(entries);
-      } catch { /* ignore */ }
+      const entries: ProviderEntry[] = await Promise.all(
+        names.map(async (name) => {
+          try {
+            const endpoint = name === "Synthetic"
+              ? "/api/synthetic/status"
+              : `/api/synthetic/provider-status/${encodeURIComponent(name)}`;
+            const r = await apiFetch(endpoint);
+            if (r.ok) return { name, status: await r.json() };
+          } catch { /* ignore */ }
+          return { name, status: null };
+        }),
+      );
+      if (!cancelled) setProviders(entries);
     })();
-  }, []);
+    return () => { cancelled = true; };
+  }, [presets]);
 
   // Auto-save API keys after debounce
   useEffect(() => {

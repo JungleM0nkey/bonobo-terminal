@@ -48,6 +48,15 @@ function findMmprojSibling(
 const sseCtrls = new Map<string, AbortController>();
 
 // ---------------------------------------------------------------------------
+// In-flight presets-fetch dedup. AppLayout fires `loadPresets()` on every
+// `presetChangedSeq` bump (and React StrictMode double-invokes effects in
+// dev); without dedup the boot path can issue ~9 concurrent identical
+// requests. Module-scoped so it survives store recreations and stays out of
+// reactive state.
+// ---------------------------------------------------------------------------
+let inflightPresetsLoad: Promise<void> | null = null;
+
+// ---------------------------------------------------------------------------
 // PortalError → store-side reaction. Every action's catch block routes the
 // error here so we have a single place that decides: (a) is this a shape
 // drift? surface the banner; (b) does it carry a tokenHint? open the prompt.
@@ -173,10 +182,15 @@ export interface ModelsStore {
   // Local presets — fetched once at app boot from `/api/llama/presets` and
   // refreshed when `useUIStore.presetChangedSeq` bumps (auto-registration,
   // swap, deletion). Held here rather than in `useModelPanelState` so the
-  // floating `<ModelDetailWindow>` can read them synchronously without
-  // duplicate-fetching its own copy. Also includes remote presets — the
+  // floating `<ModelDetailWindow>`, `useLocalPresets`, ChatInput's
+  // `<ModelPicker>`, etc. can read them synchronously without each
+  // duplicate-fetching its own copy. Includes remote presets — the
   // ingress shape is shared; consumers filter by `!p.remote` as needed.
+  // `localPresetsLoaded` flips true after the first load resolves (regardless
+  // of empty/error) so consumers can distinguish "still loading" from
+  // "loaded, no presets".
   localPresets: ModelPresetEgress[];
+  localPresetsLoaded: boolean;
   loadPresets: () => Promise<void>;
 }
 
@@ -564,18 +578,33 @@ export const useModelsStore = create<ModelsStore>()((set, get) => ({
   // Local presets
   // -------------------------------------------------------------------------
   localPresets: [],
+  localPresetsLoaded: false,
 
   loadPresets: async () => {
-    try {
-      const data = await fetchJsonValidated(
-        "/api/llama/presets",
-        ModelPresetListSchema,
-      );
-      if (data) set({ localPresets: data });
-    } catch (err) {
-      // Surface in devtools so schema drift / network outages don't
-      // silently leave consumers staring at an empty preset list.
-      console.error("[modelsStore] loadPresets failed:", err);
-    }
+    // Concurrent callers (StrictMode double-fires, simultaneous
+    // presetChangedSeq bumps, slashCommands cache misses) all share one
+    // request. The promise is cleared when it settles, so the next bump
+    // genuinely refetches.
+    if (inflightPresetsLoad) return inflightPresetsLoad;
+    inflightPresetsLoad = (async () => {
+      try {
+        const data = await fetchJsonValidated(
+          "/api/llama/presets",
+          ModelPresetListSchema,
+        );
+        // Always flip `loaded` — even on a null/empty response — so consumers
+        // can tell "we tried and got nothing" from "still loading".
+        set({ localPresets: data ?? [], localPresetsLoaded: true });
+      } catch (err) {
+        // Surface in devtools so schema drift / network outages don't
+        // silently leave consumers staring at an empty preset list. Still
+        // flip `loaded` so the UI doesn't spin forever.
+        console.error("[modelsStore] loadPresets failed:", err);
+        set({ localPresetsLoaded: true });
+      } finally {
+        inflightPresetsLoad = null;
+      }
+    })();
+    return inflightPresetsLoad;
   },
 }));
