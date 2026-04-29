@@ -1,0 +1,90 @@
+/* Bonobo-native llama-server error alert. The default <Alert> ships with
+   block-level title/body padding tuned for prose; we tighten to match the
+   Settings provider section's compact monospace density. */
+
+.alert {
+  /* The provider stack already uses small padding; mirror it. */
+  padding: 6px 10px;
+}
+
+.alert :global([class*="_alertTitle"]) {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  margin-bottom: 2px;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.signal {
+  font-weight: 600;
+  color: var(--bonobo-color-orange-5);
+}
+
+.meta {
+  color: var(--bonobo-color-dimmed);
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  font-size: 10px;
+  color: var(--bonobo-color-dimmed);
+  cursor: pointer;
+}
+
+.toggle:hover,
+.toggle:focus-visible {
+  color: var(--bonobo-color-text);
+}
+
+.toggleChevron {
+  transition: transform 120ms ease-out;
+}
+
+.toggleChevron[data-open] {
+  transform: rotate(180deg);
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-top: 1px solid var(--bonobo-color-border);
+  padding-top: 4px;
+}
+
+.listItem {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--bonobo-color-dimmed);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toggleChevron { transition: none; }
+}

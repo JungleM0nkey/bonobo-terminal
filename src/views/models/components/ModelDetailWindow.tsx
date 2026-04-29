@@ -10,10 +10,16 @@ import {
   formatRelativeTime,
 } from "@bonobo/ui";
 import {
+  IconAdjustmentsAlt,
+  IconBrandGit,
+  IconCircleCheckFilled,
   IconDownload,
   IconExternalLink,
   IconFiles,
   IconHeart,
+  IconStack2,
+  IconTags,
+  IconTrash,
 } from "@tabler/icons-react";
 import type {
   HFSearchResult,
@@ -28,8 +34,12 @@ import {
   apiGetRepoTree,
 } from "../../../services/modelPortalApi.js";
 import { AuthorAvatar } from "./AuthorAvatar.js";
+import { ModelAvatar } from "../../../components/shared/ModelAvatar.js";
 import { QuantPickerRow } from "./QuantPickerRow.js";
 import { InferenceTuning } from "../../../components/settings/models/InferenceTuning.js";
+import { useLocalPresets } from "../../../hooks/useLocalPresets.js";
+import { groupInstalledByPreset } from "../../../components/shared/localModelGroups.js";
+import { useDeleteModel } from "../../../components/shared/DeleteModelModal.js";
 import classes from "./ModelDetailWindow.module.css";
 import { PanelLoading } from "../../../components/shared/PanelLoading.js";
 
@@ -101,7 +111,14 @@ function ModelDetailWindowBody({ repoId, onClose }: BodyProps) {
     return repoId.split("/")[0];
   }, [result, repoId]);
 
-  const anyInstalled = installed.some((i) => i.repoId === repoId);
+  const installedHere = installed.filter((i) => i.repoId === repoId);
+  const anyInstalled = installedHere.length > 0;
+  const { presets: localPresets } = useLocalPresets();
+  const installedGroups = useMemo(
+    () => groupInstalledByPreset(localPresets, installedHere).filter((g) => g.files.length > 0),
+    [localPresets, installedHere],
+  );
+  const { request: requestDelete, modal: deleteModal } = useDeleteModel();
   const hasUpdate = updates.some((u) => u.repoId === repoId && u.hasUpdate);
   const isGated = result ? result.gated !== false : false;
 
@@ -141,7 +158,13 @@ function ModelDetailWindowBody({ repoId, onClose }: BodyProps) {
     <FloatingWindow
       className="bonoboFloating bonoboFloating-noDim"
       title={repoId}
-      titleIcon={<AuthorAvatar author={ownerName} size={16} />}
+      titleIcon={
+        matchedPreset ? (
+          <ModelAvatar preset={matchedPreset} size={16} />
+        ) : (
+          <ModelAvatar avatarAuthor={ownerName} presetLabel={repoId} size={16} />
+        )
+      }
       onClose={onClose}
       minWidth={560}
       minHeight={420}
@@ -164,7 +187,6 @@ function ModelDetailWindowBody({ repoId, onClose }: BodyProps) {
           <div className={classes.headerText}>
             <div className={classes.titleRow}>
               {hasUpdate && <PresetCard.Badge color="yellow">UPDATE AVAILABLE</PresetCard.Badge>}
-              {anyInstalled && !hasUpdate && <PresetCard.Badge color="blue">INSTALLED</PresetCard.Badge>}
               {isGated && <PresetCard.Badge color="gray">GATED</PresetCard.Badge>}
             </div>
             {result && (
@@ -206,9 +228,40 @@ function ModelDetailWindowBody({ repoId, onClose }: BodyProps) {
               <p className={classes.description}>{result.description}</p>
             </section>
           )}
+          {anyInstalled && (
+            <section className={classes.section}>
+              <div className={classes.sectionTitle}>
+                <IconCircleCheckFilled size={12} className={classes.installedIcon} />
+                <span>Installed</span>
+              </div>
+              <div className={classes.installedList}>
+                {installedGroups.flatMap(({ preset, files }) =>
+                  files.map((f) => (
+                    <div key={f.modelPath} className={classes.installedItem} title={f.modelPath}>
+                      <code className={classes.installedPath}>{f.modelPath}</code>
+                      <span className={classes.installedSize}>{formatBytes(f.sizeBytes)}</span>
+                      <Button
+                        variant="subtle"
+                        size="compact-xs"
+                        color="danger"
+                        aria-label={`Uninstall ${f.filename}`}
+                        title={`Uninstall ${f.filename}`}
+                        onClick={() => requestDelete({ preset, files: [f] })}
+                      >
+                        <IconTrash size={12} />
+                      </Button>
+                    </div>
+                  )),
+                )}
+              </div>
+            </section>
+          )}
           {result && result.tags.length > 0 && (
             <section className={classes.section}>
-              <div className={classes.sectionTitle}>Tags</div>
+              <div className={classes.sectionTitle}>
+                <IconTags size={12} />
+                <span>Tags</span>
+              </div>
               <div className={classes.tagList}>
                 {result.tags.map((t) => (
                   <span key={t} className={classes.tag}>{t}</span>
@@ -218,11 +271,23 @@ function ModelDetailWindowBody({ repoId, onClose }: BodyProps) {
           )}
 
           <section className={classes.section}>
-            <div className={classes.sectionTitle}>Repository</div>
+            <div className={classes.sectionTitle}>
+              <IconBrandGit size={12} />
+              <span>Repository</span>
+            </div>
             <div className={classes.statsGrid}>
               <div className={classes.stat}>
                 <span className={classes.statLabel}>Owner</span>
-                <span className={classes.statValue}>{ownerName}</span>
+                <a
+                  href={`https://huggingface.co/${ownerName}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={classes.ownerLink}
+                  title={`Open ${ownerName} on Hugging Face`}
+                >
+                  <AuthorAvatar author={ownerName} size={16} />
+                  <span className={classes.statValue}>{ownerName}</span>
+                </a>
               </div>
               <div className={classes.stat}>
                 <span className={classes.statLabel}>Last modified</span>
@@ -251,10 +316,12 @@ function ModelDetailWindowBody({ repoId, onClose }: BodyProps) {
               className={classes.tabs}
             >
               <Tabs.List>
-                <Tabs.Tab value="quants">
+                <Tabs.Tab value="quants" leftSection={<IconStack2 size={12} />}>
                   Quantizations{siblings.length > 0 ? ` (${siblings.length})` : ""}
                 </Tabs.Tab>
-                <Tabs.Tab value="tuning">Tuning</Tabs.Tab>
+                <Tabs.Tab value="tuning" leftSection={<IconAdjustmentsAlt size={12} />}>
+                  Tuning
+                </Tabs.Tab>
               </Tabs.List>
               <Tabs.Panel value="quants" className={classes.tabPanel}>
                 <QuantizationsList
@@ -302,6 +369,7 @@ function ModelDetailWindowBody({ repoId, onClose }: BodyProps) {
           )}
         </Scrollbar>
       </div>
+      {deleteModal}
     </FloatingWindow>
   );
 }

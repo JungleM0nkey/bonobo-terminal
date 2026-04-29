@@ -9,7 +9,7 @@ import { useModelPanelState } from "../../../hooks/useModelPanelState";
 import type { ModelPreset } from "./modelPanelTypes";
 import { SpeedTestModal } from "./SpeedTestModal";
 import { ResourceBar } from "./ResourceBar.js";
-import { CrashHistoryPanel } from "./CrashHistoryPanel.js";
+import { LlamaErrorAlert } from "./LlamaErrorAlert.js";
 import { ProviderGroup } from "./ProviderGroup.js";
 import { LocalModelCard } from "../../shared/LocalModelCard.js";
 import { useDeleteModel } from "../../shared/DeleteModelModal.js";
@@ -193,14 +193,10 @@ export function ModelPanel({ mode }: ModelPanelProps) {
               )}
             </div>
 
-            {swapError && (
-              <div className={classes.errorText}>{swapError}</div>
-            )}
-
-            {llamaStatus === "error" && (
-              <CrashHistoryPanel
+            {(swapError || llamaStatus === "error") && (
+              <LlamaErrorAlert
+                llamaError={swapError ?? llamaError}
                 crashHistory={crashHistory}
-                llamaError={llamaError}
               />
             )}
 

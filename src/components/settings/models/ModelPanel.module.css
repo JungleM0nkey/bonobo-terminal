@@ -87,7 +87,7 @@
 .presetList :global([class*="resourceBar"]) {
   background: light-dark(var(--bonobo-color-white), var(--bonobo-color-dark-8));
   border-top: none;
-  padding-right: 18px;
+  padding-right: 6px;
 }
 
 /* @bonobo/ui's PresetCard.Card (.presetItem) ships with width:100% but no
@@ -170,6 +170,19 @@
   background: var(--bonobo-color-border);
 }
 
+/* Inactive (not-running) cards fade back so the active card + ResourceBar
+   read as the focal row. Hover/focus-within restores full opacity to
+   confirm the card is still interactive (clicking activates it). */
+.inactiveGroupInner > * {
+  opacity: 0.55;
+  transition: opacity 120ms ease-out;
+}
+
+.inactiveGroupInner > *:hover,
+.inactiveGroupInner > *:focus-within {
+  opacity: 1;
+}
+
 /* ── Process controls ────────────────────────────────────────── */
 
 .controls {
@@ -189,5 +202,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .inactiveGroup { transition: none; }
+  .inactiveGroupInner > * { transition: none; }
   .collapseChevron { transition: none; }
 }

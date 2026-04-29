@@ -114,29 +114,49 @@ export function LocalModelCard({
 
   const tags = extractTags(preset);
   const showActiveBadge = surface === "settings" && isActive;
+  // On the settings surface, the card body is the activate affordance —
+  // clicking an inactive card swaps llama-server to it (which surfaces the
+  // ResourceBar below). The header play icon would be a duplicate, so it's
+  // only used on the Models surface (where body click opens the detail
+  // window). `suppressPlayButton` still fully hides it for the active row.
   const showActivateBtn =
-    surface === "settings"
+    surface !== "settings"
     && !isActive
     && !suppressPlayButton
     && Boolean(onActivate);
   const showDetailsBtn = surface === "settings" && Boolean(repoId);
   const showLoadingBar = surface === "settings" && isLoading;
 
+  // Body click target depends on surface:
+  //  - Models: open the detail window (existing behavior).
+  //  - Settings: activate the preset (swap llama-server). Active cards open
+  //    detail so users can still get to quants/tuning from the providers tab.
   const handleBodyClick = () => {
+    if (surface === "settings") {
+      if (!isActive && onActivate) {
+        onActivate(preset.id);
+      } else if (repoId) {
+        onOpenDetail(repoId);
+      }
+      return;
+    }
     if (repoId) onOpenDetail(repoId);
   };
 
   const handleBodyKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (!repoId) return;
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      onOpenDetail(repoId);
-    }
+    if (e.key !== "Enter" && e.key !== " ") return;
+    e.preventDefault();
+    handleBodyClick();
   };
 
-  const ariaLabel = repoId
-    ? `Open details for ${preset.label} (${repoId})`
-    : preset.label;
+  const isInteractive = surface === "settings" ? Boolean(onActivate) || Boolean(repoId) : Boolean(repoId);
+
+  const ariaLabel =
+    surface === "settings" && !isActive && onActivate
+      ? `Activate ${preset.label}`
+      : repoId
+        ? `Open details for ${preset.label} (${repoId})`
+        : preset.label;
 
   // Description: assemble from whatever's known. Each segment is appended
   // only when non-empty so we never show double bullets / trailing dots.
@@ -150,11 +170,11 @@ export function LocalModelCard({
   return (
     <div
       className={classes.wrapper}
-      role={repoId ? "button" : undefined}
-      tabIndex={repoId ? 0 : undefined}
-      onClick={repoId ? handleBodyClick : undefined}
-      onKeyDown={repoId ? handleBodyKey : undefined}
-      aria-label={repoId ? ariaLabel : undefined}
+      role={isInteractive ? "button" : undefined}
+      tabIndex={isInteractive ? 0 : undefined}
+      onClick={isInteractive ? handleBodyClick : undefined}
+      onKeyDown={isInteractive ? handleBodyKey : undefined}
+      aria-label={isInteractive ? ariaLabel : undefined}
       data-active={showActiveBadge || undefined}
       data-surface={surface}
     >
@@ -171,11 +191,6 @@ export function LocalModelCard({
               )}
               {sizeBytes > 0 && (
                 <PresetCard.MetaItem>{formatBytes(sizeBytes)}</PresetCard.MetaItem>
-              )}
-              {ctxValue !== undefined && (
-                <PresetCard.MetaItem>
-                  <ContextBadge value={ctxValue} />
-                </PresetCard.MetaItem>
               )}
               {measuredSpeed !== undefined && (
                 <PresetCard.MetaItem color="accent">
@@ -236,8 +251,9 @@ export function LocalModelCard({
           <PresetCard.Description>{description}</PresetCard.Description>
         )}
 
-        {tags.length > 0 && (
+        {(ctxValue !== undefined || tags.length > 0) && (
           <PresetCard.Tags>
+            {ctxValue !== undefined && <ContextBadge value={ctxValue} />}
             {tags.map((t) => (
               <span
                 key={t}

@@ -94,12 +94,56 @@
 }
 
 .sectionTitle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: color-mix(in srgb, var(--bonobo-color-text) 60%, transparent);
   margin-bottom: 8px;
+}
+
+.installedList {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.installedItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--bonobo-color-border);
+  border-radius: var(--bonobo-radius-sm);
+  background: var(--bonobo-color-dark-6);
+  font-size: 11px;
+  font-family: var(--font-mono);
+  color: var(--bonobo-color-dimmed);
+  min-width: 0;
+}
+
+.installedIcon {
+  color: var(--bonobo-color-green-5, #4ade80);
+  flex-shrink: 0;
+}
+
+.installedPath {
+  flex: 1;
+  color: var(--bonobo-color-text);
+  background: transparent;
+  padding: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.installedSize {
+  color: var(--bonobo-color-dimmed);
+  flex-shrink: 0;
 }
 
 .statsGrid {
@@ -130,6 +174,19 @@
   font-size: 13px;
   color: var(--bonobo-color-text);
   font-variant-numeric: tabular-nums;
+}
+
+.ownerLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-decoration: none;
+  color: inherit;
+}
+
+.ownerLink:hover .statValue {
+  color: var(--bonobo-color-blue-4);
+  text-decoration: underline;
 }
 
 .quantsTable {
