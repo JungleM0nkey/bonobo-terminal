@@ -1,10 +1,10 @@
 import { useEffect, useCallback } from "react";
 import { useConversationStore } from "../stores/conversationStore.js";
 import { useSettingsStore } from "../stores/settingsStore.js";
-import { storageService } from "../services/storageService";
-import { apiFetch } from "../services/api";
-import type { Conversation } from "../types/chat";
-import { abortStream, abortAllStreams } from "./useChat";
+import { storageService } from "../services/storageService.js";
+import { apiFetch } from "../services/api.js";
+import type { Conversation } from "../types/chat.js";
+import { abortStream, abortAllStreams } from "./useChat.js";
 
 export function useConversations() {
   const conversations = useConversationStore((s) => s.conversations);
@@ -21,6 +21,10 @@ export function useConversations() {
   useEffect(() => {
     let cancelled = false;
     const loadStart = performance.now();
+    // Reset the loaded flag at the start of every hydration pass so a
+    // remount after clearAllConversations doesn't briefly tombstone-flag
+    // every linked conversation while the new Map is being repopulated.
+    useConversationStore.getState().resetConversationsLoaded();
     storageService.listConversations().catch(() => [] as Awaited<ReturnType<typeof storageService.listConversations>>).then(async (stored) => {
       console.debug(`[useConversations] loading ${stored.length} conversations from IndexedDB`);
       const convs = [];
@@ -65,6 +69,11 @@ export function useConversations() {
           const mostRecent = convs.sort((a, b) => b.updatedAt - a.updatedAt)[0];
           useConversationStore.getState().setActiveConversation(mostRecent.id);
         }
+        // Mark hydration complete AFTER the Map is populated, so consumers
+        // don't observe an empty Map + loaded=true combination during the
+        // tick between writes (would falsely flag every conversation as
+        // tombstoned in ProjectDetail).
+        useConversationStore.getState().markConversationsLoaded();
       }
     });
     return () => { cancelled = true; };

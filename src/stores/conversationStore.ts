@@ -5,6 +5,18 @@ import { storageService } from "../services/storageService.js";
 export interface ConversationStore {
   activeConversationId: string | null;
   conversations: Map<string, Conversation>;
+  /** Flips true once the Dexie hydration in `useConversations` resolves
+   *  (regardless of whether any rows were found). Surfaces whether an empty
+   *  `conversations` Map means "not loaded yet" versus "loaded, no rows".
+   *  Consumers like `ProjectDetail`'s tombstone detection must gate on this
+   *  to avoid flashing every linked conversation as deleted during boot. */
+  conversationsLoaded: boolean;
+  markConversationsLoaded: () => void;
+  /** Flip back to `false` before a fresh hydration pass. Without this, a
+   *  remount after `clearAllConversations` would observe `loaded=true` while
+   *  the Map is repopulating — tombstone detection in ProjectDetail would
+   *  briefly flag every linked conversation as deleted. */
+  resetConversationsLoaded: () => void;
   setActiveConversation: (id: string | null) => void;
   addConversation: (conv: Conversation) => void;
   bulkAddConversations: (convs: Conversation[]) => void;
@@ -66,6 +78,9 @@ export const useConversationStore = create<ConversationStore>()(
   (set) => ({
     activeConversationId: null,
     conversations: new Map(),
+    conversationsLoaded: false,
+    markConversationsLoaded: () => set({ conversationsLoaded: true }),
+    resetConversationsLoaded: () => set({ conversationsLoaded: false }),
     setActiveConversation: (id) => set({ activeConversationId: id }),
     addConversation: (conv) =>
       set((state) => {
