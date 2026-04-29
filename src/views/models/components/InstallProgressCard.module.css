@@ -1,0 +1,82 @@
+.card {
+  border: 1px solid var(--bonobo-border, #2a2a2a);
+  border-radius: 6px;
+  padding: 12px 16px;
+  margin-bottom: 12px;
+  background: var(--bonobo-surface, #1a1a1a);
+  font-family: var(--bonobo-font-mono, monospace);
+  font-size: 13px;
+}
+
+.card.failed {
+  border-color: var(--bonobo-danger, #c44);
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.cancelBtn {
+  background: transparent;
+  border: 1px solid var(--bonobo-border, #2a2a2a);
+  color: var(--bonobo-text, #ccc);
+  padding: 2px 10px;
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.cancelBtn:hover {
+  background: var(--bonobo-surface-active, #2a2a2a);
+}
+
+.phaseList {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.phaseList li {
+  padding: 2px 0;
+}
+
+.active {
+  color: var(--bonobo-accent, #6cf);
+  font-weight: 600;
+}
+
+.done {
+  color: var(--bonobo-text-muted, #888);
+}
+
+.pending {
+  color: var(--bonobo-text-faint, #555);
+}
+
+.candidates,
+.failure,
+.success {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--bonobo-border, #2a2a2a);
+}
+
+.failure {
+  color: var(--bonobo-danger, #c44);
+}
+
+.success {
+  color: var(--bonobo-success, #6c6);
+}
+
+.candidates ul {
+  list-style: none;
+  padding: 0;
+}
+
+.candidates li {
+  padding: 4px 0;
+}
