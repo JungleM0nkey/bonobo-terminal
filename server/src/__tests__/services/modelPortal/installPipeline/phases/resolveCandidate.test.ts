@@ -121,4 +121,74 @@ describe("resolveCandidate", () => {
     const result = await resolveCandidate(ctx(id), new AbortController().signal);
     expect(result.kind).toBe("fail");
   });
+
+  test("'qwen3 0.6b' filters out Embedding variant and auto-picks regular GGUF", async () => {
+    // Real production data: HF returned the Embedding variant first by
+    // download count, ahead of the regular Qwen3-0.6B GGUF. Without the
+    // variant filter the phase halted because two official Qwen repos with
+    // variant=unknown competed. With the filter, only the regular variant
+    // remains as official → single official → auto-pick.
+    searchMock.mockImplementation(async () => [
+      makeResult("Qwen/Qwen3-Embedding-0.6B-GGUF", 50_000),
+      makeResult("Qwen/Qwen3-0.6B-GGUF", 40_000),
+      makeResult("unsloth/Qwen3-0.6B-GGUF", 20_000),
+      makeResult("bartowski/Qwen_Qwen3-0.6B-GGUF", 15_000),
+      makeResult("lmstudio-community/Qwen3-0.6B-GGUF", 10_000),
+    ]);
+    const id = createInstallRun({ query: "qwen3 0.6b", quality: "balanced", ctxTarget: 16384 });
+    const result = await resolveCandidate(ctx(id), new AbortController().signal);
+    expect(result.kind).toBe("advance");
+    if (result.kind !== "advance") return;
+    expect(result.patch?.candidateRepo).toBe("Qwen/Qwen3-0.6B-GGUF");
+    // Embedding variant must not appear in the persisted candidate list.
+    const repoIds = (result.patch?.candidates ?? []).map((c) => c.repoId);
+    expect(repoIds).not.toContain("Qwen/Qwen3-Embedding-0.6B-GGUF");
+  });
+
+  test("'qwen3 embedding 0.6b' keeps Embedding repos and competes normally", async () => {
+    // Query mentions "embedding" so the filter must not strip Embedding
+    // repos. With two official Embedding GGUFs we expect a halt because
+    // sameVariantOfficial.length > 1 (both variant=unknown, both official).
+    searchMock.mockImplementation(async () => [
+      makeResult("Qwen/Qwen3-Embedding-0.6B-GGUF", 50_000),
+      makeResult("Qwen/Qwen3-Embedding-0.6B-AWQ-GGUF", 30_000),
+      makeResult("Qwen/Qwen3-0.6B-GGUF", 5_000),
+    ]);
+    const id = createInstallRun({
+      query: "qwen3 embedding 0.6b",
+      quality: "balanced",
+      ctxTarget: 16384,
+    });
+    const result = await resolveCandidate(ctx(id), new AbortController().signal);
+    expect(result.kind).toBe("halt");
+    if (result.kind !== "halt") return;
+    const repoIds = (result.patch?.candidates ?? []).map((c) => c.repoId);
+    expect(repoIds).toContain("Qwen/Qwen3-Embedding-0.6B-GGUF");
+    expect(repoIds).toContain("Qwen/Qwen3-Embedding-0.6B-AWQ-GGUF");
+  });
+
+  test("filter would zero out → falls back to no-filter (preserves halt behavior)", async () => {
+    // Every result is a specialized variant and the query mentions none of
+    // them. Naive filtering would empty the list and force a "no GGUF repos
+    // found" fail. The fallback keeps the original list so the user can
+    // disambiguate via the awaiting_clarification path.
+    searchMock.mockImplementation(async () => [
+      makeResult("foo/Some-Embedding-GGUF", 10_000),
+      makeResult("bar/Some-Reranker-GGUF", 8_000),
+      makeResult("baz/Some-Reward-GGUF", 5_000),
+    ]);
+    const id = createInstallRun({
+      query: "small fast model",
+      quality: "balanced",
+      ctxTarget: 16384,
+    });
+    const result = await resolveCandidate(ctx(id), new AbortController().signal);
+    // Should not fail (would happen if filter zeroed the list and we tripped
+    // the "no GGUF" branch).
+    expect(result.kind).not.toBe("fail");
+    // Halt with all 3 candidates persisted, since no auto-pick condition fires.
+    expect(result.kind).toBe("halt");
+    if (result.kind !== "halt") return;
+    expect(result.patch?.candidates).toHaveLength(3);
+  });
 });

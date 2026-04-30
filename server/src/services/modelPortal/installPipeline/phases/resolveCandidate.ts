@@ -9,6 +9,73 @@ import type { PhaseResult, PipelineCtx, Candidate } from "../types.js";
 
 const TRUSTED_REQUANTERS = new Set(["unsloth", "bartowski", "lmstudio-community"]);
 
+/**
+ * Specialized variant tokens. A repoId containing one of these (as a
+ * non-alphanumeric-bounded token) is a categorically different product from
+ * the regular instruct/chat model — Qwen3-Embedding-0.6B is not what someone
+ * asking for "qwen3 0.6b" wants. We filter these out unless the query itself
+ * mentions the same token (then the user explicitly asked for that variant).
+ *
+ * The list is intentionally narrow: only tokens that flag a separate product
+ * line. Quant labels (AWQ, GPTQ) and quality variants (instruct vs base) are
+ * NOT here — those are handled by the existing variantOf() logic.
+ */
+const VARIANT_FILTER_TOKENS = [
+  "embed",
+  "embedding",
+  "reranker",
+  "rerank",
+  "reward",
+  "classifier",
+  "vl",
+  "vision",
+  "audio",
+  "omni",
+] as const;
+
+/**
+ * True when repoId contains the token surrounded by non-alphanumeric
+ * boundaries (start/end of string, hyphen, underscore, slash, dot, etc.).
+ * Word boundaries matter for short tokens like "vl" — we want to match
+ * "Qwen2-VL-7B" but NOT "overvalue".
+ */
+function repoIdHasVariantToken(repoId: string, token: string): boolean {
+  const haystack = repoId.toLowerCase();
+  const needle = token.toLowerCase();
+  let from = 0;
+  while (from <= haystack.length - needle.length) {
+    const idx = haystack.indexOf(needle, from);
+    if (idx === -1) return false;
+    const before = idx === 0 ? "" : haystack[idx - 1]!;
+    const afterIdx = idx + needle.length;
+    const after = afterIdx >= haystack.length ? "" : haystack[afterIdx]!;
+    const beforeOk = before === "" || !/[a-z0-9]/.test(before);
+    const afterOk = after === "" || !/[a-z0-9]/.test(after);
+    if (beforeOk && afterOk) return true;
+    from = idx + 1;
+  }
+  return false;
+}
+
+/**
+ * Drop candidates whose repoId carries a specialized-variant token unless the
+ * query itself mentions that token. If the filter would zero out the list,
+ * preserve the original (no-op fallback — safer to halt for clarification
+ * than to fail with "no GGUF repos found").
+ */
+function filterOutSpecializedVariants<T extends { id: string }>(
+  candidates: ReadonlyArray<T>,
+  query: string,
+): T[] {
+  const q = query.toLowerCase();
+  const activeTokens = VARIANT_FILTER_TOKENS.filter((t) => !q.includes(t));
+  if (activeTokens.length === 0) return [...candidates];
+  const filtered = candidates.filter(
+    (c) => !activeTokens.some((t) => repoIdHasVariantToken(c.id, t)),
+  );
+  return filtered.length > 0 ? filtered : [...candidates];
+}
+
 function ownerOf(repoId: string): string {
   return repoId.split("/")[0] ?? "";
 }
@@ -63,9 +130,14 @@ export async function resolveCandidate(
     };
   }
 
-  const downloadsByRepo = new Map(ggufOnly.map((r) => [r.id, r.downloads]));
+  // Drop specialized variants (Embedding/Reranker/VL/...) unless the query
+  // explicitly asks for them. This stops "qwen3 0.6b" from getting outranked
+  // by Qwen3-Embedding-0.6B-GGUF, which has a categorically different purpose.
+  const candidatePool = filterOutSpecializedVariants(ggufOnly, ctx.run.query);
 
-  const ranked: Candidate[] = ggufOnly
+  const downloadsByRepo = new Map(candidatePool.map((r) => [r.id, r.downloads]));
+
+  const ranked: Candidate[] = candidatePool
     .slice(0, 20)
     .map((r) => ({
       repoId: r.id,
@@ -77,8 +149,8 @@ export async function resolveCandidate(
     .sort((a, b) => {
       const t = TRUST_RANK[a.trustTier] - TRUST_RANK[b.trustTier];
       if (t !== 0) return t;
-      const ai = ggufOnly.findIndex((r) => r.id === a.repoId);
-      const bi = ggufOnly.findIndex((r) => r.id === b.repoId);
+      const ai = candidatePool.findIndex((r) => r.id === a.repoId);
+      const bi = candidatePool.findIndex((r) => r.id === b.repoId);
       return ai - bi;
     });
 
