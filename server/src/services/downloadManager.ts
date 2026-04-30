@@ -397,20 +397,25 @@ class DownloadManager extends EventEmitter {
     }
   }
 
-  /** Remove leftover chunk files (EasyDL creates .0, .1, etc.) */
+  /** Remove leftover chunk files. EasyDL 1.x writes shards as
+   *  `<file>.$$<N>` for completed chunks and `<file>.$$<N>$PART` for the
+   *  in-flight chunk. Older versions wrote `<file>.<N>`. We match all three
+   *  to stay forward- and backward-compatible.
+   *  See node_modules/.../easydl/dist/index.js for the canonical naming. */
+  private static readonly CHUNK_RE = /\.(?:\$\$\d+(?:\$PART)?|\d+)$/;
+
   private _cleanupChunks(destPath: string) {
     try {
       // Remove the main file if it exists
       if (existsSync(destPath)) unlinkSync(destPath);
 
-      // Remove chunk files (filename.0, filename.1, ...)
       const dir = resolve(destPath, "..");
       const base = destPath.split("/").pop() ?? "";
       if (!base) return;
 
       const files = readdirSync(dir);
       for (const f of files) {
-        if (f.startsWith(base + ".") && /\.\d+$/.test(f)) {
+        if (f.startsWith(base + ".") && DownloadManager.CHUNK_RE.test(f)) {
           try { unlinkSync(resolve(dir, f)); } catch { /* ignore */ }
         }
       }
