@@ -1138,7 +1138,7 @@
       "name": "install_model_for_hardware",
       "title": "Install Model For Hardware",
       "category": "system",
-      "description": "Search HuggingFace for a model matching `query`, pick the optimal GGUF quant for this machine's GPU/RAM, download it, run a 60s speed benchmark, auto-tune inference parameters, and swap the active llama-server to the new preset. Returns when the model is ready, or earlier with status='awaiting_clarification' if multiple repos match.",
+      "description": "Search HuggingFace for a model matching `query`, pick the optimal GGUF quant for this machine's GPU/RAM, download it, run a 60s speed benchmark, auto-tune inference parameters, and swap the active llama-server to the new preset. Returns when the model is ready, or earlier with status='awaiting_clarification' if multiple repos match. Idempotency: when `repoId` is provided and the artifact is already in installed_models (exact match if `filename` is set, or the sole row for that repo otherwise), returns status='already_installed' immediately without re-downloading. Status union: done | already_installed | awaiting_clarification | busy | failed | cancelled.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -1148,7 +1148,11 @@
           },
           "repoId": {
             "type": "string",
-            "description": "Pin to a specific HF repo (skips disambiguation)"
+            "description": "Pin to a specific HF repo (skips disambiguation). Triggers idempotency check against installed_models."
+          },
+          "filename": {
+            "type": "string",
+            "description": "GGUF filename within `repoId`. When set with `repoId`, narrows the idempotency check to an exact (repoId, filename) match."
           },
           "quality": {
             "type": "string",
