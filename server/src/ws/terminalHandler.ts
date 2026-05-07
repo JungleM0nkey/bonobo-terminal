@@ -193,16 +193,25 @@ export function handleTerminalMessage(
       // server can wrap the run in OSC 633 frames (the shell integration's
       // PROMPT_COMMAND emits the closing D frame). The wrapper makes the
       // command appear as a tracked tool block in the renderer.
+      //
+      // Sanitization: chat-launched cmds must NOT contain newlines, carriage
+      // returns, or Ctrl-C — those would inject multi-line / interrupt that
+      // bypasses the chat-side preview and the user's mental model of "I'm
+      // sending one command".
       if (parsed.type === "run:block" && typeof parsed.cmd === "string") {
+        const raw = parsed.cmd as string;
+        if (raw.length > 8192) return;
+        const cmd = raw.replace(/[\r\n\x03]/g, "");
+        if (cmd.length === 0) return;
         const blockId =
           typeof parsed.blockId === "string" && parsed.blockId.length > 0
             ? parsed.blockId
             : `run-${Date.now().toString(36)}`;
         ptyManager.writeOutput(
           convId,
-          osc633Frames.toolStart(blockId, "run-block", parsed.cmd as string),
+          osc633Frames.toolStart(blockId, "run-block", cmd),
         );
-        ptyManager.write(convId, `${parsed.cmd}\r`);
+        ptyManager.write(convId, `${cmd}\r`);
         return;
       }
     } catch { /* expected: not JSON, raw terminal input */ }

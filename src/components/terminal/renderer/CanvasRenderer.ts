@@ -32,6 +32,9 @@ export class CanvasRenderer {
   private ctx: CanvasRenderingContext2D;
   /** Glyph cache — tints onto a workspace before blitting to main. */
   private atlas: GlyphAtlas;
+  /** Last-applied DPR so atlas cache invalidates when the user moves windows
+   *  between displays of different pixel densities. */
+  private dpr = 1;
   cellWidth = 0;
   cellHeight = 0;
   /** Per-row dirty flags. Cleared after each paint. */
@@ -60,8 +63,9 @@ export class CanvasRenderer {
     const ctx = canvas.getContext("2d", { alpha: false });
     if (!ctx) throw new Error("2D context unavailable");
     this.ctx = ctx;
+    this.dpr = window.devicePixelRatio || 1;
     this.measureFont();
-    this.atlas = new GlyphAtlas(this.cellWidth, this.cellHeight, opts.fontFamily, opts.fontSize);
+    this.atlas = new GlyphAtlas(this.cellWidth, this.cellHeight, opts.fontFamily, opts.fontSize, this.dpr);
     this.dirtyRows = new Uint8Array(term.rows);
 
     if (opts.cursorBlink) {
@@ -89,6 +93,11 @@ export class CanvasRenderer {
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.ctx.font = `${this.opts.fontSize}px ${this.opts.fontFamily}`;
     this.ctx.textBaseline = "alphabetic";
+    // Invalidate the atlas if the device pixel ratio changed (display swap).
+    if (dpr !== this.dpr) {
+      this.dpr = dpr;
+      this.atlas.reset(this.cellWidth, this.cellHeight, this.opts.fontFamily, this.opts.fontSize, dpr);
+    }
     if (this.dirtyRows.length !== this.term.rows) {
       this.dirtyRows = new Uint8Array(this.term.rows);
     }
@@ -104,7 +113,7 @@ export class CanvasRenderer {
   setOptions(opts: Partial<RendererOptions>): void {
     this.opts = { ...this.opts, ...opts };
     this.measureFont();
-    this.atlas.reset(this.cellWidth, this.cellHeight, this.opts.fontFamily, this.opts.fontSize);
+    this.atlas.reset(this.cellWidth, this.cellHeight, this.opts.fontFamily, this.opts.fontSize, this.dpr);
     this.allDirty = true;
     this.schedule();
   }

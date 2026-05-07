@@ -3,7 +3,7 @@ import { sshManager } from "../../services/ssh/sshManager.js";
 import { ptyManager } from "../../services/ptyManager.js";
 import { mirrorRunOutput } from "../../services/tools/runOutputMirror.js";
 import { str, num, bool } from "../../utils/toolArgs.js";
-import { osc633Frames, newToolCallId, previewScript } from "../../utils/osc633.js";
+import { osc633Frames, previewScript } from "../../utils/osc633.js";
 
 /** Default timeout for scripts: 2 minutes (vs 30s for ssh_run). */
 const DEFAULT_TIMEOUT_MS = 120_000;
@@ -31,7 +31,7 @@ registerTool("ssh_script", async (args, context) => {
     ? `set -euo pipefail\n${script}`
     : script;
 
-  const callId = newToolCallId();
+  const callId = context.toolCallId;
   ptyManager.writeOutput(
     context.convId,
     osc633Frames.toolStart(callId, "ssh_script", previewScript(script)),

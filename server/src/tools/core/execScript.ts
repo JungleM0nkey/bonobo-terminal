@@ -5,7 +5,7 @@ import { mirrorRunOutput } from "../../services/tools/runOutputMirror.js";
 import { truncateContent } from "../../services/chat/contextManager.js";
 import { getErrorMessage } from "../../utils/errorMessage.js";
 import { bool } from "../../utils/toolArgs.js";
-import { osc633Frames, newToolCallId, previewScript } from "../../utils/osc633.js";
+import { osc633Frames, previewScript } from "../../utils/osc633.js";
 
 const DEFAULT_TIMEOUT_MS = 120_000;
 const MAX_TIMEOUT_MS = 600_000;
@@ -38,14 +38,14 @@ async function runScriptMode(
   script: string,
   stopOnError: boolean,
   rawTimeout: unknown,
-  context: { convId: string; cwd: string },
+  context: { convId: string; cwd: string; toolCallId: string },
 ): Promise<string> {
   const timeout = typeof rawTimeout === "number" ? rawTimeout : DEFAULT_TIMEOUT_MS;
   const timeoutMs = Math.max(MIN_TIMEOUT_MS, Math.min(timeout, MAX_TIMEOUT_MS));
 
   const fullScript = stopOnError ? `set -euo pipefail\n${script}` : script;
 
-  const callId = newToolCallId();
+  const callId = context.toolCallId;
   ptyManager.writeOutput(
     context.convId,
     osc633Frames.toolStart(callId, "exec_script", previewScript(script)),
@@ -73,7 +73,7 @@ async function runScriptMode(
 async function runCommandsMode(
   raw: unknown[],
   stopOnError: boolean,
-  context: { convId: string; cwd: string },
+  context: { convId: string; cwd: string; toolCallId: string },
 ): Promise<string> {
   if (raw.length === 0) {
     return "Error: commands must be a non-empty array.";
@@ -93,7 +93,9 @@ async function runCommandsMode(
       continue;
     }
 
-    const callId = newToolCallId();
+    // Per-command derived id so each iteration produces a distinct block but
+    // they all anchor to the LLM's toolCallId.
+    const callId = `${context.toolCallId}-${i + 1}`;
     ptyManager.writeOutput(
       context.convId,
       osc633Frames.toolStart(callId, "exec_script", command),

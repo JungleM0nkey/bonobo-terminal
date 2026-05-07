@@ -95,13 +95,6 @@ export default defineConfig(({ command }) => {
     strictPort: true,
     proxy: {
       "/api": "http://localhost:3000",
-      // SPIKE: route ALL terminal WS channels to the standalone spike-server
-      // (the main server can't boot on the install-pipeline base). Regex
-      // matches both /ws/terminal/<convId> and /ws/terminal-spike/<convId>.
-      "^/ws/terminal(-spike)?/.+$": {
-        target: "ws://localhost:3001",
-        ws: true,
-      },
       "/ws": {
         target: "ws://localhost:3000",
         ws: true,

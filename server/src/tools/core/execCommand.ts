@@ -3,7 +3,7 @@ import { runAsUser, runShell, looksLikeSudo } from "../../services/tools/runAsUs
 import { ptyManager } from "../../services/ptyManager.js";
 import { sudoCache } from "../../services/sudoCache.js";
 import { requestSudoPassword } from "../../ws/approvalHandler.js";
-import { osc633Frames, newToolCallId } from "../../utils/osc633.js";
+import { osc633Frames } from "../../utils/osc633.js";
 
 /**
  * Rewrite a command to use `sudo -S` so the password can be piped via stdin.
@@ -58,7 +58,10 @@ registerTool(
 
     // Open a tool block for the terminal renderer / block store. The block
     // accumulates the raw stdout/stderr printed below until `toolEnd` closes.
-    const callId = newToolCallId();
+    // Reuse the LLM-assigned tool-call id so the prior approval block
+    // (T;approval;<id>) and this tool block (T;tool;<id>) share an id —
+    // the renderer correlates them via `BlockOverlay.findById`.
+    const callId = context.toolCallId;
     ptyManager.writeOutput(
       context.convId,
       osc633Frames.toolStart(callId, "exec_command", command),

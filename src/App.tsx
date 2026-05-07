@@ -1,6 +1,5 @@
 import { lazy, Suspense } from "react";
-import { SpikeTerminal } from "./components/spike/SpikeTerminal";
-import { PreviewTerminal } from "./components/spike/PreviewTerminal";
+import { PreviewTerminal } from "./components/preview/PreviewTerminal";
 
 const AppLayout = lazy(() =>
   import("./components/layout/AppLayout").then((m) => ({ default: m.AppLayout })),
@@ -11,11 +10,10 @@ const ComponentsViewer = lazy(() =>
 
 export function App() {
   const path = typeof window !== "undefined" ? window.location.pathname : "";
+  // /preview-terminal — debug surface that mounts the production TerminalView
+  // outside AppLayout. Hits the real /ws/terminal/ route via the Vite proxy.
   if (path.startsWith("/preview-terminal")) {
     return <PreviewTerminal />;
-  }
-  if (path.startsWith("/spike")) {
-    return <SpikeTerminal />;
   }
   if (path.startsWith("/components")) {
     return (

@@ -23,6 +23,11 @@ type ToolHandler = (
 interface ToolContext {
   convId: string;
   cwd: string;
+  /** The original tool-call id from the LLM. Tools that emit OSC 633 frames
+   *  use this so the approval block (T;approval;<id>) and the executed tool
+   *  block (T;tool;<id>) share an id, allowing the renderer to correlate
+   *  them via `BlockOverlay.findById`. */
+  toolCallId: string;
   /** Optional callback for long-running tools to report progress via SSE. */
   onProgress?: (status: string) => void;
   /** Optional AbortSignal for cancellation of long-running tools. */
@@ -192,6 +197,7 @@ export async function executeTool(
   const context: ToolContext = {
     convId,
     cwd: session.cwd,
+    toolCallId: toolCall.id,
     onProgress: options?.onProgress,
     signal: options?.signal,
     uploadedImagePath: options?.uploadedImagePath,
