@@ -134,14 +134,24 @@ export function useTerminalHeadless({ conversationId }: UseTerminalHeadlessOptio
     const dataDisposable = term.onData((d) => ws.send(d));
     /** Last cursor row we painted; used to clean the previous cursor on move. */
     let prevCursorY = term.buffer.active.cursorY;
+    /** Last viewportY pushed to React; only re-publish on actual change so
+     *  heavy `cat`/htop output doesn't trigger a re-render per parsed chunk. */
+    let prevPublishedViewportY = term.buffer.active.viewportY;
+    const publishViewportYIfChanged = () => {
+      const v = term.buffer.active.viewportY;
+      if (v !== prevPublishedViewportY) {
+        prevPublishedViewportY = v;
+        setViewportY(v);
+      }
+    };
     const writeParsedDispose = term.onWriteParsed(() => {
       const cy = term.buffer.active.cursorY;
       renderer.markRow(prevCursorY);
       renderer.markRow(cy);
       prevCursorY = cy;
       renderer.schedule();
-      // Track viewportY so the BlockOverlayLayer repositions on every paint.
-      setViewportY(term.buffer.active.viewportY);
+      // Don't re-publish viewportY on every parsed chunk — onScroll /
+      // onLineFeed are the only events where it actually changes.
     });
     const cursorDispose = term.onCursorMove(() => {
       const cy = term.buffer.active.cursorY;
@@ -155,12 +165,12 @@ export function useTerminalHeadless({ conversationId }: UseTerminalHeadlessOptio
     const scrollDispose = term.onScroll(() => {
       renderer.markAllDirty();
       renderer.schedule();
-      setViewportY(term.buffer.active.viewportY);
+      publishViewportYIfChanged();
     });
     const lineFeedDispose = term.onLineFeed(() => {
       renderer.markAllDirty();
       renderer.schedule();
-      setViewportY(term.buffer.active.viewportY);
+      publishViewportYIfChanged();
     });
 
     // Send-to-terminal API for chat code blocks.

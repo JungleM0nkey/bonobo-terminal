@@ -4,11 +4,11 @@ import {
   useState,
   useSyncExternalStore,
   useCallback,
-  type CSSProperties,
 } from "react";
 import type { Terminal as HeadlessTerminal } from "@xterm/headless";
 import type { BlockOverlay, BlockMarker } from "./renderer/blockOverlay.js";
 import { useToolStore } from "../../stores/toolStore.js";
+import classes from "./BlockOverlayLayer.module.css";
 
 /** Cell metrics + viewport position the renderer reports each frame. */
 export interface CellMetrics {
@@ -20,7 +20,7 @@ export interface BlockOverlayLayerProps {
   term: HeadlessTerminal;
   overlay: BlockOverlay;
   metrics: CellMetrics;
-  /** Buffer-Y of the topmost visible row. Subscribe in the parent. */
+  /** Buffer-Y of the topmost visible row. Re-rendered on scroll only. */
   viewportY: number;
   /** Container offset within the terminal panel (matches canvas position). */
   hostElement: HTMLElement | null;
@@ -28,11 +28,10 @@ export interface BlockOverlayLayerProps {
 
 /**
  * DOM overlay anchored to the terminal canvas. Renders:
- *   - Hover chip with `[copy]` and `[copy as md]` over the hovered block
- *   - Inline approval card with [a]pprove / [d]eny buttons over pending blocks
+ *   - Hover chip with `[copy]` and `[as md]` over the hovered block
+ *   - Inline approval card with [Approve] / [Deny] buttons over pending blocks
  *
- * All positions are computed in CSS pixels using cell metrics + viewport offset.
- * Pointer-events on the overlay container are off so it doesn't steal canvas
+ * Pointer-events on the layer container are off so it doesn't steal canvas
  * mouse events; individual interactive children re-enable them.
  */
 export function BlockOverlayLayer({
@@ -49,7 +48,6 @@ export function BlockOverlayLayer({
     () => overlay.list(),
   );
 
-  // Hover state — one block at a time.
   const [hoverId, setHoverId] = useState<string | null>(null);
 
   // Stable refs so the mousemove listener doesn't tear down on every scroll
@@ -89,27 +87,17 @@ export function BlockOverlayLayer({
     };
   }, [hostElement, overlay]);
 
-  // Approval blocks always render their UI (regardless of hover).
   const approvalBlocks = blocks.filter(
     (b) => b.kind === "approval" && b.approvalState === "pending",
   );
 
   return (
-    <div
-      style={{
-        position: "absolute",
-        inset: 0,
-        pointerEvents: "none",
-        overflow: "hidden",
-        zIndex: 5,
-      }}
-    >
+    <div className={classes.layer}>
       {hoverId &&
         (() => {
           const b = blocks.find((x) => x.id === hoverId);
           if (!b) return null;
-          // Don't show hover chip on approval blocks (their card already has actions).
-          if (b.kind === "approval") return null;
+          if (b.kind === "approval") return null; // approval card has its own actions
           return (
             <BlockHoverChip
               key={b.id}
@@ -151,55 +139,25 @@ function BlockHoverChip({ block, term, metrics, viewportY }: ChipProps) {
   if (top < -metrics.cellHeight || top > term.rows * metrics.cellHeight) return null;
 
   const onCopy = () => {
-    const text = blockText(block, term);
-    void navigator.clipboard.writeText(text);
+    void navigator.clipboard.writeText(blockText(block, term));
   };
   const onCopyMd = () => {
     void navigator.clipboard.writeText(blockMarkdown(block, term));
   };
 
-  const style: CSSProperties = {
-    position: "absolute",
-    top: top + 2,
-    right: 6,
-    pointerEvents: "auto",
-    display: "flex",
-    gap: 4,
-    padding: "2px 4px",
-    background: "rgba(20, 22, 30, 0.85)",
-    border: "1px solid rgba(255,255,255,0.12)",
-    borderRadius: 4,
-    fontSize: 11,
-    fontFamily: "system-ui, sans-serif",
-    color: "#c0caf5",
-    boxShadow: "0 2px 8px rgba(0,0,0,0.4)",
-  };
-
   return (
-    <div style={style} onMouseDown={(e) => e.stopPropagation()}>
-      <ChipButton onClick={onCopy} label="copy" />
-      <ChipButton onClick={onCopyMd} label="as md" />
-    </div>
-  );
-}
-
-function ChipButton({ onClick, label }: { onClick: () => void; label: string }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      style={{
-        background: "transparent",
-        border: "none",
-        color: "inherit",
-        fontFamily: "inherit",
-        fontSize: "inherit",
-        cursor: "pointer",
-        padding: "1px 4px",
-      }}
+    <div
+      className={classes.chip}
+      style={{ top: top + 2 }}
+      onMouseDown={(e) => e.stopPropagation()}
     >
-      {label}
-    </button>
+      <button type="button" className={classes.chipButton} onClick={onCopy}>
+        copy
+      </button>
+      <button type="button" className={classes.chipButton} onClick={onCopyMd}>
+        as md
+      </button>
+    </div>
   );
 }
 
@@ -225,81 +183,28 @@ function ApprovalCard({ block, metrics, viewportY }: ApprovalCardProps) {
   const onApprove = () => pending.resolve("tool:approve");
   const onDeny = () => pending.resolve("tool:deny");
 
-  const wrapper: CSSProperties = {
-    position: "absolute",
-    top: top + 2,
-    left: 8,
-    right: 8,
-    pointerEvents: "auto",
-    background: "rgba(38, 44, 64, 0.95)",
-    border: "1px solid rgba(247, 168, 64, 0.6)",
-    borderRadius: 6,
-    padding: "8px 12px",
-    color: "#c0caf5",
-    fontFamily: "system-ui, sans-serif",
-    fontSize: 12,
-    boxShadow: "0 4px 16px rgba(0,0,0,0.5)",
-    display: "flex",
-    flexDirection: "column",
-    gap: 8,
-  };
-
   return (
-    <div style={wrapper} role="alertdialog" aria-label="Tool approval required">
-      <div>
+    <div
+      className={classes.approval}
+      style={{ top: top + 2 }}
+      role="alertdialog"
+      aria-label="Tool approval required"
+    >
+      <div className={classes.approvalHeader}>
         <strong>{pending.toolCall.name}</strong>
-        {block.command ? <span style={{ opacity: 0.75 }}> · {block.command}</span> : null}
+        {block.command ? (
+          <span className={classes.approvalCmd}>· {block.command}</span>
+        ) : null}
       </div>
-      <div style={{ display: "flex", gap: 8 }}>
-        <ActionButton onClick={onApprove} kind="approve">
-          Approve <kbd style={kbdStyle}>a</kbd>
-        </ActionButton>
-        <ActionButton onClick={onDeny} kind="deny">
-          Deny <kbd style={kbdStyle}>d</kbd>
-        </ActionButton>
+      <div className={classes.approvalActions}>
+        <button type="button" className={classes.approveBtn} onClick={onApprove}>
+          Approve <kbd className={classes.kbd}>a</kbd>
+        </button>
+        <button type="button" className={classes.denyBtn} onClick={onDeny}>
+          Deny <kbd className={classes.kbd}>d</kbd>
+        </button>
       </div>
     </div>
-  );
-}
-
-const kbdStyle: CSSProperties = {
-  marginLeft: 6,
-  padding: "0 4px",
-  border: "1px solid rgba(255,255,255,0.18)",
-  borderRadius: 3,
-  fontFamily: "monospace",
-  fontSize: 10,
-  opacity: 0.75,
-};
-
-function ActionButton({
-  onClick,
-  kind,
-  children,
-}: {
-  onClick: () => void;
-  kind: "approve" | "deny";
-  children: React.ReactNode;
-}) {
-  const bg = kind === "approve" ? "rgba(120, 200, 120, 0.18)" : "rgba(220, 110, 110, 0.18)";
-  const border = kind === "approve" ? "rgba(120, 200, 120, 0.6)" : "rgba(220, 110, 110, 0.6)";
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      style={{
-        background: bg,
-        border: `1px solid ${border}`,
-        borderRadius: 4,
-        padding: "4px 10px",
-        color: "inherit",
-        fontFamily: "inherit",
-        fontSize: "inherit",
-        cursor: "pointer",
-      }}
-    >
-      {children}
-    </button>
   );
 }
 

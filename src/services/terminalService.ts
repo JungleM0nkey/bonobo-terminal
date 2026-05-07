@@ -2,6 +2,10 @@ import { wsUrl, getAuthToken } from "./api";
 
 /** Control message prefix from server */
 const CTRL_PREFIX = "\x00";
+/** Bound on the pre-OPEN send queue. If the connection never opens (auth
+ *  failure / network down) we don't want resize/run-block calls to grow the
+ *  queue forever. Older messages are dropped to make room. */
+const MAX_PENDING = 256;
 
 export interface TerminalControlMessage {
   type: string;
@@ -69,7 +73,7 @@ export class TerminalWS {
     if (this.isOpen && this.ws?.readyState === WebSocket.OPEN) {
       this.ws.send(data);
     } else {
-      this.pending.push(data);
+      this.enqueue(data);
     }
   }
 
@@ -78,7 +82,7 @@ export class TerminalWS {
     if (this.isOpen && this.ws?.readyState === WebSocket.OPEN) {
       this.ws.send(msg);
     } else {
-      this.pending.push(msg);
+      this.enqueueResize(msg);
     }
   }
 
@@ -92,8 +96,25 @@ export class TerminalWS {
     if (this.isOpen && this.ws?.readyState === WebSocket.OPEN) {
       this.ws.send(msg);
     } else {
-      this.pending.push(msg);
+      this.enqueue(msg);
     }
+  }
+
+  /** Bounded enqueue — drops oldest non-resize when over cap. */
+  private enqueue(data: string): void {
+    this.pending.push(data);
+    if (this.pending.length > MAX_PENDING) this.pending.shift();
+  }
+
+  /** Resize messages dedupe — only the latest dimensions matter. */
+  private enqueueResize(msg: string): void {
+    // Drop any earlier resize; we only need the latest before flush.
+    for (let i = this.pending.length - 1; i >= 0; i--) {
+      if (this.pending[i]!.startsWith('{"type":"resize"')) {
+        this.pending.splice(i, 1);
+      }
+    }
+    this.enqueue(msg);
   }
 
   onData(callback: (data: string) => void) {

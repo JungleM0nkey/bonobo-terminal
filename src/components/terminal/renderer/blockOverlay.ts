@@ -135,9 +135,13 @@ export class BlockOverlay {
         return;
       }
       case "E": {
-        // Command-line label. Attaches to whichever block is currently open.
-        if (this.current && params[0]) this.current.command = params[0];
-        this.notify();
+        // Command-line label. Only set on shell blocks — a stale shell-
+        // integration E frame must NOT overwrite the command field of an
+        // active tool block (race when shell prompt arrives mid-tool).
+        if (this.current?.kind === "shell" && params[0]) {
+          this.current.command = params[0];
+          this.notify();
+        }
         return;
       }
       case "P":
@@ -217,17 +221,13 @@ function decodeOrSelf(s: string): string {
   }
 }
 
+/** Parse `key=value` fields from a T frame's tail (params[2..]).
+ *  T frames are `T;<kind>;<id>(;<key=value>)*` — the kind+id are at indices
+ *  0 and 1; everything after is a key=value pair. */
 function parseFields(params: string[]): Record<string, string> {
-  // Heuristic: any param of the form key=value (after the kind/id pair) is a field.
   const out: Record<string, string> = {};
   for (let i = 2; i < params.length; i++) {
     const p = params[i]!;
-    const eq = p.indexOf("=");
-    if (eq !== -1) out[p.slice(0, eq)] = p.slice(eq + 1);
-  }
-  // Also support 1-arg P frames where params[0] is `key=value`.
-  if (params.length >= 1 && !out[Object.keys(out)[0] ?? ""]) {
-    const p = params[0]!;
     const eq = p.indexOf("=");
     if (eq !== -1) out[p.slice(0, eq)] = p.slice(eq + 1);
   }

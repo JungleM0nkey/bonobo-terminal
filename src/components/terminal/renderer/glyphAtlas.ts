@@ -40,9 +40,9 @@ export class GlyphAtlas {
   private actx: CanvasRenderingContext2D;
   private workspace: HTMLCanvasElement;
   private wctx: CanvasRenderingContext2D;
+  /** Cache. Map iteration is insertion-ordered — `delete + set` on touch
+   *  moves a key to the end in O(1), and `keys().next()` yields the oldest. */
   private map = new Map<string, Slot>();
-  /** Insertion-ordered keys for LRU eviction. */
-  private order: string[] = [];
   private nextSlotIndex = 0;
 
   constructor(
@@ -82,7 +82,6 @@ export class GlyphAtlas {
     this.dpr = dpr;
     this.applyMetrics();
     this.map.clear();
-    this.order.length = 0;
     this.nextSlotIndex = 0;
   }
 
@@ -137,14 +136,11 @@ export class GlyphAtlas {
     const key = `${char} ${style}`;
     const cached = this.map.get(key);
     if (cached) {
-      // Touch for LRU. O(n) splice — acceptable for cap=1024 with high hit
-      // rate. If profiling shows this dominates, swap for a Map-backed
-      // insertion-ordered set (delete+set on touch is O(1)).
-      const idx = this.order.indexOf(key);
-      if (idx !== -1 && idx !== this.order.length - 1) {
-        this.order.splice(idx, 1);
-        this.order.push(key);
-      }
+      // O(1) LRU touch: deleting + re-inserting moves the entry to the end
+      // of the Map's insertion-ordered iteration, so `evictOldest` (which
+      // pulls from the front via `keys().next()`) discards the truly-oldest.
+      this.map.delete(key);
+      this.map.set(key, cached);
       return cached;
     }
 
@@ -154,7 +150,6 @@ export class GlyphAtlas {
     this.nextSlotIndex += stride; // wide glyphs occupy 2 atlas columns
     this.rasterize(char, style, slot);
     this.map.set(key, slot);
-    this.order.push(key);
     return slot;
   }
 
@@ -175,10 +170,10 @@ export class GlyphAtlas {
   }
 
   private evictOldest(): void {
-    const oldest = this.order.shift();
-    if (!oldest) return;
-    const slot = this.map.get(oldest);
-    if (!slot) return;
+    const iter = this.map.keys().next();
+    if (iter.done) return;
+    const oldest = iter.value;
+    const slot = this.map.get(oldest)!;
     this.map.delete(oldest);
     // Reuse the freed slot index for the next rasterization. Eviction always
     // frees the oldest (lowest-index) slot first under normal flow.

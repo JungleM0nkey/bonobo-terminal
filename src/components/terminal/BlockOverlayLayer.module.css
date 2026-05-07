@@ -1,0 +1,117 @@
+/* BlockOverlayLayer — DOM overlay anchored to the terminal canvas.
+   All colors flow through `--bonobo-*` semantic tokens so light / dark mode
+   and theme switches behave consistently. */
+
+.layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 5;
+}
+
+/* ----- Hover chip (copy / copy-as-md) ----- */
+
+.chip {
+  position: absolute;
+  right: 6px;
+  pointer-events: auto;
+  display: flex;
+  gap: 4px;
+  padding: 2px 4px;
+  background: var(--bonobo-surface-elevated, rgba(20, 22, 30, 0.85));
+  border: 1px solid var(--bonobo-border-subtle, rgba(255, 255, 255, 0.12));
+  border-radius: 4px;
+  font-size: 11px;
+  font-family: system-ui, sans-serif;
+  color: var(--bonobo-text-primary);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+
+.chipButton {
+  background: transparent;
+  border: none;
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  cursor: pointer;
+  padding: 1px 4px;
+  border-radius: 2px;
+}
+
+.chipButton:hover {
+  background: var(--bonobo-surface-hover);
+}
+
+/* ----- Inline approval card ----- */
+
+.approval {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  pointer-events: auto;
+  background: var(--bonobo-surface-elevated-high, rgba(38, 44, 64, 0.95));
+  border: 1px solid var(--bonobo-border-warning);
+  border-radius: 6px;
+  padding: 8px 12px;
+  color: var(--bonobo-text-primary);
+  font-family: system-ui, sans-serif;
+  font-size: 12px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.approvalHeader {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.approvalCmd {
+  color: var(--bonobo-text-secondary);
+}
+
+.approvalActions {
+  display: flex;
+  gap: 8px;
+}
+
+.approveBtn,
+.denyBtn {
+  border-radius: 4px;
+  padding: 4px 10px;
+  color: var(--bonobo-text-primary);
+  font-family: inherit;
+  font-size: inherit;
+  cursor: pointer;
+}
+
+.approveBtn {
+  background: var(--bonobo-surface-active);
+  border: 1px solid var(--bonobo-border-success);
+}
+
+.approveBtn:hover {
+  background: var(--bonobo-surface-hover);
+}
+
+.denyBtn {
+  background: var(--bonobo-surface-error, rgba(220, 110, 110, 0.18));
+  border: 1px solid var(--bonobo-border-error);
+}
+
+.denyBtn:hover {
+  background: var(--bonobo-surface-hover);
+}
+
+.kbd {
+  margin-left: 6px;
+  padding: 0 4px;
+  border: 1px solid var(--bonobo-border-subtle);
+  border-radius: 3px;
+  font-family: var(--font-mono, monospace);
+  font-size: 10px;
+  opacity: 0.75;
+}
