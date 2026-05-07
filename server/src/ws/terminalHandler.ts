@@ -2,6 +2,7 @@ import type { ServerWebSocket } from "bun";
 import { ptyManager } from "../services/ptyManager.js";
 import { getLocalDistro, detectDistroFromText } from "../services/distroDetector.js";
 import { DIM, CYAN, RESET } from "../utils/ansi.js";
+import { osc633Frames } from "../utils/osc633.js";
 import { createLogger } from "../utils/logger.js";
 import { getErrorMessage } from "../utils/errorMessage.js";
 
@@ -186,6 +187,22 @@ export function handleTerminalMessage(
       const parsed = JSON.parse(message);
       if (parsed.type === "resize" && parsed.cols && parsed.rows) {
         ptyManager.resize(convId, parsed.cols, parsed.rows);
+        return;
+      }
+      // Run-block: chat-side "Run in terminal" sends a typed event so the
+      // server can wrap the run in OSC 633 frames (the shell integration's
+      // PROMPT_COMMAND emits the closing D frame). The wrapper makes the
+      // command appear as a tracked tool block in the renderer.
+      if (parsed.type === "run:block" && typeof parsed.cmd === "string") {
+        const blockId =
+          typeof parsed.blockId === "string" && parsed.blockId.length > 0
+            ? parsed.blockId
+            : `run-${Date.now().toString(36)}`;
+        ptyManager.writeOutput(
+          convId,
+          osc633Frames.toolStart(blockId, "run-block", parsed.cmd as string),
+        );
+        ptyManager.write(convId, `${parsed.cmd}\r`);
         return;
       }
     } catch { /* expected: not JSON, raw terminal input */ }

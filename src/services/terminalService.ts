@@ -82,6 +82,20 @@ export class TerminalWS {
     }
   }
 
+  /**
+   * "Run in terminal" — typed event so the server wraps the command in OSC 633
+   * frames. The shell integration's PROMPT_COMMAND emits the closing D frame
+   * automatically, producing a tracked tool block in the renderer.
+   */
+  runBlock(cmd: string, blockId: string) {
+    const msg = JSON.stringify({ type: "run:block", cmd, blockId });
+    if (this.isOpen && this.ws?.readyState === WebSocket.OPEN) {
+      this.ws.send(msg);
+    } else {
+      this.pending.push(msg);
+    }
+  }
+
   onData(callback: (data: string) => void) {
     this.onDataCallback = callback;
   }

@@ -3,6 +3,7 @@ import type { SearchAddon } from "@xterm/addon-search";
 import { useTerminalHeadless } from "../../hooks/useTerminalHeadless";
 import { TerminalSearch } from "./TerminalSearch";
 import { DistroWatermark } from "./DistroWatermark";
+import { BlockOverlayLayer } from "./BlockOverlayLayer";
 import type { DistroId } from "./distroIcons";
 import classes from "./Terminal.module.css";
 
@@ -12,7 +13,16 @@ interface TerminalProps {
 }
 
 export function TerminalView({ conversationId, distro = "unknown" }: TerminalProps) {
-  const { attach, detectedDistro, searchRef } = useTerminalHeadless({ conversationId });
+  const {
+    attach,
+    detectedDistro,
+    searchRef,
+    blockOverlayRef,
+    terminalRef,
+    viewportY,
+    cellMetrics,
+    hostElement,
+  } = useTerminalHeadless({ conversationId });
   const [searchOpen, setSearchOpen] = useState(false);
 
   // Ctrl+Shift+F to toggle terminal search
@@ -41,6 +51,14 @@ export function TerminalView({ conversationId, distro = "unknown" }: TerminalPro
   // matching SearchAddon's API; cast for the @bonobo/ui component contract.
   const searchAdapter = searchRef.current as unknown as SearchAddon | null;
 
+  const term = terminalRef.current;
+  const overlay = blockOverlayRef.current;
+  const showBlockLayer =
+    term !== null &&
+    overlay !== null &&
+    cellMetrics.cellHeight > 0 &&
+    hostElement !== null;
+
   return (
     <div className={classes.wrapper}>
       <TerminalSearch
@@ -50,6 +68,15 @@ export function TerminalView({ conversationId, distro = "unknown" }: TerminalPro
       />
       <DistroWatermark distro={activeDistro} />
       <div ref={containerRef} className={classes.root} />
+      {showBlockLayer && (
+        <BlockOverlayLayer
+          term={term}
+          overlay={overlay}
+          metrics={cellMetrics}
+          viewportY={viewportY}
+          hostElement={hostElement}
+        />
+      )}
     </div>
   );
 }

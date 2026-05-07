@@ -12,6 +12,7 @@
 
 import type { Terminal as HeadlessTerminal } from "@xterm/headless";
 import { resolveColors, type RendererPalette } from "./palette.js";
+import { GlyphAtlas, styleKey } from "./glyphAtlas.js";
 import { isCellSelected, type SelectionState } from "./selection.js";
 import type { BlockOverlay, BlockMarker } from "./blockOverlay.js";
 import { blockGutterColor } from "./blockOverlay.js";
@@ -29,8 +30,8 @@ export interface RendererOptions {
 
 export class CanvasRenderer {
   private ctx: CanvasRenderingContext2D;
-  /** Pre-computed glyph baseline within a cell (alphabetic baseline offset). */
-  private baseline = 0;
+  /** Glyph cache — tints onto a workspace before blitting to main. */
+  private atlas: GlyphAtlas;
   cellWidth = 0;
   cellHeight = 0;
   /** Per-row dirty flags. Cleared after each paint. */
@@ -60,6 +61,7 @@ export class CanvasRenderer {
     if (!ctx) throw new Error("2D context unavailable");
     this.ctx = ctx;
     this.measureFont();
+    this.atlas = new GlyphAtlas(this.cellWidth, this.cellHeight, opts.fontFamily, opts.fontSize);
     this.dirtyRows = new Uint8Array(term.rows);
 
     if (opts.cursorBlink) {
@@ -77,8 +79,6 @@ export class CanvasRenderer {
     const m = this.ctx.measureText("M");
     this.cellWidth = Math.max(1, Math.ceil(m.width));
     this.cellHeight = Math.max(1, Math.ceil(this.opts.fontSize * this.opts.lineHeight));
-    // Baseline at ~85% — empirically matches JetBrains Mono / Menlo metrics.
-    this.baseline = Math.ceil(this.opts.fontSize * 0.85);
   }
 
   resizeCanvas(cssWidth: number, cssHeight: number, dpr: number): void {
@@ -104,6 +104,7 @@ export class CanvasRenderer {
   setOptions(opts: Partial<RendererOptions>): void {
     this.opts = { ...this.opts, ...opts };
     this.measureFont();
+    this.atlas.reset(this.cellWidth, this.cellHeight, this.opts.fontFamily, this.opts.fontSize);
     this.allDirty = true;
     this.schedule();
   }
@@ -254,17 +255,17 @@ export class CanvasRenderer {
     fg: string,
     bold: boolean,
     italic: boolean,
-    _wide: boolean,
+    wide: boolean,
   ): void {
-    // Set font once per style change (in practice the painter loop hands us
-    // the same style for runs of cells, so the font setter is cheap).
-    const fontParts: string[] = [];
-    if (italic) fontParts.push("italic");
-    if (bold) fontParts.push("bold");
-    fontParts.push(`${this.opts.fontSize}px`, this.opts.fontFamily);
-    this.ctx.font = fontParts.join(" ");
-    this.ctx.fillStyle = fg;
-    this.ctx.fillText(ch, x * this.cellWidth, y * this.cellHeight + this.baseline);
+    this.atlas.paint(
+      this.ctx,
+      ch,
+      styleKey(bold, italic),
+      fg,
+      x * this.cellWidth,
+      y * this.cellHeight,
+      wide,
+    );
   }
 
   private paintCursor(buffer: HeadlessTerminal["buffer"]["active"]): void {

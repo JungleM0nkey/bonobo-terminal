@@ -3,6 +3,7 @@ import { Terminal as HeadlessTerminal } from "@xterm/headless";
 import { TerminalWS } from "../services/terminalService.js";
 import { useUIStore } from "../stores/uiStore.js";
 import { useSettingsStore } from "../stores/settingsStore.js";
+import { useToolStore } from "../stores/toolStore.js";
 import { findTerminalTheme } from "../components/terminal/terminalThemes.js";
 import type { DistroId } from "../components/terminal/distroIcons.js";
 import {
@@ -38,9 +39,14 @@ export function useTerminalHeadless({ conversationId }: UseTerminalHeadlessOptio
   const blockOverlayRef = useRef<BlockOverlay | null>(null);
   const searchRef = useRef<TerminalSearch | null>(null);
   const [detectedDistro, setDetectedDistro] = useState<DistroId | null>(null);
+  /** Mirrored React state for the BlockOverlayLayer to position widgets. */
+  const [viewportY, setViewportY] = useState(0);
+  const [cellMetrics, setCellMetrics] = useState({ cellWidth: 0, cellHeight: 0 });
+  const [hostElement, setHostElement] = useState<HTMLElement | null>(null);
 
   const attach = useCallback((el: HTMLDivElement | null) => {
     containerRef.current = el;
+    setHostElement(el);
   }, []);
 
   useEffect(() => {
@@ -126,32 +132,52 @@ export function useTerminalHeadless({ conversationId }: UseTerminalHeadlessOptio
     ws.connect(conversationId);
 
     const dataDisposable = term.onData((d) => ws.send(d));
+    /** Last cursor row we painted; used to clean the previous cursor on move. */
+    let prevCursorY = term.buffer.active.cursorY;
     const writeParsedDispose = term.onWriteParsed(() => {
-      // Mark current cursor row dirty as a coarse heuristic.
-      renderer.markRow(term.buffer.active.cursorY);
+      const cy = term.buffer.active.cursorY;
+      renderer.markRow(prevCursorY);
+      renderer.markRow(cy);
+      prevCursorY = cy;
       renderer.schedule();
+      // Track viewportY so the BlockOverlayLayer repositions on every paint.
+      setViewportY(term.buffer.active.viewportY);
     });
     const cursorDispose = term.onCursorMove(() => {
-      renderer.markRow(term.buffer.active.cursorY);
+      const cy = term.buffer.active.cursorY;
+      // Both the OLD and NEW rows must repaint so the cursor doesn't leave
+      // an alpha-blended ghost behind on its previous position.
+      renderer.markRow(prevCursorY);
+      renderer.markRow(cy);
+      prevCursorY = cy;
       renderer.schedule();
     });
     const scrollDispose = term.onScroll(() => {
       renderer.markAllDirty();
       renderer.schedule();
+      setViewportY(term.buffer.active.viewportY);
     });
     const lineFeedDispose = term.onLineFeed(() => {
       renderer.markAllDirty();
       renderer.schedule();
+      setViewportY(term.buffer.active.viewportY);
     });
 
     // Send-to-terminal API for chat code blocks.
     useUIStore.getState().setSendToTerminal((data: string) => ws.send(data));
+    // Typed run-in-terminal — emits OSC 633 toolStart server-side so the chat
+    // command appears as a tracked tool block.
+    useUIStore.getState().setRunInTerminal((cmd: string) => {
+      const blockId = `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      ws.runBlock(cmd, blockId);
+    });
 
     // ----- Initial size & ResizeObserver -----
     const dpr0 = window.devicePixelRatio || 1;
     const initialCss = container.getBoundingClientRect();
     renderer.resizeCanvas(initialCss.width || 800, initialCss.height || 480, dpr0);
     const { cellWidth, cellHeight } = renderer.cellMetrics();
+    setCellMetrics({ cellWidth, cellHeight });
     const initialCols = Math.max(2, Math.floor(canvas.clientWidth / cellWidth));
     const initialRows = Math.max(2, Math.floor(canvas.clientHeight / cellHeight));
     term.resize(initialCols, initialRows);
@@ -166,6 +192,7 @@ export function useTerminalHeadless({ conversationId }: UseTerminalHeadlessOptio
         const dpr = window.devicePixelRatio || 1;
         renderer.resizeCanvas(canvas.clientWidth, canvas.clientHeight, dpr);
         const { cellWidth: cw, cellHeight: ch } = renderer.cellMetrics();
+        setCellMetrics({ cellWidth: cw, cellHeight: ch });
         const cols = Math.max(2, Math.floor(canvas.clientWidth / cw));
         const rows = Math.max(2, Math.floor(canvas.clientHeight / ch));
         term.resize(cols, rows);
@@ -179,6 +206,38 @@ export function useTerminalHeadless({ conversationId }: UseTerminalHeadlessOptio
     let composing = false;
     const onKeyDown = (e: KeyboardEvent) => {
       if (composing || e.isComposing) return;
+
+      // Block jump-nav (Ctrl+↑ / Ctrl+↓) — scroll viewport to the previous /
+      // next OSC 633 block boundary. Only when no text mode is consuming
+      // arrows (e.g. an alt-screen TUI like vim/htop).
+      if (e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey && term.buffer.active.type === "normal") {
+        if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+          const cur = term.buffer.active.viewportY;
+          const target = e.key === "ArrowUp"
+            ? blockOverlay.prevBefore(cur)
+            : blockOverlay.nextAfter(cur);
+          if (target) {
+            e.preventDefault();
+            term.scrollLines(target.start.line - cur);
+            return;
+          }
+        }
+      }
+
+      // Inline approval keyboard shortcuts: `a` approve / `d` deny while a
+      // pending approval is visible in the viewport.
+      if (!e.ctrlKey && !e.altKey && !e.metaKey && (e.key === "a" || e.key === "d")) {
+        const pendingId = pendingApprovalInViewport(term, blockOverlay);
+        if (pendingId) {
+          const pa = useToolStore.getState().pendingApprovals.get(pendingId);
+          if (pa) {
+            e.preventDefault();
+            pa.resolve(e.key === "a" ? "tool:approve" : "tool:deny");
+            return;
+          }
+        }
+      }
+
       const seq = encodeKey(e, {
         applicationCursorKeys: term.modes.applicationCursorKeysMode === true,
       });
@@ -475,9 +534,38 @@ export function useTerminalHeadless({ conversationId }: UseTerminalHeadlessOptio
       blockOverlayRef.current = null;
       searchRef.current = null;
       useUIStore.getState().setSendToTerminal(null);
+      useUIStore.getState().setRunInTerminal(null);
       setDetectedDistro(null);
     };
   }, [conversationId]);
 
-  return { attach, terminalRef: termRef, wsRef, detectedDistro, searchRef };
+  return {
+    attach,
+    terminalRef: termRef,
+    wsRef,
+    detectedDistro,
+    searchRef,
+    blockOverlayRef,
+    viewportY,
+    cellMetrics,
+    hostElement,
+  };
+}
+
+/**
+ * Find the id of the topmost approval block whose row is currently visible.
+ * Used by the `a`/`d` keyboard shortcut to know which approval to resolve.
+ */
+function pendingApprovalInViewport(
+  term: HeadlessTerminal,
+  overlay: BlockOverlay,
+): string | null {
+  const viewportY = term.buffer.active.viewportY;
+  const bottom = viewportY + term.rows;
+  for (const b of overlay.list()) {
+    if (b.kind !== "approval" || b.approvalState !== "pending") continue;
+    const y = b.start.line;
+    if (y >= viewportY && y < bottom) return b.id;
+  }
+  return null;
 }

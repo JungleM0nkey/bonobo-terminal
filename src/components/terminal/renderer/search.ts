@@ -36,6 +36,25 @@ export class TerminalSearch {
     this.match = null;
   }
 
+  // ----- xterm SearchAddon API stubs -----
+  // The @bonobo/ui TerminalSearch component is typed against `SearchAddon`
+  // and calls these methods. Our renderer manages match highlighting via the
+  // painter, so the decoration calls are no-ops; we still implement them to
+  // satisfy the duck-typed interface and avoid runtime crashes.
+
+  clearDecorations(): void {
+    this.match = null;
+  }
+  clearActiveDecoration(): void {
+    this.match = null;
+  }
+  activate(_terminal: HeadlessTerminal): void {
+    /* noop — already wired in constructor */
+  }
+  dispose(): void {
+    this.clear();
+  }
+
   findNext(needle: string, opts: SearchOptions = {}): boolean {
     return this.find(needle, opts, "down");
   }

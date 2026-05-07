@@ -72,6 +72,12 @@ export interface UIStore {
   dockGhost: { convId: string; insertIndex: number } | null;
   /** Callback to send text to the active terminal PTY. Set by useTerminal. */
   sendToTerminal: ((data: string) => void) | null;
+  /**
+   * Run a single command as a structured OSC 633 tool block in the terminal.
+   * Preferred over `sendToTerminal` for chat code-block "Run in terminal" so
+   * the run becomes a tracked block (with exit code, copy actions, etc.).
+   */
+  runInTerminal: ((cmd: string) => void) | null;
   /** Signal counters — replace ta:* custom window events. Consumers useEffect on value. */
   memorySavedSeq: number;
   messageCompleteSeq: number;
@@ -139,6 +145,7 @@ export interface UIStore {
   signalProjectsUpdated: () => void;
   signalScrollToBottom: () => void;
   setSendToTerminal: (fn: ((data: string) => void) | null) => void;
+  setRunInTerminal: (fn: ((cmd: string) => void) | null) => void;
   setSkillNewCount: (n: number) => void;
 }
 
@@ -179,6 +186,7 @@ export const useUIStore = create<UIStore>()(
     screenshotViewerEntry: null,
     dockGhost: null,
     sendToTerminal: null,
+    runInTerminal: null,
     memorySavedSeq: 0,
     messageCompleteSeq: 0,
     presetChangedSeq: 0,
@@ -271,6 +279,7 @@ export const useUIStore = create<UIStore>()(
     scrollToMessage: (index) => set({ scrollToMessageIndex: index }),
     clearScrollToMessage: () => set({ scrollToMessageIndex: null }),
     setSendToTerminal: (fn) => set({ sendToTerminal: fn }),
+    setRunInTerminal: (fn) => set({ runInTerminal: fn }),
     signalProjectsUpdated: () => set((s) => ({ projectsUpdatedSeq: s.projectsUpdatedSeq + 1 })),
     signalScrollToBottom: () => set((s) => ({ scrollToBottomSeq: s.scrollToBottomSeq + 1 })),
     setSkillNewCount: (n) => set({ skillNewCount: n }),

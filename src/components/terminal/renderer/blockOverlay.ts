@@ -23,6 +23,8 @@ export interface BlockMarker {
   approvalState?: "pending" | "granted" | "denied";
   exitCode?: number;
   toolName?: string;
+  /** Command label captured from the OSC 633 E frame. */
+  command?: string;
 }
 
 const OSC_CODE = 633;
@@ -31,8 +33,58 @@ export class BlockOverlay {
   private blocks: BlockMarker[] = [];
   private current: BlockMarker | null = null;
   private parserDispose?: { dispose(): void };
+  /** Set of subscribers notified after every state change. */
+  private listeners = new Set<() => void>();
 
   constructor(private readonly term: HeadlessTerminal, private readonly maxBlocks = 200) {}
+
+  /** Subscribe to block list changes. Returns an unsubscribe fn. */
+  subscribe(cb: () => void): () => void {
+    this.listeners.add(cb);
+    return () => this.listeners.delete(cb);
+  }
+
+  private notify(): void {
+    for (const cb of this.listeners) cb();
+  }
+
+  /** Find the block whose row range contains the given buffer-absolute Y, or
+   *  for closed blocks the row exactly matching its start. Used by hover. */
+  findAtBufferY(bufferY: number): BlockMarker | null {
+    for (let i = this.blocks.length - 1; i >= 0; i--) {
+      const b = this.blocks[i]!;
+      const top = b.start.line;
+      const bottom = b.end ? b.end.line : top;
+      if (bufferY >= top && bufferY <= bottom) return b;
+    }
+    return null;
+  }
+
+  findById(id: string): BlockMarker | null {
+    for (const b of this.blocks) if (b.id === id) return b;
+    return null;
+  }
+
+  /** Closest closed block with `start.line < bufferY`. Used for Ctrl+↑.
+   *  Open blocks are skipped so jump-nav doesn't get stuck on the running
+   *  command. */
+  prevBefore(bufferY: number): BlockMarker | null {
+    for (let i = this.blocks.length - 1; i >= 0; i--) {
+      const b = this.blocks[i]!;
+      if (!b.end) continue;
+      if (b.start.line < bufferY) return b;
+    }
+    return null;
+  }
+
+  /** Closest closed block with `start.line > bufferY`. Used for Ctrl+↓. */
+  nextAfter(bufferY: number): BlockMarker | null {
+    for (const b of this.blocks) {
+      if (!b.end) continue;
+      if (b.start.line > bufferY) return b;
+    }
+    return null;
+  }
 
   attach(): void {
     this.parserDispose = this.term.parser.registerOscHandler(OSC_CODE, (data) => {
@@ -49,6 +101,7 @@ export class BlockOverlay {
     }
     this.blocks.length = 0;
     this.current = null;
+    this.listeners.clear();
   }
 
   /** All blocks in chronological order. */
@@ -69,6 +122,7 @@ export class BlockOverlay {
         this.current = { id: `s${this.blocks.length}`, kind: "shell", start: m };
         this.blocks.push(this.current);
         this.evictIfFull();
+        this.notify();
         return;
       }
       case "B":
@@ -77,10 +131,13 @@ export class BlockOverlay {
       case "D": {
         const exit = params[0] !== undefined && params[0] !== "" ? Number(params[0]) : undefined;
         this.closeOpen(Number.isFinite(exit) ? exit : undefined);
+        this.notify();
         return;
       }
       case "E": {
-        // command label — not used for overlay rendering
+        // Command-line label. Attaches to whichever block is currently open.
+        if (this.current && params[0]) this.current.command = params[0];
+        this.notify();
         return;
       }
       case "P":
@@ -96,6 +153,7 @@ export class BlockOverlay {
             const state = (fields.state ?? "pending") as BlockMarker["approvalState"];
             if (existing) {
               existing.approvalState = state;
+              this.notify();
             } else {
               const m = this.term.registerMarker(0);
               if (!m) return;
@@ -105,8 +163,10 @@ export class BlockOverlay {
                 start: m,
                 approvalState: state,
                 toolName: fields.name,
+                command: fields.cmd,
               });
               this.evictIfFull();
+              this.notify();
             }
             return;
           }
@@ -118,9 +178,11 @@ export class BlockOverlay {
             kind: "tool",
             start: m,
             toolName: fields.name,
+            command: fields.cmd,
           };
           this.blocks.push(this.current);
           this.evictIfFull();
+          this.notify();
         }
         return;
       }
