@@ -5,7 +5,7 @@ import { ptyManager } from "../ptyManager.js";
 import { getSessionState } from "../sessionState.js";
 import { getErrorMessage } from "../../utils/errorMessage.js";
 import { setActiveProfile } from "./cliToolLayer.js";
-import { DIM, CYAN, YELLOW, RED, RESET } from "../../utils/ansi.js";
+import { osc633Frames } from "../../utils/osc633.js";
 import { llamaManager } from "../llama/index.js";
 import { tryMcpTool } from "../mcp/mcpToolDispatch.js";
 import { onToolExecuted } from "../stores/projectTracker.js";
@@ -113,14 +113,13 @@ export async function executeTool(
     const isShellTool = ["exec_command", "bash", "execute_command", "run_command"].includes(toolCall.name);
     const shellCmd = isShellTool ? String(toolCall.arguments.command ?? toolCall.arguments.cmd ?? "") : "";
 
-    // Show command preview in terminal while awaiting approval
+    // Mark approval-pending in the block ring (no visible decorators — the
+    // terminal renderer can choose how to display the OSC 633 T frame).
     if (isShellTool && shellCmd) {
-      const preview = [
-        `\r\n${DIM}──── AI: exec_command (pending) ────${RESET}`,
-        `${CYAN}$ ${shellCmd}${RESET}`,
-        `${YELLOW}[awaiting approval...]${RESET}`,
-      ].join("\r\n");
-      ptyManager.writeOutput(convId, preview);
+      ptyManager.writeOutput(
+        convId,
+        osc633Frames.approvalPending(toolCall.id, toolCall.name, shellCmd),
+      );
     }
 
     // Inject pre-flight plan onto toolCall.arguments for exec_tool_chain so
@@ -150,9 +149,9 @@ export async function executeTool(
     }
 
     if (!approved) {
-      // Update terminal preview to show denial
+      // Mutate the approval block to denied — no visible chrome.
       if (isShellTool && shellCmd) {
-        ptyManager.writeOutput(convId, `\r\n${RED}[denied]${RESET}\r\n${DIM}──────────────────────────────────${RESET}\r\n`);
+        ptyManager.writeOutput(convId, osc633Frames.approvalUpdate(toolCall.id, "denied"));
       }
       const result: ToolResult = {
         toolCallId: toolCall.id,
@@ -163,9 +162,10 @@ export async function executeTool(
       return result;
     }
 
-    // Update terminal preview to show executing
+    // Mutate the approval block to granted; the tool handler will then emit
+    // its own T;tool;<callId>;... block for the actual execution.
     if (isShellTool && shellCmd) {
-      ptyManager.writeOutput(convId, `\r\n${CYAN}[executing...]${RESET}`);
+      ptyManager.writeOutput(convId, osc633Frames.approvalUpdate(toolCall.id, "granted"));
     }
   }
 

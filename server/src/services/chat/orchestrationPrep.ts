@@ -342,14 +342,17 @@ function gatherConditionalContext(
   let sshContext: string | undefined;
   let terminalContext: string | undefined;
   if (wantSSH || wantTerminal) {
-    const scrollback = ptyManager.getScrollback(conversationId, 100);
-    if (scrollback) {
-      if (wantSSH) {
+    if (wantSSH) {
+      // SSH detection still needs raw scrollback — sshDetector regexes
+      // against multi-line text, not structured blocks.
+      const scrollback = ptyManager.getScrollback(conversationId, 100);
+      if (scrollback) {
         sshContext = buildSSHContextSection(conversationId, scrollback);
       }
-      if (wantTerminal) {
-        terminalContext = buildTerminalContextSection(scrollback);
-      }
+    }
+    if (wantTerminal) {
+      const blocks = ptyManager.getBlocks(conversationId, { limit: 20 });
+      terminalContext = buildTerminalContextSection(blocks);
     }
   }
   return { sshContext, terminalContext };

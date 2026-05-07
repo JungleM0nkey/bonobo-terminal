@@ -1,10 +1,11 @@
 import { registerTool } from "../../services/tools/toolExecutor.js";
 import { runShell } from "../../services/tools/runAsUser.js";
 import { ptyManager } from "../../services/ptyManager.js";
+import { mirrorRunOutput } from "../../services/tools/runOutputMirror.js";
 import { truncateContent } from "../../services/chat/contextManager.js";
 import { getErrorMessage } from "../../utils/errorMessage.js";
 import { bool } from "../../utils/toolArgs.js";
-import { DIM, CYAN, RED, RESET } from "../../utils/ansi.js";
+import { osc633Frames, newToolCallId, previewScript } from "../../utils/osc633.js";
 
 const DEFAULT_TIMEOUT_MS = 120_000;
 const MAX_TIMEOUT_MS = 600_000;
@@ -17,7 +18,6 @@ registerTool("exec_script", async (args, context) => {
   const hasScript = typeof args.script === "string" && (args.script as string).trim().length > 0;
   const hasCommands = Array.isArray(args.commands);
 
-  // Validation gate: exactly one mode must be specified.
   if (!hasScript && !hasCommands) {
     return "Error: provide either script (multi-line string) or commands (array).";
   }
@@ -45,47 +45,28 @@ async function runScriptMode(
 
   const fullScript = stopOnError ? `set -euo pipefail\n${script}` : script;
 
-  // Mirror preview to terminal
-  const previewLines = script.split("\n").slice(0, 3);
-  const preview = previewLines.join("\n");
-  const ellipsis = script.split("\n").length > 3 ? "\n..." : "";
-  const termHeader = [
-    `\r\n${DIM}──── AI: exec_script ────${RESET}`,
-    `${CYAN}$ ${preview}${ellipsis}${RESET}`,
-  ].join("\r\n");
-  ptyManager.writeOutput(context.convId, termHeader);
+  const callId = newToolCallId();
+  ptyManager.writeOutput(
+    context.convId,
+    osc633Frames.toolStart(callId, "exec_script", previewScript(script)),
+  );
 
   let result;
   try {
     result = await runShell(fullScript, { cwd: context.cwd, timeout: timeoutMs });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    ptyManager.writeOutput(context.convId, `\r\n${RED}[error: ${msg}]${RESET}\r\n${DIM}──────────────────────────${RESET}\r\n`);
+    ptyManager.writeOutput(context.convId, `[error: ${msg}]\n`);
+    ptyManager.writeOutput(context.convId, osc633Frames.toolEnd(1, context.cwd));
     return `Error: ${msg}`;
   }
+
+  mirrorRunOutput(context.convId, result, context.cwd);
 
   const parts: string[] = [];
   if (result.stdout) parts.push(result.stdout);
   if (result.stderr) parts.push(`[stderr]\n${result.stderr}`);
   parts.push(`[exit code: ${result.exitCode}]`);
-
-  // Mirror output
-  const termOutput: string[] = [];
-  if (result.stdout) {
-    for (const line of result.stdout.split("\n").slice(0, 50)) termOutput.push(line);
-    if (result.stdout.split("\n").length > 50) {
-      termOutput.push(`${DIM}... (${result.stdout.split("\n").length - 50} more lines)${RESET}`);
-    }
-  }
-  if (result.stderr) {
-    for (const line of result.stderr.split("\n").slice(0, 10)) {
-      termOutput.push(`${RED}${line}${RESET}`);
-    }
-  }
-  if (result.exitCode !== 0) termOutput.push(`${RED}exit ${result.exitCode}${RESET}`);
-  termOutput.push(`${DIM}──────────────────────────${RESET}\r\n`);
-  ptyManager.writeOutput(context.convId, "\r\n" + termOutput.join("\r\n"));
-
   return parts.join("\n");
 }
 
@@ -112,21 +93,19 @@ async function runCommandsMode(
       continue;
     }
 
+    const callId = newToolCallId();
+    ptyManager.writeOutput(
+      context.convId,
+      osc633Frames.toolStart(callId, "exec_script", command),
+    );
+
     try {
       // Per-command auto-pick: non-sudo commands sandbox; sudo commands
       // bypass to runAsUser. CLAUDE.md says commands-mode has "no sudo
       // support" but the auto-picker handles it gracefully if it appears.
       const result = await runShell(command, { cwd: context.cwd, timeout: PER_COMMAND_TIMEOUT_MS });
 
-      // Mirror to terminal panel
-      const lines: string[] = [];
-      lines.push(`\r\n${DIM}──── AI: exec_script ${i + 1}/${commands.length} ────${RESET}`);
-      lines.push(`${CYAN}$ ${command}${RESET}`);
-      if (result.stdout) for (const line of result.stdout.split("\n")) lines.push(line);
-      if (result.stderr) for (const line of result.stderr.split("\n")) lines.push(`${RED}${line}${RESET}`);
-      if (result.exitCode !== 0) lines.push(`${RED}exit ${result.exitCode}${RESET}`);
-      lines.push(`${DIM}──────────────────────────${RESET}\r\n`);
-      ptyManager.writeOutput(context.convId, lines.join("\r\n"));
+      mirrorRunOutput(context.convId, result, context.cwd);
 
       const parts: string[] = [`[command ${i + 1}/${commands.length}]: ${command}`, `exit_code: ${result.exitCode}`];
       if (result.stdout) parts.push(`stdout:\n${truncateContent(result.stdout, PER_COMMAND_MAX_CHARS, 0.4)}`);
@@ -136,6 +115,8 @@ async function runCommandsMode(
 
       if (stopOnError && result.exitCode !== 0) break;
     } catch (err) {
+      ptyManager.writeOutput(context.convId, `[error: ${getErrorMessage(err)}]\n`);
+      ptyManager.writeOutput(context.convId, osc633Frames.toolEnd(-1, context.cwd));
       results.push(`[command ${i + 1}/${commands.length}]: ${command}\nexit_code: -1\nstderr: ${getErrorMessage(err)}\n---`);
       if (stopOnError) break;
     }
