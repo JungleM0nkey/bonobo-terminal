@@ -14,15 +14,23 @@ export class TerminalWS {
   private onCloseCallback: (() => void) | null = null;
   private onControlCallback: ((msg: TerminalControlMessage) => void) | null = null;
   private intentionalClose = false;
+  /** Sends issued before OPEN are queued and flushed in onopen (after auth). */
+  private pending: string[] = [];
+  private isOpen = false;
 
   connect(conversationId: string) {
     const url = wsUrl(`/ws/terminal/${conversationId}`);
     this.ws = new WebSocket(url);
 
     this.ws.onopen = () => {
+      this.isOpen = true;
       const token = getAuthToken();
       if (token) {
         this.ws?.send(JSON.stringify({ type: "auth", token }));
+      }
+      while (this.pending.length > 0) {
+        const data = this.pending.shift()!;
+        this.ws?.send(data);
       }
     };
 
@@ -58,14 +66,19 @@ export class TerminalWS {
   }
 
   send(data: string) {
-    if (this.ws?.readyState === WebSocket.OPEN) {
+    if (this.isOpen && this.ws?.readyState === WebSocket.OPEN) {
       this.ws.send(data);
+    } else {
+      this.pending.push(data);
     }
   }
 
   resize(cols: number, rows: number) {
-    if (this.ws?.readyState === WebSocket.OPEN) {
-      this.ws.send(JSON.stringify({ type: "resize", cols, rows }));
+    const msg = JSON.stringify({ type: "resize", cols, rows });
+    if (this.isOpen && this.ws?.readyState === WebSocket.OPEN) {
+      this.ws.send(msg);
+    } else {
+      this.pending.push(msg);
     }
   }
 
@@ -83,6 +96,8 @@ export class TerminalWS {
 
   disconnect() {
     this.intentionalClose = true;
+    this.isOpen = false;
+    this.pending = [];
     if (this.ws) {
       if (this.ws.readyState === WebSocket.OPEN) {
         this.ws.close();

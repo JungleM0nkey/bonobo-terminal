@@ -1,6 +1,6 @@
 import { useCallback, useState, useEffect } from "react";
-import "@xterm/xterm/css/xterm.css";
-import { useTerminal } from "../../hooks/useTerminal";
+import type { SearchAddon } from "@xterm/addon-search";
+import { useTerminalHeadless } from "../../hooks/useTerminalHeadless";
 import { TerminalSearch } from "./TerminalSearch";
 import { DistroWatermark } from "./DistroWatermark";
 import type { DistroId } from "./distroIcons";
@@ -12,7 +12,7 @@ interface TerminalProps {
 }
 
 export function TerminalView({ conversationId, distro = "unknown" }: TerminalProps) {
-  const { attach, detectedDistro, searchAddonRef } = useTerminal({ conversationId });
+  const { attach, detectedDistro, searchRef } = useTerminalHeadless({ conversationId });
   const [searchOpen, setSearchOpen] = useState(false);
 
   // Ctrl+Shift+F to toggle terminal search
@@ -37,10 +37,14 @@ export function TerminalView({ conversationId, distro = "unknown" }: TerminalPro
   // WS-detected distro takes priority over prop
   const activeDistro = detectedDistro ?? distro;
 
+  // Our TerminalSearch class structurally implements findNext/findPrevious
+  // matching SearchAddon's API; cast for the @bonobo/ui component contract.
+  const searchAdapter = searchRef.current as unknown as SearchAddon | null;
+
   return (
     <div className={classes.wrapper}>
       <TerminalSearch
-        searchAddon={searchAddonRef.current}
+        searchAddon={searchAdapter}
         visible={searchOpen}
         onClose={() => setSearchOpen(false)}
       />

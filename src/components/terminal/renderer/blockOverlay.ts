@@ -1,0 +1,193 @@
+// ---------------------------------------------------------------------------
+// Block overlay — subscribes to OSC 633 frames (the same protocol the server
+// emits for tool/shell blocks) and tracks per-block markers in the buffer.
+// The painter renders a 2px gutter line on the rows that belong to each
+// block, color-coded by block kind.
+//
+// We anchor block start/end to xterm-headless `IMarker` objects whose
+// `line` property tracks scroll, so block decorations stay correct even
+// after scrollback eviction.
+// ---------------------------------------------------------------------------
+
+import type { Terminal as HeadlessTerminal, IMarker } from "@xterm/headless";
+
+export type BlockKind = "shell" | "tool" | "approval";
+
+export interface BlockMarker {
+  id: string;
+  kind: BlockKind;
+  start: IMarker;
+  /** Set on D frame. While undefined the block is open. */
+  end?: IMarker;
+  /** Approval only: pending → granted/denied. */
+  approvalState?: "pending" | "granted" | "denied";
+  exitCode?: number;
+  toolName?: string;
+}
+
+const OSC_CODE = 633;
+
+export class BlockOverlay {
+  private blocks: BlockMarker[] = [];
+  private current: BlockMarker | null = null;
+  private parserDispose?: { dispose(): void };
+
+  constructor(private readonly term: HeadlessTerminal, private readonly maxBlocks = 200) {}
+
+  attach(): void {
+    this.parserDispose = this.term.parser.registerOscHandler(OSC_CODE, (data) => {
+      this.handle(data);
+      return true;
+    });
+  }
+
+  dispose(): void {
+    this.parserDispose?.dispose();
+    for (const b of this.blocks) {
+      b.start.dispose();
+      b.end?.dispose();
+    }
+    this.blocks.length = 0;
+    this.current = null;
+  }
+
+  /** All blocks in chronological order. */
+  list(): readonly BlockMarker[] {
+    return this.blocks;
+  }
+
+  private handle(data: string): void {
+    const semi = data.indexOf(";");
+    const code = semi === -1 ? data : data.slice(0, semi);
+    const params = semi === -1 ? [] : data.slice(semi + 1).split(";").map(decodeOrSelf);
+
+    switch (code) {
+      case "A": {
+        if (this.current && !this.current.end) this.closeOpen(undefined);
+        const m = this.term.registerMarker(0);
+        if (!m) return;
+        this.current = { id: `s${this.blocks.length}`, kind: "shell", start: m };
+        this.blocks.push(this.current);
+        this.evictIfFull();
+        return;
+      }
+      case "B":
+      case "C":
+        return;
+      case "D": {
+        const exit = params[0] !== undefined && params[0] !== "" ? Number(params[0]) : undefined;
+        this.closeOpen(Number.isFinite(exit) ? exit : undefined);
+        return;
+      }
+      case "E": {
+        // command label — not used for overlay rendering
+        return;
+      }
+      case "P":
+      case "T": {
+        const fields = parseFields(params);
+        if (code === "T") {
+          const kindRaw = params[0];
+          const id = params[1] ?? `t${this.blocks.length}`;
+          const kind: BlockKind =
+            kindRaw === "approval" ? "approval" : kindRaw === "tool" ? "tool" : "shell";
+          if (kind === "approval") {
+            const existing = this.blocks.find((b) => b.kind === "approval" && b.id === id);
+            const state = (fields.state ?? "pending") as BlockMarker["approvalState"];
+            if (existing) {
+              existing.approvalState = state;
+            } else {
+              const m = this.term.registerMarker(0);
+              if (!m) return;
+              this.blocks.push({
+                id,
+                kind: "approval",
+                start: m,
+                approvalState: state,
+                toolName: fields.name,
+              });
+              this.evictIfFull();
+            }
+            return;
+          }
+          if (this.current && !this.current.end) this.closeOpen(undefined);
+          const m = this.term.registerMarker(0);
+          if (!m) return;
+          this.current = {
+            id,
+            kind: "tool",
+            start: m,
+            toolName: fields.name,
+          };
+          this.blocks.push(this.current);
+          this.evictIfFull();
+        }
+        return;
+      }
+    }
+  }
+
+  private closeOpen(exitCode: number | undefined): void {
+    if (!this.current || this.current.end) {
+      this.current = null;
+      return;
+    }
+    const m = this.term.registerMarker(0);
+    if (m) this.current.end = m;
+    this.current.exitCode = exitCode;
+    this.current = null;
+  }
+
+  private evictIfFull(): void {
+    while (this.blocks.length > this.maxBlocks) {
+      const dropped = this.blocks.shift()!;
+      dropped.start.dispose();
+      dropped.end?.dispose();
+    }
+  }
+}
+
+function decodeOrSelf(s: string): string {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+}
+
+function parseFields(params: string[]): Record<string, string> {
+  // Heuristic: any param of the form key=value (after the kind/id pair) is a field.
+  const out: Record<string, string> = {};
+  for (let i = 2; i < params.length; i++) {
+    const p = params[i]!;
+    const eq = p.indexOf("=");
+    if (eq !== -1) out[p.slice(0, eq)] = p.slice(eq + 1);
+  }
+  // Also support 1-arg P frames where params[0] is `key=value`.
+  if (params.length >= 1 && !out[Object.keys(out)[0] ?? ""]) {
+    const p = params[0]!;
+    const eq = p.indexOf("=");
+    if (eq !== -1) out[p.slice(0, eq)] = p.slice(eq + 1);
+  }
+  return out;
+}
+
+/** Map a block kind to a gutter accent color (CSS). Painter passes palette
+ *  for theme-aware tints. */
+export function blockGutterColor(
+  block: BlockMarker,
+  palette: { ansi16: string[]; fg: string },
+): string {
+  if (block.kind === "approval") {
+    if (block.approvalState === "denied") return palette.ansi16[1]!; // red
+    if (block.approvalState === "granted") return palette.ansi16[2]!; // green
+    return palette.ansi16[3]!; // yellow (pending)
+  }
+  if (block.kind === "tool") {
+    if (block.exitCode !== undefined && block.exitCode !== 0) return palette.ansi16[1]!; // red
+    return palette.ansi16[4]!; // blue
+  }
+  // shell
+  if (block.exitCode !== undefined && block.exitCode !== 0) return palette.ansi16[1]!;
+  return palette.ansi16[8]!; // bright black (subdued)
+}

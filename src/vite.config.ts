@@ -95,9 +95,10 @@ export default defineConfig(({ command }) => {
     strictPort: true,
     proxy: {
       "/api": "http://localhost:3000",
-      // SPIKE: route the terminal-spike WS to the standalone spike-server.
-      // Must come before the generic "/ws" rule for longest-prefix match.
-      "/ws/terminal-spike": {
+      // SPIKE: route ALL terminal WS channels to the standalone spike-server
+      // (the main server can't boot on the install-pipeline base). Regex
+      // matches both /ws/terminal/<convId> and /ws/terminal-spike/<convId>.
+      "^/ws/terminal(-spike)?/.+$": {
         target: "ws://localhost:3001",
         ws: true,
       },

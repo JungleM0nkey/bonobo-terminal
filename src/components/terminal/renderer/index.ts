@@ -1,0 +1,23 @@
+export { CanvasRenderer, type RendererOptions } from "./CanvasRenderer.js";
+export { paletteFromXtermTheme, type RendererPalette } from "./palette.js";
+export { encodeKey, encodePaste, type KeyContext } from "./keyboard.js";
+export {
+  encodeMouseEvent,
+  buttonFromDom,
+  buttonFromWheel,
+  modifiersFromDom,
+  pixelToCell,
+  type MouseProtocol,
+  type MouseTracking,
+  type MouseContext,
+} from "./mouse.js";
+export {
+  selectionRows,
+  isCellSelected,
+  extractSelectionText,
+  type Selection,
+  type SelectionState,
+  type CellPoint,
+} from "./selection.js";
+export { BlockOverlay, type BlockMarker, type BlockKind, blockGutterColor } from "./blockOverlay.js";
+export { TerminalSearch, type SearchMatch, type SearchOptions } from "./search.js";

@@ -25,6 +25,10 @@ const asTermWS = (ws: ServerWebSocket<WSData>) =>
 initAuth();
 
 const TERMINAL_SPIKE_PATH = /^\/ws\/terminal-spike\/([a-f0-9-]+)$/;
+// Accept the production /ws/terminal/:convId path too so Terminal.tsx can be
+// validated end-to-end against this standalone server while the main server
+// is broken on the install-pipeline base.
+const TERMINAL_PRODUCTION_PATH = /^\/ws\/terminal\/([a-zA-Z0-9-]+)$/;
 const port = Number(process.env.SPIKE_PORT) || 3001;
 
 Bun.serve<WSData>({
@@ -51,8 +55,8 @@ Bun.serve<WSData>({
       });
     }
 
-    // /ws/terminal-spike/:convId upgrade
-    const m = url.pathname.match(TERMINAL_SPIKE_PATH);
+    // /ws/terminal-spike/:convId or /ws/terminal/:convId upgrade
+    const m = url.pathname.match(TERMINAL_SPIKE_PATH) ?? url.pathname.match(TERMINAL_PRODUCTION_PATH);
     if (m) {
       const upgraded = server.upgrade(req, {
         data: { convId: m[1], authenticated: false },
