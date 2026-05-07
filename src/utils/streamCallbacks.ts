@@ -1,9 +1,44 @@
 import type { InlineToolCall } from "../types/chat";
 import { useConversationStore } from "../stores/conversationStore.js";
 import { useUIStore } from "../stores/uiStore.js";
+import { useSettingsStore } from "../stores/settingsStore.js";
+import { useRemoteModelsStore } from "../stores/remoteModelsStore.js";
 import { storageService } from "../services/storageService";
 import { extractSources } from "@bonobo/ui";
 import { apiFetch } from "../services/api";
+
+// ---------------------------------------------------------------------------
+// "Model removed/deprecated" detection — runs against any chat error message
+// (HTTP error from streamChat, or `event: "error"` SSE payloads from the
+// orchestrator). When the active preset is remote and the upstream signal
+// looks like a missing/deprecated model, we optimistically flip the matching
+// RemoteModel's `deprecated` flag so the picker chip + composer banner
+// surface immediately (the next catalog SSE refresh fills in `replacedBy`).
+// Two signals are matched: explicit 404 status, and 4xx bodies whose text
+// matches the unknown-model pattern.
+// ---------------------------------------------------------------------------
+const MODEL_REMOVED_PATTERN =
+  /unknown.?model|model.+(?:not.+found|removed|deprecated)/i;
+
+function looksLikeModelRemoved(message: string): boolean {
+  // streamChat throws `Chat request failed: 404 …`; SSE error events surface
+  // the upstream provider message verbatim. We match both shapes.
+  if (/\b404\b/.test(message)) return true;
+  if (/\b400\b/.test(message) && MODEL_REMOVED_PATTERN.test(message)) return true;
+  return MODEL_REMOVED_PATTERN.test(message);
+}
+
+function maybeMarkActivePresetDeprecated(message: string): void {
+  if (!looksLikeModelRemoved(message)) return;
+  const ui = useUIStore.getState();
+  if (!ui.presetIsRemote) return;
+  const activePresetId = useSettingsStore.getState().model;
+  if (!activePresetId) return;
+  const remoteStore = useRemoteModelsStore.getState();
+  const hit = remoteStore.enabled.find((m) => m.presetId === activePresetId);
+  if (!hit) return;
+  remoteStore.markDeprecated(hit.providerId, hit.modelId);
+}
 
 export interface StreamState {
   accumulated: string;
@@ -208,6 +243,12 @@ export function createStreamCallbacks(opts: StreamCallbacksOptions) {
     },
     onError: (error: Error) => {
       console.error("Chat streaming error:", error);
+      // Optimistic deprecation signal: a 404 / "unknown model" failure on a
+      // remote preset means the upstream catalog has likely sunset the
+      // model. Flip the local `deprecated` flag so the picker chip + banner
+      // show up before the next catalog refresh confirms it. Existing error
+      // UX continues unchanged below — this is purely additive state.
+      maybeMarkActivePresetDeprecated(error.message);
       const errorBlock = `\n\n<!--ERROR:${error.message}-->`;
       state.accumulated = state.accumulated ? state.accumulated + errorBlock : errorBlock;
       state.contentDirty = true;

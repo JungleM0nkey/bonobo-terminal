@@ -8,9 +8,10 @@ import { useCallback, useMemo, useState } from "react";
 import CodeMirror from "@uiw/react-codemirror";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { EditorState } from "@codemirror/state";
-import { ActionIcon, FloatingWindow, Loader, Tooltip } from "@bonobo/ui";
+import { ActionIcon, FloatingWindow, Tooltip } from "@bonobo/ui";
 import { IconCheck, IconCopy, IconFileText } from "@tabler/icons-react";
-import { StreamingMarkdown } from "../chat/StreamingMarkdown";
+import { StreamingMarkdown } from "../chat/messages/StreamingMarkdown";
+import { PanelLoading } from "../shared/PanelLoading.js";
 import { codeViewerTheme, langExtension } from "../../utils/codeMirrorViewer";
 import classes from "./DocumentViewerWindow.module.css";
 
@@ -49,6 +50,7 @@ export function DocumentViewerWindow({ opened, filename, content, loading, onClo
 
   return (
     <FloatingWindow
+      className="bonoboFloating"
       title={filename || "Document"}
       titleIcon={titleIcon}
       onClose={onClose}
@@ -72,9 +74,7 @@ export function DocumentViewerWindow({ opened, filename, content, loading, onClo
     >
       <div className={classes.body}>
         {loading ? (
-          <div className={classes.loading}>
-            <Loader size="sm" />
-          </div>
+          <PanelLoading variant="detail" minHeight={240} />
         ) : content === null ? null : renderAsMarkdown ? (
           <div className={classes.markdown}>
             <StreamingMarkdown content={content} isStreaming={false} />

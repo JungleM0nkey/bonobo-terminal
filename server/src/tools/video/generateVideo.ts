@@ -1,7 +1,7 @@
 import { existsSync, statSync, readFileSync, writeFileSync, mkdirSync, createWriteStream, unlinkSync, renameSync } from "fs";
 import { resolve, extname } from "path";
 import { registerTool } from "../../services/tools/toolExecutor.js";
-import { ltxService } from "../../services/ltxService.js";
+import { ltxService } from "../../services/ltx/index.js";
 import { getErrorMessage } from "../../utils/errorMessage.js";
 import { createLogger } from "../../utils/logger.js";
 import { DOWNLOADS_DIR } from "../../config/paths.js";

@@ -1,0 +1,129 @@
+.wrapper {
+  /* Match LocalModelCard / ModelResultCard outer spacing so the three surfaces
+   * line up visually inside the Models tab. */
+  margin-bottom: 6px;
+}
+
+.wrapperEnabled {
+  /* Subtle accent: a thin left border to mark the row as in-use, matching
+   * the `data-active` treatment LocalModelCard uses for the active preset. */
+  box-shadow: inset 2px 0 0 0 var(--bonobo-color-green-6);
+}
+
+.wrapperDeprecated .label {
+  opacity: 0.7;
+}
+
+.label {
+  font-weight: 600;
+  color: var(--bonobo-color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.modelId {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--bonobo-color-dimmed);
+}
+
+.headerEnd {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  /* Breathing room so the toggle never clips against the scroll container's
+   * right edge — the parent <Scrollbar variant="hidden"> doesn't reserve a
+   * gutter for the (hidden) scrollbar. */
+  margin-right: 4px;
+}
+
+/* ── Capability chips that aren't ContextBadge/PresetCard.Badge ────── */
+
+.iconChip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 4px;
+  border: 1px solid var(--bonobo-color-border);
+  border-radius: 2px;
+  color: var(--bonobo-color-text);
+  background: transparent;
+  line-height: 1;
+}
+
+.metaChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border: 1px solid var(--bonobo-color-border);
+  border-radius: 2px;
+  color: var(--bonobo-color-dimmed);
+  background: transparent;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.metaChip svg {
+  color: var(--bonobo-color-text);
+  flex-shrink: 0;
+}
+
+.metaChipInferred {
+  font-style: italic;
+  color: color-mix(in srgb, var(--bonobo-color-dimmed) 70%, transparent);
+}
+
+.deprecatedChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border: 1px solid color-mix(in srgb, var(--bonobo-color-yellow-5) 50%, transparent);
+  background: color-mix(in srgb, var(--bonobo-color-yellow-9) 14%, transparent);
+  border-radius: 2px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--bonobo-color-yellow-5);
+  flex-shrink: 0;
+}
+
+/* ── Inline replacement-prompt row ────────────────────────────────── */
+
+.replacementHint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 12px;
+  margin-top: 4px;
+  border-top: 1px solid var(--bonobo-color-border);
+  font-size: 11px;
+  color: var(--bonobo-color-dimmed);
+}
+
+.replacementHint code {
+  color: var(--bonobo-color-text);
+  background: var(--bonobo-color-dark-6);
+  padding: 1px 5px;
+  border-radius: 2px;
+  border: 1px solid var(--bonobo-color-border);
+  font-family: var(--font-mono);
+}

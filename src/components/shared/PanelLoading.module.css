@@ -1,0 +1,98 @@
+.root {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  /* 200ms hold so flashes (<200ms loads) don't render the skeleton at all. */
+  opacity: 0;
+  animation: fadeIn var(--duration-slow, 120ms) var(--ease-out, ease-out) 200ms forwards;
+}
+
+.spinner {
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-6, 24px);
+}
+
+.spinnerDot {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+}
+
+.list {
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+  padding: var(--space-3, 12px);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3, 12px);
+  padding: var(--space-2, 8px) var(--space-3, 12px);
+  border-radius: var(--bonobo-radius-sm, 4px);
+}
+
+.rowAvatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+
+.rowLines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1, 4px);
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.lineLong {
+  height: 10px;
+  width: 60%;
+  border-radius: 3px;
+}
+
+.lineShort {
+  height: 8px;
+  width: 35%;
+  border-radius: 3px;
+}
+
+.detail {
+  flex-direction: column;
+  gap: var(--space-4, 16px);
+  padding: var(--space-4, 16px);
+}
+
+.detailHeader {
+  height: 48px;
+  border-radius: var(--bonobo-radius-md, 6px);
+}
+
+.detailLine {
+  height: 12px;
+  border-radius: 3px;
+}
+
+.detailLineWide  { width: 90%; }
+.detailLineMid   { width: 70%; }
+.detailLineShort { width: 45%; }
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@keyframes fadeIn {
+  to { opacity: 1; }
+}

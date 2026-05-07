@@ -1,6 +1,6 @@
 import { describe, test, expect } from "bun:test";
 import type { ChatMessage } from "../../../types/index.js";
-import { ageToolResults } from "../../../services/chat/toolResultAger.js";
+import { ageToolResults } from "../../../services/chat/context/toolResultAger.js";
 
 const sys = { role: "system", content: "system prompt" } as ChatMessage;
 const user = (text: string) => ({ role: "user", content: text }) as ChatMessage;

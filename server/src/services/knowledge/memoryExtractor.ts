@@ -17,7 +17,7 @@ import { memoryService } from "./memoryService.js";
 import {
   summarizeLocal350M,
   isLocalSummarizerReady,
-} from "../localSummarizerService.js";
+} from "../summarizer/index.js";
 import { getErrorMessage } from "../../utils/errorMessage.js";
 import { createLogger } from "../../utils/logger.js";
 

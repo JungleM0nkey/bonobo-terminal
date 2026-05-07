@@ -14,6 +14,7 @@ import { readFileSync, existsSync } from "fs";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 import type { HFPreset } from "../types/modelPortal.js";
+import { getEnabledRemotePresets } from "../services/remoteModels/presetBridge.js";
 
 export type { HFPreset };
 
@@ -82,9 +83,6 @@ export interface ModelPreset {
 interface PresetsFile {
   bases: Record<string, Record<string, unknown>>;
   local: Record<string, unknown>[];
-  synthetic?: Record<string, unknown>[];
-  deepinfra?: Record<string, unknown>[];
-  minimax?: Record<string, unknown>[];
   defaultPresetId: string;
 }
 
@@ -148,10 +146,6 @@ try {
 
 export const MODEL_PRESETS: ModelPreset[] = resolvePresets(data.local, data.bases);
 
-const SYNTHETIC_PRESETS: ModelPreset[] = resolvePresets(data.synthetic ?? [], data.bases);
-const DEEPINFRA_PRESETS: ModelPreset[] = resolvePresets(data.deepinfra ?? [], data.bases);
-const MINIMAX_PRESETS: ModelPreset[] = resolvePresets(data.minimax ?? [], data.bases);
-
 export const DEFAULT_PRESET_ID = data.defaultPresetId;
 
 // ---------------------------------------------------------------------------
@@ -202,14 +196,26 @@ export function reloadHFPresets(): void {
  * To enable: set FORCE_XML_TOOLS=1 in server/.env
  * To disable: unset or set to "0"
  */
-const FORCE_XML_TOOLS = process.env.FORCE_XML_TOOLS === "1";
+/**
+ * Read FORCE_XML_TOOLS at call time (not module load) so tests can toggle it
+ * without re-importing the module. Production behavior is unchanged — `.env`
+ * is loaded by Bun before this is ever evaluated.
+ */
+function isForceXmlTools(): boolean {
+  return process.env.FORCE_XML_TOOLS === "1";
+}
 
-/** All presets (local + remote). */
-export const ALL_PRESETS: ModelPreset[] = [...MODEL_PRESETS, ...SYNTHETIC_PRESETS, ...DEEPINFRA_PRESETS, ...MINIMAX_PRESETS];
+/**
+ * All static presets. Now equivalent to MODEL_PRESETS — remote presets live in
+ * the `remote_models` SQLite store and are surfaced via getEnabledRemotePresets().
+ * Kept as a distinct export for backward compatibility with callsites that
+ * imported `ALL_PRESETS` directly.
+ */
+export const ALL_PRESETS: ModelPreset[] = [...MODEL_PRESETS];
 
-/** All presets including HuggingFace downloaded models. */
+/** All presets including HuggingFace downloaded models and enabled remote models. */
 export function getAllPresetsIncludingHF(): ModelPreset[] {
-  return [...ALL_PRESETS, ...getHFPresets()];
+  return [...ALL_PRESETS, ...getHFPresets(), ...getEnabledRemotePresets()];
 }
 
 export function findPreset(id: string): ModelPreset | undefined {
@@ -224,7 +230,7 @@ export function findPreset(id: string): ModelPreset | undefined {
 export function isNativeToolCalling(preset: ModelPreset): boolean {
   if (preset.remote) return preset.nativeToolCalling ?? false;
   if (preset.forceNativeToolCalling) return true;
-  if (FORCE_XML_TOOLS && !preset.remote) return false;
+  if (isForceXmlTools() && !preset.remote) return false;
   return preset.nativeToolCalling ?? false;
 }
 
@@ -256,7 +262,7 @@ function resolveEffectiveFlags(preset: ModelPreset): ResolvedFlags {
   const effectiveNativeToolCalling = isNativeToolCalling(preset);
 
   const forceXmlActive =
-    FORCE_XML_TOOLS && !preset.remote && !preset.forceNativeToolCalling && !preset.useModelTemplate;
+    isForceXmlTools() && !preset.remote && !preset.forceNativeToolCalling && !preset.useModelTemplate;
 
   const useCustomTemplate = !!(preset.jinja && forceXmlActive);
 
@@ -269,7 +275,7 @@ function resolveEffectiveFlags(preset: ModelPreset): ResolvedFlags {
     !jinjaWithOwnTemplate
   );
 
-  const useMmproj = !!(preset.mmproj && !(FORCE_XML_TOOLS && !preset.remote));
+  const useMmproj = !!(preset.mmproj && !(isForceXmlTools() && !preset.remote));
 
   return {
     effectiveNativeToolCalling,

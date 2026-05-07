@@ -14,7 +14,13 @@
  */
 
 export * from "./src/modelPortal.js";
+export * from "./src/modelCapabilities.js";
 export * from "./src/hfIngress.js";
 export * from "./src/knowledgeMap.js";
 export * from "./src/llama.js";
+export * from "./src/chatStream.js";
+export * from "./src/wsApproval.js";
+export * from "./src/system.js";
+export * from "./src/synthetic.js";
+export * from "./src/remoteModels.js";
 

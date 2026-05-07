@@ -2,7 +2,7 @@ import { lazy, Suspense } from "react";
 import { PreviewTerminal } from "./components/preview/PreviewTerminal";
 
 const AppLayout = lazy(() =>
-  import("./components/layout/AppLayout").then((m) => ({ default: m.AppLayout })),
+  import("./components/layout").then((m) => ({ default: m.AppLayout })),
 );
 const ComponentsViewer = lazy(() =>
   import("./components/viewer/ComponentsViewer").then((m) => ({ default: m.ComponentsViewer })),

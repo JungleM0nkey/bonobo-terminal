@@ -28,3 +28,77 @@
      ancestor to resolve the dark branch. */
   color-scheme: dark;
 }
+
+/* ── Minimized FloatingWindow row layout ──────────────────────
+ * @bonobo/ui FloatingWindow anchors every minimized window to the same
+ * bottom-right point, so multiple minimized windows stack on top of
+ * each other. We pin them along the bottom edge instead, offset by the
+ * count of preceding minimized siblings (general sibling combinator).
+ *
+ * Library default minimized width is 260px — too wide. We narrow it to
+ * 180px and lay them out with an 8px gap (188px stride). Status bar is
+ * 32px tall; minimized windows sit flush against its top edge.
+ *
+ * Inline `left` / `top` / `width` are set by the library, so each
+ * override needs !important to win.
+ */
+.bonoboFloating[data-minimized] {
+  left: auto !important;
+  top: auto !important;
+  right: 16px !important;
+  bottom: 32px !important;
+  width: 180px !important;
+}
+.bonoboFloating[data-minimized] ~ .bonoboFloating[data-minimized] {
+  right: calc(16px + 188px * 1) !important;
+}
+.bonoboFloating[data-minimized]
+  ~ .bonoboFloating[data-minimized]
+  ~ .bonoboFloating[data-minimized] {
+  right: calc(16px + 188px * 2) !important;
+}
+.bonoboFloating[data-minimized]
+  ~ .bonoboFloating[data-minimized]
+  ~ .bonoboFloating[data-minimized]
+  ~ .bonoboFloating[data-minimized] {
+  right: calc(16px + 188px * 3) !important;
+}
+.bonoboFloating[data-minimized]
+  ~ .bonoboFloating[data-minimized]
+  ~ .bonoboFloating[data-minimized]
+  ~ .bonoboFloating[data-minimized]
+  ~ .bonoboFloating[data-minimized] {
+  right: calc(16px + 188px * 4) !important;
+}
+.bonoboFloating[data-minimized]
+  ~ .bonoboFloating[data-minimized]
+  ~ .bonoboFloating[data-minimized]
+  ~ .bonoboFloating[data-minimized]
+  ~ .bonoboFloating[data-minimized]
+  ~ .bonoboFloating[data-minimized] {
+  right: calc(16px + 188px * 5) !important;
+}
+
+/* ── FloatingWindow open animation ─────────────────────────────
+ * @bonobo/ui ships an 80ms `slideIn` (4px translateY fade-in) for
+ * `[data-entering]`, and a 180ms `dockOut` (scale-to-0.08 + lift-up
+ * "genie") for `[data-docking]` when minimizing. To make opening feel
+ * symmetric with minimizing, we replace the slide-in with a reverse
+ * dock animation — a window grows from a small lifted state into
+ * place. Same easing/duration as the dock-out so the round-trip looks
+ * intentional.
+ */
+@keyframes bonoboFloatingDockIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.08) translateY(-24px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+.bonoboFloating[data-entering] {
+  animation: bonoboFloatingDockIn 0.18s cubic-bezier(0, 0, 0.2, 1) both !important;
+  transform-origin: top center;
+}

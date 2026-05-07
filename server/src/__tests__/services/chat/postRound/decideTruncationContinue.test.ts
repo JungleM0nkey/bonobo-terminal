@@ -1,7 +1,7 @@
 import { describe, test, expect } from "bun:test";
 import { decideTruncationContinue } from "../../../../services/chat/postRound/decideTruncationContinue.js";
-import { RetryBudget } from "../../../../services/chat/retryBudget.js";
-import { MID_CODE_NUDGE } from "../../../../services/chat/orchestratorMessages.js";
+import { RetryBudget } from "../../../../services/chat/shared/retryBudget.js";
+import { MID_CODE_NUDGE } from "../../../../services/chat/shared/orchestratorMessages.js";
 import type { PostRoundContext, RoundExecResult } from "../../../../services/chat/postRound/types.js";
 import { RoundStateStore } from "../../../../services/chat/roundExecutor.js";
 import type { ChatMessage } from "../../../../types/index.js";

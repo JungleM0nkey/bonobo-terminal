@@ -1,6 +1,15 @@
 /**
  * Unit tests for roundExecutor.ts — single-round streaming execution,
  * tool batch execution, stuck detection helpers, and stream error classification.
+ *
+ * Cross-file mock pollution caveat: Bun's `mock.module()` is process-global
+ * and cannot be cleanly restored via afterAll re-mock (Bun 1.3.10) — the
+ * stub bindings are captured at static-import time of subsequent test
+ * files. As of this writing, the affected tests are
+ * `tools/toolExecutor.test.ts` (uses real `executeTool`) and a handful in
+ * `tools/cliToolLayer.test.ts` (poisoned separately by `fallbackRouter`'s
+ * `cliToolLayer` mock). They pass in isolation. Fix requires DI into
+ * `executeToolBatch` / `localFallback` — out of scope here.
  */
 import { describe, it, expect, mock, beforeEach } from "bun:test";
 
@@ -9,27 +18,26 @@ import { describe, it, expect, mock, beforeEach } from "bun:test";
 // ---------------------------------------------------------------------------
 
 // Mock readLLMStream — the main SSE stream consumer
-import type { StreamReadResult } from "../../../services/chat/streamReader.js";
+import type { StreamReadResult } from "../../../services/chat/transport/streamReader.js";
 const mockReadLLMStream = mock<(...args: any[]) => Promise<StreamReadResult>>(
   () => Promise.resolve({ content: "", hasToolCalls: false, usage: null, streamDone: true }),
 );
-mock.module("../../../services/chat/streamReader.js", () => ({
+mock.module("../../../services/chat/transport/streamReader.js", () => ({
   readLLMStream: mockReadLLMStream,
 }));
 
-// Mock executeTool — tool dispatch
+// Mock executeTool — tool dispatch (injected via deps to avoid Bun's
+// process-global mock.module() pollution into other test files).
 const mockExecuteTool = mock<(...args: any[]) => Promise<any>>(
   () => Promise.resolve({ toolCallId: "tc-1", content: "tool output", status: "success" }),
 );
-mock.module("../../../services/tools/toolExecutor.js", () => ({
-  executeTool: mockExecuteTool,
-}));
 
-// Mock toolRouter — approval checks and risk tiers
-mock.module("../../../services/tools/toolRouter.js", () => ({
-  needsApproval: (_name: string, _args: any) => false,
-  getRiskTier: () => "read",
-}));
+// NOTE: do NOT mock toolRouter.js here. Its `getRiskTier`/`needsApproval` are
+// re-exports from commandRisk.js, and Bun's `mock.module()` walks the re-export
+// chain — mocking toolRouter would replace the originals in commandRisk too,
+// poisoning commandRisk.test.ts when both files run in the same process.
+// roundExecutor.ts itself imports nothing from toolRouter; toolExecutor.ts is
+// already mocked above, so the underlying needsApproval/getRiskTier don't run.
 
 // Mock contextManager — truncation
 mock.module("../../../services/chat/contextManager.js", () => ({
@@ -208,6 +216,7 @@ describe("executeRound", () => {
       { requestId: "r1", timestamp: 0, requestStartMs: 0, ttftMs: null, totalDurationMs: 0 } as any,
       null,
       fn,
+      { executeTool: mockExecuteTool },
     );
 
     expect(result.hasToolCalls).toBe(false);
@@ -243,6 +252,7 @@ describe("executeRound", () => {
       { requestId: "r1", timestamp: 0, requestStartMs: 0, ttftMs: null, totalDurationMs: 0 } as any,
       null,
       fn,
+      { executeTool: mockExecuteTool },
     );
 
     expect(result.hasToolCalls).toBe(false);
@@ -298,6 +308,7 @@ describe("executeRound", () => {
       { requestId: "r1", timestamp: 0, requestStartMs: 0, ttftMs: null, totalDurationMs: 0 } as any,
       null,
       fn,
+      { executeTool: mockExecuteTool },
     );
 
     expect(result.hasToolCalls).toBe(true);
@@ -351,6 +362,7 @@ describe("executeRound", () => {
       { requestId: "r1", timestamp: 0, requestStartMs: 0, ttftMs: null, totalDurationMs: 0 } as any,
       null,
       fn,
+      { executeTool: mockExecuteTool },
     );
 
     expect(state.getAccumulatedThinking()).toBe("Let me think...");
@@ -393,6 +405,7 @@ describe("executeRound", () => {
       { requestId: "r1", timestamp: 0, requestStartMs: 0, ttftMs: null, totalDurationMs: 0 } as any,
       null,
       fn,
+      { executeTool: mockExecuteTool },
     );
 
     // onToolCallsComplete returns false when streamClosed, so tool calls are still reported
@@ -413,6 +426,7 @@ describe("executeRound", () => {
       { requestId: "r1", timestamp: 0, requestStartMs: 0, ttftMs: null, totalDurationMs: 0 } as any,
       null,
       fn,
+      { executeTool: mockExecuteTool },
     );
 
     expect(result.hasToolCalls).toBe(false);
@@ -437,6 +451,7 @@ describe("executeRound", () => {
       { requestId: "r1", timestamp: 0, requestStartMs: 0, ttftMs: null, totalDurationMs: 0 } as any,
       null,
       fn,
+      { executeTool: mockExecuteTool },
     );
 
     expect(result.streamDone).toBe(true);
@@ -458,6 +473,7 @@ describe("executeRound", () => {
         { requestId: "r1", timestamp: 0, requestStartMs: 0, ttftMs: null, totalDurationMs: 0 } as any,
         null,
         fn,
+        { executeTool: mockExecuteTool },
       ),
     ).rejects.toThrow("Something completely unexpected");
   });
@@ -495,6 +511,7 @@ describe("executeRound", () => {
       { requestId: "r1", timestamp: 0, requestStartMs: 0, ttftMs: null, totalDurationMs: 0 } as any,
       null,
       fn,
+      { executeTool: mockExecuteTool },
     );
 
     // Tools should execute in order
@@ -556,6 +573,7 @@ describe("executeRound", () => {
       { requestId: "r1", timestamp: 0, requestStartMs: 0, ttftMs: null, totalDurationMs: 0 } as any,
       roundTelemetry,
       fn,
+      { executeTool: mockExecuteTool },
     );
 
     // The test passes if no error is thrown — the mock recordToolCall was invoked

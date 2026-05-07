@@ -127,7 +127,7 @@
 
 .content {
   position: relative;
-  padding: 0 16px 14px;
+  padding: 0 0 14px;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -141,15 +141,32 @@
   min-width: 0;
   min-height: 0;
 
-  /* Reserve scrollbar gutter so content doesn't shift when scrollbar appears.
+  /* Reserve scrollbar gutter only when content actually overflows. The
+     `data-overflowing` attribute is toggled by SettingsDrawer via a
+     ResizeObserver/MutationObserver pair so tabs with no scrollable content
+     don't leave an 8px dead strip on the right.
      Overlay-scrollbar systems (GTK overlay) ignore scrollbar-gutter, so
      `.bonobo-scrollbar-thin` on the element forces a classic (non-overlay)
      scrollbar via explicit ::-webkit-scrollbar width. */
+}
+
+.content[data-overflowing] {
   scrollbar-gutter: stable;
 }
 
 .content > :first-child {
   margin-top: 0;
+}
+
+/* Top-of-tab elements that aren't SettingSection cards (alerts, budget bar)
+ * still need breathing room from the drawer edge. The `.content` flow itself
+ * is full-bleed so SettingSection / provider cards stretch to the drawer
+ * border. */
+.tabHeaderStack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-inline: 16px;
 }
 
 /* Section primitives (.sectionRow, .sectionLabel, .sectionDivider, .addIconBtn,

@@ -374,6 +374,14 @@ class PtyManagerImpl {
     session.blocks.push(block);
     this.evictIfFull(session);
     session.currentBlock = null;
+    // Tools mirror their output without involving bash, so bash never re-
+    // emits PS1 + OSC A — the user is left without an input line. Poke
+    // stdin with `\n` so bash runs an empty command, fires PROMPT_COMMAND,
+    // and renders a fresh prompt. Shell blocks are bash itself prompting,
+    // so they don't need (and would loop on) this nudge.
+    if (block.kind === "tool") {
+      session.pty.write("\n");
+    }
   }
 
   private evictIfFull(session: PtySession): void {
@@ -400,11 +408,18 @@ class PtyManagerImpl {
    * Push synthetic text into the terminal display (without writing to PTY
    * stdin). Used by tools to mirror their output and emit OSC 633 frames.
    * The bytes flow through the same parser as PTY output.
+   *
+   * Real PTY data arrives with CRLF (kernel ONLCR). Tool-mirror bytes are
+   * pipe-captured stdout, so they have lone `\n` — without this normalization
+   * the headless xterm parser reads `\n` as LF-only and every line stair-
+   * steps from the previous line's last column. OSC 633 frames are
+   * URL-encoded so they never contain raw `\n`; safe to normalize blindly.
    */
   writeOutput(convId: string, text: string): void {
     const session = this.sessions.get(convId);
     if (!session) return;
-    this.handleChunk(session, text);
+    const normalized = text.replace(/(?<!\r)\n/g, "\r\n");
+    this.handleChunk(session, normalized);
   }
 
   /** Legacy: raw scrollback as `\n`-joined string. Still used by SSH context. */
@@ -500,6 +515,14 @@ class PtyManagerImpl {
     this.handleChunk(session, chunk);
   }
 
+  /** @internal — Read writes captured by the stub PTY in tests. */
+  _getStubWritesForTest(convId: string): string[] {
+    const session = this.sessions.get(convId);
+    if (!session) return [];
+    const stub = session.pty as unknown as { __writes?: string[] };
+    return stub.__writes ?? [];
+  }
+
   /** @internal */
   _createSessionForTest(convId: string): PtySession {
     if (this.sessions.has(convId)) this.destroySession(convId);
@@ -526,8 +549,13 @@ class PtyManagerImpl {
 }
 
 // Stub IPty for tests — never reached at runtime in production.
-function makeStubPty(): IPty {
+// Captures `write` calls so tests can assert prompt-redraw side effects.
+interface StubPty extends IPty {
+  __writes: string[];
+}
+function makeStubPty(): StubPty {
   const noop = { dispose() {} } as IDisposable;
+  const writes: string[] = [];
   return {
     pid: -1,
     cols: 80,
@@ -535,10 +563,13 @@ function makeStubPty(): IPty {
     process: "stub",
     onData: () => noop,
     onExit: () => noop,
-    write: () => {},
+    write: (data: string) => {
+      writes.push(data);
+    },
     resize: () => {},
     kill: () => {},
-  } as unknown as IPty;
+    __writes: writes,
+  } as unknown as StubPty;
 }
 
 export const ptyManager = new PtyManagerImpl();

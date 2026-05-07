@@ -80,7 +80,12 @@ export function modifiersFromDom(e: { shiftKey: boolean; altKey: boolean; ctrlKe
   return (e.shiftKey ? 4 : 0) | (e.altKey ? 8 : 0) | (e.ctrlKey ? 16 : 0);
 }
 
-/** Translate a DOM mouse event to cell coords given canvas + cell metrics. */
+/** Translate a DOM mouse event to cell coords given canvas + cell metrics.
+ *
+ * `leftPad` is the pixel offset of the cell grid from the canvas's left
+ * edge (reserved for the block gutter + gap). Defaults to 0 for callers
+ * that paint without a gutter zone.
+ */
 export function pixelToCell(
   e: { clientX: number; clientY: number },
   canvasRect: DOMRect,
@@ -88,8 +93,9 @@ export function pixelToCell(
   cellHeight: number,
   cols: number,
   rows: number,
+  leftPad = 0,
 ): { col: number; row: number } {
-  const x = e.clientX - canvasRect.left;
+  const x = e.clientX - canvasRect.left - leftPad;
   const y = e.clientY - canvasRect.top;
   const col = Math.max(0, Math.min(cols - 1, Math.floor(x / cellWidth)));
   const row = Math.max(0, Math.min(rows - 1, Math.floor(y / cellHeight)));

@@ -19,6 +19,7 @@ import {
   modifiersFromDom,
   pixelToCell,
   extractSelectionText,
+  TEXT_LEFT_PAD_PX,
   type Selection,
 } from "../components/terminal/renderer/index.js";
 
@@ -26,8 +27,14 @@ interface UseTerminalHeadlessOptions {
   conversationId: string | null;
 }
 
+// Nerd-Font first: Canvas2D's per-glyph fallback through a CSS family list is
+// unreliable for Private-Use-Area codepoints (Starship icons, devicon glyphs).
+// If the first available font claims monospace coverage, the browser stops
+// there and renders missing PUA glyphs as `.notdef` (tofu). Putting a font
+// that has BOTH the standard glyphs AND the Nerd Font icons first means every
+// codepoint resolves from a single coherent family.
 const FONT_FAMILY =
-  "'JetBrains Mono', 'Fira Code', 'Cascadia Code', 'MesloLGM Nerd Font Mono', monospace";
+  "'MesloLGM Nerd Font Mono', 'JetBrainsMono Nerd Font Mono', 'JetBrains Mono', 'Fira Code', 'Cascadia Code', monospace";
 const LINE_HEIGHT = 1.2;
 
 export function useTerminalHeadless({ conversationId }: UseTerminalHeadlessOptions) {
@@ -188,7 +195,7 @@ export function useTerminalHeadless({ conversationId }: UseTerminalHeadlessOptio
     renderer.resizeCanvas(initialCss.width || 800, initialCss.height || 480, dpr0);
     const { cellWidth, cellHeight } = renderer.cellMetrics();
     setCellMetrics({ cellWidth, cellHeight });
-    const initialCols = Math.max(2, Math.floor(canvas.clientWidth / cellWidth));
+    const initialCols = Math.max(2, Math.floor((canvas.clientWidth - TEXT_LEFT_PAD_PX) / cellWidth));
     const initialRows = Math.max(2, Math.floor(canvas.clientHeight / cellHeight));
     term.resize(initialCols, initialRows);
     ws.resize(initialCols, initialRows);
@@ -203,7 +210,7 @@ export function useTerminalHeadless({ conversationId }: UseTerminalHeadlessOptio
         renderer.resizeCanvas(canvas.clientWidth, canvas.clientHeight, dpr);
         const { cellWidth: cw, cellHeight: ch } = renderer.cellMetrics();
         setCellMetrics({ cellWidth: cw, cellHeight: ch });
-        const cols = Math.max(2, Math.floor(canvas.clientWidth / cw));
+        const cols = Math.max(2, Math.floor((canvas.clientWidth - TEXT_LEFT_PAD_PX) / cw));
         const rows = Math.max(2, Math.floor(canvas.clientHeight / ch));
         term.resize(cols, rows);
         ws.resize(cols, rows);
@@ -304,7 +311,7 @@ export function useTerminalHeadless({ conversationId }: UseTerminalHeadlessOptio
       canvas.focus();
       const rect = canvas.getBoundingClientRect();
       const { cellWidth: cw, cellHeight: ch } = renderer.cellMetrics();
-      const { col, row } = pixelToCell(e, rect, cw, ch, term.cols, term.rows);
+      const { col, row } = pixelToCell(e, rect, cw, ch, term.cols, term.rows, TEXT_LEFT_PAD_PX);
       const proto = mouseProto();
       const track = mouseTrack();
 
@@ -344,7 +351,7 @@ export function useTerminalHeadless({ conversationId }: UseTerminalHeadlessOptio
     const onMouseMove = (e: MouseEvent) => {
       const rect = canvas.getBoundingClientRect();
       const { cellWidth: cw, cellHeight: ch } = renderer.cellMetrics();
-      const { col, row } = pixelToCell(e, rect, cw, ch, term.cols, term.rows);
+      const { col, row } = pixelToCell(e, rect, cw, ch, term.cols, term.rows, TEXT_LEFT_PAD_PX);
       if (col === lastMouseCell.col && row === lastMouseCell.row) return;
       lastMouseCell = { col, row };
 
@@ -387,7 +394,7 @@ export function useTerminalHeadless({ conversationId }: UseTerminalHeadlessOptio
         if (proto !== "off" && track !== "none") {
           const rect = canvas.getBoundingClientRect();
           const { cellWidth: cw, cellHeight: ch } = renderer.cellMetrics();
-          const { col, row } = pixelToCell(e, rect, cw, ch, term.cols, term.rows);
+          const { col, row } = pixelToCell(e, rect, cw, ch, term.cols, term.rows, TEXT_LEFT_PAD_PX);
           const seq = encodeMouseEvent(
             {
               col,
@@ -421,7 +428,7 @@ export function useTerminalHeadless({ conversationId }: UseTerminalHeadlessOptio
       if (proto !== "off" && track !== "none") {
         const rect = canvas.getBoundingClientRect();
         const { cellWidth: cw, cellHeight: ch } = renderer.cellMetrics();
-        const { col, row } = pixelToCell(e, rect, cw, ch, term.cols, term.rows);
+        const { col, row } = pixelToCell(e, rect, cw, ch, term.cols, term.rows, TEXT_LEFT_PAD_PX);
         const seq = encodeMouseEvent(
           {
             col,
@@ -523,7 +530,7 @@ export function useTerminalHeadless({ conversationId }: UseTerminalHeadlessOptio
         renderer.setOptions({ fontSize: s.terminalFontSize });
         // Re-resize so col/row counts stay correct with new cell metrics.
         const { cellWidth: cw, cellHeight: ch } = renderer.cellMetrics();
-        const cols = Math.max(2, Math.floor(canvas.clientWidth / cw));
+        const cols = Math.max(2, Math.floor((canvas.clientWidth - TEXT_LEFT_PAD_PX) / cw));
         const rows = Math.max(2, Math.floor(canvas.clientHeight / ch));
         term.resize(cols, rows);
         ws.resize(cols, rows);

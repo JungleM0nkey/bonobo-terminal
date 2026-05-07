@@ -2,6 +2,18 @@ import { useEffect, useRef, useCallback } from "react";
 import { useToolStore } from "../stores/toolStore.js";
 import { wsUrl, getAuthToken } from "../services/api";
 import type { ExtendedToolCall } from "../types/tools";
+import {
+  ApprovalServerMessageSchema,
+  type ApprovalClientMessage,
+} from "@bonobo/shared-schemas";
+
+function sendApprovalClientMessage(
+  ws: WebSocket,
+  message: ApprovalClientMessage,
+): void {
+  if (ws.readyState !== WebSocket.OPEN) return;
+  ws.send(JSON.stringify(message));
+}
 
 export function useToolApproval(conversationId: string | null) {
   const wsRef = useRef<WebSocket | null>(null);
@@ -24,7 +36,7 @@ export function useToolApproval(conversationId: string | null) {
       if (cancelled) { ws.close(); return; }
       const token = getAuthToken();
       if (token) {
-        ws.send(JSON.stringify({ type: "auth", token }));
+        sendApprovalClientMessage(ws, { type: "auth", token });
       }
     };
 
@@ -35,64 +47,74 @@ export function useToolApproval(conversationId: string | null) {
 
     ws.onmessage = (event) => {
       if (cancelled) return;
+      let raw: unknown;
       try {
-        const data = JSON.parse(event.data);
-
-        if (data.type === "tool:request") {
-          const toolCall: ExtendedToolCall = {
-            id: data.toolCall.id,
-            name: data.toolCall.name,
-            arguments: data.toolCall.arguments,
-            riskTier: data.toolCall.riskTier,
-            approvalIndex: data.approvalIndex,
-            approvalTotal: data.approvalTotal,
-            // Chain-approval extension fields (Task 13)
-            plan: data.plan,
-            dynamicWarning: data.dynamicWarning,
-            chainContext: data.chainContext,
-            allowApproveAllRemaining: data.allowApproveAllRemaining,
-            // Human-friendly label from backend catalog (Task 6)
-            displayName: data.toolCall.displayName,
-          };
-
-          addPendingApproval(toolCall, (type) => {
-            if (ws.readyState === WebSocket.OPEN) {
-              ws.send(
-                JSON.stringify({
-                  type,
-                  toolCallId: toolCall.id,
-                })
-              );
-            }
-            removePendingApproval(toolCall.id);
-          });
-        }
-
-        if (data.type === "tool:result") {
-          removePendingApproval(data.toolCallId);
-        }
-
-        if (data.type === "sudo:request" && data.requestId) {
-          setSudoPrompt({
-            requestId: data.requestId,
-            command: data.command ?? "",
-            resolve: (password: string | null) => {
-              if (ws.readyState === WebSocket.OPEN) {
-                ws.send(
-                  JSON.stringify({
-                    type: "sudo:response",
-                    requestId: data.requestId,
-                    password,
-                  })
-                );
-              }
-              setSudoPrompt(null);
-            },
-          });
-        }
+        raw = JSON.parse(event.data);
       } catch (e) {
-        console.debug("[useToolApproval] malformed WS message:", e);
+        console.debug("[useToolApproval] non-JSON WS message:", e);
+        return;
       }
+      const parsed = ApprovalServerMessageSchema.safeParse(raw);
+      if (!parsed.success) {
+        console.warn(
+          JSON.stringify({
+            event: "schema-drift",
+            endpoint: "/ws/approval",
+            direction: "ingress",
+            issues: parsed.error.issues.slice(0, 3),
+          }),
+        );
+        return;
+      }
+      const data = parsed.data;
+
+      if (data.type === "tool:request") {
+        const toolCall: ExtendedToolCall = {
+          id: data.toolCall.id,
+          name: data.toolCall.name,
+          arguments: data.toolCall.arguments,
+          riskTier: data.toolCall.riskTier as ExtendedToolCall["riskTier"],
+          approvalIndex: data.approvalIndex,
+          approvalTotal: data.approvalTotal,
+          // Chain-approval extension fields (Task 13)
+          plan: data.plan as ExtendedToolCall["plan"],
+          dynamicWarning: data.dynamicWarning,
+          chainContext: data.chainContext,
+          allowApproveAllRemaining: data.allowApproveAllRemaining,
+          // Human-friendly label from backend catalog (Task 6)
+          displayName: data.toolCall.displayName,
+        };
+
+        addPendingApproval(toolCall, (type) => {
+          sendApprovalClientMessage(ws, { type, toolCallId: toolCall.id });
+          removePendingApproval(toolCall.id);
+        });
+        return;
+      }
+
+      if (data.type === "tool:result") {
+        removePendingApproval(data.toolCallId);
+        return;
+      }
+
+      if (data.type === "sudo:request") {
+        setSudoPrompt({
+          requestId: data.requestId,
+          command: data.command ?? "",
+          resolve: (password: string | null) => {
+            sendApprovalClientMessage(ws, {
+              type: "sudo:response",
+              requestId: data.requestId,
+              password,
+            });
+            setSudoPrompt(null);
+          },
+        });
+        return;
+      }
+
+      const _exhaustive: never = data;
+      void _exhaustive;
     };
 
     return () => {

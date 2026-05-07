@@ -4,13 +4,10 @@
  */
 
 import { type MutableRefObject, useCallback, useEffect, useRef, useState } from "react";
-import { ActionIcon, Text, Tooltip, notify } from "@bonobo/ui";
+import { Text, notify } from "@bonobo/ui";
 import {
   IconFolderCode,
   IconFolder,
-  IconTrash,
-  IconEdit,
-  IconCheck,
   IconX,
   IconSearch,
   IconGripVertical,
@@ -242,48 +239,13 @@ export function ProjectsView({ onCreateRef }: Props) {
                       {project.autoDetected ? <IconFolderCode size={16} /> : <IconFolder size={16} />}
                     </div>
                     <div className={classes.projectInfo}>
-                      {renaming?.id === project.id ? (
-                        <div style={{ display: "flex", gap: 4, alignItems: "center" }} onClick={(e) => e.stopPropagation()}>
-                          <input
-                            type="text"
-                            className={classes.renameInput}
-                            value={renaming.name}
-                            onChange={(e) => setRenaming({ ...renaming, name: e.currentTarget.value })}
-                            onKeyDown={(e) => { if (e.key === "Enter") handleRenameSubmit(); if (e.key === "Escape") setRenaming(null); }}
-                            autoFocus
-                          />
-                          <ActionIcon variant="subtle" size="xs" color="green" onClick={handleRenameSubmit}>
-                            <IconCheck size={10} />
-                          </ActionIcon>
-                          <ActionIcon variant="subtle" size="xs" onClick={() => setRenaming(null)}>
-                            <IconX size={10} />
-                          </ActionIcon>
-                        </div>
-                      ) : (
-                        <>
-                          <Text size="xs" fw={500} truncate>{project.name}</Text>
-                          <div className={classes.projectMeta}>
-                            <Text size="xs" c="dimmed" truncate title={project.cwd}>
-                              {project.cwd}
-                            </Text>
-                          </div>
-                        </>
-                      )}
-                    </div>
-                    {!renaming && (
-                      <div className={classes.projectActions} onClick={(e) => e.stopPropagation()}>
-                        <Tooltip label="Rename">
-                          <ActionIcon variant="subtle" size="xs" onClick={() => setRenaming({ id: project.id, name: project.name })}>
-                            <IconEdit size={10} />
-                          </ActionIcon>
-                        </Tooltip>
-                        <Tooltip label="Delete">
-                          <ActionIcon variant="subtle" size="xs" color="red" onClick={() => setDeleteTarget(project.id)}>
-                            <IconTrash size={10} />
-                          </ActionIcon>
-                        </Tooltip>
+                      <Text size="xs" fw={500} truncate>{project.name}</Text>
+                      <div className={classes.projectMeta}>
+                        <Text size="xs" c="dimmed" truncate title={project.cwd}>
+                          {project.cwd}
+                        </Text>
                       </div>
-                    )}
+                    </div>
                   </div>
                 </div>
               ))}
@@ -294,7 +256,18 @@ export function ProjectsView({ onCreateRef }: Props) {
         {/* Right: detail */}
         <div className={`${classes.detailColumn} bonobo-scrollbar-thin`}>
           {selectedProject ? (
-            <ProjectDetail project={selectedProject} onRefresh={refresh} />
+            <ProjectDetail
+              project={selectedProject}
+              onRefresh={refresh}
+              renaming={renaming}
+              onStartRename={(id, name) => setRenaming({ id, name })}
+              onChangeRename={(name) =>
+                setRenaming((prev) => (prev ? { ...prev, name } : prev))
+              }
+              onSubmitRename={handleRenameSubmit}
+              onCancelRename={() => setRenaming(null)}
+              onRequestDelete={(id) => setDeleteTarget(id)}
+            />
           ) : (
             <div className={classes.empty}>
               <IconFolderCode size={32} color="var(--bonobo-color-dimmed)" />

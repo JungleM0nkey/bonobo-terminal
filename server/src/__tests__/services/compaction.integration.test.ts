@@ -4,18 +4,18 @@ import type { ChatMessage } from "../../types/index.js";
 // Mock summarizers to return null, forcing truncation fallback in the ager
 // and skip-compaction fallback in the compactor. Must be declared before the
 // dynamic imports below so bun:test's module mock intercepts the module.
-mock.module("../../services/summarizerService.js", () => ({
+mock.module("../../services/summarizer/index.js", () => ({
   summarizeText: async () => null,
   summarizeLocal: async () => null,
   summarizeMessages: async () => null,
   isSummarizerAvailable: async () => false,
 }));
 
-const { ageToolResults } = await import("../../services/chat/toolResultAger.js");
+const { ageToolResults } = await import("../../services/chat/context/toolResultAger.js");
 const { compactIfNeeded } = await import(
-  "../../services/chat/conversationCompactor.js"
+  "../../services/chat/context/conversationCompactor.js"
 );
-const { estimateMessagesTokens } = await import("../../services/chat/contextManager.js");
+const { estimateMessagesTokens } = await import("../../services/chat/context/index.js");
 
 // ---------------------------------------------------------------------------
 // Helpers

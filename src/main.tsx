@@ -1,3 +1,4 @@
+import "./utils/cryptoPolyfill";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BonoboProvider, ErrorBoundary, NotificationsHost } from "@bonobo/ui";

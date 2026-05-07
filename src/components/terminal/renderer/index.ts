@@ -1,4 +1,10 @@
-export { CanvasRenderer, type RendererOptions } from "./CanvasRenderer.js";
+export {
+  CanvasRenderer,
+  type RendererOptions,
+  GUTTER_BAR_PX,
+  GUTTER_GAP_PX,
+  TEXT_LEFT_PAD_PX,
+} from "./CanvasRenderer.js";
 export { paletteFromXtermTheme, type RendererPalette } from "./palette.js";
 export { encodeKey, encodePaste, type KeyContext } from "./keyboard.js";
 export {

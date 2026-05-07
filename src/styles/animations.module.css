@@ -55,6 +55,24 @@
   animation: loadingSlide 1.4s ease-in-out infinite;
 }
 
+.shimmer {
+  animation: shimmer 1.4s ease-in-out infinite;
+  background: linear-gradient(
+    90deg,
+    var(--bonobo-surface-active) 0%,
+    var(--bonobo-surface-hover) 50%,
+    var(--bonobo-surface-active) 100%
+  );
+  background-size: 200% 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shimmer {
+    animation: none;
+    background: var(--bonobo-surface-active);
+  }
+}
+
 .panelSlideIn {
   animation: panelSlideIn var(--duration-modal, 300ms) var(--ease-out, ease-out);
 }
@@ -86,6 +104,11 @@
 @keyframes loadingSlide {
   0%   { left: -40%; }
   100% { left: 100%; }
+}
+
+@keyframes shimmer {
+  0%   { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
 }
 
 @keyframes panelSlideIn {

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { fetchJson } from "../services/api";
+import { fetchJsonValidated } from "../services/api";
+import { VpnProxyConfigSchema } from "@bonobo/shared-schemas";
 import { useSettingsStore } from "../stores/settingsStore.js";
 import { useUIStore } from "../stores/uiStore.js";
 
@@ -11,7 +12,7 @@ export function useVpnGateway() {
 
   useEffect(() => {
     if (!authToken) return;
-    fetchJson<{ proxyUrl: string | null }>("/api/vpn-gateway/proxy")
+    fetchJsonValidated("/api/vpn-gateway/proxy", VpnProxyConfigSchema)
       .then((data) => { if (data) setProxyUrl(data.proxyUrl); })
       .catch(() => {});
   }, [authToken, proxyChangedSeq]);

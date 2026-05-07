@@ -1,0 +1,110 @@
+{
+  "lastVerified": "2026-04-27",
+  "providerId": "minimax",
+  "models": [
+    {
+      "modelId": "MiniMax-M2.7",
+      "displayLabel": "MiniMax M2.7",
+      "description": "Latest flagship MiniMax model.",
+      "contextLength": 200000,
+      "maxOutputTokens": 8192,
+      "supportsVision": false,
+      "supportsTools": true,
+      "supportsThinking": false,
+      "deprecated": false,
+      "replacedBy": null,
+      "tier": "paid"
+    },
+    {
+      "modelId": "MiniMax-M2.7-highspeed",
+      "displayLabel": "MiniMax M2.7 (High Speed)",
+      "description": "Faster variant of M2.7.",
+      "contextLength": 200000,
+      "maxOutputTokens": 8192,
+      "supportsVision": false,
+      "supportsTools": true,
+      "supportsThinking": false,
+      "deprecated": false,
+      "replacedBy": null,
+      "tier": "paid"
+    },
+    {
+      "modelId": "MiniMax-M2.5",
+      "displayLabel": "MiniMax M2.5",
+      "description": "Previous generation flagship.",
+      "contextLength": 200000,
+      "maxOutputTokens": 8192,
+      "supportsVision": false,
+      "supportsTools": true,
+      "supportsThinking": false,
+      "deprecated": false,
+      "replacedBy": "MiniMax-M2.7",
+      "tier": "paid"
+    },
+    {
+      "modelId": "MiniMax-M2.5-highspeed",
+      "displayLabel": "MiniMax M2.5 (High Speed)",
+      "description": "Faster variant of M2.5.",
+      "contextLength": 200000,
+      "maxOutputTokens": 8192,
+      "supportsVision": false,
+      "supportsTools": true,
+      "supportsThinking": false,
+      "deprecated": false,
+      "replacedBy": "MiniMax-M2.7-highspeed",
+      "tier": "paid"
+    },
+    {
+      "modelId": "M2-her",
+      "displayLabel": "M2-Her",
+      "description": "Companion variant of M2.",
+      "contextLength": 200000,
+      "maxOutputTokens": 8192,
+      "supportsVision": false,
+      "supportsTools": false,
+      "supportsThinking": false,
+      "deprecated": false,
+      "replacedBy": null,
+      "tier": "paid"
+    },
+    {
+      "modelId": "MiniMax-M2.1",
+      "displayLabel": "MiniMax M2.1 (Legacy)",
+      "description": "Legacy generation.",
+      "contextLength": 200000,
+      "maxOutputTokens": 8192,
+      "supportsVision": false,
+      "supportsTools": true,
+      "supportsThinking": false,
+      "deprecated": true,
+      "replacedBy": "MiniMax-M2.5",
+      "tier": "paid"
+    },
+    {
+      "modelId": "MiniMax-M2.1-highspeed",
+      "displayLabel": "MiniMax M2.1 High Speed (Legacy)",
+      "description": "Legacy fast variant.",
+      "contextLength": 200000,
+      "maxOutputTokens": 8192,
+      "supportsVision": false,
+      "supportsTools": true,
+      "supportsThinking": false,
+      "deprecated": true,
+      "replacedBy": "MiniMax-M2.5-highspeed",
+      "tier": "paid"
+    },
+    {
+      "modelId": "MiniMax-M2",
+      "displayLabel": "MiniMax M2 (Legacy)",
+      "description": "First generation, 200k context.",
+      "contextLength": 200000,
+      "maxOutputTokens": 8192,
+      "supportsVision": false,
+      "supportsTools": true,
+      "supportsThinking": false,
+      "deprecated": true,
+      "replacedBy": "MiniMax-M2.5",
+      "tier": "paid"
+    }
+  ]
+}

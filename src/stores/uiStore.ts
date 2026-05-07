@@ -20,6 +20,8 @@ export function isSettingsTab(value: unknown): value is SettingsTab {
 export interface UIStore {
   sidebarOpen: boolean;
   settingsOpen: boolean;
+  /** True while the user-avatar / display-name picker modal is open. */
+  userAvatarPickerOpen: boolean;
   /** Tab to activate when settings drawer opens (consumed once). */
   settingsRequestedTab: string | null;
   /** Persisted last-selected settings tab (restored across app restarts). */
@@ -95,6 +97,8 @@ export interface UIStore {
   setPresetSynced: (synced: boolean) => void;
   toggleSidebar: () => void;
   toggleSettings: () => void;
+  openUserAvatarPicker: () => void;
+  closeUserAvatarPicker: () => void;
   openSettingsTab: (tab: string) => void;
   setLastSettingsTab: (tab: SettingsTab) => void;
   toggleResources: () => void;
@@ -154,6 +158,7 @@ export const useUIStore = create<UIStore>()(
     (set) => ({
     sidebarOpen: false,
     settingsOpen: false,
+    userAvatarPickerOpen: false,
     settingsRequestedTab: null,
     lastSettingsTab: "local",
     toastMessage: null,
@@ -201,6 +206,8 @@ export const useUIStore = create<UIStore>()(
     setPresetSynced: (synced) => set({ presetSynced: synced }),
     toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
     toggleSettings: () => set((s) => ({ settingsOpen: !s.settingsOpen })),
+    openUserAvatarPicker: () => set({ userAvatarPickerOpen: true }),
+    closeUserAvatarPicker: () => set({ userAvatarPickerOpen: false }),
     openSettingsTab: (tab) => set({ settingsOpen: true, settingsRequestedTab: tab }),
     setLastSettingsTab: (tab) => set({ lastSettingsTab: tab }),
     toggleResources: () => set((s) => ({ resourcesOpen: !s.resourcesOpen })),
@@ -286,10 +293,20 @@ export const useUIStore = create<UIStore>()(
   }),
     {
       name: "bonobo.ui.v1",
-      partialize: (state) => ({ lastSettingsTab: state.lastSettingsTab }),
+      partialize: (state) => ({
+        lastSettingsTab: state.lastSettingsTab,
+        activeRightTab: state.activeRightTab,
+      }),
       onRehydrateStorage: () => (state) => {
-        if (state && !isSettingsTab(state.lastSettingsTab)) {
+        if (!state) return;
+        if (!isSettingsTab(state.lastSettingsTab)) {
           state.lastSettingsTab = "local";
+        }
+        // Reject empty/non-string persisted values; the hidden-tab fallback
+        // useEffect in RightPanel handles the case where the rehydrated tab
+        // is currently hidden.
+        if (typeof state.activeRightTab !== "string" || !state.activeRightTab) {
+          state.activeRightTab = "terminal";
         }
       },
     },

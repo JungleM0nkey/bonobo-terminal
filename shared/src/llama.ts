@@ -102,3 +102,61 @@ export type ModelPresetEgress = z.infer<typeof ModelPresetSchema>;
 
 export const ModelPresetListSchema = z.array(ModelPresetSchema);
 export type ModelPresetEgressList = z.infer<typeof ModelPresetListSchema>;
+
+// ---------------------------------------------------------------------------
+// GET /api/llama/config
+// ---------------------------------------------------------------------------
+
+/**
+ * Wire shape of `GET /api/llama/config`.
+ * Mirrors `LlamaConfig` from `@bonobo/ui` + the server's `routerMode` field.
+ * Uses `.passthrough()` so future server additions don't fail validation.
+ */
+export const LlamaConfigSchema = z
+  .object({
+    binary: z.string(),
+    model: z.string(),
+    port: z.number(),
+    extraArgs: z.array(z.string()),
+    activePresetId: z.string().nullable(),
+    routerMode: z.boolean().optional(),
+    authToken: z.string().nullable().optional(),
+  })
+  .passthrough();
+export type LlamaConfigEgress = z.infer<typeof LlamaConfigSchema>;
+
+// ---------------------------------------------------------------------------
+// GET /api/llama/status
+// ---------------------------------------------------------------------------
+
+export const CrashRecordSchema = z.object({
+  timestamp: z.number(),
+  exitCode: z.number().nullable(),
+  signal: z.string(),
+  uptimeMs: z.number(),
+  autoRestarted: z.boolean(),
+  presetId: z.string().nullable(),
+});
+export type CrashRecordEgress = z.infer<typeof CrashRecordSchema>;
+
+/**
+ * Wire shape of `GET /api/llama/status`.
+ * Frontend only reads `crashHistory`; other fields are allowed through via passthrough.
+ */
+export const LlamaStatusSchema = z
+  .object({
+    status: z.string(),
+    pid: z.number().nullable(),
+    error: z.string().nullable().optional(),
+    crashHistory: z.array(CrashRecordSchema).optional(),
+  })
+  .passthrough();
+export type LlamaStatusEgress = z.infer<typeof LlamaStatusSchema>;
+
+// ---------------------------------------------------------------------------
+// GET /api/llama/speed-tests/latest
+// ---------------------------------------------------------------------------
+
+/** Map of preset ID → measured speed (tokens/s). */
+export const SpeedTestLatestSchema = z.record(z.string(), z.number());
+export type SpeedTestLatest = z.infer<typeof SpeedTestLatestSchema>;

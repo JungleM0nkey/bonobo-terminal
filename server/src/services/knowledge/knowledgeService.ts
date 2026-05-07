@@ -20,7 +20,7 @@ import {
   getDocumentContent as getDocumentContentFromIndex,
 } from "./knowledgeIndex.js";
 import { memoryService } from "./memoryService.js";
-import { summarizeText } from "../summarizerService.js";
+import { summarizeText } from "../summarizer/index.js";
 import type { DocumentSummary } from "./knowledgeIndex.js";
 import type { MemoryEntry } from "./memoryService.js";
 import { createLogger } from "../../utils/logger.js";

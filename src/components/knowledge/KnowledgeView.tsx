@@ -1,6 +1,6 @@
 import { type MutableRefObject, useCallback, useEffect, useRef, useState } from "react";
 import { Modal } from "@bonobo/ui";
-import { ActionIcon, Group, Loader, Text, Tooltip, notify } from "@bonobo/ui";
+import { ActionIcon, Group, Text, Tooltip, notify } from "@bonobo/ui";
 import {
   IconDatabase,
   IconTrash,
@@ -24,7 +24,8 @@ import {
 import type { DocumentSummary, MemorySummary } from "../../services/knowledgeService";
 import { formatBytes, formatDateShort, Scrollbar } from "@bonobo/ui";
 import { useUIStore } from "../../stores/uiStore.js";
-import { StreamingMarkdown } from "../chat/StreamingMarkdown";
+import { StreamingMarkdown } from "../chat/messages/StreamingMarkdown";
+import { PanelLoading } from "../shared/PanelLoading.js";
 import classes from "./KnowledgeView.module.css";
 
 /* ── Helpers ──────────────────────────────────────────────────── */
@@ -343,9 +344,7 @@ export function KnowledgeView({ onUploadRef }: Props = {}) {
       {/* ── Unified list ── */}
       <Scrollbar className={classes.list}>
         {loading ? (
-          <div className={classes.empty}>
-            <span className={classes.emptySpinner} />
-          </div>
+          <PanelLoading variant="list" rows={6} rowHeight={56} />
         ) : loadError ? (
           <div className={classes.empty}>
             <IconDatabase size={32} color="var(--bonobo-color-dimmed)" />
@@ -398,9 +397,7 @@ export function KnowledgeView({ onUploadRef }: Props = {}) {
       >
         <Scrollbar className={classes.viewerContainer} style={{ maxHeight: "75vh", height: "auto" }}>
           {viewerLoading ? (
-            <div className={classes.viewerLoading}>
-              <Loader size="sm" />
-            </div>
+            <PanelLoading variant="detail" minHeight={240} />
           ) : viewerContent ? (
             <StreamingMarkdown content={viewerContent} isStreaming={false} />
           ) : null}

@@ -21,7 +21,11 @@
 .results {
   flex: 1;
   min-width: 0;
-  padding: var(--space-2) var(--space-3);
+  /* Extra right padding keeps the 8px thin scrollbar from sitting flush
+     against the trailing card content (download/like counts). Browsers
+     that render overlay-style scrollbars (Linux GTK, some Chromium
+     configs) ignore `scrollbar-gutter`, so we use explicit padding. */
+  padding: var(--space-2) calc(var(--space-3) + 12px) var(--space-2) var(--space-3);
   display: flex;
   flex-direction: column;
   gap: var(--space-2);

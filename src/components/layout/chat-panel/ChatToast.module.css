@@ -1,0 +1,28 @@
+.toast {
+  position: absolute;
+  top: 12px;
+  right: 16px;
+  z-index: 100;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  padding: 6px 14px;
+  border-radius: 4px;
+  background: light-dark(
+    var(--bonobo-color-dark-7),
+    var(--bonobo-color-dark-5)
+  );
+  color: light-dark(
+    white,
+    var(--bonobo-color-dark-3)
+  );
+  border: var(--border-default);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-4px);
+  transition: opacity 120ms ease, transform 120ms ease;
+
+  &[data-visible] {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

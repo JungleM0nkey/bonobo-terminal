@@ -1,5 +1,5 @@
 import { describe, test, expect, beforeAll } from "bun:test";
-import { summarizeText, summarizeLocal } from "../../services/summarizerService.js";
+import { summarizeText, summarizeLocal } from "../../services/summarizer/index.js";
 
 beforeAll(async () => {
   // .live.ts tests hit real external services. If the summarizer stack

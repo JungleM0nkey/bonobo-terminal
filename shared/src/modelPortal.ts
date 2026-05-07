@@ -1,7 +1,7 @@
 /**
  * Egress schemas — shapes the Bonobo server returns to the frontend for
  * every modelPortal endpoint (per Appendix A of
- * docs/superpowers/plans/2026-04-23-test-suite-reliability-roadmap.md).
+ * docs/archive/superpowers/plans/2026-04-23-test-suite-reliability-roadmap.md).
  *
  * Source of truth for each schema is annotated per-definition. The egress
  * schemas are deliberately a projection — the server may have more

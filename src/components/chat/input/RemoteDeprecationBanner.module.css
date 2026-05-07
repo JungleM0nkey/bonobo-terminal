@@ -1,0 +1,29 @@
+/* ── Remote-model deprecation banner ─────────────────── */
+
+.wrap {
+  margin: 0 0 6px;
+}
+
+.body {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--bonobo-color-text);
+}
+
+.replacement {
+  font-weight: 600;
+  color: light-dark(
+    var(--bonobo-color-yellow-9),
+    var(--bonobo-color-yellow-3)
+  );
+}

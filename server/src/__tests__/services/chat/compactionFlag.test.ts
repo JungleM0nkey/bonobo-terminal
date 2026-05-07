@@ -6,7 +6,7 @@
  * each test.
  */
 import { describe, it, expect, beforeEach } from "bun:test";
-import { setCompactionMode, isCompactionMode } from "../../../services/chat/compactionFlag.js";
+import { setCompactionMode, isCompactionMode } from "../../../services/chat/shared/compactionFlag.js";
 
 // ---------------------------------------------------------------------------
 // Reset helper

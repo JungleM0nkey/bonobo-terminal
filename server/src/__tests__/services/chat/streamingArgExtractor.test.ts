@@ -1,5 +1,5 @@
 import { describe, it, expect } from "bun:test";
-import { extractStreamingArgValue } from "../../../services/chat/streamingArgExtractor.js";
+import { extractStreamingArgValue } from "../../../services/chat/parsing/streamingArgExtractor.js";
 
 describe("extractStreamingArgValue (native mode)", () => {
   it.each([

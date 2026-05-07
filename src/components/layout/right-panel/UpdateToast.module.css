@@ -1,0 +1,85 @@
+/* Update toast — bottom-right corner of the right panel. Click opens the
+   updater modal; close dismisses without opening. Auto-dismisses after 15s. */
+
+.updateToast {
+  position: absolute;
+  bottom: 40px;
+  right: 12px;
+  z-index: 100;
+  display: flex;
+  align-items: stretch;
+  min-width: 240px;
+  max-width: 320px;
+  border: var(--border-default);
+  border-radius: 0;
+  background: var(--bonobo-color-dark-7);
+  box-shadow: 0 2px 12px color-mix(in srgb, black 30%, transparent);
+  animation: toastSlideIn 200ms ease-out;
+  overflow: hidden;
+}
+
+.updateToastOut {
+  animation: toastSlideOut 200ms ease-in forwards;
+}
+
+@keyframes toastSlideIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes toastSlideOut {
+  from { opacity: 1; transform: translateY(0); }
+  to   { opacity: 0; transform: translateY(8px); }
+}
+
+.updateToastAccent {
+  width: 3px;
+  flex-shrink: 0;
+  background: var(--bonobo-color-teal-5);
+}
+
+.updateToastContent {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  cursor: pointer;
+  transition: background 80ms ease;
+}
+
+.updateToastContent:hover {
+  background: var(--bonobo-color-dark-6);
+}
+
+.updateToastTitle {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--bonobo-color-text);
+  letter-spacing: 0.02em;
+}
+
+.updateToastMeta {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--bonobo-color-dimmed);
+  margin-top: 2px;
+}
+
+.updateToastClose {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  flex-shrink: 0;
+  border: none;
+  border-left: 1px solid var(--bonobo-color-border);
+  background: transparent;
+  color: var(--bonobo-color-dimmed);
+  cursor: pointer;
+  transition: background 80ms ease, color 80ms ease;
+}
+
+.updateToastClose:hover {
+  background: var(--bonobo-color-dark-6);
+  color: var(--bonobo-color-text);
+}

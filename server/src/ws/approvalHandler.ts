@@ -1,7 +1,8 @@
 import type { ServerWebSocket } from "bun";
 import type { ToolCall, ToolResult } from "../types/index.js";
 import { createLogger } from "../utils/logger.js";
-import { getErrorMessage } from "../utils/errorMessage.js";
+import { broadcastApprovalMessage } from "./approvalEmitter.js";
+import type { ToolRequestMessage } from "@bonobo/shared-schemas";
 
 const log = createLogger("approval");
 
@@ -163,7 +164,7 @@ export async function requestApproval(
     ? (toolCall.arguments as Record<string, unknown>)._dynamicWarning
     : undefined;
 
-  const payload = JSON.stringify({
+  const message: ToolRequestMessage = {
     type: "tool:request",
     toolCall: {
       id: toolCall.id,
@@ -178,18 +179,12 @@ export async function requestApproval(
       approvalTotal: batchInfo.total,
     }),
     ...(planField !== undefined && { plan: planField }),
-    ...(dynamicWarning !== undefined && { dynamicWarning }),
+    ...(dynamicWarning !== undefined && { dynamicWarning: typeof dynamicWarning === "string" ? dynamicWarning : undefined }),
     ...(options?.chainContext && { chainContext: options.chainContext }),
     ...(options?.allowApproveAllRemaining && { allowApproveAllRemaining: true }),
-  });
+  };
 
-  for (const ws of connections) {
-    try {
-      ws.send(payload);
-    } catch (err) {
-      log.warn(`ws send failed: ${getErrorMessage(err)}`);
-    }
-  }
+  broadcastApprovalMessage(connections, message);
 
   // Wait for approval/denial (60s timeout, auto-reject if no response)
   return new Promise<ApprovalDecision>((resolvePromise) => {
@@ -242,19 +237,11 @@ export async function requestSudoPassword(
 
   const requestId = crypto.randomUUID();
 
-  const payload = JSON.stringify({
+  broadcastApprovalMessage(connections, {
     type: "sudo:request",
     requestId,
     command,
   });
-
-  for (const ws of connections) {
-    try {
-      ws.send(payload);
-    } catch (err) {
-      log.warn(`ws send failed: ${getErrorMessage(err)}`);
-    }
-  }
 
   return new Promise<string | null>((resolvePromise) => {
     const timer = setTimeout(() => {
@@ -285,16 +272,10 @@ export function sendToolResult(
   const connections = approvalConnections.get(convId);
   if (!connections) return;
 
-  const payload = JSON.stringify({
+  broadcastApprovalMessage(connections, {
     type: "tool:result",
-    ...result,
+    toolCallId: result.toolCallId,
+    content: result.content,
+    status: result.status,
   });
-
-  for (const ws of connections) {
-    try {
-      ws.send(payload);
-    } catch (err) {
-      log.warn(`ws send failed: ${getErrorMessage(err)}`);
-    }
-  }
 }

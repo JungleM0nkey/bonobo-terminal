@@ -1,6 +1,6 @@
 import { createLogger } from "../../../utils/logger.js";
 import { detectAbandonedIntent } from "../heuristics/abandonedIntent.js";
-import { ABANDONED_INTENT_NUDGE } from "../orchestratorMessages.js";
+import { ABANDONED_INTENT_NUDGE } from "../shared/orchestratorMessages.js";
 import type { PostRoundContext, PostRoundDecision } from "./types.js";
 
 const log = createLogger("orchestrator");

@@ -1,8 +1,9 @@
 import { useEffect, useRef } from "react";
-import { fetchJson } from "../services/api";
+import { fetchJsonValidated } from "../services/api";
 import { HEALTH_POLL_MS } from "../config/timing";
 import { useUIStore } from "../stores/uiStore.js";
 import { useSettingsStore } from "../stores/settingsStore.js";
+import { ServiceHealthSchema } from "@bonobo/shared-schemas";
 
 /** Poll melmbox service health every 30s. */
 export function useMelmboxStatus(): void {
@@ -14,7 +15,7 @@ export function useMelmboxStatus(): void {
     if (!authToken) return;
 
     const check = () => {
-      fetchJson<{ embedding: boolean; summarizer: boolean }>("/api/system/services")
+      fetchJsonValidated("/api/system/services", ServiceHealthSchema)
         .then((data) => {
           if (data) setMelmboxOnline(data.embedding || data.summarizer);
           else setMelmboxOnline(false);

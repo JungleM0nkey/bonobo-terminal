@@ -158,13 +158,23 @@ export async function startModelDownload(
       // HF's CDN (cdn-lfs.hf.co) signs URLs via query string — adding
       // Authorization on top can 400 the request.
       const shouldAuth = token && !resolved.downloadUrl.includes("cdn-lfs.hf.co");
+      // skipSizeCheck: the install pipeline is the model-portal's official
+      // multi-GB download path. The 2 GB cap (LIMITS.maxDownloadSizeBytes)
+      // belongs to the generic `download_file` tool — letting it fire here
+      // kills installs of any modern GGUF (>2 GB is the norm) with an error
+      // message that misleadingly tells the model to "use exec_command with
+      // wget/curl", causing it to abandon the install macro and fish for
+      // GGUFs manually. See server/dumps/dump-1f5734bf-1778090955025.json.
       const entry = await downloadManager.startDownload(
         resolved.downloadUrl,
         // Pass only the basename — downloadManager strips directory components
         // anyway. The manager places files in its own downloadDir; Task 11
         // moves them to MODELS_DIR after SHA verification.
         f.includes("/") ? f.split("/").pop()! : f,
-        shouldAuth ? { extraHeaders: { Authorization: `Bearer ${token}` } } : undefined,
+        {
+          ...(shouldAuth ? { extraHeaders: { Authorization: `Bearer ${token}` } } : {}),
+          skipSizeCheck: true,
+        },
       );
       const dlId = entry.id;
       downloadIds.push(dlId);

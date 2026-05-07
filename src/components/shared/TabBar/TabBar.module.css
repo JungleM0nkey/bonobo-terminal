@@ -1,0 +1,190 @@
+/* ── Root wrapper (replaces RightPanel's .tabsWrapper) ──── */
+
+.root {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+}
+
+.panel {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+/* The HTML `hidden` attribute is overridden by .panel { display: flex }
+   without this rule — every mounted panel would render simultaneously. */
+.panel[hidden] {
+  display: none;
+}
+
+/* ── Bar container ─────────────────────────────────────────── */
+
+.bar {
+  display: flex;
+  align-items: stretch;
+  border-bottom: 2px solid var(--bonobo-color-border);
+  flex-shrink: 0;
+  background: var(--bonobo-color-body);
+  min-height: 35px;
+}
+
+/* ── Scrollable tab row ─────────────────────────────────────── */
+
+.tabs {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  /* Setting overflow-x: auto coerces overflow-y to auto too (spec rule when
+     one axis is non-visible). Hide both; scrollbar suppressed via the global
+     `bonobo-scrollbar-hidden` utility class. */
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+/* ── Right-side actions slot ────────────────────────────────── */
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  flex-shrink: 0;
+}
+
+/* ── Tab wrapper (drop indicator host) ─────────────────────── */
+
+.tabWrapper {
+  position: relative;
+  flex-shrink: 0;
+  /* display: flex so the inner .tab stretches to the bar's full height;
+     otherwise the active blue underline floats above the bar's bottom border. */
+  display: flex;
+}
+
+/* Hairline separator between adjacent tabs (suppressed when a drop indicator
+   is rendering on either side). */
+.tabWrapper + .tabWrapper:not([data-drop-left]):not([data-drop-right])::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 100%;
+  background: var(--bonobo-color-border);
+  z-index: 1;
+}
+
+/* ── Drag-reorder drop indicators ──────────────────────────── */
+
+.tabWrapper[data-drop-left]::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: 0;
+  width: 2px;
+  height: 100%;
+  background: var(--bonobo-color-blue-6);
+  z-index: 2;
+  border-radius: 0;
+}
+
+.tabWrapper[data-drop-right]::after {
+  content: "";
+  position: absolute;
+  right: -1px;
+  top: 0;
+  width: 2px;
+  height: 100%;
+  background: var(--bonobo-color-blue-6);
+  z-index: 2;
+  border-radius: 0;
+}
+
+/* ── Individual tab ─────────────────────────────────────────── */
+
+.tab {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 10px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -2px;
+  background: light-dark(
+    color-mix(in srgb, black 3%, transparent),
+    color-mix(in srgb, white 2%, transparent)
+  );
+  cursor: pointer;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: light-dark(
+    var(--bonobo-color-dark-5),
+    var(--bonobo-color-dark-3)
+  );
+  transition: color var(--duration-fast, 40ms) var(--ease-default, ease),
+              border-color var(--duration-fast, 40ms) var(--ease-default, ease),
+              background var(--duration-fast, 40ms) var(--ease-default, ease);
+  flex-shrink: 0;
+  position: relative;
+
+  &:hover {
+    color: var(--bonobo-color-text);
+    background: light-dark(
+      var(--bonobo-color-dark-1),
+      color-mix(in srgb, white 4%, transparent)
+    );
+  }
+
+  &[data-active] {
+    color: var(--bonobo-color-text);
+    background: none;
+    border-bottom-color: var(--bonobo-color-blue-6);
+  }
+
+  &[data-dragging] {
+    opacity: 0.4;
+    pointer-events: none;
+  }
+}
+
+.tabIcon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.tabLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── Compact mode (icon-only) ──────────────────────────────── */
+
+.tabs[data-compact] .tabLabel {
+  display: none;
+}
+
+.tabs[data-compact] .tab {
+  padding: 7px 8px;
+  gap: 0;
+}
+
+/* ── Indicator dot ─────────────────────────────────────────── */
+
+.indicator {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--bonobo-color-cyan-5);
+  pointer-events: none;
+}

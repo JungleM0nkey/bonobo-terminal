@@ -8,6 +8,7 @@ Zod schemas and live HuggingFace response fixtures shared between the `server/` 
 |---|---|
 | `index.ts` | Re-exports every schema + `z.infer` type |
 | `src/modelPortal.ts` | **Egress schemas** — what our `/api/models/*` routes send to the frontend |
+| `src/modelCapabilities.ts` | **Capability derivation** — single source of truth for `vision`/`tool use`/`thinking`/etc. tags. Three derivers (`capabilitiesFromHFResult`, `capabilitiesFromPreset`, `capabilitiesFromGguf`) all return the same `ModelCapabilities` shape so any renderer can stay decoupled from the input type. |
 | `src/hfIngress.ts` | **Ingress schemas** — what HuggingFace sends us; used by service functions before they trust the payload |
 | `src/__tests__/schemas.test.ts` | Round-trip tests: ingress fixtures `.parse()` cleanly; egress schemas accept valid synthetic examples + reject invalid |
 | `src/__tests__/fixtures/hf/*.json` | Canonical live HF responses. Ground truth for ingress schemas. |
@@ -71,4 +72,4 @@ Do NOT `.passthrough()` a broken schema just to make the test green. The fixture
 
 ## Reference
 
-Full origin story + design rationale: `../docs/superpowers/plans/2026-04-23-test-suite-reliability-roadmap.md`. Particularly Appendix A (endpoint enumeration) and Appendix B (synthetic-drift trip-wire procedure).
+Full origin story + design rationale: `../docs/archive/superpowers/plans/2026-04-23-test-suite-reliability-roadmap.md`. Particularly Appendix A (endpoint enumeration) and Appendix B (synthetic-drift trip-wire procedure).

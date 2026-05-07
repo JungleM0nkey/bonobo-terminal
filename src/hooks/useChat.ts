@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import { useConversationStore } from "../stores/conversationStore.js";
 import { useUIStore } from "../stores/uiStore.js";
 import { useSettingsStore } from "../stores/settingsStore.js";
+import { useModelsStore } from "../stores/modelsStore.js";
 import { streamChat, streamChatWithFile } from "../services/chatService";
 import { storageService } from "../services/storageService";
 import type { ChatMessage, ContentPart } from "../types/chat";
@@ -105,12 +106,24 @@ export function useChat() {
       state.addMessage(conversationId, userMsg);
       storageService.saveMessage(conversationId, userMsg);
 
-      // Create assistant placeholder
+      // Create assistant placeholder — snapshot the active preset metadata
+      // so the message header keeps showing the model that produced it even
+      // after the user switches presets later.
+      const settings = useSettingsStore.getState();
+      const ui = useUIStore.getState();
+      const installed = useModelsStore.getState().installed;
+      const repoId = ui.presetModelPath
+        ? installed.find((i) => i.modelPath === ui.presetModelPath)?.repoId
+        : undefined;
       const assistantMsg: ChatMessage = {
         id: crypto.randomUUID(),
         role: "assistant",
         content: "",
         timestamp: Date.now(),
+        model: settings.presetLabel || settings.model || undefined,
+        modelAvatarAuthor: ui.presetAvatarAuthor,
+        modelIsRemote: ui.presetIsRemote,
+        modelRepoId: repoId,
       };
       state.addMessage(conversationId, assistantMsg);
 

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import {
-  Button, Divider, Loader, Scrollbar, SquareToggle, Stack, Text, TextInput,
+  Button, Scrollbar, SquareToggle, Stack, Text, TextInput,
 } from "@bonobo/ui";
 import { IconSearch } from "@tabler/icons-react";
 import { useModelsStore } from "../../stores/modelsStore.js";
@@ -9,7 +9,9 @@ import { ModelResultCard } from "./components/ModelResultCard.js";
 import { SavePathStrip } from "./components/SavePathStrip.js";
 import { SortChips, type SortValue } from "./components/SortChips.js";
 import { useModelSearch } from "./hooks/useModelSearch.js";
+import { PanelLoading } from "../../components/shared/PanelLoading.js";
 import type { HFSearchResult } from "@bonobo/shared-schemas";
+import { hasMmproj, hasToolCallingHint } from "./components/modelCapabilities.js";
 import classes from "./BrowseTab.module.css";
 
 // ---------------------------------------------------------------------------
@@ -23,12 +25,38 @@ type QuantBucket = KnownQuant | "Other";
 const ARCHITECTURES = ["llama", "qwen2/3", "gemma3", "mistral"] as const;
 type Architecture = (typeof ARCHITECTURES)[number];
 
+// HF pipeline-task tags surfaced on GGUF repos. Mirrors the task filter on
+// huggingface.co/models. Only tasks that actually appear in the current
+// search results are rendered (see `availableTasks`).
+const KNOWN_TASKS: { id: string; label: string }[] = [
+  { id: "text-generation", label: "Text Generation" },
+  { id: "image-text-to-text", label: "Image-Text to Text" },
+  { id: "text2text-generation", label: "Text-to-Text" },
+  { id: "any-to-any", label: "Any-to-Any" },
+  { id: "automatic-speech-recognition", label: "Speech Recognition" },
+  { id: "text-to-speech", label: "Text-to-Speech" },
+  { id: "text-to-audio", label: "Text-to-Audio" },
+  { id: "audio-text-to-text", label: "Audio-Text to Text" },
+  { id: "text-to-image", label: "Text-to-Image" },
+  { id: "image-to-text", label: "Image-to-Text" },
+  { id: "feature-extraction", label: "Feature Extraction" },
+  { id: "sentence-similarity", label: "Sentence Similarity" },
+  { id: "fill-mask", label: "Fill-Mask" },
+  { id: "text-classification", label: "Text Classification" },
+  { id: "token-classification", label: "Token Classification" },
+  { id: "question-answering", label: "Question Answering" },
+  { id: "summarization", label: "Summarization" },
+  { id: "translation", label: "Translation" },
+];
+const KNOWN_TASK_IDS = new Set(KNOWN_TASKS.map((t) => t.id));
+
 type SizeBucket = "small" | "medium" | "large"; // <5GB, 5-15GB, >15GB
 
 interface FilterState {
   quants: Set<QuantBucket>;
   sizes: Set<SizeBucket>;
   archs: Set<Architecture>;
+  tasks: Set<string>;
   vision: boolean;
   toolCalling: boolean;
   hideGated: boolean;
@@ -38,6 +66,7 @@ const emptyFilters = (): FilterState => ({
   quants: new Set(),
   sizes: new Set(),
   archs: new Set(),
+  tasks: new Set(),
   vision: false,
   toolCalling: false,
   hideGated: false,
@@ -48,10 +77,19 @@ function hasActiveFilters(f: FilterState): boolean {
     f.quants.size > 0
     || f.sizes.size > 0
     || f.archs.size > 0
+    || f.tasks.size > 0
     || f.vision
     || f.toolCalling
     || f.hideGated
   );
+}
+
+function tasksFor(result: HFSearchResult): Set<string> {
+  const out = new Set<string>();
+  for (const tag of result.tags) {
+    if (KNOWN_TASK_IDS.has(tag)) out.add(tag);
+  }
+  return out;
 }
 
 function quantFromFilename(filename: string): string | null {
@@ -87,19 +125,6 @@ function architecturesFor(result: HFSearchResult): Set<Architecture> {
   if (/\bgemma[-_]?3\b|\bgemma3\b/.test(haystack)) archs.add("gemma3");
   if (/\bmistral\b/.test(haystack)) archs.add("mistral");
   return archs;
-}
-
-function hasMmproj(result: HFSearchResult): boolean {
-  return result.siblings.some((s) => /mmproj/i.test(s.rfilename));
-}
-
-function hasToolCallingHint(result: HFSearchResult): boolean {
-  const tagHit = result.tags.some((t) =>
-    /tool[-_ ]?(use|call|calling)|function[-_ ]?call/i.test(t),
-  );
-  if (tagHit) return true;
-  // permissive name-based hints
-  return /hermes|tool|func/i.test(result.id);
 }
 
 // ---------------------------------------------------------------------------
@@ -152,6 +177,16 @@ function applyFilters(
       if (!hit) return false;
     }
 
+    // TASK (pipeline tag) — repo passes if any of its task tags is selected
+    if (filters.tasks.size > 0) {
+      const repoTasks = tasksFor(r);
+      let hit = false;
+      for (const t of filters.tasks) {
+        if (repoTasks.has(t)) { hit = true; break; }
+      }
+      if (!hit) return false;
+    }
+
     // CAPABILITIES
     if (filters.vision && !hasMmproj(r)) return false;
     if (filters.toolCalling && !hasToolCallingHint(r)) return false;
@@ -172,6 +207,18 @@ function availableQuantBuckets(results: HFSearchResult[]): Set<QuantBucket> {
   return found;
 }
 
+/** Tasks that actually appear in `results` — keeps the facet from listing
+ *  20+ checkboxes that all match zero rows. */
+function availableTaskIds(results: HFSearchResult[]): Set<string> {
+  const found = new Set<string>();
+  for (const r of results) {
+    for (const tag of r.tags) {
+      if (KNOWN_TASK_IDS.has(tag)) found.add(tag);
+    }
+  }
+  return found;
+}
+
 // ---------------------------------------------------------------------------
 // Sidebar
 // ---------------------------------------------------------------------------
@@ -180,6 +227,7 @@ interface FacetSidebarProps {
   filters: FilterState;
   setFilters: (updater: (prev: FilterState) => FilterState) => void;
   availableQuants: Set<QuantBucket>;
+  availableTasks: Set<string>;
   onClear: () => void;
 }
 
@@ -234,11 +282,13 @@ function FacetSidebar({
   filters,
   setFilters,
   availableQuants,
+  availableTasks,
   onClear,
 }: FacetSidebarProps) {
   const active = hasActiveFilters(filters);
   const allQuantOptions: QuantBucket[] = [...KNOWN_QUANTS, "Other"];
   const quantOptions = allQuantOptions.filter((q) => availableQuants.has(q));
+  const taskOptions = KNOWN_TASKS.filter((t) => availableTasks.has(t.id));
 
   return (
     <div className={classes.sidebar}>
@@ -247,8 +297,6 @@ function FacetSidebar({
           Clear filters
         </button>
       )}
-
-      <Divider />
 
       {quantOptions.length > 0 && (
         <fieldset className={classes.facetGroup}>
@@ -293,6 +341,22 @@ function FacetSidebar({
           />
         ))}
       </fieldset>
+
+      {taskOptions.length > 0 && (
+        <fieldset className={classes.facetGroup}>
+          <legend className={classes.facetLegend}>Tasks</legend>
+          {taskOptions.map((t) => (
+            <FacetRow
+              key={t.id}
+              label={t.label}
+              checked={filters.tasks.has(t.id)}
+              onChange={() =>
+                setFilters((prev) => ({ ...prev, tasks: toggleInSet(prev.tasks, t.id) }))
+              }
+            />
+          ))}
+        </fieldset>
+      )}
 
       <fieldset className={classes.facetGroup}>
         <legend className={classes.facetLegend}>Capabilities</legend>
@@ -348,6 +412,7 @@ export function BrowseTab() {
   const [filters, setFilters] = useState<FilterState>(emptyFilters);
 
   const availableQuants = useMemo(() => availableQuantBuckets(results), [results]);
+  const availableTasks = useMemo(() => availableTaskIds(results), [results]);
   const filteredResults = useMemo(
     () => applyFilters(results, filters),
     [results, filters],
@@ -376,11 +441,12 @@ export function BrowseTab() {
             filters={filters}
             setFilters={setFilters}
             availableQuants={availableQuants}
+            availableTasks={availableTasks}
             onClear={resetFilters}
           />
         </Scrollbar>
         <Scrollbar variant="thin" overflowX="hidden" className={classes.results}>
-          {loading && <Loader size="sm" />}
+          {loading && <PanelLoading variant="list" rows={6} rowHeight={64} />}
           {!loading && results.length === 0 && <Text c="dimmed">No results.</Text>}
           {!loading && results.length > 0 && filteredResults.length === 0 && (
             <div className={classes.emptyFiltered}>

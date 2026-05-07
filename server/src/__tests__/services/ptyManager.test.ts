@@ -237,6 +237,46 @@ describe("PtyManager block ring + parser", () => {
   });
 });
 
+describe("PtyManager auto-prompt-after-tool", () => {
+  // Tools mirror their output via writeOutput, but bash never sees it — so
+  // bash never re-emits PS1 + OSC A. The user is left looking at tool
+  // output with no input line. After each tool block finalizes (its OSC D
+  // arrives), we poke bash's stdin with `\n` so its DEBUG/PROMPT_COMMAND
+  // hooks fire and a fresh prompt is rendered.
+  const C = "auto-prompt";
+  beforeEach(() => ptyManager._createSessionForTest(C));
+  afterEach(() => ptyManager.destroySession(C));
+
+  it("writes `\\n` to PTY stdin when a tool block finalizes", () => {
+    ptyManager.writeOutput(C, osc633.T("tool", "t1", { name: "exec_command" }));
+    ptyManager.writeOutput(C, osc633.C());
+    ptyManager.writeOutput(C, "ok\n");
+    ptyManager.writeOutput(C, osc633.D(0));
+    expect(ptyManager._getStubWritesForTest(C)).toContain("\n");
+  });
+
+  it("does NOT poke bash when a SHELL block finalizes (bash already prompts)", () => {
+    ptyManager._injectChunkForTest(C, osc633.A());
+    ptyManager._injectChunkForTest(C, osc633.E("ls"));
+    ptyManager._injectChunkForTest(C, osc633.C());
+    ptyManager._injectChunkForTest(C, "file1\nfile2\n");
+    ptyManager._injectChunkForTest(C, osc633.D(0));
+    expect(ptyManager._getStubWritesForTest(C)).not.toContain("\n");
+  });
+
+  it("does NOT poke bash for approval blocks (transient state, no shell side effect)", () => {
+    ptyManager._injectChunkForTest(
+      C,
+      osc633.T("approval", "a1", { name: "exec_command", state: "pending" }),
+    );
+    ptyManager._injectChunkForTest(
+      C,
+      osc633.T("approval", "a1", { state: "granted" }),
+    );
+    expect(ptyManager._getStubWritesForTest(C)).not.toContain("\n");
+  });
+});
+
 describe("PtyManager misc", () => {
   it("getSession returns null for unknown convId", () => {
     expect(ptyManager.getSession("nope")).toBeNull();

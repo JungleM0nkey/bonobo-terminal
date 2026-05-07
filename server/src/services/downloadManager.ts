@@ -98,6 +98,15 @@ export type DownloadStatus = "queued" | "downloading" | "paused" | "complete" | 
 export interface StartDownloadOptions {
   /** Extra HTTP headers forwarded to EasyDL (e.g. Authorization for gated HF repos). */
   extraHeaders?: Record<string, string>;
+  /**
+   * Bypass the `LIMITS.maxDownloadSizeBytes` (default 2 GB) cap. The cap is a
+   * guardrail for the generic `download_file` tool — multi-GB GGUFs going
+   * through the model-portal install pipeline must opt out, otherwise the
+   * metadata-event handler kills the download with an error message that
+   * misleadingly tells the model to "use exec_command with wget/curl",
+   * causing it to abandon the install macro and fish around manually.
+   */
+  skipSizeCheck?: boolean;
 }
 
 export interface DownloadEntry {
@@ -121,6 +130,7 @@ class DownloadManager extends EventEmitter {
   private downloads = new Map<string, DownloadEntry>();
   private instances = new Map<string, EasyDl>();
   private extraHeaders = new Map<string, Record<string, string>>();
+  private skipSizeCheckSet = new Set<string>();
   private downloadDir: string;
 
   constructor() {
@@ -195,6 +205,9 @@ class DownloadManager extends EventEmitter {
     if (options?.extraHeaders && Object.keys(options.extraHeaders).length > 0) {
       this.extraHeaders.set(id, options.extraHeaders);
     }
+    if (options?.skipSizeCheck) {
+      this.skipSizeCheckSet.add(id);
+    }
     this._persist();
     this._startInstance(id, entry);
     return entry;
@@ -246,6 +259,7 @@ class DownloadManager extends EventEmitter {
 
     this.downloads.delete(id);
     this.extraHeaders.delete(id);
+    this.skipSizeCheckSet.delete(id);
     this._persist();
     this.emit("removed", id);
     return true;
@@ -287,6 +301,7 @@ class DownloadManager extends EventEmitter {
       if (entry) this._cleanupChunks(entry.destPath);
       this.downloads.delete(id);
       this.extraHeaders.delete(id);
+      this.skipSizeCheckSet.delete(id);
       this.emit("removed", id);
     }
     this._persist();
@@ -304,6 +319,26 @@ class DownloadManager extends EventEmitter {
   // -------------------------------------------------------------------------
   // Private
   // -------------------------------------------------------------------------
+
+  /**
+   * Decide whether a download with reported `size` is allowed under the
+   * configured cap. Downloads that opted into `skipSizeCheck` (model-portal
+   * install pipeline, etc.) bypass the cap entirely.
+   *
+   * Extracted from the metadata-event handler so it can be exercised in
+   * isolation by `downloadManager.skipSizeCheck.test.ts` without spinning
+   * up a real EasyDL instance.
+   */
+  private _checkSize(id: string, size: number): { ok: true } | { ok: false; error: string } {
+    if (this.skipSizeCheckSet.has(id)) return { ok: true };
+    if (size <= LIMITS.maxDownloadSizeBytes) return { ok: true };
+    const sizeGb = (size / 1024 / 1024 / 1024).toFixed(1);
+    const limitGb = (LIMITS.maxDownloadSizeBytes / 1024 / 1024 / 1024).toFixed(1);
+    return {
+      ok: false,
+      error: `File size ${sizeGb} GB exceeds ${limitGb} GB limit. Use exec_command with wget/curl for larger files.`,
+    };
+  }
 
   private _startInstance(id: string, entry: DownloadEntry) {
     const headers = this.extraHeaders.get(id);
@@ -323,14 +358,13 @@ class DownloadManager extends EventEmitter {
       entry.total = meta.size;
       entry.destPath = meta.savedFilePath ?? entry.destPath;
 
-      if (meta.size > LIMITS.maxDownloadSizeBytes) {
+      const verdict = this._checkSize(id, meta.size);
+      if (!verdict.ok) {
         dl.destroy();
         this.instances.delete(id);
         this._cleanupChunks(entry.destPath);
-        const sizeGb = (meta.size / 1024 / 1024 / 1024).toFixed(1);
-        const limitGb = (LIMITS.maxDownloadSizeBytes / 1024 / 1024 / 1024).toFixed(1);
         entry.status = "error";
-        entry.error = `File size ${sizeGb} GB exceeds ${limitGb} GB limit. Use exec_command with wget/curl for larger files.`;
+        entry.error = verdict.error;
         this._persist();
         this.emit("update", id, entry);
         return;
@@ -355,6 +389,7 @@ class DownloadManager extends EventEmitter {
       entry.downloaded = entry.total;
       this.instances.delete(id);
       this.extraHeaders.delete(id);
+      this.skipSizeCheckSet.delete(id);
       this._persist();
       this.emit("update", id, entry);
     });
@@ -365,6 +400,7 @@ class DownloadManager extends EventEmitter {
       entry.speed = 0;
       this.instances.delete(id);
       this.extraHeaders.delete(id);
+      this.skipSizeCheckSet.delete(id);
       this._persist();
       this.emit("update", id, entry);
     });
@@ -381,6 +417,7 @@ class DownloadManager extends EventEmitter {
     }
     this.instances.clear();
     this.extraHeaders.clear();
+    this.skipSizeCheckSet.clear();
     this.downloads.clear();
   }
 

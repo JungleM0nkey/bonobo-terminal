@@ -57,6 +57,9 @@ interface Props {
   suppressPlayButton?: boolean;
   /** Both surfaces. Caller renders the confirmation modal. */
   onDelete: (preset: ModelPreset, files: InstalledModel[]) => void;
+  /** When true, suppress the inline delete affordance. Used by the delete
+   *  confirmation modal where the card is purely a preview. */
+  hideDelete?: boolean;
 }
 
 const TAG_ICON: Record<PresetTag, ReactNode> = {
@@ -98,6 +101,7 @@ export function LocalModelCard({
   onActivate,
   suppressPlayButton = false,
   onDelete,
+  hideDelete = false,
 }: Props) {
   const repoId = primaryRepoId(installedFiles);
   const sizeBytes = totalBytes(installedFiles);
@@ -229,7 +233,7 @@ export function LocalModelCard({
                   </ActionIcon>
                 </Tooltip>
               )}
-              {surface === "models" && (
+              {surface === "models" && !hideDelete && (
                 <Tooltip label="Delete">
                   <ActionIcon
                     variant="subtle"

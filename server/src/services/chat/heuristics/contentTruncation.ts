@@ -12,7 +12,7 @@
 import {
   TRUNCATION_TAIL_SCAN,
   STRING_TAIL_SCAN,
-} from "../orchestratorConstants.js";
+} from "../shared/orchestratorConstants.js";
 
 /**
  * Heuristic: detect if `content` was cut off mid-code-block, mid-HTML tag, or

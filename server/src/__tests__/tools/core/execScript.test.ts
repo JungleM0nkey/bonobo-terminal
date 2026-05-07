@@ -1,7 +1,13 @@
-import { describe, it, expect } from "bun:test";
+import { describe, it, expect, beforeAll, afterAll } from "bun:test";
 // Ensure the tool is registered by importing the tools barrel.
 import "../../../tools/index.js";
 import * as toolExec from "../../../services/tools/toolExecutor.js";
+import { __setDbPathForTest } from "../../../services/stores/projectStore.js";
+
+// Isolate the projects DB so the auto-tracker (fire-and-forget from
+// toolExecutor) can't bleed `echo hello` rows into ~/.bonobo-terminal/projects.db.
+beforeAll(() => __setDbPathForTest(":memory:"));
+afterAll(() => __setDbPathForTest(null));
 
 async function callExecScript(args: Record<string, unknown>) {
   const toolCall = { id: "test", name: "exec_script", arguments: args };

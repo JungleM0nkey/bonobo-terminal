@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ActionIcon, Tooltip } from "@bonobo/ui";
 import { IconFolderOpen } from "@tabler/icons-react";
 import {
@@ -14,7 +14,7 @@ import classes from "./SavePathStrip.module.css";
  * current on-disk location for model downloads and, when the value isn't
  * env-pinned, an ActionIcon that opens `SavePathModal`.
  */
-export function SavePathStrip() {
+export function SavePathStrip({ rightSlot }: { rightSlot?: ReactNode } = {}) {
   const [paths, setPaths] = useState<PathsStatus | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
 
@@ -50,6 +50,7 @@ export function SavePathStrip() {
             </ActionIcon>
           </Tooltip>
         )}
+        {rightSlot}
       </div>
       <SavePathModal
         opened={modalOpen}

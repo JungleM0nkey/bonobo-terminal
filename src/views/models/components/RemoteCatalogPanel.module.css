@@ -1,0 +1,85 @@
+.body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--bonobo-color-border);
+}
+
+.search {
+  flex: 1;
+  min-width: 0;
+}
+
+.fetchedAt {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--bonobo-color-dimmed);
+  font-variant-numeric: tabular-nums;
+}
+
+.alertWrap {
+  padding: 8px 0 0;
+}
+
+.warningList {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.scrollBody {
+  padding: 8px 6px 16px 0;
+}
+
+/* Higher-specificity override so we beat the `bonobo-scrollbar` rule that
+ * sets overflow-x: auto. A 169-row list never needs side-scroll — the
+ * 20px overshoot was just row padding spilling past the viewport. */
+.scrollBody.scrollBody {
+  overflow-x: hidden;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.listEmpty {
+  padding: 12px 10px;
+  font-size: 12px;
+  color: var(--bonobo-color-dimmed);
+  font-style: italic;
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 60px 24px;
+  text-align: center;
+}
+
+.emptyTitle {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--bonobo-color-text);
+}
+
+.emptyBody {
+  margin: 0;
+  max-width: 420px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--bonobo-color-dimmed);
+}

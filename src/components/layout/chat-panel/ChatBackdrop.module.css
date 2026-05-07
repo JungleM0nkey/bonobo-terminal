@@ -1,0 +1,31 @@
+.backdrop {
+  position: absolute;
+  top: 12px;
+  left: 20px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.10;
+}
+
+.backdropLogo {
+  height: 110px;
+  width: auto;
+  flex-shrink: 0;
+}
+
+.backdropTitle {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  font-family: 'Rajdhani', sans-serif;
+  font-weight: 600;
+  font-size: 28px;
+  line-height: 0.85;
+  letter-spacing: 0.12em;
+  text-transform: lowercase;
+  color: var(--bonobo-color-text);
+  white-space: nowrap;
+}

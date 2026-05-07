@@ -21,7 +21,7 @@ import { isSummarizerAvailable } from "../../services/summarizer/index.js";
 import { mcpClient } from "../../services/mcp/mcpClient.js";
 import { llamaManager } from "../../services/llama/index.js";
 import { findPreset, isNativeToolCalling } from "../../config/modelPresets.js";
-import { computePromptBudget } from "../../services/chat/contextManager.js";
+import { computePromptBudget } from "../../services/chat/index.js";
 import { getRegisteredToolNames } from "../../services/tools/toolExecutor.js";
 import { getLastToolSelection } from "../../services/sessionState.js";
 import { buildMemoryGraph } from "../../services/knowledge/memoryGraphService.js";

@@ -26,6 +26,13 @@ export interface ChatMessage {
   widget?: WidgetData;
   timestamp: number;
   tokenStats?: TokenStats;
+  /** Preset metadata captured at creation time so the message header keeps
+   *  showing the model that produced it even after the active preset changes.
+   *  Assistant messages only; legacy persisted messages may have these unset. */
+  model?: string;
+  modelAvatarAuthor?: string | null;
+  modelIsRemote?: boolean;
+  modelRepoId?: string;
 }
 
 export interface ToolCallInfo {

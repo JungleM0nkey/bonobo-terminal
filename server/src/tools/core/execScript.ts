@@ -2,7 +2,7 @@ import { registerTool } from "../../services/tools/toolExecutor.js";
 import { runShell } from "../../services/tools/runAsUser.js";
 import { ptyManager } from "../../services/ptyManager.js";
 import { mirrorRunOutput } from "../../services/tools/runOutputMirror.js";
-import { truncateContent } from "../../services/chat/contextManager.js";
+import { truncateContent } from "../../services/chat/index.js";
 import { getErrorMessage } from "../../utils/errorMessage.js";
 import { bool } from "../../utils/toolArgs.js";
 import { osc633Frames, previewScript } from "../../utils/osc633.js";

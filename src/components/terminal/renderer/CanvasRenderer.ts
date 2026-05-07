@@ -28,6 +28,14 @@ export interface RendererOptions {
   cursorBlink: boolean;
 }
 
+/** Width of the colored block-gutter bar drawn at the left edge of the canvas. */
+export const GUTTER_BAR_PX = 4;
+/** Whitespace gap between the gutter bar and the start of the text grid. */
+export const GUTTER_GAP_PX = 8;
+/** Total reserved zone on the left of the canvas (gutter + gap). All cell
+ *  paints translate by this so text never overlaps the gutter. */
+export const TEXT_LEFT_PAD_PX = GUTTER_BAR_PX + GUTTER_GAP_PX;
+
 export class CanvasRenderer {
   private ctx: CanvasRenderingContext2D;
   /** Glyph cache — tints onto a workspace before blitting to main. */
@@ -180,11 +188,18 @@ export class CanvasRenderer {
     const cssW = this.canvas.clientWidth;
 
     // Background fill for dirty rows only (or full canvas on first frame).
+    // Painted before translate so the bg covers the gutter + gap zone too.
     this.ctx.fillStyle = this.palette.bg;
     for (let y = 0; y < rows; y++) {
       if (!this.dirtyRows[y]) continue;
       this.ctx.fillRect(0, y * this.cellHeight, cssW, this.cellHeight);
     }
+
+    // Shift cell-grid paints right by TEXT_LEFT_PAD_PX so the leftmost
+    // column doesn't sit on top of the block gutter. Block-gutter and
+    // cursor-blink-zero paints stay in untranslated coords (see below).
+    this.ctx.save();
+    this.ctx.translate(TEXT_LEFT_PAD_PX, 0);
 
     const scratch = this.term.buffer.active.getNullCell();
 
@@ -231,12 +246,7 @@ export class CanvasRenderer {
       this.paintSelectionOverlay(buffer, baseY, viewportY, rows, cols);
     }
 
-    // Block gutter (left edge ~2px, full-width-of-block height).
-    if (this.blockOverlay) {
-      this.paintBlockGutters(viewportY, rows);
-    }
-
-    // Search match overlay.
+    // Search match overlay (translated coords).
     if (this.search?.match) {
       const m = this.search.match;
       const screenY = m.bufferY - viewportY;
@@ -251,8 +261,16 @@ export class CanvasRenderer {
       }
     }
 
-    // Cursor (last so it's never occluded).
+    // Cursor (last so it's never occluded; still translated).
     if (this.cursorVisible) this.paintCursor(buffer);
+
+    // Restore to canvas-absolute coords for the block gutter.
+    this.ctx.restore();
+
+    // Block gutter (left edge, untranslated; fits inside TEXT_LEFT_PAD_PX).
+    if (this.blockOverlay) {
+      this.paintBlockGutters(viewportY, rows);
+    }
 
     this.dirtyRows.fill(0);
   }
@@ -333,6 +351,11 @@ export class CanvasRenderer {
     if (!this.blockOverlay) return;
     const blocks = this.blockOverlay.list();
     for (const b of blocks) {
+      // Skip empty no-op shell blocks: these come from the auto-prompt nudge
+      // we send after each tool block (writes `\n` into bash, which fires
+      // PROMPT_COMMAND with cmd=""). They'd otherwise paint a thin gutter
+      // sliver next to every tool block.
+      if (b.kind === "shell" && (b.command === undefined || b.command === "")) continue;
       const startY = b.start.line;
       const endY = b.end ? b.end.line : startY;
       // Map to viewport rows, clamping.
@@ -340,7 +363,9 @@ export class CanvasRenderer {
       const bottom = Math.min(rows - 1, endY - viewportY);
       if (top > rows - 1 || bottom < 0) continue;
       this.ctx.fillStyle = blockGutterColor(b as BlockMarker, this.palette);
-      this.ctx.fillRect(0, top * this.cellHeight, 2, (bottom - top + 1) * this.cellHeight);
+      // 2px inset from the canvas edge so the bar doesn't visually merge
+      // with the panel border; ends with GUTTER_GAP_PX of breathing room.
+      this.ctx.fillRect(2, top * this.cellHeight, GUTTER_BAR_PX, (bottom - top + 1) * this.cellHeight);
     }
   }
 }

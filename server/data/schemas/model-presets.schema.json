@@ -14,22 +14,7 @@
     },
     "local": {
       "type": "array",
-      "description": "Local llama-server presets",
-      "items": { "$ref": "#/$defs/presetEntry" }
-    },
-    "synthetic": {
-      "type": "array",
-      "description": "Synthetic API remote presets",
-      "items": { "$ref": "#/$defs/presetEntry" }
-    },
-    "deepinfra": {
-      "type": "array",
-      "description": "DeepInfra API remote presets",
-      "items": { "$ref": "#/$defs/presetEntry" }
-    },
-    "minimax": {
-      "type": "array",
-      "description": "MiniMax API remote presets",
+      "description": "Local llama-server presets. Remote provider presets (synthetic/deepinfra/minimax) now live in the remote_models SQLite store; see services/remoteModels/.",
       "items": { "$ref": "#/$defs/presetEntry" }
     },
     "defaultPresetId": {

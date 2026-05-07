@@ -38,6 +38,13 @@ interface StoredMessage {
   toolCallId?: string;
   inlineToolCalls?: string; // JSON serialized InlineToolCall[]
   timestamp: number;
+  /** Preset metadata captured when the assistant message was created.
+   *  Lets the chat header keep showing the model that produced the
+   *  message even after the user switches presets. Assistant only. */
+  model?: string;
+  modelAvatarAuthor?: string | null;
+  modelIsRemote?: boolean;
+  modelRepoId?: string;
 }
 
 export interface StoredAvatar {
@@ -135,6 +142,10 @@ export const storageService = {
         inlineToolCalls,
         sources: sources.length > 0 ? sources : undefined,
         timestamp: m.timestamp,
+        model: m.model,
+        modelAvatarAuthor: m.modelAvatarAuthor,
+        modelIsRemote: m.modelIsRemote,
+        modelRepoId: m.modelRepoId,
       };
     });
   },
@@ -149,6 +160,10 @@ export const storageService = {
       toolCallId: message.tool_call_id,
       inlineToolCalls: message.inlineToolCalls ? JSON.stringify(truncateToolResults(message.inlineToolCalls)) : undefined,
       timestamp: message.timestamp,
+      model: message.model,
+      modelAvatarAuthor: message.modelAvatarAuthor,
+      modelIsRemote: message.modelIsRemote,
+      modelRepoId: message.modelRepoId,
     });
 
     await db.conversations

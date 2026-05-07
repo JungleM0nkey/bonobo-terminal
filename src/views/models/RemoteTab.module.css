@@ -1,0 +1,150 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  padding: 12px 16px;
+  gap: 12px;
+
+  /* Override the bonobo-ui defaults that paint this subtree baby-blue:
+   *  - SquareToggle ON uses `--bonobo-color-primary` (Mantine blue-6) for
+   *    its track. Repoint to green so "enabled remote model" reads as the
+   *    same "yes, on" semantic as the keySet badge.
+   *  - CollapsibleSection has three custom props:
+   *      --cs-accent  → left-border color (default cyan-5)
+   *      --cs-bg      → resting background (default cyan-0 ≈ baby blue)
+   *      --cs-hover   → toggle-button hover background (default cyan-1)
+   *    All three default to cyan; neutralize to dark tones so sections
+   *    blend with the terminal aesthetic at every interaction state. */
+  --bonobo-color-primary: var(--bonobo-color-green-6);
+  --cs-accent: var(--bonobo-color-dark-4);
+  --cs-bg: transparent;
+  --cs-hover: var(--bonobo-color-dark-5);
+}
+
+.bootEmpty {
+  padding: 60px 24px;
+  text-align: center;
+  color: var(--bonobo-color-dimmed);
+  font-size: 13px;
+}
+
+/* ── Provider tab avatar (replaces the prior colored dot) ───── */
+
+.providerTabs {
+  flex-shrink: 0;
+}
+
+.tabAvatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 50%;
+  position: relative;
+}
+
+/* Soft glow when the API key is set so users can scan the tab strip and
+ * see provider readiness at a glance. Kept very subtle — no big rings. */
+.tabAvatarOk {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--bonobo-color-green-5) 60%, transparent);
+}
+
+.tabAvatarMissing {
+  opacity: 0.55;
+}
+
+/* ── Provider section ──────────────────────────────────────── */
+
+.section {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.sectionHeader {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--bonobo-color-text);
+}
+
+/* ── API key modal ─────────────────────────────────────────── */
+
+.modalTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.02em;
+}
+
+.modalProvider {
+  color: var(--bonobo-color-dimmed);
+  font-weight: 400;
+}
+
+.modalBody {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 0 8px;
+}
+
+.currentKeyRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--bonobo-color-border);
+  border-radius: 4px;
+  background: var(--bonobo-color-dark-6);
+}
+
+.currentKeyLabel {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--bonobo-color-dimmed);
+}
+
+.currentKeyMask {
+  flex: 1;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.15em;
+  color: var(--bonobo-color-text);
+}
+
+.keyEditRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.keyEditRow > :first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+}
+
+.keyEditRow > :first-child input {
+  width: 100%;
+}
+
+.keyValidationError {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--bonobo-color-yellow-5, var(--bonobo-color-warning, #d4a017));
+}

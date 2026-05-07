@@ -91,6 +91,7 @@ export default defineConfig(({ command }) => {
   resolve: { alias: [...liveAlias, ...xtermHeadlessAlias] },
   publicDir: "public",
   server: {
+    host: "192.168.100.200",
     port: 5173,
     strictPort: true,
     proxy: {
