@@ -26,6 +26,11 @@ import {
   handleApprovalClose,
   type ApprovalWSData,
 } from "../ws/approvalHandler.js";
+import {
+  handleTerminalSpikeOpen,
+  handleTerminalSpikeMessage,
+  handleTerminalSpikeClose,
+} from "../ws/terminalSpikeHandler.js";
 
 export type WSData = (TerminalWSData | ApprovalWSData) & {
   channel: string;
@@ -45,6 +50,7 @@ function asApprovalWS(ws: ServerWebSocket<WSData>): ServerWebSocket<ApprovalWSDa
 }
 
 const TERMINAL_PATH = /^\/ws\/terminal\/([a-f0-9-]+)$/;
+const TERMINAL_SPIKE_PATH = /^\/ws\/terminal-spike\/([a-f0-9-]+)$/;
 const APPROVAL_PATH = /^\/ws\/approval\/([a-f0-9-]+)$/;
 
 /**
@@ -66,6 +72,19 @@ export function createFetchHandler(
         data: {
           convId: terminalMatch[1],
           channel: "terminal",
+          authenticated: false,
+        },
+      });
+      if (upgraded) return undefined;
+      return new Response("WebSocket upgrade failed", { status: 400 });
+    }
+
+    const terminalSpikeMatch = url.pathname.match(TERMINAL_SPIKE_PATH);
+    if (terminalSpikeMatch) {
+      const upgraded = server.upgrade(req, {
+        data: {
+          convId: terminalSpikeMatch[1],
+          channel: "terminal-spike",
           authenticated: false,
         },
       });
@@ -121,6 +140,8 @@ function tryAuthenticate(
       data.authenticated = true;
       if (data.channel === "terminal") {
         handleTerminalOpen(asTerminalWS(ws));
+      } else if (data.channel === "terminal-spike") {
+        handleTerminalSpikeOpen(asTerminalWS(ws));
       } else if (data.channel === "approval") {
         handleApprovalOpen(asApprovalWS(ws));
       }
@@ -147,6 +168,8 @@ export const websocketHandler: WebSocketHandler<WSData> = {
     const msg = normalizeMessage(message);
     if (data.channel === "terminal") {
       handleTerminalMessage(asTerminalWS(ws), msg);
+    } else if (data.channel === "terminal-spike") {
+      handleTerminalSpikeMessage(asTerminalWS(ws), msg);
     } else if (data.channel === "approval") {
       handleApprovalMessage(asApprovalWS(ws), msg);
     }
@@ -158,6 +181,8 @@ export const websocketHandler: WebSocketHandler<WSData> = {
     if (!data.authenticated) return;
     if (data.channel === "terminal") {
       handleTerminalClose(asTerminalWS(ws));
+    } else if (data.channel === "terminal-spike") {
+      handleTerminalSpikeClose(asTerminalWS(ws));
     } else if (data.channel === "approval") {
       handleApprovalClose(asApprovalWS(ws));
     }

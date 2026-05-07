@@ -36,6 +36,16 @@ const liveAlias = isLinked
     ]
   : [];
 
+// @xterm/headless@6.0.0 ships a broken `module` field that points to
+// lib/xterm.mjs (does not exist). Pin the resolution to the real ESM file
+// so Vite's dep-scanner stops failing.
+const xtermHeadlessAlias = [
+  {
+    find: /^@xterm\/headless$/,
+    replacement: resolve(__dirname, "node_modules/@xterm/headless/lib-headless/xterm-headless.mjs"),
+  },
+];
+
 // Dev-only assertion: in live-source mode, confirm the aliased styles file has
 // the `html, body` base rules. Without them, body background is transparent and
 // dark mode renders against the browser default (white), not the theme color.
@@ -78,13 +88,19 @@ export default defineConfig(({ command }) => {
       },
     }),
   ],
-  resolve: { alias: liveAlias },
+  resolve: { alias: [...liveAlias, ...xtermHeadlessAlias] },
   publicDir: "public",
   server: {
     port: 5173,
     strictPort: true,
     proxy: {
       "/api": "http://localhost:3000",
+      // SPIKE: route the terminal-spike WS to the standalone spike-server.
+      // Must come before the generic "/ws" rule for longest-prefix match.
+      "/ws/terminal-spike": {
+        target: "ws://localhost:3001",
+        ws: true,
+      },
       "/ws": {
         target: "ws://localhost:3000",
         ws: true,
