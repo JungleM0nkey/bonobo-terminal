@@ -1,4 +1,4 @@
-import { useCallback, useState, useEffect } from "react";
+import { useCallback, useMemo, useState, useEffect } from "react";
 import type { SearchAddon } from "@xterm/addon-search";
 import { useTerminalHeadless } from "../../hooks/useTerminalHeadless";
 import { TerminalSearch } from "./TerminalSearch";
@@ -49,7 +49,13 @@ export function TerminalView({ conversationId, distro = "unknown" }: TerminalPro
 
   // Our TerminalSearch class structurally implements findNext/findPrevious
   // matching SearchAddon's API; cast for the @bonobo/ui component contract.
-  const searchAdapter = searchRef.current as unknown as SearchAddon | null;
+  // Memoize so React.memo on TerminalSearch can bail out when the ref
+  // identity hasn't changed (the ref object is mutable, .current shifts only
+  // when the conversation switches).
+  const searchAdapter = useMemo(
+    () => searchRef.current as unknown as SearchAddon | null,
+    [searchRef.current],
+  );
 
   const term = terminalRef.current;
   const overlay = blockOverlayRef.current;

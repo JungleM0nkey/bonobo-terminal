@@ -484,9 +484,28 @@ export function useTerminalHeadless({ conversationId }: UseTerminalHeadlessOptio
     imeInput.addEventListener("keydown", onKeyDown);
     imeInput.addEventListener("paste", onPaste);
     imeInput.addEventListener("copy", onCopy);
-    canvas.addEventListener("mousedown", onMouseDown);
-    window.addEventListener("mousemove", onMouseMove);
-    window.addEventListener("mouseup", onMouseUp);
+    // Mousedown is always listening; move/up only attach during an active
+    // press (selection drag OR mouse-mode tracking). This avoids a global
+    // mousemove listener firing at 60+ Hz when the user isn't interacting,
+    // and confines the lifetime of those listeners to a single press cycle.
+    let windowDragActive = false;
+    const wrappedOnMouseDown = (e: MouseEvent) => {
+      onMouseDown(e);
+      if (!windowDragActive) {
+        windowDragActive = true;
+        window.addEventListener("mousemove", onMouseMove);
+        window.addEventListener("mouseup", wrappedOnMouseUp);
+      }
+    };
+    const wrappedOnMouseUp = (e: MouseEvent) => {
+      onMouseUp(e);
+      if (windowDragActive) {
+        windowDragActive = false;
+        window.removeEventListener("mousemove", onMouseMove);
+        window.removeEventListener("mouseup", wrappedOnMouseUp);
+      }
+    };
+    canvas.addEventListener("mousedown", wrappedOnMouseDown);
     canvas.addEventListener("wheel", onWheel, { passive: false });
     canvas.addEventListener("contextmenu", onContextMenu);
     imeInput.addEventListener("compositionstart", onCompositionStart);
@@ -518,9 +537,12 @@ export function useTerminalHeadless({ conversationId }: UseTerminalHeadlessOptio
       imeInput.removeEventListener("keydown", onKeyDown);
       imeInput.removeEventListener("paste", onPaste);
       imeInput.removeEventListener("copy", onCopy);
-      canvas.removeEventListener("mousedown", onMouseDown);
-      window.removeEventListener("mousemove", onMouseMove);
-      window.removeEventListener("mouseup", onMouseUp);
+      canvas.removeEventListener("mousedown", wrappedOnMouseDown);
+      // Defensive: also clean up window listeners if a press was in flight.
+      if (windowDragActive) {
+        window.removeEventListener("mousemove", onMouseMove);
+        window.removeEventListener("mouseup", wrappedOnMouseUp);
+      }
       canvas.removeEventListener("wheel", onWheel);
       canvas.removeEventListener("contextmenu", onContextMenu);
       imeInput.removeEventListener("compositionstart", onCompositionStart);

@@ -35,6 +35,9 @@ export class BlockOverlay {
   private parserDispose?: { dispose(): void };
   /** Set of subscribers notified after every state change. */
   private listeners = new Set<() => void>();
+  /** Microtask coalescer — multiple notify() calls in the same OSC chunk
+   *  collapse into a single subscriber notification. */
+  private notifyScheduled = false;
 
   constructor(private readonly term: HeadlessTerminal, private readonly maxBlocks = 200) {}
 
@@ -45,7 +48,12 @@ export class BlockOverlay {
   }
 
   private notify(): void {
-    for (const cb of this.listeners) cb();
+    if (this.notifyScheduled) return;
+    this.notifyScheduled = true;
+    queueMicrotask(() => {
+      this.notifyScheduled = false;
+      for (const cb of this.listeners) cb();
+    });
   }
 
   /** Find the block whose row range contains the given buffer-absolute Y, or
@@ -95,9 +103,13 @@ export class BlockOverlay {
 
   dispose(): void {
     this.parserDispose?.dispose();
+    // IMarker.dispose() throws if the underlying terminal was already
+    // disposed (e.g. teardown order swap during HMR / StrictMode unmount).
+    // Each marker is independent — a single bad one shouldn't prevent us
+    // from cleaning up the rest.
     for (const b of this.blocks) {
-      b.start.dispose();
-      b.end?.dispose();
+      try { b.start.dispose(); } catch { /* ignore */ }
+      try { b.end?.dispose(); } catch { /* ignore */ }
     }
     this.blocks.length = 0;
     this.current = null;
@@ -207,8 +219,8 @@ export class BlockOverlay {
   private evictIfFull(): void {
     while (this.blocks.length > this.maxBlocks) {
       const dropped = this.blocks.shift()!;
-      dropped.start.dispose();
-      dropped.end?.dispose();
+      try { dropped.start.dispose(); } catch { /* ignore */ }
+      try { dropped.end?.dispose(); } catch { /* ignore */ }
     }
   }
 }

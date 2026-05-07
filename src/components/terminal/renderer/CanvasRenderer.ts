@@ -307,15 +307,26 @@ export class CanvasRenderer {
     cols: number,
   ): void {
     if (!this.selection) return;
+    const scratch = buffer.getNullCell();
     for (let y = 0; y < rows; y++) {
       const bufferY = viewportY + y;
+      const line = buffer.getLine(bufferY);
       for (let x = 0; x < cols; x++) {
-        if (isCellSelected(this.selection, x, bufferY)) {
-          this.ctx.fillRect(x * this.cellWidth, y * this.cellHeight, this.cellWidth, this.cellHeight);
-        }
+        if (!isCellSelected(this.selection, x, bufferY)) continue;
+        // Span 2 cells when the cell underneath is wide (CJK / emoji) so the
+        // overlay matches the glyph it's tinting. Continuation cells (width 0)
+        // are skipped — the wide cell at x-1 already covered them.
+        const cell = line ? line.getCell(x, scratch) : null;
+        const w = cell ? cell.getWidth() : 1;
+        if (w === 0) continue;
+        this.ctx.fillRect(
+          x * this.cellWidth,
+          y * this.cellHeight,
+          this.cellWidth * (w === 2 ? 2 : 1),
+          this.cellHeight,
+        );
       }
     }
-    void buffer; // currently unused; reserved for future palette-aware tints
   }
 
   private paintBlockGutters(viewportY: number, rows: number): void {
