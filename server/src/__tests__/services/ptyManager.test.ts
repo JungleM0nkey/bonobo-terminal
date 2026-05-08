@@ -1,11 +1,13 @@
 import { describe, it, expect, beforeEach, afterEach, mock } from "bun:test";
-import { ptyManager, type TerminalBlock } from "../../services/ptyManager.js";
+import { ptyManager, GLOBAL_SESSION_KEY, type TerminalBlock } from "../../services/ptyManager.js";
 import { osc633 } from "../../utils/osc633.js";
 
-// Suppress real archival side-effects — we never spawn a real PTY here so
-// destroySession's archiveConversation call is moot, but mock just in case.
+// Track archiveConversation calls so we can assert global sessions skip it.
+const archiveCalls: string[] = [];
 mock.module("../../services/conversationArchiver.js", () => ({
-  archiveConversation: async () => {},
+  archiveConversation: async (convId: string) => {
+    archiveCalls.push(convId);
+  },
 }));
 
 const CONV = "test-pty-conv";
@@ -295,6 +297,37 @@ describe("PtyManager misc", () => {
 
   it("resize to unknown convId is a no-op", () => {
     expect(() => ptyManager.resize("nope", 80, 24)).not.toThrow();
+  });
+});
+
+describe("PtyManager global session", () => {
+  // The reserved global key powers the "no conversation active" terminal —
+  // standard create/destroy works on it but conversation-lifecycle hooks
+  // (archival) are skipped.
+  it("exports the reserved key as the documented sentinel", () => {
+    expect(GLOBAL_SESSION_KEY).toBe("__global__");
+  });
+
+  it("createSession/destroySession round-trip without throwing", () => {
+    ptyManager._createSessionForTest(GLOBAL_SESSION_KEY);
+    expect(ptyManager.getSession(GLOBAL_SESSION_KEY)).not.toBeNull();
+    ptyManager.destroySession(GLOBAL_SESSION_KEY);
+    expect(ptyManager.getSession(GLOBAL_SESSION_KEY)).toBeNull();
+  });
+
+  it("destroySession does NOT call archiveConversation for the global key", () => {
+    archiveCalls.length = 0;
+    ptyManager._createSessionForTest(GLOBAL_SESSION_KEY);
+    ptyManager.destroySession(GLOBAL_SESSION_KEY);
+    expect(archiveCalls).not.toContain(GLOBAL_SESSION_KEY);
+  });
+
+  it("destroySession DOES call archiveConversation for a normal conv key", () => {
+    archiveCalls.length = 0;
+    const C = "real-conv-id";
+    ptyManager._createSessionForTest(C);
+    ptyManager.destroySession(C);
+    expect(archiveCalls).toContain(C);
   });
 });
 

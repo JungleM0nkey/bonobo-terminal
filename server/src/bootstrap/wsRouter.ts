@@ -44,7 +44,9 @@ function asApprovalWS(ws: ServerWebSocket<WSData>): ServerWebSocket<ApprovalWSDa
   return ws as unknown as ServerWebSocket<ApprovalWSData>;
 }
 
-const TERMINAL_PATH = /^\/ws\/terminal\/([a-f0-9-]+)$/;
+// Accepts UUIDv4 conv ids AND the reserved `__global__` sentinel for the
+// no-conversation terminal session — keep underscores in the character class.
+const TERMINAL_PATH = /^\/ws\/terminal\/([a-z0-9_-]+)$/;
 const APPROVAL_PATH = /^\/ws\/approval\/([a-f0-9-]+)$/;
 
 /**

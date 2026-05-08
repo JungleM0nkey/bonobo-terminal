@@ -1,5 +1,11 @@
 import { wsUrl, getAuthToken } from "./api";
 
+/**
+ * Reserved session key for the standalone "no conversation" terminal. Must
+ * match the server constant in `server/src/services/ptyManager.ts`.
+ */
+export const GLOBAL_SESSION_KEY = "__global__";
+
 /** Control message prefix from server */
 const CTRL_PREFIX = "\x00";
 /** Bound on the pre-OPEN send queue. If the connection never opens (auth

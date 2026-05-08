@@ -21,6 +21,14 @@ import {
 } from "../_shared/knowledgeUploadRules.js";
 import { getEmbeddingStats } from "../../services/knowledge/embeddingService.js";
 import { memoryService } from "../../services/knowledge/memoryService.js";
+import {
+  loadKnowledgeConfig,
+  validateKnowledgeConfigInput,
+  type KnowledgeConfig,
+} from "../../config/knowledgeConfig.js";
+import { reconfigureKnowledge } from "../../services/knowledge/lifecycle.js";
+import { OllamaEmbeddings } from "../../services/knowledge/clients/ollamaEmbeddings.js";
+import { QdrantStore } from "../../services/knowledge/clients/qdrantStore.js";
 
 const log = createLogger("knowledge-routes");
 
@@ -173,6 +181,135 @@ knowledgeRoutes.get("/knowledge/status", async (c) => {
     embeddingStats: embeddingStats ?? undefined,
     qdrantStats: qdrantStats ?? undefined,
   });
+});
+
+// ── Config endpoints (Phase 2 — runtime reconfigure) ────────────────────────
+
+/** Redact apiKey to "***" before serializing to clients. */
+function redactConfig(cfg: KnowledgeConfig): KnowledgeConfig {
+  return {
+    ...cfg,
+    vectorStore: {
+      ...cfg.vectorStore,
+      apiKey: cfg.vectorStore.apiKey ? "***" : null,
+    },
+  };
+}
+
+/**
+ * Probe a candidate config without persisting. Builds throwaway clients,
+ * checks `isAvailable()` on the vector store and runs a real `embedQuery`
+ * against the embedding host so we capture the actual returned dimension
+ * atomically.
+ */
+async function probeConfig(cfg: KnowledgeConfig): Promise<{
+  vectorStore: { ok: boolean; error?: string; vectorSize?: number };
+  embeddings: { ok: boolean; error?: string; model: string; dimensions?: number };
+}> {
+  const result: {
+    vectorStore: { ok: boolean; error?: string; vectorSize?: number };
+    embeddings: { ok: boolean; error?: string; model: string; dimensions?: number };
+  } = {
+    vectorStore: { ok: false },
+    embeddings: { ok: false, model: cfg.embeddings.model },
+  };
+
+  // Vector store probe.
+  try {
+    const qdrant = new QdrantStore({
+      url: cfg.vectorStore.url,
+      collectionName: cfg.vectorStore.collection,
+      timeoutMs: cfg.vectorStore.timeoutMs,
+      ...(cfg.embeddings.dimensions !== null ? { vectorSize: cfg.embeddings.dimensions } : {}),
+    });
+    const ok = await qdrant.isAvailable();
+    if (!ok) {
+      result.vectorStore.error = `unreachable at ${cfg.vectorStore.url}`;
+    } else {
+      result.vectorStore.ok = true;
+      const stats = await qdrant.stats().catch(() => null);
+      if (stats?.vectorSize) result.vectorStore.vectorSize = stats.vectorSize;
+    }
+  } catch (err) {
+    result.vectorStore.error = getErrorMessage(err);
+  }
+
+  // Embedding probe — actual embedQuery to capture live dimensions.
+  try {
+    const embed = new OllamaEmbeddings({
+      baseUrl: cfg.embeddings.baseUrl,
+      model: cfg.embeddings.model,
+      ...(cfg.embeddings.dimensions !== null ? { dimensions: cfg.embeddings.dimensions } : {}),
+      timeoutMs: cfg.embeddings.timeoutMs,
+      cacheSize: 1,
+      maxInputTokens: cfg.embeddings.maxInputTokens,
+    });
+    const vec = await embed.embedQuery("dim-probe");
+    result.embeddings.ok = true;
+    result.embeddings.dimensions = vec.length;
+  } catch (err) {
+    result.embeddings.error = getErrorMessage(err);
+  }
+
+  return result;
+}
+
+// GET /knowledge/config — current resolved config (apiKey redacted)
+knowledgeRoutes.get("/knowledge/config", (c) => {
+  try {
+    const cfg = loadKnowledgeConfig();
+    return c.json(redactConfig(cfg));
+  } catch (err) {
+    return c.json({ error: getErrorMessage(err) }, 500);
+  }
+});
+
+// POST /knowledge/config/test — probe a candidate config without persisting
+knowledgeRoutes.post("/knowledge/config/test", async (c) => {
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "Invalid JSON body" }, 400);
+  }
+  let cfg: KnowledgeConfig;
+  try {
+    cfg = validateKnowledgeConfigInput(body);
+  } catch (err) {
+    return c.json({ error: getErrorMessage(err) }, 400);
+  }
+  const result = await probeConfig(cfg);
+  return c.json(result);
+});
+
+// PUT /knowledge/config — validate, persist, hot-swap
+knowledgeRoutes.put("/knowledge/config", async (c) => {
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "Invalid JSON body" }, 400);
+  }
+  let cfg: KnowledgeConfig;
+  try {
+    cfg = validateKnowledgeConfigInput(body);
+  } catch (err) {
+    return c.json({ error: getErrorMessage(err) }, 400);
+  }
+  // Re-use the same probe contract as /test so the operator sees the
+  // same shape pre- and post-write. Bail with the probe payload on hard
+  // failure — we don't want to swap in a broken config.
+  const probe = await probeConfig(cfg);
+  if (!probe.vectorStore.ok || !probe.embeddings.ok) {
+    return c.json({ error: "probe failed", probe }, 422);
+  }
+  try {
+    const { config: applied } = await reconfigureKnowledge(cfg);
+    return c.json({ config: redactConfig(applied), probe });
+  } catch (err) {
+    log.error(`reconfigureKnowledge failed: ${getErrorMessage(err)}`);
+    return c.json({ error: getErrorMessage(err) }, 500);
+  }
 });
 
 export { knowledgeRoutes };

@@ -96,6 +96,8 @@ export interface EmbeddingInfo {
   dimensions: number;
   maxInputTokens: number;
   available: boolean;
+  /** Resolved base URL of the upstream embedding service. */
+  host: string;
 }
 
 export interface SearchFilter {

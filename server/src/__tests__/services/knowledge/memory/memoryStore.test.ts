@@ -23,7 +23,7 @@ function makeFakeEmbeddings(overrides: Partial<EmbeddingProvider> = {}): Embeddi
 } {
   const embedQueryCalls: string[] = [];
   return {
-    info: { model: "fake", dimensions: 3, maxInputTokens: 512, available: true },
+    info: { model: "fake", dimensions: 3, maxInputTokens: 512, available: true, host: "http://fake:11434" },
     embedQuery: mock(async (text: string) => {
       embedQueryCalls.push(text);
       return [0.1, 0.2, 0.3];
@@ -55,6 +55,7 @@ function makeFakeVectorStore(overrides: Partial<VectorStore> = {}): FakeVectorSt
   const getByIdsCalls: string[][] = [];
 
   return {
+    url: "http://fake:6333",
     _records,
     upsertCalls,
     searchCalls,

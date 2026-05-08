@@ -15,6 +15,12 @@ export interface SettingsStore {
   /** Persisted right-panel tab order (drag-to-reorder). Empty = canonical
    *  order from `RIGHT_TABS`. New tabs append after the persisted set. */
   rightTabOrder: string[];
+  /** Persisted order of inactive local preset cards in the Providers tab.
+   *  Empty = backend order. New presets append after the persisted set. */
+  localPresetOrder: string[];
+  /** Persisted order of remote provider sections in the Providers tab.
+   *  Empty = backend order. New providers append after the persisted set. */
+  remoteProviderOrder: string[];
   /** Global word-wrap preference for code blocks (per-block override via toolbar). */
   codeWordWrap: boolean;
   /** Terminal theme ID. */
@@ -31,6 +37,8 @@ export interface SettingsStore {
   setTabHidden: (tab: string, hidden: boolean) => void;
   isTabVisible: (tab: string) => boolean;
   setRightTabOrder: (ids: string[]) => void;
+  setLocalPresetOrder: (ids: string[]) => void;
+  setRemoteProviderOrder: (ids: string[]) => void;
   setCodeWordWrap: (enabled: boolean) => void;
   setTerminalTheme: (id: string) => void;
   setTerminalFontSize: (size: number) => void;
@@ -46,8 +54,10 @@ export const useSettingsStore = create<SettingsStore>()(
       userAvatarId: "ape",
       hiddenTabs: [],
       rightTabOrder: [],
+      localPresetOrder: [],
+      remoteProviderOrder: [],
       codeWordWrap: true,
-      terminalTheme: "gruvbox",
+      terminalTheme: "nord",
       terminalFontSize: 14,
       defaultPlanMode: false,
       setDefaultPlanMode: (enabled) => set({ defaultPlanMode: enabled }),
@@ -66,21 +76,23 @@ export const useSettingsStore = create<SettingsStore>()(
         })),
       isTabVisible: (tab) => !get().hiddenTabs.includes(tab),
       setRightTabOrder: (ids) => set({ rightTabOrder: ids }),
+      setLocalPresetOrder: (ids) => set({ localPresetOrder: ids }),
+      setRemoteProviderOrder: (ids) => set({ remoteProviderOrder: ids }),
       setCodeWordWrap: (enabled) => set({ codeWordWrap: enabled }),
       setTerminalTheme: (id) => set({ terminalTheme: id }),
       setTerminalFontSize: (size) => set({ terminalFontSize: Math.max(8, Math.min(24, size)) }),
     }),
     {
       name: "bonobo-terminal-settings",
-      // v3: shipped default flipped from `default` (generic dark teal) to
-      // `gruvbox` (warm orange/yellow/green). Existing users who never
-      // explicitly chose a theme are still on `default`; promote them to
-      // `gruvbox` once. Anyone on a different theme keeps their pick.
-      version: 3,
+      // v4: default flipped to `nord` (cool slate/blue) — blends with the
+      // app chrome better than the previous gruvbox auto-promotion. Only
+      // promote untouched-`default` users; anyone who deliberately picked
+      // gruvbox/catppuccin/etc. keeps their choice.
+      version: 4,
       migrate: (persisted, version) => {
         const state = (persisted ?? {}) as Partial<SettingsStore>;
-        if (version < 3 && state.terminalTheme === "default") {
-          state.terminalTheme = "gruvbox";
+        if (version < 4 && state.terminalTheme === "default") {
+          state.terminalTheme = "nord";
         }
         return state as SettingsStore;
       },
@@ -92,6 +104,8 @@ export const useSettingsStore = create<SettingsStore>()(
         userAvatarId: state.userAvatarId,
         hiddenTabs: state.hiddenTabs,
         rightTabOrder: state.rightTabOrder,
+        localPresetOrder: state.localPresetOrder,
+        remoteProviderOrder: state.remoteProviderOrder,
         codeWordWrap: state.codeWordWrap,
         terminalTheme: state.terminalTheme,
         terminalFontSize: state.terminalFontSize,

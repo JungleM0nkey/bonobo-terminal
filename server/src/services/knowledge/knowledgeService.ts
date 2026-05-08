@@ -412,8 +412,15 @@ export async function isQdrantAvailable(): Promise<boolean> {
 
 export async function getEmbeddingInfo(): Promise<{ online: boolean; model: string }> {
   const { isEmbeddingAvailable } = await import("./embeddingService.js");
+  const { getEmbeddingProvider } = await import("./lifecycle.js");
   const online = await isEmbeddingAvailable();
-  const model = process.env.EMBEDDING_MODEL ?? "argus-ai/pplx-embed-v1-0.6b:q8_0";
+  let model: string;
+  try {
+    model = getEmbeddingProvider().info.model;
+  } catch {
+    // Subsystem not yet initialized — fall back to env / built-in default.
+    model = process.env.EMBEDDING_MODEL ?? "argus-ai/pplx-embed-v1-0.6b:q8_0";
+  }
   // Return just the short model name (strip registry prefix)
   const shortName = model.includes("/") ? model.split("/").pop()! : model;
   return { online, model: shortName };

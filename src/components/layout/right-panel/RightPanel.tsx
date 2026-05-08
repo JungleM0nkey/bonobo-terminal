@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { SvgPanZoomViewer, Text } from "@bonobo/ui";
+import { SvgPanZoomViewer } from "@bonobo/ui";
 import type { ScreenshotsRefHandle } from "../../screenshots/ScreenshotsView";
 import type { DownloadsRefHandle } from "../../downloads/DownloadsView";
 import { useConversationStore } from "../../../stores/conversationStore.js";
@@ -16,7 +16,6 @@ import { renderTabActions } from "./tabActions";
 import { UpdateModal } from "./modals/UpdateModal";
 import { DeleteAllScreenshotsModal } from "./modals/DeleteAllScreenshotsModal";
 import { ClearAllDownloadsModal } from "./modals/ClearAllDownloadsModal";
-import classes from "./RightPanel.module.css";
 
 const TerminalView = lazy(() =>
   import("../../terminal/Terminal").then((m) => ({ default: m.TerminalView })),
@@ -113,12 +112,6 @@ export function RightPanel() {
     if (activeTab === "skills") setSkillNewCount(0);
   }, [activeTab, setSkillNewCount]);
 
-  const placeholder = (msg: string) => (
-    <div className={classes.placeholder}>
-      <Text c="dimmed" size="sm">{msg}</Text>
-    </div>
-  );
-
   const loader = <PanelLoading variant="list" rows={6} />;
 
   // Static-tab order: persisted reorder merged with canonical. Append the
@@ -184,17 +177,17 @@ export function RightPanel() {
       </TabBar.List>
 
       <TabBar.Panel value="terminal">
-        {activeConversationId ? (
-          <Suspense fallback={loader}>
-            <TerminalView
-              key={activeConversationId}
-              conversationId={activeConversationId}
-              distro={localDistro}
-            />
-          </Suspense>
-        ) : (
-          placeholder("Terminal will appear here once a conversation starts.")
-        )}
+        {/* Always mount — when no conversation is active the hook attaches to
+            a reserved global PTY so the panel is usable from boot. Switching
+            convs (or to/from null) remounts via the key so the renderer
+            rebinds to the correct WS session. */}
+        <Suspense fallback={loader}>
+          <TerminalView
+            key={activeConversationId ?? "__global__"}
+            conversationId={activeConversationId}
+            distro={localDistro}
+          />
+        </Suspense>
       </TabBar.Panel>
 
       {!hiddenTabs.includes("knowledge") && (

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Terminal as HeadlessTerminal } from "@xterm/headless";
-import { TerminalWS } from "../services/terminalService.js";
+import { TerminalWS, GLOBAL_SESSION_KEY } from "../services/terminalService.js";
 import { useUIStore } from "../stores/uiStore.js";
 import { useSettingsStore } from "../stores/settingsStore.js";
 import { useToolStore } from "../stores/toolStore.js";
@@ -56,9 +56,15 @@ export function useTerminalHeadless({ conversationId }: UseTerminalHeadlessOptio
     setHostElement(el);
   }, []);
 
+  // When no conversation is active the panel still mounts a terminal — it
+  // attaches to the reserved global PTY session so users can type commands
+  // without first starting a chat. Tool mirroring (which is conv-scoped) is
+  // unaffected; tools always target their conv's session, never global.
+  const sessionKey = conversationId ?? GLOBAL_SESSION_KEY;
+
   useEffect(() => {
     const container = containerRef.current;
-    if (!container || !conversationId) return;
+    if (!container) return;
 
     // Build canvas — focusable, no outline.
     const canvas = document.createElement("canvas");
@@ -136,7 +142,7 @@ export function useTerminalHeadless({ conversationId }: UseTerminalHeadlessOptio
         setDetectedDistro(msg.id as DistroId);
       }
     });
-    ws.connect(conversationId);
+    ws.connect(sessionKey);
 
     const dataDisposable = term.onData((d) => ws.send(d));
     /** Last cursor row we painted; used to clean the previous cursor on move. */
@@ -576,7 +582,7 @@ export function useTerminalHeadless({ conversationId }: UseTerminalHeadlessOptio
       useUIStore.getState().setRunInTerminal(null);
       setDetectedDistro(null);
     };
-  }, [conversationId]);
+  }, [sessionKey]);
 
   return {
     attach,

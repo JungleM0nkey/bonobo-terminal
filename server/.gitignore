@@ -20,6 +20,7 @@ data/provider-usage.json
 
 # Runtime state (per-user, not canonical config)
 data/skill-scan-state.json
+data/knowledge-config.json
 
 # Runtime dumps & downloads
 dumps/

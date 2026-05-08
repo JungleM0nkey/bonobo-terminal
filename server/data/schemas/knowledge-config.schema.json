@@ -1,0 +1,36 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Knowledge Subsystem Config",
+  "description": "Runtime config for the vector store + embedding provider. Loaded by server/src/config/knowledgeConfig.ts. Precedence: this file > env vars > built-in defaults (resolved through networkRegistry.MELMBOX_HOST).",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "vectorStore": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provider"],
+      "properties": {
+        "provider": { "enum": ["qdrant"] },
+        "url": { "type": "string", "format": "uri" },
+        "collection": { "type": "string", "minLength": 1 },
+        "apiKey": { "type": ["string", "null"] },
+        "timeoutMs": { "type": "integer", "minimum": 100 }
+      }
+    },
+    "embeddings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provider"],
+      "properties": {
+        "provider": { "enum": ["ollama"] },
+        "baseUrl": { "type": "string", "format": "uri" },
+        "model": { "type": "string", "minLength": 1 },
+        "dimensions": { "type": ["integer", "null"], "minimum": 1 },
+        "timeoutMs": { "type": "integer", "minimum": 100 },
+        "cacheSize": { "type": "integer", "minimum": 0 },
+        "maxInputTokens": { "type": "integer", "minimum": 1 }
+      }
+    }
+  }
+}

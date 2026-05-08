@@ -16,7 +16,6 @@ import { ModelPanel } from "./models/ModelPanel";
 import { ExternalSourceSettings } from "./knowledge/ExternalSourceSettings";
 import { InfrastructureSettings } from "./infrastructure/InfrastructureSettings";
 import { BuiltinToolsSection } from "./tools/BuiltinToolsSection";
-import { ToolBudgetBar } from "./tools/ToolBudgetBar";
 import { VideoModelSelector } from "./models/VideoModelSelector";
 import { AgentsPanel } from "./agents/AgentsPanel";
 import { GeneralSettingsTab } from "./GeneralSettingsTab";
@@ -383,20 +382,23 @@ export function SettingsDrawer() {
 
         {activeTab === "toolbox" && (
           <>
-            <div className={classes.tabHeaderStack}>
-              {profileError && (
+            {profileError && (
+              <div className={classes.tabHeaderStack}>
                 <Alert color="red" variant="light" withCloseButton onClose={() => setProfileError(null)}>
                   {profileError}
                 </Alert>
-              )}
-              <ToolBudgetBar onTriggersLoaded={handleTriggersLoaded} />
-            </div>
+              </div>
+            )}
 
             <SettingSection icon={<IconVideo size={12} />} title="Video Model">
               <VideoModelSelector />
             </SettingSection>
 
-            <BuiltinToolsSection activeTriggers={activeTriggers} refreshKey={builtinToolsRefreshKey} />
+            <BuiltinToolsSection
+              activeTriggers={activeTriggers}
+              refreshKey={builtinToolsRefreshKey}
+              onTriggersLoaded={handleTriggersLoaded}
+            />
 
 
             <SettingSection

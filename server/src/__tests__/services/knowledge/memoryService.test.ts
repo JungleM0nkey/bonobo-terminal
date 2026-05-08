@@ -28,7 +28,7 @@ import type {
 
 function makeFakeEmbeddings(): EmbeddingProvider {
   return {
-    info: { model: "fake", dimensions: 2, maxInputTokens: 0, available: true },
+    info: { model: "fake", dimensions: 2, maxInputTokens: 0, available: true, host: "http://fake:11434" },
     embedQuery: mock(async () => [0.1, 0.2]) as EmbeddingProvider["embedQuery"],
     embedDocuments: mock(async () => []) as EmbeddingProvider["embedDocuments"],
     isAvailable: mock(async () => true) as EmbeddingProvider["isAvailable"],
@@ -41,6 +41,7 @@ function makeFakeVectorStore(overrides: Partial<VectorStore> = {}): VectorStore 
   const records = new Map<string, MemoryRecord>();
 
   return {
+    url: "http://fake:6333",
     upsert: mock(async (record: MemoryRecord) => { records.set(record.id, record); }) as VectorStore["upsert"],
     upsertBatch: mock(async () => []) as VectorStore["upsertBatch"],
     search: mock(async <M extends MemoryMetadata = MemoryMetadata>(): Promise<SearchHit<M>[]> => {

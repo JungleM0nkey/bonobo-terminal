@@ -7,6 +7,17 @@ import { Osc633Parser, type Osc633Frame } from "../utils/osc633.js";
 
 const log = createLogger("pty");
 
+/**
+ * Reserved session key for the standalone "no conversation" terminal — the
+ * panel uses this when `activeConversationId` is null so users can type
+ * commands without first starting a chat. Conversation-lifecycle hooks
+ * (archival, etc.) are skipped for this key. Must match the frontend
+ * constant in `src/services/terminalService.ts`.
+ */
+export const GLOBAL_SESSION_KEY = "__global__";
+
+const isGlobalSession = (convId: string): boolean => convId === GLOBAL_SESSION_KEY;
+
 // ---------------------------------------------------------------------------
 // Block model
 // ---------------------------------------------------------------------------
@@ -111,11 +122,18 @@ interface ShellIntegrationSpec {
  * before loading our hooks.
  */
 function buildShellIntegration(shell: string): ShellIntegrationSpec {
+  // Override Starship's config path so the wrapped terminal shows a prompt
+  // styled to match the app chrome (cyan/violet on slate). The user's
+  // ~/.config/starship.toml is ignored here intentionally — its theme
+  // (often gruvbox-flavored) tends to fight our UI. Harmless if Starship
+  // isn't installed: shells fall back to their default PS1.
+  const STARSHIP_CONFIG = resolve(SHELL_INT_DIR, "starship-bonobo.toml");
+
   const which = detectShellName(shell);
   if (which === "bash") {
     return {
       args: ["--rcfile", resolve(SHELL_INT_DIR, "shell-integration.bash"), "-i"],
-      env: { BONOBO_SHELL_INTEGRATION: "1" },
+      env: { BONOBO_SHELL_INTEGRATION: "1", STARSHIP_CONFIG },
     };
   }
   if (which === "zsh") {
@@ -125,10 +143,11 @@ function buildShellIntegration(shell: string): ShellIntegrationSpec {
         ZDOTDIR: SHELL_INT_DIR,
         BONOBO_SHELL_INTEGRATION: "1",
         BONOBO_USER_ZDOTDIR: process.env.ZDOTDIR ?? process.env.HOME ?? "",
+        STARSHIP_CONFIG,
       },
     };
   }
-  return { args: [], env: {} };
+  return { args: [], env: { STARSHIP_CONFIG } };
 }
 
 // ---------------------------------------------------------------------------
@@ -198,7 +217,7 @@ class PtyManagerImpl {
       // Natural exit: cancel the idle timer (resource leak otherwise) and
       // archive — destroySession won't be called on this path.
       if (session.idleTimer) clearTimeout(session.idleTimer);
-      archiveConversation(convId).catch(() => {});
+      if (!isGlobalSession(convId)) archiveConversation(convId).catch(() => {});
       this.sessions.delete(convId);
     });
 
@@ -482,7 +501,7 @@ class PtyManagerImpl {
 
     if (session.idleTimer) clearTimeout(session.idleTimer);
 
-    archiveConversation(convId).catch(() => {});
+    if (!isGlobalSession(convId)) archiveConversation(convId).catch(() => {});
 
     try {
       session.dataDisposable.dispose();

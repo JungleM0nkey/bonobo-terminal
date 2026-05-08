@@ -128,6 +128,7 @@ export class OllamaEmbeddings extends RemoteServiceClient implements EmbeddingPr
       dimensions: this._dimensions,
       maxInputTokens: this._maxInputTokens,
       available: this._available,
+      host: this.baseUrl,
     };
   }
 

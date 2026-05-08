@@ -27,13 +27,14 @@ describe("conversationArchiver", () => {
     saveCalls = [];
 
     const fakeEmbed: EmbeddingProvider = {
-      info: { model: "fake", dimensions: 2, maxInputTokens: 0, available: true },
+      info: { model: "fake", dimensions: 2, maxInputTokens: 0, available: true, host: "http://fake:11434" },
       embedQuery: async () => [0.1, 0.2],
       embedDocuments: async () => [],
       isAvailable: async () => true,
     };
 
     const fakeVec: VectorStore = {
+    url: "http://fake:6333",
       upsert: async (record: MemoryRecord) => {
         saveCalls.push({
           content: record.text,
@@ -140,6 +141,7 @@ describe("conversationArchiver", () => {
     it("does not throw when MemoryStore.save rejects", async () => {
       // Inject a store whose upsert throws
       const throwingVec: VectorStore = {
+    url: "http://fake:6333",
         upsert: async () => { throw new Error("Qdrant unreachable at http://127.0.0.1:19999"); },
         upsertBatch: async () => [],
         search: async <M extends MemoryMetadata = MemoryMetadata>(): Promise<SearchHit<M>[]> => [],
@@ -151,7 +153,7 @@ describe("conversationArchiver", () => {
         isAvailable: async () => false,
       };
       const throwingEmbed: EmbeddingProvider = {
-        info: { model: "fake", dimensions: 2, maxInputTokens: 0, available: true },
+        info: { model: "fake", dimensions: 2, maxInputTokens: 0, available: true, host: "http://fake:11434" },
         embedQuery: async () => [0.1, 0.2],
         embedDocuments: async () => [],
         isAvailable: async () => true,
@@ -168,6 +170,7 @@ describe("conversationArchiver", () => {
 
     it("does not throw when MemoryStore.save returns a server error", async () => {
       const errorVec: VectorStore = {
+    url: "http://fake:6333",
         upsert: async () => { throw new Error("Memory save failed (500): Internal Server Error"); },
         upsertBatch: async () => [],
         search: async <M extends MemoryMetadata = MemoryMetadata>(): Promise<SearchHit<M>[]> => [],
@@ -179,7 +182,7 @@ describe("conversationArchiver", () => {
         isAvailable: async () => false,
       };
       const fakeEmbed: EmbeddingProvider = {
-        info: { model: "fake", dimensions: 2, maxInputTokens: 0, available: true },
+        info: { model: "fake", dimensions: 2, maxInputTokens: 0, available: true, host: "http://fake:11434" },
         embedQuery: async () => [0.1, 0.2],
         embedDocuments: async () => [],
         isAvailable: async () => true,

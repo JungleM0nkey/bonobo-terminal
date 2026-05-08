@@ -21,7 +21,6 @@
   position: relative;
   display: flex;
   align-items: center;
-  padding: 6px 0;
   flex-shrink: 0;
 }
 

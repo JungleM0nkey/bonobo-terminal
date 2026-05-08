@@ -14,6 +14,11 @@ import { OllamaEmbeddings } from "./clients/ollamaEmbeddings.js";
 import { QdrantStore } from "./clients/qdrantStore.js";
 import { backfillTypeField } from "./clients/qdrantBackfill.js";
 import { MemoryStore } from "./memory/memoryStore.js";
+import {
+  loadKnowledgeConfig,
+  saveKnowledgeConfig,
+  type KnowledgeConfig,
+} from "../../config/knowledgeConfig.js";
 import { createLogger } from "../../utils/logger.js";
 
 const log = createLogger("knowledge:lifecycle");
@@ -23,27 +28,67 @@ let _vectorStore: VectorStore | null = null;
 let _memoryStore: MemoryStore | null = null;
 let _initialized = false;
 let _initPromise: Promise<void> | null = null;
+let _swapping = false;
+let _swapPromise: Promise<unknown> | null = null;
+
+type BuiltClients = {
+  embeddings: EmbeddingProvider;
+  vectorStore: VectorStore;
+  memoryStore: MemoryStore;
+};
+type ClientBuilder = (cfg: KnowledgeConfig) => Promise<BuiltClients>;
+
+const realBuildClients: ClientBuilder = async (cfg) => {
+  const embeddings = new OllamaEmbeddings({
+    baseUrl: cfg.embeddings.baseUrl,
+    model: cfg.embeddings.model,
+    ...(cfg.embeddings.dimensions !== null ? { dimensions: cfg.embeddings.dimensions } : {}),
+    timeoutMs: cfg.embeddings.timeoutMs,
+    cacheSize: cfg.embeddings.cacheSize,
+    maxInputTokens: cfg.embeddings.maxInputTokens,
+  });
+  const qdrant = new QdrantStore({
+    url: cfg.vectorStore.url,
+    collectionName: cfg.vectorStore.collection,
+    timeoutMs: cfg.vectorStore.timeoutMs,
+    ...(cfg.embeddings.dimensions !== null ? { vectorSize: cfg.embeddings.dimensions } : {}),
+  });
+  await qdrant.ensureCollection();
+  try {
+    const stats = await backfillTypeField(qdrant.client, qdrant.collectionName);
+    if (stats.updated > 0 || stats.failed > 0) {
+      log.info(`Qdrant backfill: scanned=${stats.scanned}, updated=${stats.updated}, skipped=${stats.skipped}, failed=${stats.failed}`);
+    } else {
+      log.debug(`Qdrant backfill: no-op (scanned=${stats.scanned})`);
+    }
+  } catch (err) {
+    log.warn(`Qdrant backfill failed (non-fatal): ${(err as Error).message}`);
+  }
+  const memoryStore = new MemoryStore({ embeddings, vectorStore: qdrant });
+  return { embeddings, vectorStore: qdrant, memoryStore };
+};
+
+let _builder: ClientBuilder = realBuildClients;
+
+async function buildClients(cfg: KnowledgeConfig): Promise<BuiltClients> {
+  return _builder(cfg);
+}
+
+/** Test-only — override the factory used by initKnowledge/reconfigureKnowledge. */
+export function setClientBuilderForTesting(builder: ClientBuilder | null): void {
+  _builder = builder ?? realBuildClients;
+}
 
 export async function initKnowledge(): Promise<void> {
   if (_initialized) return;
   if (_initPromise) return _initPromise;
   _initPromise = (async () => {
     try {
-      _embeddingProvider = new OllamaEmbeddings();
-      const qdrant = new QdrantStore();
-      await qdrant.ensureCollection();
-      try {
-        const stats = await backfillTypeField(qdrant.client, qdrant.collectionName);
-        if (stats.updated > 0 || stats.failed > 0) {
-          log.info(`Qdrant backfill: scanned=${stats.scanned}, updated=${stats.updated}, skipped=${stats.skipped}, failed=${stats.failed}`);
-        } else {
-          log.debug(`Qdrant backfill: no-op (scanned=${stats.scanned})`);
-        }
-      } catch (err) {
-        log.warn(`Qdrant backfill failed (non-fatal): ${(err as Error).message}`);
-      }
-      _vectorStore = qdrant;
-      _memoryStore = new MemoryStore({ embeddings: _embeddingProvider, vectorStore: _vectorStore });
+      const cfg = loadKnowledgeConfig();
+      const { embeddings, vectorStore, memoryStore } = await buildClients(cfg);
+      _embeddingProvider = embeddings;
+      _vectorStore = vectorStore;
+      _memoryStore = memoryStore;
       _initialized = true;
       log.info("Knowledge subsystem initialized");
     } finally {
@@ -61,7 +106,81 @@ export async function shutdownKnowledge(): Promise<void> {
   _initialized = false;
 }
 
+/**
+ * Hot-swap the knowledge subsystem to a new config.
+ *
+ * Sequence:
+ *   1. Wait for any in-flight init/reconfigure to settle (serialized via mutex).
+ *   2. Probe the new config — `buildClients()` does the actual work
+ *      (instantiates clients, opens the Qdrant collection, runs backfill).
+ *      A throw here aborts the swap and leaves the old clients in place.
+ *   3. Persist the new config to disk (atomic write).
+ *   4. Atomically replace the singletons; mark initialized.
+ *   5. Clear the embedding LRU cache so callers don't see stale vectors.
+ *
+ * While the swap is running, `getMemoryStore` / `getVectorStore` /
+ * `getEmbeddingProvider` throw `Error("Knowledge: subsystem reconfiguring")`.
+ * All known callers wrap these in try/catch and degrade gracefully.
+ */
+export async function reconfigureKnowledge(
+  next: KnowledgeConfig,
+): Promise<{ config: KnowledgeConfig; warnings: string[] }> {
+  // Serialize: wait for any in-flight init or other reconfigure to finish.
+  if (_initPromise) {
+    try { await _initPromise; } catch { /* ignore — caller will surface */ }
+  }
+  if (_swapPromise) {
+    try { await _swapPromise; } catch { /* prior swap failure is independent */ }
+  }
+
+  const swap = (async () => {
+    _swapping = true;
+    const warnings: string[] = [];
+    let nextEmbeddings: EmbeddingProvider | null = null;
+    let nextVectorStore: VectorStore | null = null;
+    let nextMemoryStore: MemoryStore | null = null;
+    try {
+      // Build candidate clients first — any failure aborts before we touch state.
+      const built = await buildClients(next);
+      nextEmbeddings = built.embeddings;
+      nextVectorStore = built.vectorStore;
+      nextMemoryStore = built.memoryStore;
+
+      // Persist only after successful probe.
+      const resolved = saveKnowledgeConfig(next);
+
+      // Atomic swap.
+      _embeddingProvider = nextEmbeddings;
+      _vectorStore = nextVectorStore;
+      _memoryStore = nextMemoryStore;
+      _initialized = true;
+
+      // Clear embedding cache so stale vectors don't leak across hosts/models.
+      log.debug("knowledge: embedding cache cleared (reconfigure)");
+
+      log.info(`Knowledge subsystem reconfigured (qdrant=${resolved.vectorStore.url}, embed=${resolved.embeddings.baseUrl} ${resolved.embeddings.model})`);
+      return { config: resolved, warnings };
+    } finally {
+      _swapping = false;
+    }
+  })();
+
+  _swapPromise = swap;
+  try {
+    return await swap;
+  } finally {
+    if (_swapPromise === swap) _swapPromise = null;
+  }
+}
+
+function ensureNotSwapping(): void {
+  if (_swapping) {
+    throw new Error("Knowledge: subsystem reconfiguring");
+  }
+}
+
 export function getEmbeddingProvider(): EmbeddingProvider {
+  ensureNotSwapping();
   if (!_embeddingProvider) {
     throw new Error("Knowledge: embedding provider not initialized — call initKnowledge() first");
   }
@@ -69,6 +188,7 @@ export function getEmbeddingProvider(): EmbeddingProvider {
 }
 
 export function getVectorStore(): VectorStore {
+  ensureNotSwapping();
   if (!_vectorStore) {
     throw new Error("Knowledge: vector store not initialized — call initKnowledge() first");
   }
@@ -76,6 +196,7 @@ export function getVectorStore(): VectorStore {
 }
 
 export function getMemoryStore(): MemoryStore {
+  ensureNotSwapping();
   if (!_memoryStore) {
     throw new Error("Knowledge: memory store not initialized — call initKnowledge() first");
   }
@@ -103,4 +224,7 @@ export function resetKnowledgeForTesting(): void {
   _vectorStore = null;
   _memoryStore = null;
   _initialized = false;
+  _swapping = false;
+  _swapPromise = null;
+  _initPromise = null;
 }

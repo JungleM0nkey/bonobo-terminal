@@ -34,5 +34,20 @@ export function BootstrapEffects() {
     void useModelsStore.getState().loadPresets();
   }, [presetChangedSeq]);
 
+  // Keep llama-server port in the global UI store so the always-mounted
+  // profiles footer can render `:8080` next to the live status pill without
+  // depending on ModelPanel being open. Re-fetched whenever llamaStatus
+  // toggles (start/stop) since the port can change with a router-mode swap.
+  const llamaStatus = useUIStore((s) => s.llamaStatus);
+  useEffect(() => {
+    if (!authToken) return;
+    apiFetch("/api/llama/config")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d && typeof d.port === "number") useUIStore.getState().setLlamaPort(d.port);
+      })
+      .catch(() => {});
+  }, [authToken, llamaStatus]);
+
   return null;
 }

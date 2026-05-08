@@ -1,0 +1,19 @@
+{
+  "$schema": "./schemas/knowledge-config.schema.json",
+  "vectorStore": {
+    "provider": "qdrant",
+    "url": "http://192.168.30.50:6333",
+    "collection": "memories",
+    "apiKey": null,
+    "timeoutMs": 5000
+  },
+  "embeddings": {
+    "provider": "ollama",
+    "baseUrl": "http://192.168.30.50:11434",
+    "model": "argus-ai/pplx-embed-v1-0.6b:q8_0",
+    "dimensions": 1024,
+    "timeoutMs": 5000,
+    "cacheSize": 500,
+    "maxInputTokens": 512
+  }
+}

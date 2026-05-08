@@ -41,13 +41,14 @@ let failDeleteForId: string | null = null;
 
 function buildFakeStore(): MemoryStore {
   const fakeEmbed: EmbeddingProvider = {
-    info: { model: "fake", dimensions: 2, maxInputTokens: 0, available: true },
+    info: { model: "fake", dimensions: 2, maxInputTokens: 0, available: true, host: "http://fake:11434" },
     embedQuery: async () => [0.1, 0.2],
     embedDocuments: async () => [],
     isAvailable: async () => true,
   };
 
   const fakeVec: VectorStore = {
+    url: "http://fake:6333",
     upsert: async (record: MemoryRecord) => {
       idCounter++;
       if (failSaveOnCall !== null && idCounter === failSaveOnCall) {
@@ -402,6 +403,7 @@ This is the second section with enough content to form another valid standalone 
       // throws on the first call.
       let deleteCallCount = 0;
       const throwingVec: VectorStore = {
+    url: "http://fake:6333",
         upsert: async () => {},
         upsertBatch: async () => [],
         search: async <M extends MemoryMetadata = MemoryMetadata>(): Promise<SearchHit<M>[]> => [],
@@ -418,7 +420,7 @@ This is the second section with enough content to form another valid standalone 
         isAvailable: async () => true,
       };
       const fakeEmbed: EmbeddingProvider = {
-        info: { model: "fake", dimensions: 2, maxInputTokens: 0, available: true },
+        info: { model: "fake", dimensions: 2, maxInputTokens: 0, available: true, host: "http://fake:11434" },
         embedQuery: async () => [0.1, 0.2],
         embedDocuments: async () => [],
         isAvailable: async () => true,

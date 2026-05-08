@@ -17,6 +17,7 @@ import {
   getEmbeddingStats,
 } from "../../services/knowledge/embeddingService.js";
 import { memoryService } from "../../services/knowledge/memoryService.js";
+import { getEmbeddingProvider } from "../../services/knowledge/lifecycle.js";
 import { isSummarizerAvailable } from "../../services/summarizer/index.js";
 import { mcpClient } from "../../services/mcp/mcpClient.js";
 import { llamaManager } from "../../services/llama/index.js";
@@ -185,7 +186,13 @@ export async function buildKnowledgeMapPayload(): Promise<KnowledgeMapResponse> 
     melmbox: {
       embedding,
       summarizer,
-      embeddingModel: process.env.EMBEDDING_MODEL ?? "argus-ai/pplx-embed-v1-0.6b:q8_0",
+      embeddingModel: (() => {
+        try {
+          return getEmbeddingProvider().info.model;
+        } catch {
+          return process.env.EMBEDDING_MODEL ?? "argus-ai/pplx-embed-v1-0.6b:q8_0";
+        }
+      })(),
       summarizerModel: process.env.SUMMARIZER_MODEL ?? "qwen3:8b-q4_K_M",
       embeddingStats: embeddingStats ?? undefined,
       qdrantStats: qdrantStats ?? undefined,

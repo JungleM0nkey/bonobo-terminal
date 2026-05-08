@@ -10,9 +10,8 @@
  * new MemoryRecord / SearchHit shapes inside the shim.
  */
 
-import { getMemoryStore } from "./lifecycle.js";
+import { getMemoryStore, getVectorStore } from "./lifecycle.js";
 import type { MemoryMetadata, SearchFilter } from "./ports/types.js";
-import { MELMBOX_HOST } from "../../config/networkRegistry.js";
 import { createLogger } from "../../utils/logger.js";
 
 const log = createLogger("memory");
@@ -152,9 +151,11 @@ class MemoryServiceShim {
     try {
       const stats = await getMemoryStore().getCollectionStats();
       if (!stats) return null;
+      let host = "";
+      try { host = getVectorStore().url; } catch { /* lifecycle not initialised in some test paths */ }
       return {
         collectionName: stats.name,
-        host: process.env.QDRANT_URL ?? `http://${MELMBOX_HOST}:6333`,
+        host,
         pointCount: stats.pointCount,
         segmentCount: stats.segmentCount ?? 0,
         vectorSize: stats.vectorDimensions,

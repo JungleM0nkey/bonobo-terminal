@@ -43,6 +43,9 @@ export interface UIStore {
   /** Current llama-server status (from SSE stream). */
   llamaStatus: "stopped" | "starting" | "running" | "stopping" | "error";
   llamaError: string | null;
+  /** llama-server port from `/api/llama/config`. `null` until the first fetch
+   *  succeeds. Used by the profiles footer to render `:8080` next to status. */
+  llamaPort: number | null;
   /** Whether the active preset is a remote API (llama status doesn't matter). */
   presetIsRemote: boolean;
   /** Whether the active preset supports image/vision input. */
@@ -109,6 +112,7 @@ export interface UIStore {
   setTerminalHasNewOutput: (has: boolean) => void;
   setActiveRightTab: (tab: string) => void;
   setLlamaStatus: (status: "stopped" | "starting" | "running" | "stopping" | "error", error?: string | null) => void;
+  setLlamaPort: (port: number | null) => void;
   setPresetIsRemote: (remote: boolean) => void;
   setPresetSupportsVision: (vision: boolean) => void;
   setPresetProvider: (provider: string | null) => void;
@@ -176,6 +180,7 @@ export const useUIStore = create<UIStore>()(
     activeRightTab: "terminal",
     llamaStatus: "stopped",
     llamaError: null,
+    llamaPort: null,
     presetIsRemote: false,
     presetSupportsVision: false,
     presetProvider: null,
@@ -233,6 +238,7 @@ export const useUIStore = create<UIStore>()(
         contextMax: stats.contextMax ?? s.contextMax,
       })),
     setLlamaStatus: (status, error) => set({ llamaStatus: status, llamaError: error ?? null }),
+    setLlamaPort: (port) => set({ llamaPort: port }),
     setPresetIsRemote: (remote) => set({ presetIsRemote: remote }),
     setPresetSupportsVision: (vision) => set({ presetSupportsVision: vision }),
     setPresetProvider: (provider) => set({ presetProvider: provider }),

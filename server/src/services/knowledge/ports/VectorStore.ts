@@ -9,6 +9,9 @@ import type {
 } from "./types.js";
 
 export interface VectorStore {
+  /** Resolved base URL of the upstream vector store. */
+  readonly url: string;
+
   upsert(record: MemoryRecord, vector: number[]): Promise<void>;
 
   upsertBatch(items: Array<{ record: MemoryRecord; vector: number[] }>): Promise<string[]>;

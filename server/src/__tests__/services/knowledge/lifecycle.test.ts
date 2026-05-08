@@ -21,7 +21,7 @@ describe("knowledge lifecycle registry", () => {
   });
 
   it("setEmbeddingProviderForTesting + getEmbeddingProvider round-trips", () => {
-    const fake = { info: { model: "f", dimensions: 4, maxInputTokens: 0, available: true } } as EmbeddingProvider;
+    const fake = { info: { model: "f", dimensions: 4, maxInputTokens: 0, available: true, host: "http://fake:11434" } } as EmbeddingProvider;
     setEmbeddingProviderForTesting(fake);
     expect(getEmbeddingProvider()).toBe(fake);
   });

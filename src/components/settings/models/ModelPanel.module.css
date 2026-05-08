@@ -99,22 +99,16 @@
   box-sizing: border-box;
 }
 
-.groupStatus {
+/* Slim collapse-toggle row — sits between the active card and the
+   inactive-cards stack. Replaces the old `.groupStatus` row that used to
+   carry the llama-server pulse + port (now relocated to the profiles
+   footer). */
+.collapseRow {
   display: flex;
   align-items: center;
-  gap: 4px;
-  /* Tuning's collapsible header used to sit below ResourceBar — without it,
-     the status row needs a hair more breathing room before the model card
-     opens, and a thin separator below to read as a section header rather
-     than an appended tag on the card stack. */
-  padding: 6px 10px 5px;
+  justify-content: flex-end;
+  padding: 4px 10px;
   border-bottom: 1px solid var(--bonobo-color-border);
-  font-family: var(--font-mono);
-  font-weight: 400;
-  letter-spacing: 0;
-  text-transform: none;
-  font-size: 9px;
-  color: var(--bonobo-color-dimmed);
   background: light-dark(
     var(--bonobo-color-dark-0),
     var(--bonobo-color-dark-8)
@@ -196,6 +190,138 @@
   font-family: var(--font-mono);
   font-size: 10px;
   color: var(--bonobo-color-red-6);
+}
+
+/* ── Remote-mode stack ───────────────────────────────────────── */
+
+/* Wrapping each ProviderGroup in `.dragRow` breaks the
+   `.providerSection + .providerSection` adjacent-sibling margin from
+   @bonobo/ui (siblings are now `.dragRow`, not `.providerSection`).
+   Restore the same 8px between sections via a column gap. */
+.providerStack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* ── Card row layout (drag + static) ─────────────────────────── */
+
+/* Both the draggable inactive cards and the static active row share the
+   same two-column geometry: an 18px gutter on the LEFT, then the card.
+   Sharing the row chrome (background, gutter width) is what makes the
+   handle column read as part of the card rather than a tacked-on element.
+   The card itself is never overlaid by the handle — it stays 100% visible
+   at rest, on hover, and during drag.
+
+   The row background matches the card surface (light-dark white / dark-8)
+   so the gutter visually fuses with the adjacent card. The 1px gap
+   between rows is painted by the parent `.presetList` background
+   (`--bonobo-color-border`) bleeding through. */
+.dragRow,
+.staticRow {
+  display: flex;
+  align-items: stretch;
+  background: light-dark(
+    var(--bonobo-color-white),
+    var(--bonobo-color-dark-8)
+  );
+}
+
+.dragRow {
+  position: relative;
+}
+
+/* The card (any non-gutter child) takes the rest of the row. min-width:0
+   lets it shrink past its intrinsic content width when the parent narrows. */
+.dragRow > :not(.dragHandle),
+.staticRow > :not(.staticGutter) {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Drop indicators draw as 2px rules inset to the row edges so the row
+   itself doesn't reflow mid-drag. */
+.dragRow[data-drop-top]::before,
+.dragRow[data-drop-bottom]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--bonobo-color-blue-5);
+  z-index: 2;
+  pointer-events: none;
+}
+
+.dragRow[data-drop-top]::before { top: -1px; }
+.dragRow[data-drop-bottom]::after { bottom: -1px; }
+
+/* Shared 18px column. Both the active gutter (.staticGutter) and the drag
+   handle (.dragHandle) inherit this width so all rows land on the same
+   vertical axis — the avatar in the active card sits at the same x as
+   the avatar in any inactive card. */
+.dragHandle,
+.staticGutter {
+  flex: 0 0 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Active accent — a 2px tall rule in the gutter that signals which row is
+   the running model. Sits in the same column as the grip dots on inactive
+   cards, so the active marker and the affordance for reordering occupy
+   the same visual real estate. The accent uses the existing green-6 token
+   shared with the status pulse in the profiles footer. */
+.staticGutter::after {
+  content: "";
+  display: block;
+  width: 2px;
+  height: 14px;
+  background: var(--bonobo-color-green-6);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--bonobo-color-green-6) 70%, transparent);
+  border-radius: 1px;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.staticGutter[data-active]::after {
+  opacity: 1;
+}
+
+/* Grip handle — visible only on row hover/focus/drag. The column itself
+   always reserves 18px so cards never reflow when the icon appears.
+   `touch-action: none` so a touch-drag isn't hijacked by scroll. */
+.dragHandle {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--bonobo-color-dimmed);
+  cursor: grab;
+  /* Faint at rest so the row's draggability is discoverable without a
+     hover hunt; full opacity on hover/focus/drag. */
+  opacity: 0.25;
+  transition: opacity 80ms ease, color 80ms ease;
+  touch-action: none;
+}
+
+.dragRow:hover .dragHandle,
+.dragRow:focus-within .dragHandle,
+.dragRow[data-dragging] .dragHandle {
+  opacity: 1;
+}
+
+.dragHandle:hover {
+  color: var(--bonobo-color-text);
+}
+
+.dragHandle:active {
+  cursor: grabbing;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dragHandle,
+  .staticGutter::after { transition: none; }
 }
 
 /* ── Reduced motion ──────────────────────────────────────────── */

@@ -1,5 +1,5 @@
 import type { ServerWebSocket } from "bun";
-import { ptyManager } from "../services/ptyManager.js";
+import { ptyManager, GLOBAL_SESSION_KEY } from "../services/ptyManager.js";
 import { getLocalDistro, detectDistroFromText } from "../services/distroDetector.js";
 import { DIM, CYAN, RESET } from "../utils/ansi.js";
 import { osc633Frames } from "../utils/osc633.js";
@@ -23,6 +23,16 @@ interface TerminalConnectionState {
 }
 
 const connectionState = new WeakMap<ServerWebSocket<TerminalWSData>, TerminalConnectionState>();
+
+/**
+ * Open-WS reference count for the global session. Multiple tabs all map to
+ * the same `__global__` key, and we don't want the first tab to close to
+ * tear down the PTY out from under the others. The session is destroyed
+ * only when the last connection drops. Per-conv sessions don't need this —
+ * they intentionally outlive WS disconnects so a reopened chat sees its
+ * scrollback again.
+ */
+let globalRefCount = 0;
 
 /** Helper to get or create connection state */
 function getState(ws: ServerWebSocket<TerminalWSData>): TerminalConnectionState {
@@ -67,19 +77,26 @@ export function handleTerminalOpen(ws: ServerWebSocket<TerminalWSData>): void {
     session = ptyManager.createSession(convId);
   }
 
+  if (convId === GLOBAL_SESSION_KEY) globalRefCount++;
+
   // Send local distro on connect
   const localDistro = getLocalDistro();
   sendControl(ws, { type: "distro", id: localDistro });
 
-  // Welcome banner for new sessions (only if scrollback is empty)
+  // Welcome banner for new sessions (only if scrollback is empty). The chat
+  // hint is suppressed for the standalone global terminal — that mode is
+  // user-driven, not an AI runner, so the prompt is simply itself.
   if (session.scrollback.length === 0) {
-    const banner = [
-      `${DIM}Bonobo Terminal${RESET}`,
-      ``,
-      `${DIM}The AI assistant can run commands here.${RESET}`,
-      `${DIM}Try: ${CYAN}"check disk space"${DIM} or ${CYAN}"show running processes"${RESET}`,
-      ``,
-    ].join("\r\n");
+    const isGlobal = convId === GLOBAL_SESSION_KEY;
+    const banner = isGlobal
+      ? `${DIM}Bonobo Terminal${RESET}\r\n\r\n`
+      : [
+          `${DIM}Bonobo Terminal${RESET}`,
+          ``,
+          `${DIM}The AI assistant can run commands here.${RESET}`,
+          `${DIM}Try: ${CYAN}"check disk space"${DIM} or ${CYAN}"show running processes"${RESET}`,
+          ``,
+        ].join("\r\n");
     ptyManager.writeOutput(convId, banner);
   }
 
@@ -228,6 +245,7 @@ export function handleTerminalMessage(
 export function handleTerminalClose(
   ws: ServerWebSocket<TerminalWSData>
 ): void {
+  const { convId } = ws.data;
   const state = connectionState.get(ws);
   if (state?.unsubscribe) state.unsubscribe();
   const t = state?.timers;
@@ -235,5 +253,21 @@ export function handleTerminalClose(
   if (t?.probe) clearTimeout(t.probe);
   if (t?.drain) clearTimeout(t.drain);
   connectionState.delete(ws);
-  // Don't destroy the PTY session — it persists for the conversation
+  // Per-conversation PTYs persist (user may reopen the same chat). The
+  // global session is fresh-per-WS — no conversation owns it, so leaving it
+  // running would just leak shells across reloads. With multiple tabs open
+  // on the no-conv view, refcount ensures we only destroy after the last
+  // tab closes; otherwise the first close would yank the PTY out from
+  // under siblings still using it.
+  if (convId === GLOBAL_SESSION_KEY) {
+    globalRefCount = Math.max(0, globalRefCount - 1);
+    if (globalRefCount === 0) {
+      ptyManager.destroySession(convId);
+    }
+  }
+}
+
+/** @internal — test-only inspection of the refcount. */
+export function _getGlobalRefCountForTest(): number {
+  return globalRefCount;
 }
