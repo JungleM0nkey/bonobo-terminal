@@ -25,11 +25,21 @@ import {
   startModelDownload,
   repoIdToSlug,
   HFFileError,
-  getBundle,
   __setModelsDirForTest,
   __setHFPresetsPathForTest,
 } from "../../services/modelPortal.js";
 import { downloadManager } from "../../services/downloadManager.js";
+
+/** Read part-array shape out of an `hf-model` group's meta. Mirrors the
+ *  internal HfPart contract in `modelPortal/download.ts`; we only assert on
+ *  `.path` here. */
+function groupParts(bundleId: string): Array<{ path: string }> {
+  const group = downloadManager.getGroup(bundleId);
+  if (!group) throw new Error(`group ${bundleId} not found`);
+  const parts = group.meta.parts as Array<{ path: string }> | undefined;
+  if (!parts) throw new Error(`group ${bundleId} has no parts in meta`);
+  return parts;
+}
 import { __setDbPathForTest } from "../../services/stores/modelPortalStore.js";
 import { MODELS_DIR } from "../../config/paths.js";
 import type { HFPreset } from "../../types/modelPortal.js";
@@ -122,6 +132,8 @@ describe("startModelDownload — namespaced path shape", () => {
     dlSpy = spyOn(downloadManager, "startDownload").mockImplementation(
       async (url: string, filename?: string) => ({
         id: `dl-${++idCounter}`,
+        groupId: null,
+        source: "easydl" as const,
         url,
         filename: filename ?? "download",
         destPath: join(tmp, "Downloads", filename ?? "download"),
@@ -130,6 +142,7 @@ describe("startModelDownload — namespaced path shape", () => {
         total: 0,
         speed: 0,
         percent: 0,
+        startedAt: Date.now(),
       }),
     );
   });
@@ -180,18 +193,17 @@ describe("startModelDownload — namespaced path shape", () => {
       filename: "Qwen3-0.6B-Q4_K_M.gguf",
     });
 
-    const bundle = getBundle(bundleId);
-    expect(bundle).toBeDefined();
-    expect(bundle!.parts).toHaveLength(1);
+    const parts = groupParts(bundleId);
+    expect(parts).toHaveLength(1);
 
     // startModelDownload uses the module-level MODELS_DIR constant directly
     // (not the _reconcileModelsOverride — that's only consulted by reconcileModels).
     // So the resulting path is under the real MODELS_DIR, namespaced by the
     // <owner>_<repo> subdir.
     const expected = join(MODELS_DIR, "Qwen_Qwen3-0.6B-GGUF", "Qwen3-0.6B-Q4_K_M.gguf");
-    expect(bundle!.parts[0].path).toBe(expected);
+    expect(parts[0].path).toBe(expected);
     // Defense in depth: must NOT be the old bare-filename layout.
-    expect(bundle!.parts[0].path).not.toBe(join(MODELS_DIR, "Qwen3-0.6B-Q4_K_M.gguf"));
+    expect(parts[0].path).not.toBe(join(MODELS_DIR, "Qwen3-0.6B-Q4_K_M.gguf"));
   });
 
   it("two repos publishing the same filename get separate namespaced paths", async () => {
@@ -202,14 +214,14 @@ describe("startModelDownload — namespaced path shape", () => {
       repoId: "bartowski/Meta-Llama-3.1-8B-Instruct-GGUF",
       filename: sharedFilename,
     });
-    const pathA = getBundle(bundleA)!.parts[0].path;
+    const pathA = groupParts(bundleA)[0].path;
 
     installFetchStub("lmstudio-community/Meta-Llama-3.1-8B-Instruct-GGUF", "b".repeat(40), sharedFilename);
     const { bundleId: bundleB } = await startModelDownload({
       repoId: "lmstudio-community/Meta-Llama-3.1-8B-Instruct-GGUF",
       filename: sharedFilename,
     });
-    const pathB = getBundle(bundleB)!.parts[0].path;
+    const pathB = groupParts(bundleB)[0].path;
 
     // The collision scenario from the roadmap: same basename, different repos.
     // The two paths MUST differ, otherwise one would clobber the other on

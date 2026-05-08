@@ -16,8 +16,10 @@ import {
   readVersionMetadata, writeVersionMetadata, summarizeNotes,
   type UpdateCheckResult, type VersionInfo, type VersionMetadata, type InstalledBuild,
 } from "./versionMetadata.js";
-import { checkDiskSpace, downloadAsset } from "./download.js";
+import { checkDiskSpace } from "./download.js";
 import { extractAndVerifyZip, findLlamaServerBinary } from "./installer.js";
+import { downloadManager } from "../../downloadManager.js";
+import type { DownloadEntry } from "../../downloadCoordinator/types.js";
 
 // Back-compat re-exports so existing consumers (and tests) can import from this
 // module. Splits inside updater/ shouldn't ripple out to routes/, tools/, etc.
@@ -300,9 +302,49 @@ export class IkLlamaUpdater extends EventEmitter {
 
     await checkDiskSpace(this.baseDir, asset.size);
 
-    const zipPath = join(this.baseDir, asset.name);
     this.emit("downloading", { asset: asset.name, size: asset.size });
-    await downloadAsset(asset.url, zipPath, asset.size, (p) => this.emit("downloading", p));
+
+    // Route through DownloadCoordinator so the asset shows up in the
+    // Downloads tab with live progress alongside everything else. The
+    // updater's download lands in the coordinator's downloadDir; we move
+    // it to baseDir before extracting so existing path conventions hold.
+    const group = downloadManager.createGroup({
+      kind: "ikllama-update",
+      meta: {
+        build: releaseInfo.build,
+        commit: releaseInfo.commit,
+        tag: releaseInfo.tag,
+        primaryFilename: asset.name,
+      },
+    });
+
+    const entry = await downloadManager.startManagedDownload({
+      url: asset.url,
+      filename: asset.name,
+      source: "ikllama-updater",
+      groupId: group.id,
+    });
+
+    // Bridge per-member progress events to the legacy "downloading" payload
+    // shape so consumers (LlamaUpdatesPanel SSE) keep working unchanged.
+    const onUpdate = (id: string, e: DownloadEntry): void => {
+      if (id !== entry.id) return;
+      this.emit("downloading", {
+        downloaded: e.downloaded,
+        total: e.total || asset.size,
+        percent: e.percent,
+      });
+    };
+    downloadManager.on("update", onUpdate);
+
+    let completedEntry: DownloadEntry;
+    try {
+      completedEntry = await downloadManager.waitForCompletion(entry.id);
+    } finally {
+      downloadManager.off("update", onUpdate);
+    }
+
+    const zipPath = completedEntry.destPath;
 
     this.emit("extracting");
     const versionDir = `b${releaseInfo.build}-${releaseInfo.commit}`;
