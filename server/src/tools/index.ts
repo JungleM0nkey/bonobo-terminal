@@ -68,3 +68,9 @@ import "./meta/execToolChain.js";
 // Sub-agent delegation: vision, research
 import "./agents/analyzeImage.js";
 import "./agents/delegateResearch.js";
+
+// Models: install pipeline + raw helpers
+import "./models/installModelForHardware.js";
+import "./models/pickOptimalQuant.js";
+import "./models/autoTunePreset.js";
+import "./models/swapActiveModel.js";

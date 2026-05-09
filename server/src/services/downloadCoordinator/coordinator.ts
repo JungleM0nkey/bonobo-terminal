@@ -144,6 +144,11 @@ export class DownloadCoordinator extends EventEmitter {
   private throttlers = new Map<string, ProgressThrottler>();
   // Extra headers for resume (need to reconstruct the transport)
   private extraHeaders = new Map<string, Record<string, string>>();
+  // Per-entry max-bytes override. The HF model install path passes
+  // Number.POSITIVE_INFINITY so multi-GB GGUFs bypass the generic 2 GB
+  // `download_file` cap. Stored separately from `extraHeaders` so the
+  // lifecycle is independent.
+  private maxBytesOverrides = new Map<string, number>();
   // Per-entry progress throttlers for externally-driven entries
   // (yt-dlp / gallery-dl). Kept separate from `throttlers` so the lifecycles
   // don't collide with managed-transport bookkeeping.
@@ -220,6 +225,10 @@ export class DownloadCoordinator extends EventEmitter {
     source?: DownloadSource;
     groupId?: string;
     meta?: Record<string, unknown>;
+    /** Override the size cap (LIMITS.maxDownloadSizeBytes). The HF model
+     *  install path passes Number.POSITIVE_INFINITY here so multi-GB GGUFs
+     *  don't trip the generic 2 GB cap meant for `download_file`. */
+    maxBytes?: number;
   }): Promise<DownloadEntry> {
     validateUrl(opts.url);
 
@@ -283,6 +292,9 @@ export class DownloadCoordinator extends EventEmitter {
     this.downloads.set(id, entry);
     if (opts.extraHeaders && Object.keys(opts.extraHeaders).length > 0) {
       this.extraHeaders.set(id, opts.extraHeaders);
+    }
+    if (opts.maxBytes !== undefined) {
+      this.maxBytesOverrides.set(id, opts.maxBytes);
     }
     this._persist();
 
@@ -358,6 +370,7 @@ export class DownloadCoordinator extends EventEmitter {
 
     this.downloads.delete(id);
     this.extraHeaders.delete(id);
+    this.maxBytesOverrides.delete(id);
     this._persist();
     this.emit("removed", id);
 
@@ -385,6 +398,7 @@ export class DownloadCoordinator extends EventEmitter {
       if (entry) this._cleanupChunks(entry.destPath);
       this.downloads.delete(id);
       this.extraHeaders.delete(id);
+      this.maxBytesOverrides.delete(id);
       this.emit("removed", id);
     }
     this._persist();
@@ -960,6 +974,7 @@ export class DownloadCoordinator extends EventEmitter {
   /** Start the EasyDL transport for a download entry. */
   private _startTransport(id: string, entry: DownloadEntry): void {
     const extraHeaders = this.extraHeaders.get(id);
+    const maxBytes = this.maxBytesOverrides.get(id);
     const throttler = new ProgressThrottler(PROGRESS_THROTTLE_MS);
     this.throttlers.set(id, throttler);
     let firstProgress = true;
@@ -970,6 +985,7 @@ export class DownloadCoordinator extends EventEmitter {
         destPath: entry.destPath,
         extraHeaders,
         factory: this.easydlFactory,
+        ...(maxBytes !== undefined ? { maxBytes } : {}),
       },
       {
         onMetadata: ({ totalBytes, savedFilePath }) => {
@@ -1098,20 +1114,24 @@ export class DownloadCoordinator extends EventEmitter {
     }
   }
 
-  /** Remove leftover chunk files (EasyDL creates .0, .1, etc.). Ported from legacy. */
+  /** Remove leftover chunk files. Matches both EasyDL 0.x format
+   *  (`filename.0`, `filename.1`, ...) and EasyDL 1.x format
+   *  (`filename.$$0`, `filename.$$1$PART`, ...). The 1.x format was
+   *  introduced after the EasyDL upgrade and the original regex
+   *  silently stopped catching it, leaking GBs of orphans. */
   private _cleanupChunks(destPath: string): void {
     try {
       // Remove the main file if it exists
       if (existsSync(destPath)) unlinkSync(destPath);
 
-      // Remove chunk files (filename.0, filename.1, ...)
+      // Remove chunk files
       const dir = resolve(destPath, "..");
       const base = destPath.split("/").pop() ?? "";
       if (!base) return;
 
       const files = readdirSync(dir);
       for (const f of files) {
-        if (f.startsWith(base + ".") && /\.\d+$/.test(f)) {
+        if (f.startsWith(base + ".") && /\.(?:\$\$\d+(?:\$PART)?|\d+)$/.test(f)) {
           try {
             unlinkSync(resolve(dir, f));
           } catch {

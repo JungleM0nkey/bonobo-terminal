@@ -15,7 +15,14 @@ function setDisabled(list: string[]) {
 
 describe("toolRouter disabled-list filter", () => {
   beforeEach(() => __resetDisabledCacheForTests());
-  afterAll(() => writeFileSync(PATH, backup));
+  afterAll(() => {
+    // Restore the on-disk backup AND drop the in-memory cache so other
+    // test files in the same `bun test` run don't observe the disabled
+    // list this suite seeded (caused stray web_crawl filter in
+    // toolRouter.test.ts when suites ran together).
+    writeFileSync(PATH, backup);
+    __resetDisabledCacheForTests();
+  });
 
   it("AC-B6: disabled web_crawl is absent from selectToolsWithMeta('crawl https://x')", () => {
     setDisabled(["web_crawl"]);

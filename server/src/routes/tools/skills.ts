@@ -33,17 +33,32 @@ skillsRoutes.get("/skills", async (c) => {
 
   const store = getSkillStore();
   const imported = await store.listImported();
-  const available = getSkillScanCache().filter(
+  const cache = getSkillScanCache();
+
+  // Decorate imported entries with hasBundledScripts/bundledFileCount looked up
+  // from the scan cache so the UI can disable the "allow bundled scripts" toggle
+  // for skills that ship no scripts. Broken skills (dir gone, not in cache)
+  // default to false — the toggle is already disabled by `broken` in that case.
+  const importedEnriched = imported.map((i) => {
+    const cached = cache.find((s) => s.id === i.id);
+    return {
+      ...i,
+      hasBundledScripts: cached?.hasBundledScripts ?? false,
+      bundledFileCount: cached?.bundledFileCount ?? 0,
+    };
+  });
+
+  const available = cache.filter(
     (s) => !imported.find((i) => i.id === s.id),
   );
   available.sort((a, b) => b.fileMtimeMs - a.fileMtimeMs);
 
   const { lastViewedAt } = await store.getScanState();
-  const newCount = getSkillScanCache().filter(
+  const newCount = cache.filter(
     (s) => s.fileMtimeMs > lastViewedAt && !imported.find((i) => i.id === s.id),
   ).length;
 
-  return c.json({ imported, available, newCount });
+  return c.json({ imported: importedEnriched, available, newCount });
 });
 
 skillsRoutes.post("/skills/import", async (c) => {
@@ -145,15 +160,26 @@ skillsRoutes.post("/skills/rescan", async (c) => {
   await rescanSources();
   const store = getSkillStore();
   const imported = await store.listImported();
-  const available = getSkillScanCache().filter(
+  const cache = getSkillScanCache();
+
+  const importedEnriched = imported.map((i) => {
+    const cached = cache.find((s) => s.id === i.id);
+    return {
+      ...i,
+      hasBundledScripts: cached?.hasBundledScripts ?? false,
+      bundledFileCount: cached?.bundledFileCount ?? 0,
+    };
+  });
+
+  const available = cache.filter(
     (s) => !imported.find((i) => i.id === s.id),
   );
   available.sort((a, b) => b.fileMtimeMs - a.fileMtimeMs);
   const { lastViewedAt } = await store.getScanState();
-  const newCount = getSkillScanCache().filter(
+  const newCount = cache.filter(
     (s) => s.fileMtimeMs > lastViewedAt && !imported.find((i) => i.id === s.id),
   ).length;
-  return c.json({ imported, available, newCount });
+  return c.json({ imported: importedEnriched, available, newCount });
 });
 
 skillsRoutes.post("/skills/mark-viewed", async (c) => {

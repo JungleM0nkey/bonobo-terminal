@@ -12,12 +12,6 @@ interface Props {
   searchOrFilterActive: boolean;
 }
 
-const ORIGIN_LABEL: Record<string, string> = {
-  "personal": "personal",
-  "bonobo-native": "native",
-  "plugin-cache": "plugin",
-};
-
 function lastUsed(ms?: number): string {
   if (!ms) return "never";
   const diff = Date.now() - ms;
@@ -46,29 +40,15 @@ export function SkillsList({ skills, selectedId, onSelect, loading, hasAnyData, 
     return <div className={classes.empty}>no matches</div>;
   }
 
-  // Group: imported vs available, render section headers between them.
-  let lastKind: UnifiedSkill["kind"] | null = null;
-
+  // Imported skills sort first, then available — no section headers.
   return (
     <Scrollbar variant="thin" className={classes.scroll}>
       <ul className={classes.list}>
-        {skills.map((s) => {
-          const showHeader = s.kind !== lastKind;
-          lastKind = s.kind;
-          return (
-            <li key={s.data.id}>
-              {showHeader && (
-                <div className={classes.sectionHeader}>
-                  <span className={classes.sectionLabel}>
-                    {s.kind === "imported" ? "imported" : "available"}
-                  </span>
-                  <span className={classes.sectionRule} />
-                </div>
-              )}
-              <Row skill={s} active={s.data.id === selectedId} onClick={() => onSelect(s.data.id)} />
-            </li>
-          );
-        })}
+        {skills.map((s) => (
+          <li key={s.data.id}>
+            <Row skill={s} active={s.data.id === selectedId} onClick={() => onSelect(s.data.id)} />
+          </li>
+        ))}
       </ul>
     </Scrollbar>
   );
@@ -84,11 +64,9 @@ function Row({ skill, active, onClick }: RowProps) {
   const isImported = skill.kind === "imported";
   const name = skill.data.name;
   const dir = skill.data.dir;
-  const origin = ORIGIN_LABEL[skill.data.origin] ?? skill.data.origin;
 
-  // Right-edge status pills — kept ONLY for conditional security/health
-  // signals (broken, pending review, allowed bundled scripts). The active
-  // state moved into the badge row below the name, so the bolt pill is gone.
+  // Right-edge status pills — conditional security/health signals only
+  // (broken, pending review, allowed bundled scripts).
   const pills: { key: string; icon: React.ReactNode; tone: "warn" | "danger"; title: string }[] = [];
 
   if (isImported) {
@@ -106,21 +84,13 @@ function Row({ skill, active, onClick }: RowProps) {
     pills.push({ key: "ships-scripts", icon: <IconScript size={11} stroke={1.6} />, tone: "warn", title: `ships ${skill.data.bundledFileCount} bundled script(s)` });
   }
 
-  // Inline badge row (replaces the dir path). Origin always shown; active /
-  // inactive shown only for imported skills (available skills have no enabled
-  // field — origin alone is enough since the section header already groups
-  // them under "available").
-  const isActive = isImported && skill.data.enabled;
-  const isInactive = isImported && !skill.data.enabled;
-
-  // Compose accessible name. Path is preserved here for screen readers even
-  // though it's no longer rendered visibly — users navigating by AT shouldn't
-  // lose that disambiguator.
+  // Compose accessible name. Path + kind/state preserved here for screen readers
+  // even though they're no longer rendered visibly.
   const statusWords = pills.map((p) => p.title).join(", ");
-  const stateWord = isImported ? (isActive ? "active" : "inactive") : "available";
+  const stateWord = isImported ? (skill.data.enabled ? "active" : "inactive") : "available";
   const ariaLabel = statusWords
-    ? `${name}, ${stateWord}, ${origin} — ${statusWords}. ${dir}`
-    : `${name}, ${stateWord}, ${origin}. ${dir}`;
+    ? `${name}, ${stateWord} — ${statusWords}. ${dir}`
+    : `${name}, ${stateWord}. ${dir}`;
 
   return (
     <button
@@ -137,11 +107,6 @@ function Row({ skill, active, onClick }: RowProps) {
       <div className={classes.rowMain}>
         <div className={classes.rowTopline}>
           <span className={classes.name}>{name}</span>
-        </div>
-        <div className={classes.rowBadges}>
-          <span className={classes.rowBadge} data-tone={`origin-${skill.data.origin}`}>{origin}</span>
-          {isActive && <span className={classes.rowBadge} data-tone="active">active</span>}
-          {isInactive && <span className={classes.rowBadge} data-tone="inactive">inactive</span>}
         </div>
       </div>
       <div className={classes.pills}>

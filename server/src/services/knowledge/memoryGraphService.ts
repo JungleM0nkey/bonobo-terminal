@@ -16,7 +16,7 @@ import {
   buildGroups,
   estimateMessagesTokens,
   type MessageGroup,
-} from "../chat/contextManager.js";
+} from "../chat/context/index.js";
 import { memoryService } from "./memoryService.js";
 import type { ChatMessage } from "../../types/index.js";
 

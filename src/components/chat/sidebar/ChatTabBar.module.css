@@ -1,0 +1,399 @@
+.bar {
+  display: flex;
+  align-items: stretch;
+  border-bottom: 2px solid var(--bonobo-color-border);
+  flex-shrink: 0;
+  background: var(--bonobo-color-body);
+  min-height: 35px;
+}
+
+.tabs {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  /* Horizontal scroll for many-tab overflow; scrollbar hidden via
+     `bonobo-scrollbar-hidden` utility class on the element.
+     Note: setting overflow-x: auto coerces overflow-y to auto too (spec rule
+     when one axis is non-visible). Context menus and tear-off ghosts are
+     rendered via createPortal to document.body, so they are unaffected. */
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+/* ── Tab wrapper (positions context menu + drop indicator) ── */
+
+.tabWrapper {
+  position: relative;
+  flex-shrink: 0;
+  /* display: flex so the inner .tab stretches to the bar's full height;
+     otherwise the tab sits at its intrinsic ~31px inside a 35px bar and
+     the active blue underline floats 4px above the bar's bottom border. */
+  display: flex;
+}
+
+/* Hairline separator between adjacent tabs (only when not showing drop indicator) */
+.tabWrapper + .tabWrapper:not([data-drop-left]):not([data-drop-right])::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 100%;
+  background: var(--bonobo-color-border);
+  z-index: 1;
+}
+
+/* ── Individual tab ──────────────────────────────────────────── */
+
+.tab {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 10px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -2px;
+  background: light-dark(
+    color-mix(in srgb, black 3%, transparent),
+    color-mix(in srgb, white 2%, transparent)
+  );
+  cursor: pointer;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: light-dark(
+    var(--bonobo-color-dark-5),
+    var(--bonobo-color-dark-3)
+  );
+  transition: color 40ms ease, border-color 40ms ease, background 40ms ease;
+  flex-shrink: 0;
+  max-width: 180px;
+
+  &:hover {
+    color: var(--bonobo-color-text);
+    background: light-dark(
+      var(--bonobo-color-dark-1),
+      color-mix(in srgb, white 4%, transparent)
+    );
+  }
+
+  &[data-active] {
+    color: var(--bonobo-color-text);
+    background: none;
+    border-bottom-color: var(--bonobo-color-blue-6);
+  }
+
+  &:hover .tabClose,
+  &[data-active] .tabClose {
+    opacity: 1;
+  }
+}
+
+/* ── Drag-reorder visual feedback ─────────────────────────── */
+
+/* Tab being dragged: reduce opacity */
+.tab[data-dragging] {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+/* Drop indicator: 2px colored bar on the side of the target tab */
+.tabWrapper[data-drop-left]::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: 0;
+  width: 2px;
+  height: 100%;
+  background: var(--bonobo-color-blue-6);
+  z-index: 2;
+  border-radius: 0;
+}
+
+.tabWrapper[data-drop-right]::after {
+  content: "";
+  position: absolute;
+  right: -1px;
+  top: 0;
+  width: 2px;
+  height: 100%;
+  background: var(--bonobo-color-blue-6);
+  z-index: 2;
+  border-radius: 0;
+}
+
+/* ── Dock-back ghost tab (floating window dragged over tab bar) ─── */
+
+.ghostTab {
+  display: flex;
+  align-items: center;
+  padding: 7px 10px;
+  border: 1px dashed var(--bonobo-color-blue-6);
+  border-bottom: 2px solid var(--bonobo-color-blue-6);
+  margin-bottom: -2px;
+  background: light-dark(
+    color-mix(in srgb, var(--bonobo-color-blue-5) 10%, transparent),
+    color-mix(in srgb, var(--bonobo-color-blue-5) 14%, transparent)
+  );
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--bonobo-color-blue-6);
+  white-space: nowrap;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  flex-shrink: 0;
+  animation: ghostPulse 700ms ease-in-out infinite alternate;
+}
+
+@keyframes ghostPulse {
+  from { opacity: 0.55; }
+  to   { opacity: 1; }
+}
+
+/* Tab bar glow when a floating window is hovering over it */
+.tabs[data-dock-over] {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bonobo-color-blue-6) 50%, transparent);
+}
+
+/* Ghost tab that follows the pointer during tear-off */
+.tabDragGhost {
+  position: fixed;
+  z-index: 500;
+  padding: 5px 12px;
+  background: light-dark(
+    var(--bonobo-color-dark-1),
+    var(--bonobo-color-dark-6)
+  );
+  border: 1px solid var(--bonobo-color-blue-6);
+  border-radius: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--bonobo-color-text);
+  white-space: nowrap;
+  box-shadow: 0 4px 12px color-mix(in srgb, black 30%, transparent);
+  pointer-events: none;
+  opacity: 0.9;
+}
+
+/* When context menu is open, keep tab visually highlighted */
+.tabWrapper[data-menu-open] .tab {
+  color: var(--bonobo-color-text);
+  background: light-dark(
+    var(--bonobo-color-dark-1),
+    color-mix(in srgb, white 4%, transparent)
+  );
+}
+
+.tabTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── Close button ────────────────────────────────────────────── */
+
+.tabClose {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 2px;
+  opacity: 0;
+  color: var(--bonobo-color-dimmed);
+  transition: opacity 40ms ease, background 40ms ease, color 40ms ease;
+  flex-shrink: 0;
+
+  &:hover {
+    background: light-dark(
+      var(--bonobo-color-dark-3),
+      color-mix(in srgb, white 10%, transparent)
+    );
+    color: var(--bonobo-color-red-6);
+  }
+}
+
+/* ── Inline rename input ────────────────────────────────────── */
+
+.renameInput {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--bonobo-color-text);
+  background: light-dark(
+    white,
+    color-mix(in srgb, white 6%, transparent)
+  );
+  border: 1px solid var(--bonobo-color-blue-6);
+  border-radius: 0;
+  padding: 0 4px;
+  outline: none;
+  width: 100%;
+  min-width: 40px;
+  max-width: 160px;
+}
+
+/* ── Streaming dot ───────────────────────────────────────────── */
+
+.tabIcon {
+  flex-shrink: 0;
+  color: var(--bonobo-color-dimmed);
+}
+
+.tab[data-active] .tabIcon {
+  color: var(--bonobo-color-text);
+}
+
+.streamDot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--bonobo-color-cyan-5);
+  animation: streamPulse 1.5s ease-in-out infinite;
+  flex-shrink: 0;
+}
+
+@keyframes streamPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+/* ── New chat button ─────────────────────────────────────────── */
+
+.newBtn {
+  flex-shrink: 0;
+  align-self: center;
+  margin: 0 6px;
+
+  &:disabled {
+    background: transparent;
+  }
+}
+
+/* ── Attached context menu ───────────────────────────────────── */
+
+.contextMenu {
+  position: fixed;
+  z-index: 300;
+  min-width: 160px;
+  padding: 4px 0;
+  background: light-dark(
+    var(--bonobo-color-dark-1),
+    var(--bonobo-color-dark-6)
+  );
+  border: var(--border-default);
+  border-radius: 0;
+  box-shadow: 0 4px 12px color-mix(in srgb, black 15%, transparent);
+  animation: menuSlideIn 120ms ease-out;
+}
+
+@keyframes menuSlideIn {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.menuItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 12px;
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: inherit;
+  text-align: left;
+  transition: background 40ms ease;
+  position: relative;
+  overflow: hidden;
+
+  &:hover {
+    background: light-dark(
+      var(--bonobo-color-dark-2),
+      color-mix(in srgb, white 6%, transparent)
+    );
+  }
+
+  &:active {
+    background: light-dark(
+      var(--bonobo-color-dark-3),
+      color-mix(in srgb, white 10%, transparent)
+    );
+  }
+}
+
+/* Flash feedback on action click */
+@keyframes actionFlash {
+  0% { background: light-dark(var(--bonobo-color-blue-1), color-mix(in srgb, var(--bonobo-color-blue-5) 15%, transparent)); }
+  100% { background: transparent; }
+}
+
+.menuItem[data-flash] {
+  animation: actionFlash 300ms ease-out;
+}
+
+/* Keep submenu-trigger highlighted while submenu is open */
+.menuItem[data-submenu] {
+  justify-content: flex-start;
+}
+
+.menuDivider {
+  height: 1px;
+  margin: 4px 8px;
+  background: var(--bonobo-color-border);
+}
+
+.modalBody {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.modalWarning {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--bonobo-color-dimmed);
+  line-height: 1.6;
+}
+
+.modalList {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  border: var(--border-default);
+  background: var(--bonobo-color-border);
+  max-height: 200px;
+}
+
+.modalListRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  background: light-dark(
+    white,
+    var(--bonobo-color-dark-7)
+  );
+}
+
+.modalListTitle {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--bonobo-color-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.modalListMeta {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--bonobo-color-dimmed);
+  flex-shrink: 0;
+}
+

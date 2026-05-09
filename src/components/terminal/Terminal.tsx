@@ -1,8 +1,9 @@
-import { useCallback, useState, useEffect } from "react";
-import "@xterm/xterm/css/xterm.css";
-import { useTerminal } from "../../hooks/useTerminal";
+import { useCallback, useMemo, useState, useEffect } from "react";
+import type { SearchAddon } from "@xterm/addon-search";
+import { useTerminalHeadless } from "../../hooks/useTerminalHeadless";
 import { TerminalSearch } from "./TerminalSearch";
 import { DistroWatermark } from "./DistroWatermark";
+import { BlockOverlayLayer } from "./BlockOverlayLayer";
 import type { DistroId } from "./distroIcons";
 import classes from "./Terminal.module.css";
 
@@ -12,7 +13,16 @@ interface TerminalProps {
 }
 
 export function TerminalView({ conversationId, distro = "unknown" }: TerminalProps) {
-  const { attach, detectedDistro, searchAddonRef } = useTerminal({ conversationId });
+  const {
+    attach,
+    detectedDistro,
+    searchRef,
+    blockOverlayRef,
+    terminalRef,
+    viewportY,
+    cellMetrics,
+    hostElement,
+  } = useTerminalHeadless({ conversationId });
   const [searchOpen, setSearchOpen] = useState(false);
 
   // Ctrl+Shift+F to toggle terminal search
@@ -37,15 +47,42 @@ export function TerminalView({ conversationId, distro = "unknown" }: TerminalPro
   // WS-detected distro takes priority over prop
   const activeDistro = detectedDistro ?? distro;
 
+  // Our TerminalSearch class structurally implements findNext/findPrevious
+  // matching SearchAddon's API; cast for the @bonobo/ui component contract.
+  // Memoize so React.memo on TerminalSearch can bail out when the ref
+  // identity hasn't changed (the ref object is mutable, .current shifts only
+  // when the conversation switches).
+  const searchAdapter = useMemo(
+    () => searchRef.current as unknown as SearchAddon | null,
+    [searchRef.current],
+  );
+
+  const term = terminalRef.current;
+  const overlay = blockOverlayRef.current;
+  const showBlockLayer =
+    term !== null &&
+    overlay !== null &&
+    cellMetrics.cellHeight > 0 &&
+    hostElement !== null;
+
   return (
     <div className={classes.wrapper}>
       <TerminalSearch
-        searchAddon={searchAddonRef.current}
+        searchAddon={searchAdapter}
         visible={searchOpen}
         onClose={() => setSearchOpen(false)}
       />
       <DistroWatermark distro={activeDistro} />
       <div ref={containerRef} className={classes.root} />
+      {showBlockLayer && (
+        <BlockOverlayLayer
+          term={term}
+          overlay={overlay}
+          metrics={cellMetrics}
+          viewportY={viewportY}
+          hostElement={hostElement}
+        />
+      )}
     </div>
   );
 }

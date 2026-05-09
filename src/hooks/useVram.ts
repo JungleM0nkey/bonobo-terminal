@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { fetchJson } from "../services/api";
+import { fetchJsonValidated } from "../services/api";
 import { VRAM_POLL_MS } from "../config/timing";
+import { ResourceStatsSchema } from "@bonobo/shared-schemas";
 
 export type { ResourceStats } from "@bonobo/ui";
 import type { ResourceStats } from "@bonobo/ui";
@@ -16,7 +17,7 @@ let intervalId: ReturnType<typeof setInterval> | null = null;
 let lastStats: ResourceStats | null = null;
 
 function poll() {
-  fetchJson<ResourceStats>("/api/system/vram")
+  fetchJsonValidated("/api/system/vram", ResourceStatsSchema)
     .then((data) => {
       if (data?.usedMB != null && data?.totalMB != null) {
         lastStats = {

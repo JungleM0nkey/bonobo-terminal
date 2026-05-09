@@ -13,6 +13,7 @@
 import type { ToolSelectionMeta } from "../tools/toolRouter.js";
 import { getErrorMessage } from "../../utils/errorMessage.js";
 import { createLogger } from "../../utils/logger.js";
+import { emitChatEvent } from "./sseEmitter.js";
 import { llamaManager } from "../llama/index.js";
 import type { ModelPreset } from "../../config/modelPresets.js";
 import type { ChatMessage, ToolDefinition } from "../../types/index.js";
@@ -25,8 +26,8 @@ import { RoundStateStore } from "./roundExecutor.js";
 import {
   MAX_ROUNDS,
   SYSTEM_PROMPT_HEAD_LIMIT,
-} from "./orchestratorConstants.js";
-import { RetryBudget } from "./retryBudget.js";
+} from "./shared/orchestratorConstants.js";
+import { RetryBudget } from "./shared/retryBudget.js";
 import { runRoundLoop } from "./roundLoop.js";
 
 const log = createLogger("orchestrator");
@@ -190,12 +191,10 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
   };
 
   // Notify frontend which tools are active for this request
-  await writeSSE(
-    JSON.stringify({
-      type: "tools",
-      names: tools.map((t) => t.name),
-    }),
-  );
+  await emitChatEvent(writeSSE, {
+    type: "tools",
+    names: tools.map((t) => t.name),
+  });
   if (roundState.isStreamClosed()) return;
 
   // Track whether we've started emitting the terminal frame (`finalizeStream`
@@ -265,7 +264,7 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
       log.error(`${logTag} Cannot deliver error to client -- stream already closed`, conversationId);
     } else {
       try {
-        await writeSSE(JSON.stringify({ type: "error", error: msg }));
+        await emitChatEvent(writeSSE, { type: "error", error: msg });
         await writeSSE("[DONE]");
       } catch { /* stream already closed */ }
     }

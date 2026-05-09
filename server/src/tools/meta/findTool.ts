@@ -16,6 +16,7 @@ import {
   MCP_TOOLS,
   RUN_CODE_TOOLS,
   META_TOOLS,
+  MODEL_INSTALL_TOOLS,
 } from "../../config/toolDefinitions.js";
 import { TOOL_TRIGGERS, DISCOVERABLE_TOOL_NAMES } from "../../services/tools/toolRouter.js";
 import type { ToolDefinition } from "../../types/index.js";
@@ -44,6 +45,7 @@ function buildCatalog(): ToolEntry[] {
     { name: "MCP Management", tools: MCP_TOOLS },
     { name: "Sandbox", tools: RUN_CODE_TOOLS },
     { name: "Meta", tools: META_TOOLS },
+    { name: "Model Install", tools: MODEL_INSTALL_TOOLS },
   ];
 
   const entries: ToolEntry[] = [];

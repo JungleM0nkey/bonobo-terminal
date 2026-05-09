@@ -11,6 +11,8 @@ import type {
 import { useModelsStore } from "../../../stores/modelsStore.js";
 import { useClickableCard } from "../hooks/useClickableCard.js";
 import { AuthorAvatar } from "./AuthorAvatar.js";
+import { CapabilityTags } from "./CapabilityTags.js";
+import { capabilityTagsFor } from "./modelCapabilities.js";
 import classes from "./ModelResultCard.module.css";
 
 interface Props {
@@ -34,6 +36,7 @@ export function ModelResultCard({ result, installed, updates }: Props) {
   const anyInstalled = installed.some((i) => i.repoId === result.id);
   const hasUpdate = updates.some((u) => u.repoId === result.id && u.hasUpdate);
   const isGated = result.gated !== false;
+  const capabilityTags = capabilityTagsFor(result);
 
   // HF's search API returns `author: ""` for most results — the canonical
   // owner name lives in the `id` ("owner/repo"). Fall back to id-split so
@@ -81,6 +84,11 @@ export function ModelResultCard({ result, installed, updates }: Props) {
         </PresetCard.Header>
 
         <PresetCard.Description>{descriptionText}</PresetCard.Description>
+        {capabilityTags.length > 0 && (
+          <PresetCard.Tags>
+            <CapabilityTags tags={capabilityTags} />
+          </PresetCard.Tags>
+        )}
       </PresetCard.Card>
     </div>
   );

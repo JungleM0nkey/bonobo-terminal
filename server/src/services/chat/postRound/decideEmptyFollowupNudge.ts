@@ -1,5 +1,5 @@
 import { createLogger } from "../../../utils/logger.js";
-import { FOLLOWUP_SYNTHESIS_NUDGE } from "../orchestratorMessages.js";
+import { FOLLOWUP_SYNTHESIS_NUDGE } from "../shared/orchestratorMessages.js";
 import type { PostRoundContext, PostRoundDecision } from "./types.js";
 
 const log = createLogger("orchestrator");

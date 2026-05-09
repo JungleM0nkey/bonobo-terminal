@@ -17,7 +17,7 @@
 import {
   summarizeLocal350M,
   isLocalSummarizerReady,
-} from "./localSummarizerService.js";
+} from "./summarizer/index.js";
 import { stripThinkingBlock } from "../utils/stripThinking.js";
 import { createLogger } from "../utils/logger.js";
 

@@ -44,6 +44,10 @@ mock.module("../../../services/llama/process/llamaManager.js", () => ({
     get autoRestartPending() { return mockAutoRestartPending; },
     supportsNativeTools: async () => mockSupportsNativeTools,
     markChunkReceived: () => {},
+    // localFallback path calls getActivePreset() → llamaManager.getConfig().
+    // Return an empty config so getActivePreset() yields null without throwing.
+    getConfig: () => ({ activePresetId: null }),
+    getPresets: () => [],
   },
 }));
 
@@ -58,11 +62,12 @@ mock.module("../../../services/systemPrompt.js", () => ({
   buildSystemPrompt: () => "mock system prompt",
 }));
 
-// Mock the CLI tool layer (used by local fallback)
-mock.module("../../../services/tools/cliToolLayer.js", () => ({
+// CLI tool layer (used by local fallback) is now injected via deps to avoid
+// Bun's process-global mock.module() pollution into other test files.
+const mockCliToolDeps = {
   getCliToolContext: () => "",
   shouldInjectCliContext: () => false,
-}));
+};
 
 // Mock orchestrationPrep utilities
 let mockWaitForModelReady = true;
@@ -158,7 +163,7 @@ describe("getStreamConfig", () => {
   it("returns remote timeouts when remote config is present", () => {
     const remote = { baseUrl: "https://api.example.com", authHeader: "Bearer x", modelId: "m" };
     const cfg = getStreamConfig(remote, false);
-    expect(cfg.stallTimeoutMs).toBe(120_000);
+    expect(cfg.stallTimeoutMs).toBe(180_000);
     expect(cfg.roundTimeoutMs).toBe(300_000);
   });
 
@@ -212,6 +217,7 @@ describe("attemptLLMRequest", () => {
       fn,
       "[test]",
       "conv-1",
+      mockCliToolDeps,
     );
 
     expect(result.ok).toBe(true);
@@ -227,7 +233,7 @@ describe("attemptLLMRequest", () => {
 
     const { fn } = makeWriteSSE();
     await expect(
-      attemptLLMRequest(makeParams(), makeFallbackCtx(), fn, "[test]", "conv-1"),
+      attemptLLMRequest(makeParams(), makeFallbackCtx(), fn, "[test]", "conv-1", mockCliToolDeps),
     ).rejects.toThrow("Model is error: Process exited with code 134");
   });
 
@@ -240,7 +246,7 @@ describe("attemptLLMRequest", () => {
     const params = makeParams({
       remoteConfig: { baseUrl: "https://api.example.com", authHeader: "Bearer x", modelId: "remote-model" },
     });
-    const result = await attemptLLMRequest(params, makeFallbackCtx(), fn, "[test]", "conv-1");
+    const result = await attemptLLMRequest(params, makeFallbackCtx(), fn, "[test]", "conv-1", mockCliToolDeps);
     expect(result.ok).toBe(true);
   });
 
@@ -260,7 +266,7 @@ describe("attemptLLMRequest", () => {
     const params = makeParams({
       remoteConfig: { baseUrl: "https://api.example.com", authHeader: "Bearer x", modelId: "remote-model" },
     });
-    const result = await attemptLLMRequest(params, makeFallbackCtx(), fn, "[test]", "conv-1");
+    const result = await attemptLLMRequest(params, makeFallbackCtx(), fn, "[test]", "conv-1", mockCliToolDeps);
 
     expect(result.ok).toBe(true);
     if (result.ok) {
@@ -288,7 +294,7 @@ describe("attemptLLMRequest", () => {
     const params = makeParams({
       remoteConfig: { baseUrl: "https://api.example.com", authHeader: "Bearer x", modelId: "remote-model" },
     });
-    const result = await attemptLLMRequest(params, makeFallbackCtx(), fn, "[test]", "conv-1");
+    const result = await attemptLLMRequest(params, makeFallbackCtx(), fn, "[test]", "conv-1", mockCliToolDeps);
 
     expect(result.ok).toBe(true);
     const fallbackEvent = calls.find((c) => c.includes('"type":"fallback"'));
@@ -306,7 +312,7 @@ describe("attemptLLMRequest", () => {
     const params = makeParams({
       remoteConfig: { baseUrl: "https://api.example.com", authHeader: "Bearer x", modelId: "remote-model" },
     });
-    const result = await attemptLLMRequest(params, makeFallbackCtx(), fn, "[test]", "conv-1");
+    const result = await attemptLLMRequest(params, makeFallbackCtx(), fn, "[test]", "conv-1", mockCliToolDeps);
 
     // Should report the rate limit error directly (no local fallback available)
     expect(result.ok).toBe(false);
@@ -326,7 +332,7 @@ describe("attemptLLMRequest", () => {
     const params = makeParams({
       remoteConfig: { baseUrl: "https://api.example.com", authHeader: "Bearer bad", modelId: "remote-model" },
     });
-    const result = await attemptLLMRequest(params, makeFallbackCtx(), fn, "[test]", "conv-1");
+    const result = await attemptLLMRequest(params, makeFallbackCtx(), fn, "[test]", "conv-1", mockCliToolDeps);
 
     expect(result.ok).toBe(false);
     const authEvent = calls.find((c) => c.includes('"type":"auth_error"'));
@@ -344,7 +350,7 @@ describe("attemptLLMRequest", () => {
     const params = makeParams({
       remoteConfig: { baseUrl: "https://api.example.com", authHeader: "Bearer bad", modelId: "remote-model" },
     });
-    const result = await attemptLLMRequest(params, makeFallbackCtx(), fn, "[test]", "conv-1");
+    const result = await attemptLLMRequest(params, makeFallbackCtx(), fn, "[test]", "conv-1", mockCliToolDeps);
 
     expect(result.ok).toBe(false);
     const authEvent = calls.find((c) => c.includes('"type":"auth_error"'));
@@ -372,6 +378,7 @@ describe("attemptLLMRequest", () => {
       fn,
       "[test]",
       "conv-1",
+      mockCliToolDeps,
     );
 
     expect(result.ok).toBe(true);
@@ -397,6 +404,7 @@ describe("attemptLLMRequest", () => {
       fn,
       "[test]",
       "conv-1",
+      mockCliToolDeps,
     );
 
     expect(result.ok).toBe(false);
@@ -419,6 +427,7 @@ describe("attemptLLMRequest", () => {
       fn,
       "[test]",
       "conv-1",
+      mockCliToolDeps,
     );
 
     expect(result.ok).toBe(false);
@@ -440,6 +449,7 @@ describe("attemptLLMRequest", () => {
       fn,
       "[test]",
       "conv-1",
+      mockCliToolDeps,
     );
 
     expect(result.ok).toBe(false);

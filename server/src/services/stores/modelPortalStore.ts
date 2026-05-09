@@ -23,32 +23,103 @@ export function __setDbPathForTest(path: string): void {
 const store = createSqliteStore(
   () => overridePath ?? join(USER_DATA_DIR, "model-portal.db"),
   {
-    currentVersion: 1,
-    migrate(db: Database, _fromVersion: number) {
-      db.run(`
-        CREATE TABLE IF NOT EXISTS installed_models (
-          repo_id          TEXT NOT NULL,
-          filename         TEXT NOT NULL,
-          commit_sha       TEXT NOT NULL,
-          blob_sha256      TEXT NOT NULL,
-          size_bytes       INTEGER NOT NULL,
-          model_path       TEXT NOT NULL,
-          mmproj_path      TEXT,
-          split_parts      TEXT,
-          gguf_metadata    TEXT NOT NULL,
-          preset_id        TEXT NOT NULL,
-          installed_at     INTEGER NOT NULL,
-          last_checked_at  INTEGER,
-          PRIMARY KEY (repo_id, filename)
-        )
-      `);
-      db.run(
-        `CREATE INDEX IF NOT EXISTS idx_installed_models_last_checked
-         ON installed_models(last_checked_at)`,
-      );
+    currentVersion: 2,
+    migrate(db: Database, fromVersion: number) {
+      // ─── v1: installed_models ──────────────────────────────────────
+      if (fromVersion < 1) {
+        db.run(`
+          CREATE TABLE IF NOT EXISTS installed_models (
+            repo_id          TEXT NOT NULL,
+            filename         TEXT NOT NULL,
+            commit_sha       TEXT NOT NULL,
+            blob_sha256      TEXT NOT NULL,
+            size_bytes       INTEGER NOT NULL,
+            model_path       TEXT NOT NULL,
+            mmproj_path      TEXT,
+            split_parts      TEXT,
+            gguf_metadata    TEXT NOT NULL,
+            preset_id        TEXT NOT NULL,
+            installed_at     INTEGER NOT NULL,
+            last_checked_at  INTEGER,
+            PRIMARY KEY (repo_id, filename)
+          )
+        `);
+        db.run(
+          `CREATE INDEX IF NOT EXISTS idx_installed_models_last_checked
+           ON installed_models(last_checked_at)`,
+        );
+      }
+
+      // ─── v2: remote_providers + remote_models ──────────────────────
+      // Owned by remoteModelsStore.ts but co-located here because both
+      // stores share the same model-portal.db file (single PRAGMA
+      // user_version). Adding tables to a separate store on the same
+      // file would race the migration on first open.
+      if (fromVersion < 2) {
+        db.run(`
+          CREATE TABLE IF NOT EXISTS remote_providers (
+            provider_id        TEXT PRIMARY KEY,
+            display_name       TEXT NOT NULL,
+            base_url           TEXT NOT NULL,
+            catalog_url        TEXT,
+            api_key_env        TEXT NOT NULL,
+            strategy           TEXT NOT NULL,
+            last_fetched_at    INTEGER,
+            last_fetch_error   TEXT
+          )
+        `);
+        db.run(`
+          CREATE TABLE IF NOT EXISTS remote_models (
+            provider_id                 TEXT NOT NULL,
+            model_id                    TEXT NOT NULL,
+            display_label               TEXT NOT NULL,
+            description                 TEXT,
+            context_length              INTEGER,
+            max_output_tokens           INTEGER,
+            supports_vision             INTEGER NOT NULL DEFAULT 0,
+            supports_tools              INTEGER NOT NULL DEFAULT 1,
+            supports_thinking           INTEGER NOT NULL DEFAULT 0,
+            pricing_input_per_million   REAL,
+            pricing_output_per_million  REAL,
+            tier                        TEXT,
+            deprecated                  INTEGER NOT NULL DEFAULT 0,
+            replaced_by                 TEXT,
+            capability_source           TEXT NOT NULL,
+            raw_metadata                TEXT NOT NULL,
+            enabled                     INTEGER NOT NULL DEFAULT 0,
+            preset_id                   TEXT,
+            enabled_at                  INTEGER,
+            first_seen_at               INTEGER NOT NULL,
+            last_seen_at                INTEGER NOT NULL,
+            PRIMARY KEY (provider_id, model_id),
+            FOREIGN KEY (provider_id) REFERENCES remote_providers(provider_id)
+              ON DELETE CASCADE
+          )
+        `);
+        db.run(
+          `CREATE INDEX IF NOT EXISTS idx_remote_models_enabled
+           ON remote_models(enabled) WHERE enabled = 1`,
+        );
+      }
+    },
+    // Cascade deletes (remote_models.provider_id → remote_providers) require
+    // foreign_keys=ON; SQLite defaults to off. Set on every connection.
+    onReady(db: Database) {
+      db.run("PRAGMA foreign_keys=ON");
     },
   },
 );
+
+/**
+ * Shared SQLite handle for `model-portal.db`.
+ *
+ * Exposed so sibling stores (e.g. `remoteModelsStore.ts`) can perform CRUD
+ * against the same file without opening a second `createSqliteStore`. The
+ * underlying singleton is owned exclusively by this module — sibling stores
+ * MUST NOT call `db.close()` directly; instead use `closeModelPortalStore`
+ * (or the test-only `__setDbPathForTest`).
+ */
+export const getModelPortalDb = store.getDb;
 
 const { getDb } = store;
 export const closeModelPortalStore = store.close;

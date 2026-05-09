@@ -2,7 +2,7 @@
  * Unit tests for model presets — verifies preset lookup, CLI arg generation,
  * INI generation for router mode, and router mode args.
  */
-import { describe, it, expect } from "bun:test";
+import { describe, it, expect, beforeAll, afterAll } from "bun:test";
 import {
   MODEL_PRESETS,
   ALL_PRESETS,
@@ -12,7 +12,18 @@ import {
   presetToArgs,
   generateRouterPresetIni,
   routerModeArgs,
+  getAllPresetsIncludingHF,
 } from "../../config/modelPresets.js";
+
+// FORCE_XML_TOOLS is a developer escape hatch that swaps native tool calling
+// for XML injection + custom chat template. Local `.env` files may set it,
+// which would mask the default-path behavior these tests assert. Pin it OFF.
+const PREV_FORCE_XML = process.env.FORCE_XML_TOOLS;
+beforeAll(() => { delete process.env.FORCE_XML_TOOLS; });
+afterAll(() => {
+  if (PREV_FORCE_XML === undefined) delete process.env.FORCE_XML_TOOLS;
+  else process.env.FORCE_XML_TOOLS = PREV_FORCE_XML;
+});
 
 describe("MODEL_PRESETS", () => {
   it("has at least 3 presets", () => {
@@ -281,26 +292,34 @@ describe("routerModeArgs", () => {
 // ---------------------------------------------------------------------------
 
 describe("ALL_PRESETS", () => {
-  it("includes both local and remote presets", () => {
+  it("contains only local presets (remotes now live in remote_models SQLite store)", () => {
     const local = ALL_PRESETS.filter((p) => !p.remote);
     const remote = ALL_PRESETS.filter((p) => p.remote);
     expect(local.length).toBeGreaterThanOrEqual(3);
+    expect(remote.length).toBe(0);
+    expect(ALL_PRESETS.length).toBe(local.length);
+  });
+
+  it("getAllPresetsIncludingHF surfaces remote presets via the bridge", () => {
+    const all = getAllPresetsIncludingHF();
+    const remote = all.filter((p) => p.remote);
+    // Bridge depends on the seeded SQLite store — at least one curated remote should resolve.
     expect(remote.length).toBeGreaterThanOrEqual(1);
-    expect(ALL_PRESETS.length).toBe(local.length + remote.length);
   });
 });
 
-describe("findPreset (remote)", () => {
+describe("findPreset (remote, via remote_models bridge)", () => {
   it("finds a Synthetic preset by ID", () => {
     const preset = findPreset("synthetic-qwen3.5-397b");
     expect(preset).toBeDefined();
     expect(preset!.remote).toBe(true);
-    expect(preset!.baseUrl).toBe("https://api.synthetic.new/v1");
-    expect(preset!.remoteModelId).toBe("hf:Qwen/Qwen3.5-397B-A17B");
+    // baseUrl + remoteModelId now come from the seeded provider row + SQLite store.
+    expect(preset!.baseUrl).toContain("synthetic.new");
+    expect(preset!.remoteModelId).toBe("Qwen/Qwen3.5-397B-A17B");
   });
 
   it("all remote presets have required fields", () => {
-    const remote = ALL_PRESETS.filter((p) => p.remote);
+    const remote = getAllPresetsIncludingHF().filter((p) => p.remote);
     for (const p of remote) {
       expect(p.baseUrl).toBeTruthy();
       expect(p.apiKeyEnv).toBeTruthy();
@@ -391,24 +410,20 @@ describe("vision / mmproj", () => {
   });
 
   it("remote presets do not have mmproj (vision handled by provider)", () => {
-    const remote = ALL_PRESETS.filter((p) => p.remote);
+    const remote = getAllPresetsIncludingHF().filter((p) => p.remote);
     for (const p of remote) {
       expect(p.mmproj).toBeUndefined();
     }
   });
 
-  it("remote vision presets have vision: true", () => {
-    const qwen397b = findPreset("synthetic-qwen3.5-397b")!;
-    expect(qwen397b.vision).toBe(true);
-    const kimi = findPreset("synthetic-kimi-k2.5")!;
-    expect(kimi.vision).toBe(true);
-  });
-
-  it("text-only remote presets do not have vision set", () => {
-    const textOnly = ["synthetic-deepseek-v3.2", "synthetic-glm-5.1", "synthetic-nemotron-3-super"];
-    for (const id of textOnly) {
-      const p = findPreset(id)!;
-      expect(p.vision).toBeUndefined();
+  it("remote presets carry a boolean vision flag from the bridge (capabilities.supportsVision)", () => {
+    // Bridge fills `vision` from `capabilities.supportsVision`, which is a
+    // boolean (not undefined) — so all remote presets have a defined value.
+    // The actual vision capability is owned by the SQLite store now.
+    const remote = getAllPresetsIncludingHF().filter((p) => p.remote);
+    expect(remote.length).toBeGreaterThanOrEqual(1);
+    for (const p of remote) {
+      expect(typeof p.vision).toBe("boolean");
     }
   });
 });
@@ -529,7 +544,7 @@ describe("preset sampling parameters", () => {
   });
 
   it("remote presets do not have sampling params set", () => {
-    const remote = ALL_PRESETS.filter((p) => p.remote);
+    const remote = getAllPresetsIncludingHF().filter((p) => p.remote);
     for (const p of remote) {
       expect(p.temperature).toBeUndefined();
       expect(p.topK).toBeUndefined();

@@ -8,6 +8,15 @@ Runtime-specific guidance for working in this repo. See `CLAUDE.md` for full arc
 - **ESM throughout.** All imports must use `.js` extensions (e.g., `import { foo } from "./bar.js"` even though the file is `bar.ts`).
 - **No linter or formatter configured.** No ESLint, Prettier, or similar — don't introduce one without asking.
 
+## Docs Lifecycle
+
+- Active plans/specs/roadmaps live in `docs/roadmaps/`.
+- **When a roadmap is finished — all phases shipped, all checklist items resolved, or status reads "Complete" — `git mv` it to `docs/archive/`.** Don't delete it; the historical record matters.
+- Reference docs (operator/dev guides) live in `docs/reference/` and stay there as long as the subject is current. Outdated reference docs go to `docs/archive/`.
+- Research notes (`docs/research/`) are append-only — they capture point-in-time investigation. Don't archive them; supersede with a new note that links back.
+- Update cross-references in `CLAUDE.md`, `README.md`, `CHANGELOG.md`, and any sibling docs when you move a file.
+- `docs/roadmaps/` and `docs/research/` are gitignored (working content); `docs/archive/`, `docs/reference/`, `docs/api/` are tracked.
+
 ## Monorepo Structure
 
 Two Bun workspaces defined in root `package.json`:

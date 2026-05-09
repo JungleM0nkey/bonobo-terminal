@@ -68,20 +68,13 @@ describe("GET /api/huggingface/search", () => {
     globalThis.fetch = originalFetch;
   });
 
-  it("returns transformed models list", async () => {
-    globalThis.fetch = mockFetch(async () => new Response(JSON.stringify([
-      { id: "unsloth/Qwen3.5-9B-GGUF", author: "unsloth", downloads: 916448, likes: 512, tags: ["gguf"], pipeline_tag: "text-generation", lastModified: "2026-04-16", gated: false },
-      { id: "meta/Llama-3-8B-GGUF", author: "meta", downloads: 1500000, likes: 1024, tags: ["gguf"], pipeline_tag: "text-generation", lastModified: "2026-04-15", gated: true },
-    ]), { status: 200, headers: { "Content-Type": "application/json" } }));
-
-    const res = await app.request("/api/huggingface/search", { headers: authHeaders() });
-    expect(res.status).toBe(200);
-    const body = await res.json() as Array<Record<string, unknown>>;
-    expect(Array.isArray(body)).toBe(true);
-    expect(body.length).toBe(2);
-    expect(body[0].id).toBe("unsloth/Qwen3.5-9B-GGUF");
-    expect(body[0].author).toBe("unsloth");
-    expect(body[1].gated).toBe(true);
+  it("redirects /api/huggingface/search to /api/models/search with 308", async () => {
+    // Legacy shim: see server/src/routes/models/_deprecated/huggingface.ts.
+    // Slated for removal next deploy. Until then, assert the redirect contract
+    // (status + Location) so straggler clients keep working.
+    const res = await app.request("/api/huggingface/search?q=qwen", { headers: authHeaders() });
+    expect(res.status).toBe(308);
+    expect(res.headers.get("Location")).toBe("/api/models/search?q=qwen");
   });
 
   it.skip("uses default search term when none provided (cache issue)", async () => {
@@ -139,10 +132,10 @@ describe("GET /api/huggingface/models/:id", () => {
     expect(files[0].filename).toBe("Qwen3.5-9B-Q8.gguf");
   });
 
-  it("returns 404 for unknown model", async () => {
-    globalThis.fetch = mockFetch(async () => new Response("Not Found", { status: 404 }));
-
+  it("redirects /api/huggingface/models/:id to /api/models/repo/:id with 308", async () => {
+    // Legacy shim: see server/src/routes/models/_deprecated/huggingface.ts.
     const res = await app.request("/api/huggingface/models/nonexistent/model", { headers: authHeaders() });
-    expect(res.status).toBe(404);
+    expect(res.status).toBe(308);
+    expect(res.headers.get("Location")).toBe("/api/models/repo/nonexistent/model");
   });
 });

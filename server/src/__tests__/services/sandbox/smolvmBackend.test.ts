@@ -25,9 +25,45 @@ import { LANGUAGE_IMAGES } from "../../../services/sandbox/sandboxImages.js";
 import { probeSmolvm } from "../../../services/sandbox/probe.js";
 
 // Probe at module load so skipIf has the right value when tests are defined.
-const smolvmAvailable = await probeSmolvm();
+//
+// Two-stage gate:
+//   1. probeSmolvm() — binary on PATH + agent-rootfs present
+//   2. Runtime smoke (`alpine + true`) — confirms the smolvm machine can
+//      actually execute. The host's smolvm install can be present yet
+//      runtime-broken (e.g. internal overlay full → "No space left on device"
+//      from the in-VM agent). The dispatcher handles this transparently at
+//      runtime via SandboxSetupError → bwrap fallback, but tests need a
+//      stricter gate so we don't surface env breakage as red assertions.
+//
+// Set SMOLVM_TEST_SKIP_RUNTIME_PROBE=1 to skip stage 2 (advanced/CI only).
+const smolvmInstalled = await probeSmolvm();
+
+async function smokeProbeSmolvm(): Promise<boolean> {
+  if (process.env.SMOLVM_TEST_SKIP_RUNTIME_PROBE === "1") return true;
+  try {
+    const proc = Bun.spawn(
+      ["smolvm", "machine", "run", "--image", "alpine", "--mem", "64", "--timeout", "10000ms", "--", "true"],
+      { stdout: "pipe", stderr: "pipe" },
+    );
+    const [exitCode, stderr] = await Promise.all([
+      proc.exited,
+      new Response(proc.stderr).text(),
+    ]);
+    if (exitCode !== 0) return false;
+    // smolvm can exit 0 while the in-VM agent reports a setup failure on stderr.
+    if (stderr.includes("agent operation failed") || stderr.includes("No space left on device")) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const smolvmAvailable = smolvmInstalled ? await smokeProbeSmolvm() : false;
 if (!smolvmAvailable) {
-  console.log("[smolvmBackend.test] smolvm unavailable — execution tests will skip");
+  const reason = smolvmInstalled ? "runtime smoke probe failed" : "binary or rootfs missing";
+  console.log(`[smolvmBackend.test] smolvm unavailable (${reason}) — execution tests will skip`);
 }
 
 // ---------------------------------------------------------------------------

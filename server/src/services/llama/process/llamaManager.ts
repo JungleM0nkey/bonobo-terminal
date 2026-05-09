@@ -23,11 +23,10 @@ import { findBinaryInDir } from "../../../utils/findBinary.js";
 
 const log = createLogger("llama");
 import {
-  ALL_PRESETS,
   DEFAULT_PRESET_ID,
   findPreset,
   presetToArgs,
-  getHFPresets,
+  getAllPresetsIncludingHF,
   type ModelPreset,
 } from "../../../config/modelPresets.js";
 import { resolvePreset, getActivePresetId, setActivePresetId } from "../../../config/presetOverrides.js";
@@ -194,7 +193,11 @@ class LlamaManagerImpl extends EventEmitter {
   }
 
   getPresets(): ModelPreset[] {
-    return [...ALL_PRESETS, ...getHFPresets()];
+    // Delegates to the single source of truth so dynamically-enabled remote
+    // presets (from the remote_models SQLite table) reach the UI's
+    // /api/llama/presets consumers — without this, the ModelPicker's
+    // "Remote" tab is empty even when providers/models are configured.
+    return getAllPresetsIncludingHF();
   }
 
   /** Whether the server is draining (rejecting new requests before binary swap). */
@@ -335,7 +338,12 @@ class LlamaManagerImpl extends EventEmitter {
         this._supportsNativeTools = null;
         this._nativeToolsCheck = null;
         log.info(`switched to remote preset "${presetId}"`);
-        this.emit("status", { status: this._status, preset: presetId, remote: true });
+        // Re-emit through the canonical setStatus path so SSE consumers
+        // (useLlamaStatus) see the new activePresetId. The remote-swap path
+        // skips _stopInner when already stopped, so without this re-emit
+        // there's no signal carrying the new preset id and the frontend
+        // chat-input badge stays on the previous model until reload.
+        this.setStatus(this._status);
         return;
       }
 
@@ -436,8 +444,10 @@ class LlamaManagerImpl extends EventEmitter {
     if (activePreset?.remote) {
       log.info(`active preset "${activeId}" is remote — skipping local llama-server spawn`);
       this._error = null;
+      // setStatus("stopped") already emits with activePresetId via the
+      // canonical payload — the prior duplicate emit used a `preset:` field
+      // that no SSE consumer reads.
       this.setStatus("stopped");
-      this.emit("status", { status: "stopped", preset: activeId, remote: true });
       return;
     }
 
@@ -456,7 +466,7 @@ class LlamaManagerImpl extends EventEmitter {
     // Free VRAM: unload local Ollama summarizer model before spawning llama-server.
     // Granite 350M occupies ~900MB VRAM which can cause KV cache allocation to fail.
     try {
-      const { unloadLocalSummarizer } = await import("../../localSummarizerService.js");
+      const { unloadLocalSummarizer } = await import("../../summarizer/index.js");
       await unloadLocalSummarizer();
     } catch { /* not critical — summarizer may not be initialized */ }
 
@@ -620,7 +630,7 @@ class LlamaManagerImpl extends EventEmitter {
 
     // Reload local Ollama summarizer model now that VRAM is freed.
     try {
-      const { reloadLocalSummarizer } = await import("../../localSummarizerService.js");
+      const { reloadLocalSummarizer } = await import("../../summarizer/index.js");
       reloadLocalSummarizer().catch((err) => {
         log.warn(`failed to reload local summarizer: ${getErrorMessage(err)}`);
       });

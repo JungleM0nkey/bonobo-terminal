@@ -227,6 +227,11 @@ export async function startModelDownload(
         groupId: group.id,
         source: "easydl",
         meta: { partFilename: part.partFilename, blobSha256: part.sha256 },
+        // Bypass the generic 2 GB download cap (LIMITS.maxDownloadSizeBytes).
+        // The install pipeline is the model-portal's official multi-GB download
+        // path; modern GGUFs routinely exceed 2 GB. The cap is meant for the
+        // generic `download_file` tool, not first-class model installs.
+        maxBytes: Number.POSITIVE_INFINITY,
       });
       downloadIds.push(entry.id);
     }

@@ -336,7 +336,7 @@ export async function reconcileModels(): Promise<ScanResult> {
     fireAndForget(
       // Imported lazily to keep this module's import graph free of the
       // matcher (which itself imports from the portal barrel).
-      import("../orphanMatcher.js").then((m) => m.matchAllOrphans(newlyRegisteredRepoIds)),
+      import("../orphanMatcher/index.js").then((m) => m.matchAllOrphans(newlyRegisteredRepoIds)),
       "orphan-matcher",
     );
   }

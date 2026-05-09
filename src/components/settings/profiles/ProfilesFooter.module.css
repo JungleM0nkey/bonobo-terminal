@@ -12,6 +12,66 @@
   flex-shrink: 0;
 }
 
+.status {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--bonobo-color-dimmed);
+  /* Sized to fit the full set of statuses without reflowing the right-hand
+     profile select. The active state ("starting" / "stopping") is the
+     widest. */
+  min-width: 0;
+  flex: 0 0 auto;
+}
+
+.statusPulse {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+
+  &[data-status="running"],
+  &[data-status="connected"] {
+    background: var(--bonobo-color-green-6);
+    box-shadow: 0 0 4px var(--bonobo-color-green-6);
+  }
+
+  &[data-status="starting"],
+  &[data-status="stopping"] {
+    background: var(--bonobo-color-yellow-6);
+    animation: footerPulse 1.2s ease-in-out infinite;
+  }
+
+  &[data-status="stopped"],
+  &[data-status="offline"] {
+    background: var(--bonobo-color-dark-6);
+  }
+
+  &[data-status="error"] {
+    background: var(--bonobo-color-red-6);
+    box-shadow: 0 0 4px var(--bonobo-color-red-6);
+  }
+}
+
+@keyframes footerPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+.statusText {
+  white-space: nowrap;
+}
+
+.statusPort {
+  font-style: italic;
+  color: light-dark(
+    var(--bonobo-color-dark-5),
+    var(--bonobo-color-dark-3)
+  );
+}
+
 .actions {
   display: flex;
   align-items: center;

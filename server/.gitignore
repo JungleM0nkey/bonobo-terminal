@@ -20,6 +20,7 @@ data/provider-usage.json
 
 # Runtime state (per-user, not canonical config)
 data/skill-scan-state.json
+data/knowledge-config.json
 
 # Runtime dumps & downloads
 dumps/
@@ -28,11 +29,6 @@ downloads/
 # Benchmark results
 benchmark-results/
 benchmarks/results/
-
-# Docs — planning & research (not for version control)
-docs/roadmaps/
-docs/research/
-# docs/api/ is intentionally tracked (public API reference)
 
 # Editor / IDE (per-user)
 .vscode/

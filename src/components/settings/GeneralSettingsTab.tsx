@@ -1,43 +1,22 @@
 import { useEffect, useState, useCallback } from "react";
-import { Loader, PasswordInput, Select, SquareToggle, useColorScheme } from "@bonobo/ui";
+import { Button, Loader, PasswordInput, Select, SquareToggle, useColorScheme } from "@bonobo/ui";
 import {
   IconKey,
   IconSun,
   IconMoon,
   IconShield,
-  IconApi,
   IconLayoutSidebar,
-  IconTerminal,
-  IconTopologyStar3,
-  IconDownload,
-  IconCamera,
-  IconGauge,
-  IconDatabase,
-  IconFolderCode,
-  IconCpu,
-  IconWand,
+  IconUser,
 } from "@tabler/icons-react";
+import { UserAvatar, findUserAvatar } from "../shared/userAvatars/userAvatars";
 import { TERMINAL_THEMES, findTerminalTheme } from "../terminal/terminalThemes";
 import { TerminalThemeSwatch } from "../terminal/TerminalThemeSwatch";
-import { ApiKeysSection } from "./infrastructure/ApiKeysSection";
 import { useUIStore } from "../../stores/uiStore.js";
 import { useSettingsStore } from "../../stores/settingsStore.js";
 import { SettingSection, SettingRow, SettingBlock } from "./SettingSection";
 import { apiFetch, fetchJson } from "../../services/api.js";
+import { RIGHT_TABS } from "../shared/TabBar";
 import classes from "./SettingsDrawer.module.css";
-
-/** Right-panel tabs that can be toggled. Terminal is always visible. */
-const PANEL_TABS = [
-  { key: "terminal", label: "Terminal", icon: <IconTerminal size={14} /> },
-  { key: "knowledge", label: "Graph", icon: <IconTopologyStar3 size={14} /> },
-  { key: "downloads", label: "Downloads", icon: <IconDownload size={14} /> },
-  { key: "screenshots", label: "Screenshots", icon: <IconCamera size={14} /> },
-  { key: "benchmarks", label: "Benchmarks", icon: <IconGauge size={14} /> },
-  { key: "kb", label: "Knowledge Base", icon: <IconDatabase size={14} /> },
-  { key: "projects", label: "Projects", icon: <IconFolderCode size={14} /> },
-  { key: "models", label: "Models", icon: <IconCpu size={14} /> },
-  { key: "skills", label: "Skills", icon: <IconWand size={14} /> },
-] as const;
 
 interface ProxyRegion { id: string; label: string; url: string }
 
@@ -53,6 +32,9 @@ export function GeneralSettingsTab() {
   const terminalFontSize = useSettingsStore((s) => s.terminalFontSize);
   const hiddenTabs = useSettingsStore((s) => s.hiddenTabs);
   const setTabHidden = useSettingsStore((s) => s.setTabHidden);
+  const username = useSettingsStore((s) => s.username);
+  const userAvatarId = useSettingsStore((s) => s.userAvatarId);
+  const openUserAvatarPicker = useUIStore((s) => s.openUserAvatarPicker);
 
   const [proxyUrl, setProxyUrl] = useState("");
   const [proxyRegions, setProxyRegions] = useState<ProxyRegion[]>([]);
@@ -101,6 +83,19 @@ export function GeneralSettingsTab() {
 
   return (
     <>
+      <SettingSection icon={<IconUser size={12} />} title="Identity">
+        <SettingRow label="Display name & avatar">
+          <Button
+            variant="subtle"
+            size="xs"
+            onClick={openUserAvatarPicker}
+            leftSection={<UserAvatar avatarId={userAvatarId} size={18} />}
+          >
+            {username || "You"} · {findUserAvatar(userAvatarId).label}
+          </Button>
+        </SettingRow>
+      </SettingSection>
+
       <SettingSection
         icon={isDark ? <IconMoon size={12} /> : <IconSun size={12} />}
         title="Appearance"
@@ -160,16 +155,16 @@ export function GeneralSettingsTab() {
       </SettingSection>
 
       <SettingSection icon={<IconLayoutSidebar size={12} />} title="Panel Tabs">
-        {PANEL_TABS.map((tab) => {
-          const isTerminal = tab.key === "terminal";
-          const visible = isTerminal || !hiddenTabs.includes(tab.key);
+        {RIGHT_TABS.filter((t) => !t.ephemeral).map((tab) => {
+          const isAlwaysVisible = tab.alwaysVisible === true;
+          const visible = isAlwaysVisible || !hiddenTabs.includes(tab.id);
           return (
-            <SettingRow key={tab.key} label={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>{tab.icon}{tab.label}</span>} disabled={isTerminal}>
+            <SettingRow key={tab.id} label={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>{tab.icon}{tab.label}</span>} disabled={isAlwaysVisible}>
               <SquareToggle
                 checked={visible}
-                onChange={(e) => setTabHidden(tab.key, !e.currentTarget.checked)}
+                onChange={(e) => setTabHidden(tab.id, !e.currentTarget.checked)}
                 size="sm"
-                disabled={isTerminal}
+                disabled={isAlwaysVisible}
               />
             </SettingRow>
           );
@@ -192,12 +187,6 @@ export function GeneralSettingsTab() {
               },
             }}
           />
-        </SettingBlock>
-      </SettingSection>
-
-      <SettingSection icon={<IconApi size={12} />} title="API Keys">
-        <SettingBlock>
-          <ApiKeysSection />
         </SettingBlock>
       </SettingSection>
 

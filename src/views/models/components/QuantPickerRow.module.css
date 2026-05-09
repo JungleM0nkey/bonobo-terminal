@@ -28,6 +28,16 @@
   background: var(--bonobo-color-dark-5);
 }
 
+.row.rowInstalled,
+.row.rowInstalled:nth-child(odd) {
+  background: color-mix(in srgb, var(--bonobo-color-blue-9) 18%, transparent);
+  box-shadow: inset 2px 0 0 0 var(--bonobo-color-blue-5);
+}
+
+.row.rowInstalled:hover {
+  background: color-mix(in srgb, var(--bonobo-color-blue-9) 28%, transparent);
+}
+
 .filename {
   font-family: var(--font-mono);
   font-size: 11px;

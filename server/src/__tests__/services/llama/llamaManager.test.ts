@@ -91,18 +91,31 @@ mock.module("../../../config/presetOverrides.js", () => ({
   resolvePreset: mockResolvePreset,
 }));
 
-// Mock modelPresets — return minimal data
+// Mock modelPresets — return minimal data. The "enabled-remote-from-db"
+// entry is reachable only via getAllPresetsIncludingHF(), simulating a
+// dynamically-enabled remote model from the SQLite store. getPresets() must
+// surface it so the ModelPicker's "Remote" tab can list it.
+const ALL_PRESETS_FIXTURE = [
+  { id: "test-local", modelPath: "/models/test.gguf", remote: false },
+  { id: "test-remote", remote: true, baseUrl: "https://api.example.com" },
+];
+const ENABLED_REMOTE_FROM_DB = {
+  id: "enabled-remote-from-db",
+  remote: true,
+  baseUrl: "https://api.example.com",
+  apiKeyEnv: "TEST_KEY",
+  remoteModelId: "db-model",
+  provider: "Synthetic",
+};
 mock.module("../../../config/modelPresets.js", () => ({
   MODEL_PRESETS: [],
-  ALL_PRESETS: [
-    { id: "test-local", modelPath: "/models/test.gguf", remote: false },
-    { id: "test-remote", remote: true, baseUrl: "https://api.example.com" },
-  ],
+  ALL_PRESETS: ALL_PRESETS_FIXTURE,
   DEFAULT_PRESET_ID: "test-local",
   findPreset: (id: string) => {
     if (id === "test-local") return { id: "test-local", modelPath: "/models/test.gguf", remote: false };
     if (id === "test-remote") return { id: "test-remote", remote: true, baseUrl: "https://api.example.com" };
     if (id === "test-local-2") return { id: "test-local-2", modelPath: "/models/test2.gguf", remote: false };
+    if (id === "enabled-remote-from-db") return ENABLED_REMOTE_FROM_DB;
     return undefined;
   },
   presetToArgs: () => ["--ctx-size", "8192"],
@@ -110,6 +123,8 @@ mock.module("../../../config/modelPresets.js", () => ({
   routerModeArgs: () => [],
   resolveApiKey: () => "fake-key",
   isNativeToolCalling: () => false,
+  getHFPresets: () => [],
+  getAllPresetsIncludingHF: () => [...ALL_PRESETS_FIXTURE, ENABLED_REMOTE_FROM_DB],
 }));
 
 // Mock AsyncLock — execute operations immediately (no queuing)
@@ -404,6 +419,17 @@ describe("llamaManager", () => {
       expect(Array.isArray(presets)).toBe(true);
       expect(presets.length).toBeGreaterThan(0);
     });
+
+    // Regression for "Remote tab shows 'No remote providers configured' even
+    // when remotes are enabled in the DB". The frontend's ModelPicker reads
+    // /api/llama/presets (which delegates to getPresets) and filters by
+    // p.remote — if dynamic remotes are missing, the picker is empty.
+    it("includes dynamically-enabled remote presets from the DB", () => {
+      const presets = llamaManager.getPresets();
+      const dynamicRemote = presets.find((p) => p.id === "enabled-remote-from-db");
+      expect(dynamicRemote).toBeDefined();
+      expect(dynamicRemote?.remote).toBe(true);
+    });
   });
 
   describeReal("initial state", () => {
@@ -499,6 +525,31 @@ describe("llamaManager", () => {
       mockResolvePreset.mockImplementation(() => undefined);
       await expect(llamaManager.swap("nonexistent")).rejects.toThrow("Unknown preset: nonexistent");
     });
+
+    // Regression for "after picking a remote model, the chat-input badge
+    // doesn't update until page reload". The frontend SSE handler in
+    // useLlamaStatus reads `payload.activePresetId` to detect swaps. The
+    // remote-swap path used to emit `{ preset: ... }` (wrong field name),
+    // so the frontend never saw the change → never bumped presetChangedSeq
+    // → usePresetSync never re-fetched config.
+    it("emits a status event carrying activePresetId after swapping to a remote preset", async () => {
+      mockResolvePreset.mockImplementation((id: string) => {
+        if (id === "test-remote") {
+          return { id: "test-remote", remote: true, baseUrl: "https://api.example.com" };
+        }
+        return undefined;
+      });
+      const captured: any[] = [];
+      const onStatus = (payload: any) => { captured.push(payload); };
+      llamaManager.on("status", onStatus);
+      try {
+        await llamaManager.swap("test-remote");
+      } finally {
+        llamaManager.off("status", onStatus);
+      }
+      const matches = captured.filter((p) => p.activePresetId === "test-remote");
+      expect(matches.length).toBeGreaterThan(0);
+    });
   });
 
   describeReal("start (remote preset guard)", () => {
@@ -542,8 +593,9 @@ describe("llamaManager", () => {
       }
 
       expect(captured).not.toBeNull();
-      expect(captured.remote).toBe(true);
-      expect(captured.preset).toBe("test-remote");
+      // SSE consumers (useLlamaStatus) key off `activePresetId` — emitting a
+      // legacy `preset` field meant the frontend never detected the swap.
+      expect(captured.activePresetId).toBe("test-remote");
       expect(captured.status).toBe("stopped");
     });
   });

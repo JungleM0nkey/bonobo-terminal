@@ -1,6 +1,6 @@
 import type { ChatMessage } from "../../../types/index.js";
 import type { RoundStateStore, executeRound } from "../roundExecutor.js";
-import type { RetryBudget } from "../retryBudget.js";
+import type { RetryBudget } from "../shared/retryBudget.js";
 
 export type RoundExecResult = Awaited<ReturnType<typeof executeRound>>;
 

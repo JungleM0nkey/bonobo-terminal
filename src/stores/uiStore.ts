@@ -20,6 +20,8 @@ export function isSettingsTab(value: unknown): value is SettingsTab {
 export interface UIStore {
   sidebarOpen: boolean;
   settingsOpen: boolean;
+  /** True while the user-avatar / display-name picker modal is open. */
+  userAvatarPickerOpen: boolean;
   /** Tab to activate when settings drawer opens (consumed once). */
   settingsRequestedTab: string | null;
   /** Persisted last-selected settings tab (restored across app restarts). */
@@ -41,6 +43,9 @@ export interface UIStore {
   /** Current llama-server status (from SSE stream). */
   llamaStatus: "stopped" | "starting" | "running" | "stopping" | "error";
   llamaError: string | null;
+  /** llama-server port from `/api/llama/config`. `null` until the first fetch
+   *  succeeds. Used by the profiles footer to render `:8080` next to status. */
+  llamaPort: number | null;
   /** Whether the active preset is a remote API (llama status doesn't matter). */
   presetIsRemote: boolean;
   /** Whether the active preset supports image/vision input. */
@@ -72,6 +77,12 @@ export interface UIStore {
   dockGhost: { convId: string; insertIndex: number } | null;
   /** Callback to send text to the active terminal PTY. Set by useTerminal. */
   sendToTerminal: ((data: string) => void) | null;
+  /**
+   * Run a single command as a structured OSC 633 tool block in the terminal.
+   * Preferred over `sendToTerminal` for chat code-block "Run in terminal" so
+   * the run becomes a tracked block (with exit code, copy actions, etc.).
+   */
+  runInTerminal: ((cmd: string) => void) | null;
   /** Signal counters — replace ta:* custom window events. Consumers useEffect on value. */
   memorySavedSeq: number;
   messageCompleteSeq: number;
@@ -89,6 +100,8 @@ export interface UIStore {
   setPresetSynced: (synced: boolean) => void;
   toggleSidebar: () => void;
   toggleSettings: () => void;
+  openUserAvatarPicker: () => void;
+  closeUserAvatarPicker: () => void;
   openSettingsTab: (tab: string) => void;
   setLastSettingsTab: (tab: SettingsTab) => void;
   toggleResources: () => void;
@@ -99,6 +112,7 @@ export interface UIStore {
   setTerminalHasNewOutput: (has: boolean) => void;
   setActiveRightTab: (tab: string) => void;
   setLlamaStatus: (status: "stopped" | "starting" | "running" | "stopping" | "error", error?: string | null) => void;
+  setLlamaPort: (port: number | null) => void;
   setPresetIsRemote: (remote: boolean) => void;
   setPresetSupportsVision: (vision: boolean) => void;
   setPresetProvider: (provider: string | null) => void;
@@ -139,6 +153,7 @@ export interface UIStore {
   signalProjectsUpdated: () => void;
   signalScrollToBottom: () => void;
   setSendToTerminal: (fn: ((data: string) => void) | null) => void;
+  setRunInTerminal: (fn: ((cmd: string) => void) | null) => void;
   setSkillNewCount: (n: number) => void;
 }
 
@@ -147,6 +162,7 @@ export const useUIStore = create<UIStore>()(
     (set) => ({
     sidebarOpen: false,
     settingsOpen: false,
+    userAvatarPickerOpen: false,
     settingsRequestedTab: null,
     lastSettingsTab: "local",
     toastMessage: null,
@@ -164,6 +180,7 @@ export const useUIStore = create<UIStore>()(
     activeRightTab: "terminal",
     llamaStatus: "stopped",
     llamaError: null,
+    llamaPort: null,
     presetIsRemote: false,
     presetSupportsVision: false,
     presetProvider: null,
@@ -179,6 +196,7 @@ export const useUIStore = create<UIStore>()(
     screenshotViewerEntry: null,
     dockGhost: null,
     sendToTerminal: null,
+    runInTerminal: null,
     memorySavedSeq: 0,
     messageCompleteSeq: 0,
     presetChangedSeq: 0,
@@ -193,6 +211,8 @@ export const useUIStore = create<UIStore>()(
     setPresetSynced: (synced) => set({ presetSynced: synced }),
     toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
     toggleSettings: () => set((s) => ({ settingsOpen: !s.settingsOpen })),
+    openUserAvatarPicker: () => set({ userAvatarPickerOpen: true }),
+    closeUserAvatarPicker: () => set({ userAvatarPickerOpen: false }),
     openSettingsTab: (tab) => set({ settingsOpen: true, settingsRequestedTab: tab }),
     setLastSettingsTab: (tab) => set({ lastSettingsTab: tab }),
     toggleResources: () => set((s) => ({ resourcesOpen: !s.resourcesOpen })),
@@ -218,6 +238,7 @@ export const useUIStore = create<UIStore>()(
         contextMax: stats.contextMax ?? s.contextMax,
       })),
     setLlamaStatus: (status, error) => set({ llamaStatus: status, llamaError: error ?? null }),
+    setLlamaPort: (port) => set({ llamaPort: port }),
     setPresetIsRemote: (remote) => set({ presetIsRemote: remote }),
     setPresetSupportsVision: (vision) => set({ presetSupportsVision: vision }),
     setPresetProvider: (provider) => set({ presetProvider: provider }),
@@ -271,16 +292,27 @@ export const useUIStore = create<UIStore>()(
     scrollToMessage: (index) => set({ scrollToMessageIndex: index }),
     clearScrollToMessage: () => set({ scrollToMessageIndex: null }),
     setSendToTerminal: (fn) => set({ sendToTerminal: fn }),
+    setRunInTerminal: (fn) => set({ runInTerminal: fn }),
     signalProjectsUpdated: () => set((s) => ({ projectsUpdatedSeq: s.projectsUpdatedSeq + 1 })),
     signalScrollToBottom: () => set((s) => ({ scrollToBottomSeq: s.scrollToBottomSeq + 1 })),
     setSkillNewCount: (n) => set({ skillNewCount: n }),
   }),
     {
       name: "bonobo.ui.v1",
-      partialize: (state) => ({ lastSettingsTab: state.lastSettingsTab }),
+      partialize: (state) => ({
+        lastSettingsTab: state.lastSettingsTab,
+        activeRightTab: state.activeRightTab,
+      }),
       onRehydrateStorage: () => (state) => {
-        if (state && !isSettingsTab(state.lastSettingsTab)) {
+        if (!state) return;
+        if (!isSettingsTab(state.lastSettingsTab)) {
           state.lastSettingsTab = "local";
+        }
+        // Reject empty/non-string persisted values; the hidden-tab fallback
+        // useEffect in RightPanel handles the case where the rehydrated tab
+        // is currently hidden.
+        if (typeof state.activeRightTab !== "string" || !state.activeRightTab) {
+          state.activeRightTab = "terminal";
         }
       },
     },

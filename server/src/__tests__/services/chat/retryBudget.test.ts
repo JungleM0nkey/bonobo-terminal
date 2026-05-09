@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { RetryBudget } from "../../../services/chat/retryBudget.js";
+import { RetryBudget } from "../../../services/chat/shared/retryBudget.js";
 
 describe("RetryBudget", () => {
   test("fresh budget: tryNudge() returns true and toggles hasNudgeBudget()", () => {

@@ -1003,6 +1003,24 @@
       }
     },
     {
+      "name": "auto_tune_preset",
+      "title": "Auto-Tune Preset",
+      "category": "system",
+      "description": "Run the LLM-powered auto-tune on a local preset using current hardware and any speed-test history. Writes overrides to preset-overrides.json.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "presetId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "presetId"
+        ]
+      },
+      "riskTier": "write"
+    },
+    {
       "name": "check_llama_updates",
       "title": "Check ik_llama Updates",
       "category": "system",
@@ -1115,6 +1133,99 @@
         "idempotentHint": true,
         "openWorldHint": false
       }
+    },
+    {
+      "name": "install_model_for_hardware",
+      "title": "Install Model For Hardware",
+      "category": "system",
+      "description": "Search HuggingFace for a model matching `query`, pick the optimal GGUF quant for this machine's GPU/RAM, download it, run a 60s speed benchmark, auto-tune inference parameters, and swap the active llama-server to the new preset. Returns when the model is ready, or earlier with status='awaiting_clarification' if multiple repos match. Idempotency: when `repoId` is provided and the artifact is already in installed_models (exact match if `filename` is set, or the sole row for that repo otherwise), returns status='already_installed' immediately without re-downloading. Status union: done | already_installed | awaiting_clarification | busy | failed | cancelled.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Free-text model search, e.g. 'qwen3.6 8b instruct'"
+          },
+          "repoId": {
+            "type": "string",
+            "description": "Pin to a specific HF repo (skips disambiguation). Triggers idempotency check against installed_models."
+          },
+          "filename": {
+            "type": "string",
+            "description": "GGUF filename within `repoId`. When set with `repoId`, narrows the idempotency check to an exact (repoId, filename) match."
+          },
+          "quality": {
+            "type": "string",
+            "enum": [
+              "max",
+              "balanced",
+              "small"
+            ]
+          },
+          "ctxTarget": {
+            "type": "integer",
+            "description": "Context window to reserve KV cache for. Default 16384."
+          },
+          "activate": {
+            "type": "boolean",
+            "description": "Set false to install without swapping the running model. Default true."
+          }
+        },
+        "required": [
+          "query"
+        ]
+      },
+      "riskTier": "destructive"
+    },
+    {
+      "name": "pick_optimal_quant",
+      "title": "Pick Optimal Quant",
+      "category": "system",
+      "description": "Read-only preview of which GGUF quant install_model_for_hardware would pick for a given HF repo, given current hardware. No download.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "repoId": {
+            "type": "string"
+          },
+          "quality": {
+            "type": "string",
+            "enum": [
+              "max",
+              "balanced",
+              "small"
+            ]
+          },
+          "ctxTarget": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "repoId"
+        ]
+      },
+      "riskTier": "read",
+      "annotations": {
+        "readOnlyHint": true
+      }
+    },
+    {
+      "name": "swap_active_model",
+      "title": "Swap Active Model",
+      "category": "system",
+      "description": "Hot-swap the running llama-server to a different local preset. Spawns it if no model is running.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "presetId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "presetId"
+        ]
+      },
+      "riskTier": "execute"
     },
     {
       "name": "browse_web",

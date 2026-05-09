@@ -6,7 +6,7 @@ import {
   trimMessages,
   isCodeRelated,
   computePromptBudget,
-} from "../../../services/chat/contextManager.js";
+} from "../../../services/chat/context/index.js";
 import type { ChatMessage } from "../../../types/index.js";
 
 describe("estimateTokens", () => {

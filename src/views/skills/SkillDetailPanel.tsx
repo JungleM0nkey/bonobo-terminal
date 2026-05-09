@@ -10,7 +10,7 @@ import {
   SquareToggle,
   Text,
 } from "@bonobo/ui";
-import { IconCircuitDiode, IconScript } from "@tabler/icons-react";
+import { IconScript } from "@tabler/icons-react";
 import type { UnifiedSkill } from "./useSkillsPageState.js";
 import classes from "./SkillDetailPanel.module.css";
 
@@ -22,12 +22,6 @@ interface Props {
   onToggleEnabled: (id: string, enabled: boolean) => void;
   onToggleScripts: (id: string, allow: boolean) => void;
 }
-
-const ORIGIN_COLOR: Record<string, string> = {
-  "personal": "teal",
-  "bonobo-native": "violet",
-  "plugin-cache": "gray",
-};
 
 function formatDate(ms: number): string {
   return new Date(ms).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
@@ -83,7 +77,6 @@ export function SkillDetailPanel({
   }
 
   const isImported = skill.kind === "imported";
-  const originColor = ORIGIN_COLOR[skill.data.origin] ?? "gray";
 
   return (
     <div className={classes.wrap}>
@@ -98,12 +91,14 @@ export function SkillDetailPanel({
           <div className={classes.header}>
             <div className={classes.headerTopline}>
               <Text className={classes.title}>{skill.data.name}</Text>
-              {/*
-                outline (not light) — `light` renders a pale-tinted background
-                that reads as a bright pastel rectangle on the dark surface and
-                breaks the terminal aesthetic.
-              */}
-              <Badge variant="outline" color={originColor} size="xs">{skill.data.origin}</Badge>
+              {isImported && (
+                <SquareToggle
+                  checked={skill.data.enabled}
+                  onChange={(e) => onToggleEnabled(skill.data.id, e.currentTarget.checked)}
+                  disabled={Boolean(skill.data.broken)}
+                  aria-label="Active"
+                />
+              )}
               {!isImported && (
                 <Badge variant="outline" color="gray" size="xs">available</Badge>
               )}
@@ -136,7 +131,6 @@ export function SkillDetailPanel({
             <div className={classes.metaGrid}>
               <Meta label="Imported" value={formatDate(skill.data.importedAt)} />
               <Meta label="Last used" value={skill.data.lastUsedAt ? formatDate(skill.data.lastUsedAt) : "never"} />
-              <Meta label="Status" value={skill.data.enabled ? "active" : "inactive"} />
             </div>
           ) : (
             <div className={classes.metaGrid}>
@@ -152,20 +146,16 @@ export function SkillDetailPanel({
           {isImported && (
             <div className={classes.toggles}>
               <ToggleRow
-                icon={<IconCircuitDiode size={14} stroke={1.5} />}
-                label="Active"
-                hint="Inject this skill into the system context when its triggers fire."
-                checked={skill.data.enabled}
-                disabled={Boolean(skill.data.broken)}
-                onChange={(v) => onToggleEnabled(skill.data.id, v)}
-              />
-              <ToggleRow
                 icon={<IconScript size={14} stroke={1.5} />}
                 label="Allow bundled scripts"
-                hint="Grant execute-trust to scripts shipped with this skill. Off by default."
+                hint={
+                  skill.data.hasBundledScripts
+                    ? "Grant execute-trust to scripts shipped with this skill. Off by default."
+                    : "This skill ships no bundled scripts."
+                }
                 tone={skill.data.allowBundledScripts ? "warn" : "default"}
                 checked={skill.data.allowBundledScripts}
-                disabled={Boolean(skill.data.broken)}
+                disabled={Boolean(skill.data.broken) || !skill.data.hasBundledScripts}
                 onChange={(v) => onToggleScripts(skill.data.id, v)}
               />
             </div>

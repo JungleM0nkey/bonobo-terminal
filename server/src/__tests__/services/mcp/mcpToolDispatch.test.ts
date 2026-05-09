@@ -20,10 +20,12 @@ mock.module("../../../services/tools/runAsUser.js", () => ({ runAsUser: mockRunA
 const mockGetCachedTools = mock(() => [] as any[]);
 type McpCallResult = { content: Array<{ type: string; text: string }>; isError: boolean };
 const mockCallTool = mock((): Promise<McpCallResult> => Promise.resolve({ content: [], isError: false }));
+const mockIsServerTrusted = mock((_serverName: string) => false);
 mock.module("../../../services/mcp/mcpClient.js", () => ({
   mcpClient: {
     getCachedTools: mockGetCachedTools,
     callTool: mockCallTool,
+    isServerTrusted: mockIsServerTrusted,
   },
 }));
 
@@ -42,9 +44,11 @@ mock.module("../../../utils/mcpHelpers.js", () => ({
 // notification side-effects, not logic we need to test here.
 const mockSendToolResult = mock(() => {});
 const mockRequestApproval = mock(() => Promise.resolve(true));
+const mockRequestApprovalBoolean = mock(() => Promise.resolve(true));
 mock.module("../../../ws/approvalHandler.js", () => ({
   sendToolResult: mockSendToolResult,
   requestApproval: mockRequestApproval,
+  requestApprovalBoolean: mockRequestApprovalBoolean,
 }));
 
 // Now import the module under test

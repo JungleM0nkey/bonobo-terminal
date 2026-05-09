@@ -9,8 +9,10 @@ const log = createLogger("downloadCoordinator");
  *  yet. */
 const MIN_AGE_MS = 5 * 60 * 1000;
 
-/** Match EasyDL chunk suffixes: filename.0, filename.1, ... */
-const CHUNK_RE = /\.\d+$/;
+/** Match EasyDL chunk suffixes. Two formats coexist: 0.x style
+ *  (`filename.0`) and 1.x style (`filename.$$0`, `filename.$$1$PART`).
+ *  The narrower legacy regex missed the 1.x format and leaked orphans. */
+const CHUNK_RE = /\.(?:\$\$\d+(?:\$PART)?|\d+)$/;
 
 export interface OrphanCleanupOptions {
   /** Directory to scan. Typically the coordinator's downloadDir. */

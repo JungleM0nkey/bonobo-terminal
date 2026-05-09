@@ -1,0 +1,24 @@
+/* Dim overlay shown behind any active, non-minimized floating window.
+   FloatingWindow uses z-index 200/201, so 199 sits just below.
+   The overlay is always mounted; visibility is driven by `:has()` so it
+   automatically hides when every floating window is minimized (each
+   FloatingWindow root carries `data-minimized` while minimized). */
+.dimOverlay {
+  position: fixed;
+  inset: 0 0 32px 0;
+  z-index: 199;
+  background: var(--bonobo-surface-overlay-modal);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-modal, 300ms) var(--ease-out, ease-out);
+}
+
+/* `.bonoboFloating-noDim` opts a window out of the page-dimming behavior
+   (e.g. ModelDetailWindow, which we want users to interact with alongside
+   the Settings drawer). The overlay only appears when at least one
+   non-minimized, non-opted-out floating window is present. */
+:global(html:has(.bonoboFloating:not([data-minimized]):not(.bonoboFloating-noDim))) .dimOverlay {
+  opacity: 1;
+  pointer-events: auto;
+}

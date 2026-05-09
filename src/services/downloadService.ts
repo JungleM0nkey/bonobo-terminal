@@ -1,5 +1,6 @@
 import type { DownloadItem } from "../types/downloads";
-import { apiFetch, fetchJson, getAuthToken } from "./api";
+import { apiFetch, fetchJsonValidated, getAuthToken } from "./api";
+import { DownloadListSchema } from "@bonobo/shared-schemas";
 
 /** Start a new download on the backend. Returns the initial item. */
 export async function startDownload(url: string, filename?: string): Promise<DownloadItem> {
@@ -46,7 +47,7 @@ export async function cancelAllDownloads(): Promise<void> {
 
 /** Fetch the list of all current downloads. */
 export async function fetchDownloads(): Promise<DownloadItem[]> {
-  const list = await fetchJson<Record<string, unknown>[]>("/api/downloads");
+  const list = await fetchJsonValidated("/api/downloads", DownloadListSchema);
   if (!list) return [];
   return list.map(mapEntry);
 }
@@ -134,17 +135,17 @@ export async function fetchDumpContent(id: string): Promise<unknown> {
 
 // ---------------------------------------------------------------------------
 
-function mapEntry(e: Record<string, unknown>): DownloadItem {
+function mapEntry(e: import("@bonobo/shared-schemas").DownloadEntry): DownloadItem {
   return {
-    id: e.id as string,
-    url: e.url as string,
-    filename: e.filename as string,
-    status: (e.status as DownloadItem["status"]) ?? "queued",
-    downloaded: (e.downloaded as number) ?? 0,
-    total: (e.total as number) ?? 0,
-    speed: (e.speed as number) ?? 0,
-    percent: (e.percent as number) ?? 0,
-    error: e.error as string | undefined,
-    path: e.destPath as string | undefined,
+    id: e.id,
+    url: e.url,
+    filename: e.filename,
+    status: e.status,
+    downloaded: e.downloaded,
+    total: e.total,
+    speed: e.speed,
+    percent: e.percent,
+    error: e.error,
+    path: e.destPath,
   };
 }

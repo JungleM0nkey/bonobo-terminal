@@ -38,6 +38,15 @@ export interface ProjectToolEvent {
  */
 export async function onToolExecuted(event: ProjectToolEvent): Promise<void> {
   try {
+    // Skip auto-detection when cwd is $HOME or filesystem root — these are never
+    // legitimate "projects" and would group every shell exec under one bucket.
+    // Tests that don't set cwd default the session to $HOME (sessionState.ts),
+    // so this also stops test runs from polluting the production projects.db
+    // when an explicit projectId isn't supplied.
+    if (!event.projectId) {
+      const home = process.env.HOME;
+      if (event.cwd === "/" || (home && event.cwd === home)) return;
+    }
     switch (event.toolName) {
       case "write_file":
         handleWriteFile(event);
@@ -87,7 +96,7 @@ function handleWriteFile(event: ProjectToolEvent): void {
 
 function handleExecScript(event: ProjectToolEvent): void {
   const script = String(event.args.script ?? "");
-  if (!script || script.length < 10) return; // skip trivial one-liners
+  if (script.trim().length <= 10) return; // skip trivial one-liners (e.g. `echo hello`)
 
   const project = resolveProject(event);
 
@@ -110,7 +119,7 @@ function handleExecScript(event: ProjectToolEvent): void {
 function handleRunCode(event: ProjectToolEvent): void {
   const code = String(event.args.code ?? "");
   const language = String(event.args.language ?? "python");
-  if (!code || code.length < 10) return;
+  if (code.trim().length <= 10) return;
 
   const project = resolveProject(event);
 

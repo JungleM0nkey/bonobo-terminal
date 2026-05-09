@@ -15,7 +15,7 @@
 import {
   INTENT_TOKEN_CAP,
   INTENT_TAIL_SCAN,
-} from "../orchestratorConstants.js";
+} from "../shared/orchestratorConstants.js";
 
 /**
  * Regex detecting "abandoned tool intent" phrasing. The negative lookahead

@@ -26,6 +26,8 @@ const log = createLogger("context-builders");
 /** Keywords that indicate the user is asking about SSH / remote hosts.
  *  Includes known host aliases so "audit melmbox" triggers SSH context. */
 import { getSshHostAliases } from "./tools/toolRouter.js";
+import type { TerminalBlock } from "./ptyManager.js";
+import { stripAnsi } from "../utils/osc633.js";
 
 function buildSshContextPattern(): RegExp {
   const base = "\\b(ssh|remote|server|deploy|tunnel|scp|sftp)\\b";
@@ -70,29 +72,52 @@ export function buildSSHContextSection(
 // ---------------------------------------------------------------------------
 
 /**
- * Extract recent terminal output for LLM context.
+ * Extract recent terminal activity for LLM context, formatted as structured
+ * blocks rather than raw scrollback.
  *
- * Takes the last 10 lines of scrollback, filters out mirrored AI output,
- * and returns a trimmed string capped at ~500 tokens (1750 chars).
- * Returns undefined when scrollback is empty or too short to be useful.
+ * Each non-approval block becomes a section with command, exit code, output
+ * (ANSI-stripped, truncated head+tail). Total output is capped at ~500 tokens
+ * (1750 chars). Returns undefined when there's nothing useful to include.
  */
 export function buildTerminalContextSection(
-  scrollback: string | undefined,
+  blocks: TerminalBlock[] | undefined,
 ): string | undefined {
-  if (!scrollback) return undefined;
+  if (!blocks || blocks.length === 0) return undefined;
 
-  const recentLines = scrollback.split("\n").slice(-10).join("\n");
-  if (!recentLines) return undefined;
+  const useful = blocks.filter((b) => b.kind !== "approval");
+  if (useful.length === 0) return undefined;
 
-  const filtered = recentLines
-    .split("\n")
-    .filter((l) => !l.includes("AI: exec_command") && !l.includes("──────────────"))
-    .join("\n")
-    .trim();
+  const sections: string[] = [];
+  let totalChars = 0;
+  const HARD_CAP = 1750;
+  const PER_BLOCK_OUTPUT = 400;
 
-  if (!filtered || filtered.length <= 20) return undefined;
-  return filtered.slice(0, 1750); // ~500 tokens
+  for (const b of useful) {
+    if (totalChars >= HARD_CAP) break;
+
+    const header =
+      b.kind === "tool"
+        ? `[${b.toolName ?? "tool"}] $ ${b.command ?? ""}`
+        : `$ ${b.command ?? ""}`;
+    const exit = b.exitCode === undefined ? "" : ` (exit ${b.exitCode})`;
+    const cwd = b.cwd ? ` cwd=${b.cwd}` : "";
+    const output = stripAnsi(b.output).trim();
+    const trimmedOutput =
+      output.length > PER_BLOCK_OUTPUT
+        ? output.slice(0, Math.floor(PER_BLOCK_OUTPUT * 0.6)) +
+          "\n... [truncated] ...\n" +
+          output.slice(-Math.floor(PER_BLOCK_OUTPUT * 0.4))
+        : output;
+
+    const section = `${header}${exit}${cwd}\n${trimmedOutput}`.trim();
+    sections.push(section);
+    totalChars += section.length + 2; // +2 for the joiner
+  }
+
+  if (sections.length === 0) return undefined;
+  return sections.join("\n\n").slice(0, HARD_CAP);
 }
+
 
 // ---------------------------------------------------------------------------
 // Memory context

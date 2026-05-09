@@ -36,6 +36,8 @@ import {
 import { AuthorAvatar } from "./AuthorAvatar.js";
 import { ModelAvatar } from "../../../components/shared/ModelAvatar.js";
 import { QuantPickerRow } from "./QuantPickerRow.js";
+import { CapabilityTags } from "./CapabilityTags.js";
+import { capabilityTagsFor } from "./modelCapabilities.js";
 import { InferenceTuning } from "../../../components/settings/models/InferenceTuning.js";
 import { useLocalPresets } from "../../../hooks/useLocalPresets.js";
 import { groupInstalledByPreset } from "../../../components/shared/localModelGroups.js";
@@ -121,6 +123,7 @@ function ModelDetailWindowBody({ repoId, onClose }: BodyProps) {
   const { request: requestDelete, modal: deleteModal } = useDeleteModel();
   const hasUpdate = updates.some((u) => u.repoId === repoId && u.hasUpdate);
   const isGated = result ? result.gated !== false : false;
+  const capabilityTags = result ? capabilityTagsFor(result) : [];
 
   // Build a sizes map from the tree response; fall back to sibling.size (may
   // be undefined) so rendering still works if the tree fetch failed.
@@ -188,6 +191,7 @@ function ModelDetailWindowBody({ repoId, onClose }: BodyProps) {
             <div className={classes.titleRow}>
               {hasUpdate && <PresetCard.Badge color="yellow">UPDATE AVAILABLE</PresetCard.Badge>}
               {isGated && <PresetCard.Badge color="gray">GATED</PresetCard.Badge>}
+              {capabilityTags.length > 0 && <CapabilityTags tags={capabilityTags} />}
             </div>
             {result && (
               <div className={classes.metaRow}>

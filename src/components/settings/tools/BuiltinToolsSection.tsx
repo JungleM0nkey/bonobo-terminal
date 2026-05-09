@@ -5,6 +5,7 @@ import { apiFetch } from "../../../services/api.js";
 import { SettingSection } from "../SettingSection.js";
 import { ToolCategoryCard } from "./ToolCategoryCard.js";
 import { ToolSchemaModal } from "./ToolSchemaModal.js";
+import { ToolBudgetBar } from "./ToolBudgetBar.js";
 import type { EnrichedTool } from "./ToolRow.js";
 import classes from "./BuiltinToolsSection.module.css";
 
@@ -101,9 +102,10 @@ type FetchState = "loading" | "ready" | "error";
 interface BuiltinToolsSectionProps {
   activeTriggers?: string[];
   refreshKey?: number;
+  onTriggersLoaded?: (triggers: string[]) => void;
 }
 
-export function BuiltinToolsSection({ activeTriggers = [], refreshKey }: BuiltinToolsSectionProps) {
+export function BuiltinToolsSection({ activeTriggers = [], refreshKey, onTriggersLoaded }: BuiltinToolsSectionProps) {
   const [fetchState, setFetchState] = useState<FetchState>("loading");
   const [catalog, setCatalog] = useState<ToolCatalogResponse | null>(null);
   const [filterQuery, setFilterQuery] = useState("");
@@ -257,6 +259,8 @@ export function BuiltinToolsSection({ activeTriggers = [], refreshKey }: Builtin
       title="Built-in Tools"
       action={<CollapsibleFilter value={filterQuery} onChange={handleFilterChange} />}
     >
+      <ToolBudgetBar onTriggersLoaded={onTriggersLoaded} />
+
       {fetchState === "loading" && (
         <div className={classes.skeletonList}>
           <div className={classes.skeletonCard} />

@@ -11,7 +11,7 @@ import {
   ABANDONED_INTENT_REGEX,
   detectAbandonedIntent,
 } from "../../../../services/chat/heuristics/abandonedIntent.js";
-import { INTENT_TOKEN_CAP } from "../../../../services/chat/orchestratorConstants.js";
+import { INTENT_TOKEN_CAP } from "../../../../services/chat/shared/orchestratorConstants.js";
 
 describe("ABANDONED_INTENT_REGEX", () => {
   // Positive cases — model stated an intent and stopped.

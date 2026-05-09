@@ -1,19 +1,5 @@
 [
   {
-    "id": "hf-local-omnicoder-9b-q8-0-omnicoder-9b-q8-0-gguf",
-    "label": "omnicoder-9b-q8_0 (Q8_0)",
-    "description": "Auto-registered local model: /home/ishevchenko/models/omnicoder-9b-q8_0.gguf",
-    "modelPath": "/home/ishevchenko/models/omnicoder-9b-q8_0.gguf",
-    "contextSize": 262144,
-    "flashAttention": true,
-    "jinja": false,
-    "noContextShift": false,
-    "gpuLayers": 999,
-    "nativeToolCalling": true,
-    "mmproj": "/home/ishevchenko/models/mmproj-Qwen3.5-9B-F16.gguf",
-    "vision": true
-  },
-  {
     "id": "hf-local-qwen3-5-9b-uncensored-q8-0-qwen3-5-9b-uncensored-q8-0-gguf",
     "label": "Qwen3.5-9B-Uncensored-Q8_0 (Q8_0)",
     "description": "Auto-registered local model: /home/ishevchenko/models/Qwen3.5-9B-Uncensored-Q8_0.gguf",
@@ -84,20 +70,6 @@
     "vision": true
   },
   {
-    "id": "hf-unsloth-qwen3-5-9b-gguf-qwen3-5-9b-q4-k-m-gguf",
-    "label": "Qwen3.5-9B-GGUF (Q4_K_M)",
-    "description": "Matched from local file: /home/ishevchenko/models/Qwen3.5-9B-Q4_K_M.gguf",
-    "modelPath": "/home/ishevchenko/models/Qwen3.5-9B-Q4_K_M.gguf",
-    "contextSize": 262144,
-    "flashAttention": true,
-    "jinja": false,
-    "noContextShift": false,
-    "gpuLayers": 999,
-    "nativeToolCalling": true,
-    "mmproj": "/home/ishevchenko/models/mmproj-Qwen3.5-9B-F16.gguf",
-    "vision": true
-  },
-  {
     "id": "hf-unsloth-qwen3-5-9b-gguf-qwen3-5-9b-q8-0-gguf",
     "label": "Qwen3.5-9B-GGUF (Q8_0)",
     "description": "Matched from local file: /home/ishevchenko/models/Qwen3.5-9B-Q8_0.gguf",
@@ -116,6 +88,20 @@
     "label": "Qwen3.5-35B-A3B-GGUF (Q3_K_S)",
     "description": "Matched from local file: /home/ishevchenko/models/Qwen3.5-35B-A3B-Q3_K_S.gguf",
     "modelPath": "/home/ishevchenko/models/Qwen3.5-35B-A3B-Q3_K_S.gguf",
+    "contextSize": 262144,
+    "flashAttention": true,
+    "jinja": false,
+    "noContextShift": false,
+    "gpuLayers": 999,
+    "nativeToolCalling": true,
+    "mmproj": "/home/ishevchenko/models/mmproj-Qwen3.5-9B-F16.gguf",
+    "vision": true
+  },
+  {
+    "id": "hf-tesslate-omnicoder-9b-gguf-omnicoder-9b-q8-0-gguf",
+    "label": "OmniCoder-9B-GGUF (Q8_0)",
+    "description": "Matched from local file: /home/ishevchenko/models/omnicoder-9b-q8_0.gguf",
+    "modelPath": "/home/ishevchenko/models/omnicoder-9b-q8_0.gguf",
     "contextSize": 262144,
     "flashAttention": true,
     "jinja": false,

@@ -1,5 +1,5 @@
 import { ActionIcon, Badge, Tooltip } from "@bonobo/ui";
-import { IconDownload } from "@tabler/icons-react";
+import { IconCheck, IconDownload } from "@tabler/icons-react";
 import type { HFSearchResult } from "@bonobo/shared-schemas";
 import { useModelsStore } from "../../../stores/modelsStore.js";
 import classes from "./QuantPickerRow.module.css";
@@ -47,14 +47,26 @@ interface Props {
 
 export function QuantPickerRow({ sibling, repoId, freeVramMB, sizeOverride }: Props) {
   const startDownload = useModelsStore((s) => s.startDownload);
+  const isInstalled = useModelsStore((s) =>
+    s.installed.some((i) => i.repoId === repoId && i.filename === sibling.rfilename),
+  );
   const quant = quantFromFilename(sibling.rfilename);
   const size = sibling.size ?? sizeOverride;
   const fit = classifyFit(size ?? 0, freeVramMB);
   const hasSize = typeof size === "number" && size > 0;
   const sizeText = hasSize ? `${(size! / 1_000_000_000).toFixed(1)} GB` : "—";
 
+  const buttonTooltip = isInstalled
+    ? "Already installed"
+    : fit === "red"
+      ? "Won't fit in free VRAM"
+      : `Install ${sibling.rfilename}`;
+  const buttonAriaLabel = isInstalled
+    ? `${sibling.rfilename} already installed`
+    : `Install ${sibling.rfilename}`;
+
   return (
-    <div className={classes.row}>
+    <div className={`${classes.row}${isInstalled ? ` ${classes.rowInstalled}` : ""}`}>
       <Badge variant="outline" color="gray" className={classes.quantBadge}>
         {quant}
       </Badge>
@@ -67,18 +79,15 @@ export function QuantPickerRow({ sibling, repoId, freeVramMB, sizeOverride }: Pr
       <Tooltip label={FIT_LABEL[fit]} position="top">
         <span className={`${classes.dot} ${DOT_CLASS[fit]}`} aria-label={FIT_LABEL[fit]} />
       </Tooltip>
-      <Tooltip
-        label={fit === "red" ? "Won't fit in free VRAM" : `Install ${sibling.rfilename}`}
-        position="top"
-      >
+      <Tooltip label={buttonTooltip} position="top">
         <ActionIcon
           variant="subtle"
           size="sm"
-          disabled={fit === "red"}
-          aria-label={`Install ${sibling.rfilename}`}
+          disabled={isInstalled || fit === "red"}
+          aria-label={buttonAriaLabel}
           onClick={() => void startDownload({ repoId, filename: sibling.rfilename })}
         >
-          <IconDownload size={14} />
+          {isInstalled ? <IconCheck size={14} /> : <IconDownload size={14} />}
         </ActionIcon>
       </Tooltip>
     </div>

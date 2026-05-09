@@ -100,29 +100,36 @@ src/
 │   │   └── StatusBar.tsx                 # Model, tools, tokens, speed, context
 │   │
 │   ├── chat/
-│   │   ├── ChatInput.tsx                 # Textarea + file attach + model picker + send
-│   │   ├── ChatMessages.tsx              # Scrollable message list
-│   │   ├── ChatMessage.tsx               # Single message (text + images)
-│   │   ├── ChatTabBar.tsx               # Tab bar for conversation management
-│   │   ├── ModelPicker.tsx              # Model preset picker (local/remote tabs)
 │   │   ├── ChatErrorBoundary.tsx        # Error boundary for chat rendering
-│   │   ├── AddToProjectMenu.tsx         # Add message to project menu
-│   │   ├── StreamingMarkdown.tsx         # Streamdown markdown renderer [lib]
-│   │   ├── ChatSidebar.tsx               # Conversation list + search [lib]
-│   │   ├── ThinkingBlock.tsx             # Collapsible thinking section [lib]
-│   │   ├── ToolCallCard.tsx              # Tool approval UI (approve/deny) [lib]
-│   │   ├── ToolCallGroup.tsx            # Grouped tool call display [lib]
-│   │   ├── ToolCallInline.tsx           # Inline tool call rendering [lib]
-│   │   ├── FileAttachmentChip.tsx       # File attachment preview chip [lib]
-│   │   ├── ErrorBlock.tsx               # Error display block [lib]
-│   │   ├── AuthErrorBlock.tsx           # Auth error display [lib]
-│   │   ├── SourcesBlock.tsx             # Source reference display [lib]
-│   │   ├── SudoPrompt.tsx               # Password prompt for sudo commands [lib]
-│   │   ├── SlashCommandMenu.tsx         # Autocomplete for slash commands [lib]
-│   │   ├── McpServerPicker.tsx          # MCP server selection overlay [lib]
 │   │   ├── ResourcesOverlay.tsx         # Resource overlay panel [lib]
-│   │   ├── ModelStatusBanner.tsx        # Model status banner [lib]
-│   │   └── MessageSkeleton.tsx          # Loading skeleton for messages [lib]
+│   │   ├── messages/
+│   │   │   ├── ChatMessages.tsx         # Scrollable message list
+│   │   │   ├── ChatMessage.tsx          # Single message (text + images)
+│   │   │   ├── StreamingMarkdown.tsx    # Streamdown markdown renderer [lib]
+│   │   │   └── codeBlockOverrides.css   # Shiki/streamdown overrides
+│   │   ├── input/
+│   │   │   ├── ChatInput.tsx            # Textarea + file attach + send
+│   │   │   ├── ModelPicker.tsx          # Model preset picker (local/remote)
+│   │   │   ├── ModelStatusBanner.tsx    # Model status banner [lib]
+│   │   │   ├── SlashCommandMenu.tsx     # Slash command autocomplete [lib]
+│   │   │   └── FileAttachmentChip.tsx   # File attachment preview chip [lib]
+│   │   ├── blocks/                      # Inline message-embedded UI
+│   │   │   ├── ThinkingBlock.tsx        # Collapsible thinking section [lib]
+│   │   │   ├── ToolCallGroup.tsx        # Grouped tool call display [lib]
+│   │   │   ├── ToolCallInline.tsx       # Inline tool call rendering [lib]
+│   │   │   ├── SourcesBlock.tsx         # Source reference display [lib]
+│   │   │   ├── ErrorBlock.tsx           # Error display block [lib]
+│   │   │   ├── AuthErrorBlock.tsx       # Auth error display [lib]
+│   │   │   ├── SudoPrompt.tsx           # Password prompt for sudo [lib]
+│   │   │   ├── McpServerPicker.tsx      # MCP server selection overlay [lib]
+│   │   │   └── ProjectPickerCard.tsx    # Inline project picker card
+│   │   ├── sidebar/
+│   │   │   ├── ChatSidebar.tsx          # Conversation list + search [lib]
+│   │   │   ├── ChatTabBar.tsx           # Tab bar for conversation mgmt
+│   │   │   └── AddToProjectMenu.tsx     # Add message/conv to project menu
+│   │   └── floating/
+│   │       ├── FloatingChatWindow.tsx   # Detachable chat window
+│   │       └── HtmlPreviewWindow.tsx    # HTML artifact preview window
 │   │
 │   ├── settings/
 │   │   ├── SettingsDrawer.tsx            # Tabbed settings drawer (Model, Toolbox, etc.)

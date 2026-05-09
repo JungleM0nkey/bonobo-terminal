@@ -13,7 +13,7 @@
  *      mentioning the offending field/type.
  *
  * No network in these tests. The fixtures were captured once at commit
- * time; see docs/superpowers/plans/2026-04-23-test-suite-reliability-roadmap.md
+ * time; see docs/archive/superpowers/plans/2026-04-23-test-suite-reliability-roadmap.md
  * Cluster B.4 for the exact curl commands used.
  */
 

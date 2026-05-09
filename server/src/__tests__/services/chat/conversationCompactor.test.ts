@@ -14,8 +14,8 @@ mock.module("../../../services/summarizerService.js", () => ({
 import {
   compactIfNeeded,
   SUMMARY_SENTINEL,
-} from "../../../services/chat/conversationCompactor.js";
-import { estimateMessagesTokens } from "../../../services/chat/contextManager.js";
+} from "../../../services/chat/context/conversationCompactor.js";
+import { estimateMessagesTokens } from "../../../services/chat/context/index.js";
 
 // ---------------------------------------------------------------------------
 // Helpers

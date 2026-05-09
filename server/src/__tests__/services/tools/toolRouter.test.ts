@@ -29,8 +29,8 @@ describe("selectTools", () => {
     const names = tools.map((t) => t.name);
     expect(names).toContain("search_code");
     expect(names).toContain("find_files");
-    expect(names).toContain("search_code_structural");
-    // capped at 16-tool limit (14 always-on + 2 of 4 code search = 16)
+    // capped at 16-tool limit (14 always-on + 2 of 4 code search = 16);
+    // search_code_structural / list_symbols are reachable via find_tool/call_tool.
     expect(tools.length).toBe(16); // capped at 16
   });
 
@@ -163,6 +163,44 @@ describe("selectTools", () => {
     const names = tools.map((t) => t.name);
     expect(names).not.toContain("generate_video");
   });
+
+  it("fires model-install trigger for 'install qwen3.6'", () => {
+    const result = selectToolsWithMeta("install qwen3.6 8b instruct");
+    expect(result.triggersFired).toContain("model-install");
+    const names = result.tools.map((t) => t.name);
+    // macro is first in bucket → always survives the 16-tool cap
+    expect(names).toContain("install_model_for_hardware");
+    expect(names).toContain("swap_active_model");
+  });
+
+  it("loads all four model-install tools for remote (cap=24) on 'swap to llama-8b'", () => {
+    const result = selectToolsWithMeta("swap to llama-8b", { remote: true });
+    const names = result.tools.map((t) => t.name);
+    expect(names).toContain("install_model_for_hardware");
+    expect(names).toContain("swap_active_model");
+    expect(names).toContain("auto_tune_preset");
+    expect(names).toContain("pick_optimal_quant");
+  });
+
+  it("fires model-install trigger for 'tune the active model'", () => {
+    const result = selectToolsWithMeta("tune the active model");
+    expect(result.triggersFired).toContain("model-install");
+  });
+
+  it("fires model-install trigger for 'download a gguf'", () => {
+    const result = selectToolsWithMeta("download a gguf and use it");
+    expect(result.triggersFired).toContain("model-install");
+    const names = result.tools.map((t) => t.name);
+    expect(names).toContain("install_model_for_hardware");
+  });
+
+  it("does not load model-install tools for unrelated messages", () => {
+    const result = selectToolsWithMeta("what is the weather today");
+    expect(result.triggersFired).not.toContain("model-install");
+    const names = result.tools.map((t) => t.name);
+    expect(names).not.toContain("install_model_for_hardware");
+    expect(names).not.toContain("swap_active_model");
+  });
 });
 
 describe("discoverable tools", () => {
@@ -191,7 +229,9 @@ describe("discoverable tools", () => {
 
   it("reports discoverable count in meta", () => {
     const result = selectToolsWithMeta("hello", { remote: false });
-    expect(result.discoverableCount).toBe(7);
+    // DISCOVERABLE_TOOL_NAMES: generate_video, download_media, download_file,
+    // get_system_info, check_llama_updates, generate_network_diagram = 6.
+    expect(result.discoverableCount).toBe(6);
   });
 });
 
@@ -312,7 +352,14 @@ describe("getRiskTier", () => {
     expect(getRiskTier("exec_command", { command: "python script.py" })).toBe("execute");
   });
 
-  it("does not downgrade ssh_run safe commands (only exec_command)", () => {
-    expect(getRiskTier("ssh_run", { command: "ls -la" })).toBe("execute");
+  it("downgrades ssh_run safe read-only commands to read tier", () => {
+    // Per CLAUDE.md "Safe-command auto-approval covers both exec_command
+    // and ssh_run (ls/cat/df/uptime/...)" — parity with exec_command.
+    expect(getRiskTier("ssh_run", { command: "ls -la" })).toBe("read");
+    expect(getRiskTier("ssh_run", { command: "cat /etc/hostname" })).toBe("read");
+  });
+
+  it("keeps ssh_run at execute for non-safe commands", () => {
+    expect(getRiskTier("ssh_run", { command: "systemctl restart nginx" })).toBe("execute");
   });
 });

@@ -3,7 +3,7 @@ import { runAsUser, runShell, looksLikeSudo } from "../../services/tools/runAsUs
 import { ptyManager } from "../../services/ptyManager.js";
 import { sudoCache } from "../../services/sudoCache.js";
 import { requestSudoPassword } from "../../ws/approvalHandler.js";
-import { DIM, CYAN, RED, RESET } from "../../utils/ansi.js";
+import { osc633Frames } from "../../utils/osc633.js";
 
 /**
  * Rewrite a command to use `sudo -S` so the password can be piped via stdin.
@@ -11,49 +11,6 @@ import { DIM, CYAN, RED, RESET } from "../../utils/ansi.js";
  */
 function rewriteSudoForStdin(command: string): string {
   return command.replace(/\bsudo\b/g, "sudo -S");
-}
-
-/**
- * Mirror a completed command execution to the terminal panel.
- * Shows a dimmed header, the output, and the exit code.
- */
-function mirrorToTerminal(
-  convId: string,
-  command: string,
-  stdout: string,
-  stderr: string,
-  exitCode: number,
-): void {
-  const lines: string[] = [];
-
-  // Header: dimmed separator + command
-  lines.push(`\r\n${DIM}──── AI: exec_command ────${RESET}`);
-  lines.push(`${CYAN}$ ${command}${RESET}`);
-
-  // stdout
-  if (stdout) {
-    for (const line of stdout.split("\n")) {
-      lines.push(line);
-    }
-  }
-
-  // stderr
-  if (stderr) {
-    for (const line of stderr.split("\n")) {
-      lines.push(`${RED}${line}${RESET}`);
-    }
-  }
-
-  // Exit code (only if non-zero)
-  if (exitCode !== 0) {
-    lines.push(`${RED}exit ${exitCode}${RESET}`);
-  }
-
-  lines.push(`${DIM}──────────────────────────${RESET}\r\n`);
-
-  // Join with \r\n for proper xterm rendering
-  const output = lines.join("\r\n");
-  ptyManager.writeOutput(convId, output);
 }
 
 /**
@@ -99,6 +56,17 @@ registerTool(
 
     const actualCommand = needsSudo ? rewriteSudoForStdin(command) : command;
 
+    // Open a tool block for the terminal renderer / block store. The block
+    // accumulates the raw stdout/stderr printed below until `toolEnd` closes.
+    // Reuse the LLM-assigned tool-call id so the prior approval block
+    // (T;approval;<id>) and this tool block (T;tool;<id>) share an id —
+    // the renderer correlates them via `BlockOverlay.findById`.
+    const callId = context.toolCallId;
+    ptyManager.writeOutput(
+      context.convId,
+      osc633Frames.toolStart(callId, "exec_command", command),
+    );
+
     // Sudo path stays on runAsUser directly (cap-drop ALL is incompatible
     // with sudo). Non-sudo commands route through runShell, which auto-picks
     // the bwrap exec_profile sandbox when available.
@@ -116,13 +84,17 @@ registerTool(
 
     const cleanStderr = needsSudo ? stripSudoPrompt(result.stderr) : result.stderr;
 
-    // Mirror to terminal panel (with original command, not the -S rewrite)
-    mirrorToTerminal(
+    // Mirror raw output (no decorators) to the terminal. The block is open
+    // so this content lands inside it; OSC 633 D below closes it.
+    if (result.stdout) {
+      ptyManager.writeOutput(context.convId, result.stdout);
+    }
+    if (cleanStderr) {
+      ptyManager.writeOutput(context.convId, cleanStderr);
+    }
+    ptyManager.writeOutput(
       context.convId,
-      command,
-      result.stdout,
-      cleanStderr,
-      result.exitCode,
+      osc633Frames.toolEnd(result.exitCode, context.cwd),
     );
 
     // Return to chat (unchanged format)

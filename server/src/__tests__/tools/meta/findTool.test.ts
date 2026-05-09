@@ -135,10 +135,11 @@ describe("find_tool search algorithm", () => {
     expect(names).toContain("generate_video");
   });
 
-  it("matches SSH tools via trigger pattern 'deploy'", () => {
-    const results = searchTools("deploy");
+  it("matches SSH tools via trigger pattern 'deploy to'", () => {
+    // SSH trigger requires "deploy to/on/via" (\bdeploy\s+(to|on|via)\b),
+    // not bare "deploy" — verifies the trigger-driven (+1) score path.
+    const results = searchTools("deploy to server");
     const names = results.map((r) => r.name);
-    // "deploy" matches SSH trigger regex
     expect(names.some((n) => n.startsWith("ssh_"))).toBe(true);
   });
 
@@ -148,8 +149,10 @@ describe("find_tool search algorithm", () => {
     expect(names).toContain("search_code");
   });
 
-  it("matches system info via trigger pattern 'gpu'", () => {
-    const results = searchTools("gpu");
+  it("matches system info by 'hardware' description substring", () => {
+    // No system-info trigger exists in TOOL_TRIGGERS (get_system_info is
+    // discoverable-only); fall back to the description-substring path.
+    const results = searchTools("hardware");
     const names = results.map((r) => r.name);
     expect(names).toContain("get_system_info");
   });

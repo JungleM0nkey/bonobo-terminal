@@ -8,15 +8,10 @@
  */
 
 import { OllamaEmbeddings } from "./clients/ollamaEmbeddings.js";
-import { MELMBOX_HOST } from "../../config/networkRegistry.js";
 import { getErrorMessage } from "../../utils/errorMessage.js";
 import { createLogger } from "../../utils/logger.js";
 
 const log = createLogger("embedding-shim");
-
-// Mirror the default used inside OllamaEmbeddings so getEmbeddingStats can report host.
-const EMBEDDING_BASE_URL =
-  process.env.EMBEDDING_BASE_URL ?? `http://${MELMBOX_HOST}:11434`;
 
 // Singleton — the env-driven defaults match the original file's behavior.
 const provider = new OllamaEmbeddings({});
@@ -81,7 +76,7 @@ export async function getEmbeddingStats(): Promise<EmbeddingStats | null> {
     const cacheStats = provider.getCacheStats();
     return {
       model: provider.info.model,
-      host: EMBEDDING_BASE_URL,
+      host: provider.info.host,
       dimensions: provider.info.dimensions,
       quantization: modelInfo?.quantization ?? null,
       parameterSize: modelInfo?.parameterSize ?? null,

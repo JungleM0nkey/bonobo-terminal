@@ -2,19 +2,20 @@ import type { SSEChunk, ToolCall } from "../../types/index.js";
 import { repairJson } from "../../utils/jsonRepair.js";
 import { recoverArgs } from "../../utils/argRecovery.js";
 import { createLogger } from "../../utils/logger.js";
-import { parseToolCallXml } from "./toolCallParser.js";
 import {
+  extractTaggedContent,
+  parseToolCallXml,
   extractStreamingArgValue,
   STREAMING_TOOL_ARGS,
   type StreamingArgPreview,
-} from "./streamingArgExtractor.js";
+} from "./parsing/index.js";
 
 const log = createLogger("streamInterceptor");
 
 // Re-export utilities for backward compatibility
 export { SSELineBuffer, parseSSELines } from "../../utils/sseLineBuffer.js";
 export { repairJson } from "../../utils/jsonRepair.js";
-export { parseToolCallXml, VALID_TOOL_NAME, sanitizeParamValue } from "./toolCallParser.js";
+export { parseToolCallXml, VALID_TOOL_NAME, sanitizeParamValue } from "./parsing/toolCallParser.js";
 
 interface ToolCallDelta {
   index: number;
@@ -197,16 +198,7 @@ export class StreamInterceptor {
   }
 
   /**
-   * Generic streaming tag extraction engine.
-   *
-   * Scans `text` for delimited regions between `openTag` and `closeTag`,
-   * handling partial tags that may be split across SSE chunks.
-   *
-   * Returns the text outside the tags (`before`), the text inside (`inside`),
-   * any leftover text held back due to a partial tag match (`remaining`),
-   * and the updated `inTag` / `tagBuffer` state for the next call.
-   *
-   * Callers wire their own instance fields to the returned state.
+   * Delegates to the pure extractTaggedContent helper in parsing/tagExtractor.
    */
   private extractTaggedContent(
     text: string,
@@ -215,104 +207,51 @@ export class StreamInterceptor {
     inTag: boolean,
     tagBuffer: string,
     options?: { streamInside?: boolean },
-  ): {
-    before: string;
-    inside: string[];
-    remaining: string;
-    inTag: boolean;
-    tagBuffer: string;
+  ) {
+    return extractTaggedContent(text, openTag, closeTag, inTag, tagBuffer, options);
+  }
+
+  /**
+   * Parse content for thinking blocks delimited by <think>...</think>.
+   * Handles partial tags that may span multiple chunks.
+   */
+  private parseThinkingContent(text: string): {
+    content?: string;
+    thinking?: string;
   } {
-    const streamInside = options?.streamInside ?? false;
-    let before = "";
-    const inside: string[] = [];
-    let remaining = text;
-    let currentTagBuffer = tagBuffer;
-    let currentlyInTag = inTag;
+    // Prepend incoming text to the content buffer (may contain partial tag leftovers)
+    this.contentBuffer += text;
 
-    while (remaining.length > 0) {
-      if (currentlyInTag) {
-        const endIdx = remaining.indexOf(closeTag);
-        if (endIdx !== -1) {
-          currentTagBuffer += remaining.slice(0, endIdx);
-          remaining = remaining.slice(endIdx + closeTag.length);
-          currentlyInTag = false;
-          inside.push(currentTagBuffer);
-          currentTagBuffer = "";
-        } else {
-          const partial = this.checkPartialTag(remaining, closeTag);
-          if (partial > 0) {
-            const safeContent = remaining.slice(0, remaining.length - partial);
-            if (streamInside && safeContent) {
-              // Emit buffered + safe content immediately, hold back only the partial tag
-              inside.push(currentTagBuffer + safeContent);
-              currentTagBuffer = remaining.slice(remaining.length - partial);
-            } else {
-              currentTagBuffer += remaining.slice(0, remaining.length - partial);
-              remaining = remaining.slice(remaining.length - partial);
-              currentTagBuffer += remaining;
-            }
-            remaining = "";
-            break; // Wait for more data
-          }
-          if (streamInside) {
-            // Emit all buffered + current content immediately
-            inside.push(currentTagBuffer + remaining);
-            currentTagBuffer = "";
-          } else {
-            currentTagBuffer += remaining;
-          }
-          remaining = "";
-        }
-      } else {
-        const startIdx = remaining.indexOf(openTag);
-        if (startIdx !== -1) {
-          before += remaining.slice(0, startIdx);
-          remaining = remaining.slice(startIdx + openTag.length);
-          currentlyInTag = true;
-          currentTagBuffer = "";
-        } else {
-          const partial = this.checkPartialTag(remaining, openTag);
-          if (partial > 0) {
-            before += remaining.slice(0, remaining.length - partial);
-            // Return the partial tag chars as `remaining` so the caller
-            // can stash them in the appropriate buffer for the next chunk
-            return {
-              before,
-              inside,
-              remaining: remaining.slice(remaining.length - partial),
-              inTag: currentlyInTag,
-              tagBuffer: currentTagBuffer,
-            };
-          }
-          before += remaining;
-          remaining = "";
-        }
-      }
-    }
+    const extracted = this.extractTaggedContent(
+      this.contentBuffer,
+      "<think>",
+      "</think>",
+      this.inThinking,
+      "", // thinking uses no persistent tag buffer -- inside content goes straight to output
+      { streamInside: true },
+    );
 
-    return {
-      before,
-      inside,
-      remaining: "",
-      inTag: currentlyInTag,
-      tagBuffer: currentTagBuffer,
-    };
+    this.inThinking = extracted.inTag;
+    // Anything held back (partial tags or still-inside-tag buffer) stays in contentBuffer
+    this.contentBuffer = extracted.remaining || extracted.tagBuffer;
+
+    const content = extracted.before;
+    const thinking = extracted.inside.join("");
+
+    // Strip orphan XML tool tags from thinking only. Content still contains
+    // legitimate <tool_call>/<function=...>/<parameter=...> tags that the
+    // downstream parseToolCallContent stage must see; that stage applies its
+    // own ORPHAN_XML_RE pass to clean up any tag fragments that leak through.
+    const sanitizedThinking = thinking.replace(StreamInterceptor.ORPHAN_XML_RE, "");
+
+    const result: { content?: string; thinking?: string } = {};
+    if (content) result.content = content;
+    if (sanitizedThinking) result.thinking = sanitizedThinking;
+    return result;
   }
 
   /**
    * Parse <tool_call> XML from content stream.
-   *
-   * Qwen3.5 emits tool calls as:
-   *   <tool_call>
-   *   <function=exec_command>
-   *   <parameter=command>
-   *   ls -la ~
-   *   </parameter>
-   *   </function>
-   *   </tool_call>
-   *
-   * We buffer everything between <tool_call> and </tool_call>,
-   * parse it, and convert to ToolCallDelta objects.
    */
   private parseToolCallContent(text: string): {
     content?: string;
@@ -325,7 +264,6 @@ export class StreamInterceptor {
       this.inToolCall,
       this.toolCallBuffer,
     );
-
     this.inToolCall = extracted.inTag;
     this.toolCallBuffer = extracted.tagBuffer;
 
@@ -393,56 +331,6 @@ export class StreamInterceptor {
       result.toolCallDeltas = Array.from(this.pendingToolCalls.values());
     }
     return result;
-  }
-
-  /**
-   * Parse content for thinking blocks delimited by <think>...</think>.
-   * Handles partial tags that may span multiple chunks.
-   */
-  private parseThinkingContent(text: string): {
-    content?: string;
-    thinking?: string;
-  } {
-    // Prepend incoming text to the content buffer (may contain partial tag leftovers)
-    this.contentBuffer += text;
-
-    const extracted = this.extractTaggedContent(
-      this.contentBuffer,
-      "<think>",
-      "</think>",
-      this.inThinking,
-      "", // thinking uses no persistent tag buffer -- inside content goes straight to output
-      { streamInside: true },
-    );
-
-    this.inThinking = extracted.inTag;
-    // Anything held back (partial tags or still-inside-tag buffer) stays in contentBuffer
-    this.contentBuffer = extracted.remaining || extracted.tagBuffer;
-
-    const content = extracted.before;
-    const thinking = extracted.inside.join("");
-
-    // Strip orphan XML tool tags from both content and thinking
-    const sanitizedContent = content.replace(StreamInterceptor.ORPHAN_XML_RE, "");
-    const sanitizedThinking = thinking.replace(StreamInterceptor.ORPHAN_XML_RE, "");
-
-    const result: { content?: string; thinking?: string } = {};
-    if (sanitizedContent) result.content = sanitizedContent;
-    if (sanitizedThinking) result.thinking = sanitizedThinking;
-    return result;
-  }
-
-  /**
-   * Check if the end of `text` could be the start of `tag`.
-   * Returns the length of the potential partial match, or 0.
-   */
-  private checkPartialTag(text: string, tag: string): number {
-    for (let len = Math.min(tag.length - 1, text.length); len > 0; len--) {
-      if (text.endsWith(tag.slice(0, len))) {
-        return len;
-      }
-    }
-    return 0;
   }
 
   /**

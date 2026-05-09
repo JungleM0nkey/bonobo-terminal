@@ -6,7 +6,7 @@
  * Phase 2 of the chat-refactoring roadmap.
  */
 
-import { THINKING_RESCUE_MIN_CHARS } from "../orchestratorConstants.js";
+import { THINKING_RESCUE_MIN_CHARS } from "../shared/orchestratorConstants.js";
 
 /**
  * Strips trailing DSML control tokens (e.g. `<｜END｜...`) from rescued

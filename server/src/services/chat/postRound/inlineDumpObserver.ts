@@ -1,5 +1,5 @@
 import { createLogger } from "../../../utils/logger.js";
-import { INLINE_DUMP_THRESHOLD } from "../orchestratorConstants.js";
+import { INLINE_DUMP_THRESHOLD } from "../shared/orchestratorConstants.js";
 import type { PostRoundContext } from "./types.js";
 
 const log = createLogger("orchestrator");

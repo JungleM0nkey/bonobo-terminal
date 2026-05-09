@@ -1,5 +1,6 @@
 import { Select } from "@bonobo/ui";
 import { IconAdjustments, IconDeviceFloppy } from "@tabler/icons-react";
+import { useUIStore } from "../../../stores/uiStore.js";
 import classes from "./ProfilesFooter.module.css";
 
 export interface ProfilesFooterProps {
@@ -17,8 +18,19 @@ export function ProfilesFooter({
   onOpenModal,
   hasChanges,
 }: ProfilesFooterProps) {
+  const llamaStatus = useUIStore((s) => s.llamaStatus);
+  const llamaPort = useUIStore((s) => s.llamaPort);
+
   return (
     <div className={classes.footer}>
+      <div className={classes.status} title={`llama-server: ${llamaStatus}${llamaPort ? ` on :${llamaPort}` : ""}`}>
+        <span className={classes.statusPulse} data-status={llamaStatus} />
+        <span className={classes.statusText}>{llamaStatus}</span>
+        {llamaPort != null && (
+          <span className={classes.statusPort}>:{llamaPort}</span>
+        )}
+      </div>
+
       <div className={classes.actions}>
         <Select
           size="xs"

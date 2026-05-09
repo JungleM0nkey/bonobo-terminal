@@ -1,10 +1,54 @@
+# Dependencies
 node_modules/
+
+# Build output
 dist/
-.env
-.auth-token
-.worktrees/
+build/
+
+# Logs
 *.log
-server/.env
+logs/
+
+# Environment & secrets (root + any workspace)
+.env
+.env.local
+.env.*.local
+.auth-token
+.npmrc.local
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Python (e.g. attac/venv)
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+
+# TypeScript / Vite incremental
+**/*.tsbuildinfo
+**/.vite/
+src/.__mf__temp/
+
+# Test & e2e artifacts
+test-results/
+playwright-report/
+.playwright-mcp/
+coverage/
+
+# AI agent scratch dirs (per-developer working state)
+.opencode/
+.remember/
+.superpowers/
+.claude/
+.worktrees/
+
+# Server runtime state & user-specific config
 server/data/api-keys.json
 server/data/provider-usage.json
 server/data/preset-overrides.json
@@ -15,30 +59,20 @@ server/data/builtin-tools.json
 server/data/mcp-sources.json
 server/data/infrastructure.json
 server/data/imported-skills.json
+server/data/skill-scan-state.json
 server/data/*.bak
 server/src/data/
-server/node_modules/
-server/dist/
+
+# Server runtime artifacts
 server/downloads/
 server/dumps/
 server/deviantart_download/
 server/*.png
 server/*.jpg
 server/*.jpeg
-.auth-token
-docs/audit/
 
-# Playwright / e2e artifacts
-test-results/
-playwright-report/
-.playwright-mcp/
-
-# Tool scratch dirs
-claudedocs/
-.superpowers/
-.claude/
-src/.__mf__temp/
-
-# TypeScript incremental build info
-.tsbuildinfo
-**/.tsbuildinfo
+# Docs — internal/working content (not for version control)
+# `docs/archive/`, `docs/reference/`, `docs/api/` are tracked.
+docs/research/
+docs/roadmaps/
+docs/regression-screenshots/

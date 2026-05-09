@@ -1,8 +1,11 @@
 import { useCallback, useState } from "react";
-import { Alert, Button, Modal, Text, notify } from "@bonobo/ui";
+import { Alert, Button, Modal, Stack, notify } from "@bonobo/ui";
+import { IconTrash } from "@tabler/icons-react";
 import type { InstalledModel } from "@bonobo/shared-schemas";
 import type { ModelPreset } from "../settings/models/modelPanelTypes.js";
 import { useModelsStore } from "../../stores/modelsStore.js";
+import { useUIStore } from "../../stores/uiStore.js";
+import { LocalModelCard } from "./LocalModelCard.js";
 
 export interface PendingDelete {
   preset: ModelPreset;
@@ -40,6 +43,9 @@ export function useDeleteModel(): {
       for (const f of files) {
         await removeInstalled(f.repoId, f.filename);
       }
+      // Server may have pruned the auto-registered preset for this file —
+      // signal so useLocalPresets / chat picker re-fetch /api/llama/presets.
+      useUIStore.getState().signalPresetChanged();
       notify({
         title: "Model deleted",
         message:
@@ -59,22 +65,35 @@ export function useDeleteModel(): {
     <Modal
       opened={!!pending}
       onClose={dismiss}
-      title="Delete model?"
-      size="sm"
+      title={
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+          <IconTrash size={14} />
+          Delete model?
+        </span>
+      }
+      size="md"
     >
-      <Alert color="yellow" variant="light">
-        This will delete{" "}
-        {pending && pending.files.length > 1
-          ? `all ${pending.files.length} GGUF files for this preset`
-          : "the GGUF file from disk"}{" "}
-        and remove the preset. The download is not recoverable.
-      </Alert>
-      {pending && (
-        <Text size="sm" style={{ marginTop: 8 }}>
-          {pending.preset.label}
-          {pending.files.length === 1 ? ` · ${pending.files[0].filename}` : ""}
-        </Text>
-      )}
+      <div style={{ overflowX: "hidden", minWidth: 0, paddingBottom: "var(--bonobo-space-3)" }}>
+        <Stack gap="md">
+          {pending && (
+            <LocalModelCard
+              preset={pending.preset}
+              installedFiles={pending.files}
+              surface="models"
+              onOpenDetail={() => {}}
+              onDelete={() => {}}
+              hideDelete
+            />
+          )}
+          <Alert color="yellow" variant="light">
+            This will delete{" "}
+            {pending && pending.files.length > 1
+              ? `all ${pending.files.length} GGUF files for this preset`
+              : "the GGUF file from disk"}{" "}
+            and remove the preset. The download is not recoverable.
+          </Alert>
+        </Stack>
+      </div>
       <Modal.Footer>
         <Button variant="subtle" onClick={dismiss}>
           Cancel

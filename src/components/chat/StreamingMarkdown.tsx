@@ -148,6 +148,13 @@ export function StreamingMarkdown({ content, isStreaming = false }: StreamingMar
   const openDiagramPanel = useUIStore((s) => s.openDiagramPanel);
   const codeWordWrap = useSettingsStore((s) => s.codeWordWrap);
   const sendToTerminal = useUIStore((s) => s.sendToTerminal);
+  const runInTerminal = useUIStore((s) => s.runInTerminal);
+  // Prefer the typed `run:block` event so the chat-launched command shows up
+  // as a tracked OSC 633 tool block; fall back to keystroke streaming if the
+  // production renderer hasn't registered runInTerminal yet.
+  const runner = runInTerminal
+    ? (text: string) => runInTerminal(text.replace(/[\r\n]+$/, ""))
+    : sendToTerminal;
 
   return (
     <BaseStreamingMarkdown
@@ -155,7 +162,7 @@ export function StreamingMarkdown({ content, isStreaming = false }: StreamingMar
       isStreaming={isStreaming}
       onOpenDiagram={openDiagramPanel}
       codeWordWrap={codeWordWrap}
-      sendToTerminal={sendToTerminal}
+      sendToTerminal={runner}
       onToast={showToast}
     />
   );

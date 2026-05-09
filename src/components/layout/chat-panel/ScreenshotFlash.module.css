@@ -1,0 +1,15 @@
+.screenshotFlash {
+  position: absolute;
+  inset: 0;
+  z-index: 99;
+  pointer-events: none;
+  background: white;
+  opacity: 0;
+  animation: cameraFlash 350ms ease-out forwards;
+}
+
+@keyframes cameraFlash {
+  0%   { opacity: 0; }
+  8%   { opacity: 0.65; }
+  100% { opacity: 0; }
+}

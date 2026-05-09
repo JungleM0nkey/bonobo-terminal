@@ -167,6 +167,7 @@ export function FloatingScreenshotViewer() {
   return createPortal(
     <>
       <FloatingWindow
+        className="bonoboFloating"
         title={viewerEntry.filename}
         titleIcon={<IconCamera size={13} stroke={1.5} />}
         initialPos={{ left: 120, top: 80 }}

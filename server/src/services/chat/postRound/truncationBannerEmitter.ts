@@ -1,5 +1,6 @@
 import { createLogger } from "../../../utils/logger.js";
-import { TRUNCATION_BANNER } from "../orchestratorMessages.js";
+import { TRUNCATION_BANNER } from "../shared/orchestratorMessages.js";
+import { emitChatEvent } from "../sseEmitter.js";
 import type { PostRoundContext } from "./types.js";
 
 const log = createLogger("orchestrator");
@@ -22,9 +23,9 @@ export async function emitTruncationBannerIfNeeded(ctx: PostRoundContext): Promi
       `${logTag} Output truncated: completion_tokens (${roundUsage.completion_tokens}) reached max_tokens (${effectiveMaxTokens})`,
       conversationId,
     );
-    await writeSSE(JSON.stringify({
+    await emitChatEvent(writeSSE, {
       type: "content",
       content: TRUNCATION_BANNER,
-    }));
+    });
   }
 }

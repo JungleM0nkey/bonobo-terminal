@@ -296,6 +296,7 @@ export function ProjectCodeEditor({
 
   return (
     <FloatingWindow
+      className="bonoboFloating"
       title={title}
       titleIcon={<FileIcon size={13} stroke={1.5} color={`var(--bonobo-color-${color}-5)`} />}
       initialPos={{ left: 200, top: 100 }}

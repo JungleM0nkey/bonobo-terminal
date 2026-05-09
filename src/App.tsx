@@ -1,9 +1,30 @@
-import { AppLayout } from "./components/layout/AppLayout";
-import { ComponentsViewer } from "./components/viewer/ComponentsViewer";
+import { lazy, Suspense } from "react";
+import { PreviewTerminal } from "./components/preview/PreviewTerminal";
+
+const AppLayout = lazy(() =>
+  import("./components/layout").then((m) => ({ default: m.AppLayout })),
+);
+const ComponentsViewer = lazy(() =>
+  import("./components/viewer/ComponentsViewer").then((m) => ({ default: m.ComponentsViewer })),
+);
 
 export function App() {
-  if (typeof window !== "undefined" && window.location.pathname.startsWith("/components")) {
-    return <ComponentsViewer />;
+  const path = typeof window !== "undefined" ? window.location.pathname : "";
+  // /preview-terminal — debug surface that mounts the production TerminalView
+  // outside AppLayout. Hits the real /ws/terminal/ route via the Vite proxy.
+  if (path.startsWith("/preview-terminal")) {
+    return <PreviewTerminal />;
   }
-  return <AppLayout />;
+  if (path.startsWith("/components")) {
+    return (
+      <Suspense fallback={null}>
+        <ComponentsViewer />
+      </Suspense>
+    );
+  }
+  return (
+    <Suspense fallback={null}>
+      <AppLayout />
+    </Suspense>
+  );
 }

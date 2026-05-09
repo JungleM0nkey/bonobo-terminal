@@ -30,6 +30,9 @@ export interface ImportedSkill {
   embeddingVersion: number;
   pendingReview?: boolean;
   broken?: boolean;
+  /** Decorated by the route from the scan cache; false when source dir is gone. */
+  hasBundledScripts: boolean;
+  bundledFileCount: number;
 }
 
 export interface SkillsPayload {

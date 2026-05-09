@@ -2,7 +2,7 @@
  * Unit tests for preset override layer — verifies merge precedence,
  * validation, and field whitelisting.
  */
-import { describe, it, expect, beforeEach } from "bun:test";
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from "bun:test";
 import {
   resolvePreset,
   validateOverrides,
@@ -13,6 +13,15 @@ import {
   setActivePresetId,
 } from "../../config/presetOverrides.js";
 import { findPreset, presetToArgs } from "../../config/modelPresets.js";
+
+// Pin FORCE_XML_TOOLS off — local .env may flip it on, which would suppress
+// spec-decoding regardless of the override under test.
+const PREV_FORCE_XML = process.env.FORCE_XML_TOOLS;
+beforeAll(() => { delete process.env.FORCE_XML_TOOLS; });
+afterAll(() => {
+  if (PREV_FORCE_XML === undefined) delete process.env.FORCE_XML_TOOLS;
+  else process.env.FORCE_XML_TOOLS = PREV_FORCE_XML;
+});
 
 // Reset overrides before each test
 beforeEach(() => {
@@ -79,13 +88,19 @@ describe("resolvePreset", () => {
   });
 
   it("skips overrides for remote presets", () => {
+    const before = resolvePreset("synthetic-qwen3.5-397b")!;
+    const baseContextSize = before.contextSize;
+
     saveOverrides({
       "synthetic-qwen3.5-397b": { contextSize: 1024 },
     });
     invalidateCache();
 
     const resolved = resolvePreset("synthetic-qwen3.5-397b")!;
-    expect(resolved.contextSize).toBe(262144); // base value, not overridden
+    // Override of 1024 must NOT be applied to a remote preset; resolve should
+    // return whatever the bridge produced (base value, sourced from SQLite).
+    expect(resolved.contextSize).toBe(baseContextSize);
+    expect(resolved.contextSize).not.toBe(1024);
   });
 
   it("returns undefined for unknown preset", () => {

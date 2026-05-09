@@ -3,7 +3,8 @@
  * Always saves server-side and copies to clipboard.
  */
 import { toBlob } from "html-to-image";
-import { apiFetch, fetchJson } from "./api";
+import { apiFetch, fetchJsonValidated } from "./api";
+import { ScreenshotListSchema, DeleteAllScreenshotsSchema } from "@bonobo/shared-schemas";
 import type { ScreenshotEntry } from "@bonobo/ui";
 
 export type { ScreenshotEntry } from "@bonobo/ui";
@@ -66,7 +67,7 @@ export async function captureScreenshot(
 
 /** List all saved screenshots. */
 export async function fetchScreenshots(): Promise<ScreenshotEntry[]> {
-  return (await fetchJson<ScreenshotEntry[]>("/api/screenshots")) ?? [];
+  return (await fetchJsonValidated("/api/screenshots", ScreenshotListSchema)) ?? [];
 }
 
 /** Delete a screenshot. */
@@ -78,7 +79,7 @@ export async function deleteScreenshot(id: string): Promise<void> {
 
 /** Delete all screenshots. Returns the count deleted. */
 export async function deleteAllScreenshots(): Promise<number> {
-  const data = await fetchJson<{ deleted: number }>("/api/screenshots", { method: "DELETE" });
+  const data = await fetchJsonValidated("/api/screenshots", DeleteAllScreenshotsSchema, { method: "DELETE" });
   return data?.deleted ?? 0;
 }
 

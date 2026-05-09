@@ -65,8 +65,8 @@ export async function fetchJson<T>(url: string, init?: RequestInit): Promise<T |
  *
  * Use this for non-portal routes whose body shape lives in
  * `@bonobo/shared-schemas`. Portal routes should continue to go through
- * `withHint` in `modelPortalApi.ts` because they also extract the
- * `X-Portal-Needs-Token` hint header.
+ * `withHint` in `services/modelPortal/http.ts` because they also extract
+ * the `X-Portal-Needs-Token` hint header.
  */
 export async function fetchJsonValidated<S extends ZodTypeAny>(
   url: string,

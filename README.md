@@ -177,9 +177,11 @@ bonobo-terminal/
       stores/           # Zustand store (4 slices)
       utils/            # content, fileValidation, groupToolCalls, sourceExtractor
   docs/                 # Project documentation
-    MCP-INTEGRATION.md  # MCP protocol integration guide
-    ROADMAP-PRODUCTION.md # Production roadmap
-    AUDIT-2026-03-10.md # Code audit report
+    api/                # REST + SSE API reference (per-domain)
+    reference/          # Operator/dev reference (sandbox, MCP, viewer, 3D graph, downloads)
+    research/           # Research reports and design explorations
+    roadmaps/           # Active plans, specs, and roadmaps
+    archive/            # Resolved/superseded docs (regression reports, old plans)
   e2e/                  # End-to-end tests (Playwright)
 ```
 
@@ -288,7 +290,7 @@ An interactive 3D force-directed graph showing everything the model can "see" in
 | `currentMessage` | `string?` | Latest user message for relevance scoring |
 | `contextSize` | `number?` | Context window size (defaults to active preset) |
 
-Returns `{ nodes, links, stats }` — see `server/docs/ROADMAP-3D-MEMORY-VIZ.md` for full schema.
+Returns `{ nodes, links, stats }` — see [`docs/reference/3d-graph.md`](docs/reference/3d-graph.md) for the rendering library reference.
 
 ## API Reference
 
@@ -324,6 +326,10 @@ All endpoints require `Authorization: Bearer <token>` except `/health`.
 | `/api/screenshots/:id/thumb` | GET | Get screenshot thumbnail (inline PNG) |
 | `/api/screenshots/:id` | DELETE | Delete screenshot |
 | `/api/downloads` | GET/POST/DELETE | Manage file downloads |
+| `/api/install-runs` | GET | List active + recent install pipeline runs |
+| `/api/install-runs/:id` | GET | Fetch a single install run snapshot |
+| `/api/install-runs/:id/sse` | GET | Subscribe to live phase/progress events |
+| `/api/install-runs/:id/cancel` | POST | Cancel an active install run |
 
 ### WebSocket Channels
 

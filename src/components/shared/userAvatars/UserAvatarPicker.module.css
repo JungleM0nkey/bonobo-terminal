@@ -1,0 +1,80 @@
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-bottom: 4px;
+  min-width: 0;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sectionLabel {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--bonobo-color-dimmed);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
+}
+
+@media (max-width: 540px) {
+  .grid { grid-template-columns: repeat(4, 1fr); }
+}
+
+.tile {
+  --tile-ring: transparent;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 8px 4px 6px;
+  border: 1px solid color-mix(in srgb, var(--bonobo-color-border) 50%, transparent);
+  border-radius: 8px;
+  background: var(--bonobo-surface-elevated);
+  cursor: pointer;
+  transition: border-color 100ms ease, transform 80ms ease, background 100ms ease;
+  outline: none;
+}
+
+.tile:hover {
+  border-color: color-mix(in srgb, var(--bonobo-color-blue-5) 70%, transparent);
+  background: color-mix(in srgb, var(--bonobo-surface-elevated) 80%, var(--bonobo-color-blue-9) 20%);
+}
+
+.tile:focus-visible {
+  border-color: var(--bonobo-color-blue-5);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--bonobo-color-blue-5) 40%, transparent);
+}
+
+.tile[data-selected="true"] {
+  border-color: var(--bonobo-color-blue-5);
+  background: color-mix(in srgb, var(--bonobo-surface-elevated) 60%, var(--bonobo-color-blue-9) 40%);
+}
+
+.tile[data-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: 9px;
+  border: 1px solid var(--bonobo-color-blue-5);
+  pointer-events: none;
+}
+
+.tileLabel {
+  font-size: 9px;
+  letter-spacing: 0.02em;
+  color: var(--bonobo-color-dimmed);
+  text-transform: lowercase;
+  font-family: var(--font-mono);
+}

@@ -453,7 +453,7 @@ export function InferenceTuning({ presetId, isRemote, isRunning, onRestartNeeded
 
             <div className={classes.tuningRow} data-changed={ch("nativeToolCalling")} data-suggested={sg("nativeToolCalling")}>
               <Label name="Tool calling" desc="Native = grammar JSON. XML injects tools in prompt, allows spec decoding." changed={ch("nativeToolCalling")} />
-              <Select size="xs" w={140} radius={0}
+              <Select size="xs" w={120} radius={0}
                 data={[
                   { value: "native", label: "Native (grammar)" },
                   { value: "xml", label: "XML + Speculation" },
@@ -465,7 +465,7 @@ export function InferenceTuning({ presetId, isRemote, isRunning, onRestartNeeded
 
             <div className={classes.tuningRow} data-changed={ch("thinkingBudget")} data-suggested={sg("thinkingBudget")}>
               <Label name="Thinking budget" desc="Max reasoning tokens per turn." changed={ch("thinkingBudget")} />
-              <Select size="xs" w={140} radius={0}
+              <Select size="xs" w={120} radius={0}
                 data={THINKING_PRESETS}
                 value={numToSelect(overrides.thinkingBudget)} onChange={(v) => update("thinkingBudget", selectToNum(v))}
                 placeholder={bp("thinkingBudget")} clearable />
@@ -476,7 +476,7 @@ export function InferenceTuning({ presetId, isRemote, isRunning, onRestartNeeded
 
             <div className={classes.tuningRow} data-changed={ch("temperature")} data-suggested={sg("temperature")}>
               <Label name="Temperature" desc="Controls randomness. Sent per-request, no restart needed." changed={ch("temperature")} />
-              <Select size="xs" w={160} radius={0}
+              <Select size="xs" w={120} radius={0}
                 data={TEMPERATURE_PRESETS}
                 value={overrides.temperature !== undefined ? String(overrides.temperature) : null}
                 onChange={(v) => update("temperature", v ? Number(v) : undefined)}
@@ -485,7 +485,7 @@ export function InferenceTuning({ presetId, isRemote, isRunning, onRestartNeeded
 
             <div className={classes.tuningRow} data-changed={ch("repeatPenalty")} data-suggested={sg("repeatPenalty")}>
               <Label name="Repeat penalty" desc="Discourages repetition in output." changed={ch("repeatPenalty")} />
-              <Select size="xs" w={160} radius={0}
+              <Select size="xs" w={120} radius={0}
                 data={REPEAT_PENALTY_PRESETS}
                 value={overrides.repeatPenalty !== undefined ? String(overrides.repeatPenalty) : null}
                 onChange={(v) => update("repeatPenalty", v ? Number(v) : undefined)}

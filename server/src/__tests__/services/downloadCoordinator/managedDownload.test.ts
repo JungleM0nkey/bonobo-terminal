@@ -465,6 +465,28 @@ describe("DownloadCoordinator — managed downloads (Task 5)", () => {
     });
   });
 
+  describe("12b. maxBytes override (HF model install path)", () => {
+    it("Number.POSITIVE_INFINITY bypasses the cap so multi-GB GGUFs proceed", async () => {
+      const fake = new FakeEasyDL();
+      const { coord } = makeCoordinator(() => fake);
+
+      const entry = await coord.startManagedDownload({
+        url: "https://example.com/big.gguf",
+        maxBytes: Number.POSITIVE_INFINITY,
+      });
+
+      // Emit metadata bigger than the default 2 GB cap — without the
+      // override this would trip the size-limit guard.
+      const oversizeBytes = 3 * 1024 * 1024 * 1024; // 3 GB
+      fake.emit("metadata", { size: oversizeBytes, savedFilePath: "/tmp/big.gguf" });
+
+      const live = coord.getDownload(entry.id)!;
+      expect(live.status).toBe("downloading");
+      expect(live.total).toBe(oversizeBytes);
+      expect(fake.destroyed).toBe(false);
+    });
+  });
+
   describe("13. extraHeaders forwarded to factory", () => {
     it("passes extraHeaders as httpOptions.headers in factory opts", async () => {
       let capturedOpts: unknown;

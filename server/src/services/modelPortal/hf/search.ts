@@ -32,7 +32,7 @@ const searchCache = new Map<string, CacheEntry>();
 export async function searchModels(opts: SearchOptions): Promise<HFSearchResult[]> {
   const params = new URLSearchParams({
     filter: "gguf",
-    sort: opts.sort ?? "trendingScore",
+    sort: opts.sort ?? "downloads",
     direction: String(opts.direction ?? -1),
     limit: String(opts.limit ?? 30),
     full: "true",

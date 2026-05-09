@@ -11,7 +11,7 @@ import {
   THINKING_RESCUE_DSML_STRIP_REGEX,
   rescueThinking,
 } from "../../../../services/chat/heuristics/thinkingRescue.js";
-import { THINKING_RESCUE_MIN_CHARS } from "../../../../services/chat/orchestratorConstants.js";
+import { THINKING_RESCUE_MIN_CHARS } from "../../../../services/chat/shared/orchestratorConstants.js";
 
 describe("THINKING_RESCUE_DSML_STRIP_REGEX", () => {
   it("strips a trailing DSML token through end-of-string", () => {

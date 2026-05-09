@@ -6,7 +6,7 @@ import { historySchema } from "../../schemas/chatMessage.js";
 import {
   orchestrateChat,
   prepareOrchestration,
-} from "../../services/chat/chatOrchestrator.js";
+} from "../../services/chat/index.js";
 import { getErrorMessage } from "../../utils/errorMessage.js";
 import { createLogger } from "../../utils/logger.js";
 import { acquireConversationLock } from "../../utils/conversationLock.js";

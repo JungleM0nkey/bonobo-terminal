@@ -17,8 +17,8 @@ All notable changes to this project are recorded here. Entries are grouped by bu
 - `services/sandbox/pidTracker.ts` — shared orphan-PID killer registered lazily on first `trackPid()` call. Both backends use it.
 - `limits.json.sandboxBackend` — operator-tunable backend selector (`auto` / `smolvm` / `bwrap`). Schema enum-validated.
 - `server/.env.example` — `SANDBOX_BACKEND`, `SMOLVM_BIN`, `SMOLVM_BUNDLE_DIR`.
-- `docs/sandbox-smolvm.md` — operator-facing install / usage / override / revert guide.
-- `docs/superpowers/plans/2026-04-24-smolvm-run-code-migration.md` — five-phase plan with six-point Phase E decision checklist.
+- `docs/reference/sandbox-smolvm.md` — operator-facing install / usage / override / revert guide.
+- `docs/archive/superpowers/plans/2026-04-24-smolvm-run-code-migration.md` — five-phase plan with six-point Phase E decision checklist.
 - Tests: 6 dispatcher tests, 9 probe-gated SmolVM-execution tests, 4 cross-backend parity tests (bwrap == smolvm stdout for hello-world per language), 19 pure argv/layout tests, 15 probe selection tests. **123/123 sandbox-area tests pass.**
 
 ### Changed
@@ -60,7 +60,7 @@ All notable changes to this project are recorded here. Entries are grouped by bu
 
 - Sandboxing `youtubeDispatch` / `deviantartDispatch` (legitimate writes outside cwd; needs a `download_profile`).
 - Sandboxing `mcpToolDispatch` (different trust model — MCP servers are pre-approved processes).
-- Replacing the bwrap backend with SmolVM / Firecracker microVM (see `claudedocs/research_microbsd-alternatives_2026-04-24.md`).
+- Replacing the bwrap backend with SmolVM / Firecracker microVM (see `docs/research/microbsd-alternatives.md`).
 
 ## 2026-04-17 — B5: Download & exec merges
 

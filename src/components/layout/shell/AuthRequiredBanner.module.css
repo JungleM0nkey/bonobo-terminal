@@ -1,0 +1,59 @@
+.scrim {
+  position: fixed;
+  inset: 0;
+  /* Sits ABOVE the AppShell footer (z=2) and any in-app fixed overlays
+     (slash menu/picker backdrops use z=9), and BELOW the banner (z=51).
+     z=50 is enough — keep banner one tier higher so it stays clickable. */
+  z-index: 50;
+  background: color-mix(in srgb, var(--bonobo-color-dark-9) 30%, transparent);
+  cursor: not-allowed;
+  animation: scrimFade 180ms ease;
+}
+
+@keyframes scrimFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.banner {
+  /* Fixed so its stacking is independent of AppShell.Main's sticky context.
+     The scrim sits at z=50 and the banner at z=51 — together they make the
+     prompt feel modal without converting it into a centered Modal. */
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 51;
+  margin: 0;
+  animation: bannerSlide 200ms ease;
+}
+
+@keyframes bannerSlide {
+  from { transform: translateY(-12px); opacity: 0; }
+  to   { transform: translateY(0);     opacity: 1; }
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.description {
+  display: block;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.row {
+  width: 100%;
+}
+
+.input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.input input {
+  width: 100%;
+}

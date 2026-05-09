@@ -16,7 +16,6 @@ import { ModelPanel } from "./models/ModelPanel";
 import { ExternalSourceSettings } from "./knowledge/ExternalSourceSettings";
 import { InfrastructureSettings } from "./infrastructure/InfrastructureSettings";
 import { BuiltinToolsSection } from "./tools/BuiltinToolsSection";
-import { ToolBudgetBar } from "./tools/ToolBudgetBar";
 import { VideoModelSelector } from "./models/VideoModelSelector";
 import { AgentsPanel } from "./agents/AgentsPanel";
 import { GeneralSettingsTab } from "./GeneralSettingsTab";
@@ -26,7 +25,7 @@ import { ProfilesFooter } from "./profiles/ProfilesFooter.js";
 import { ProfilesModal } from "./profiles/ProfilesModal.js";
 import { useUIStore, isSettingsTab, type SettingsTab } from "../../stores/uiStore.js";
 import { useSettingsStore } from "../../stores/settingsStore.js";
-import { onAuthRequired } from "../../utils/events.js";
+import { useModelsStore } from "../../stores/modelsStore.js";
 import { apiFetch } from "../../services/api.js";
 import { useProfileSnapshot } from "../../hooks/useProfileSnapshot.js";
 import classes from "./SettingsDrawer.module.css";
@@ -48,6 +47,10 @@ const OTHER_TABS: TabDef[] = [
 export function SettingsDrawer() {
   const settingsOpen = useUIStore((s) => s.settingsOpen);
   const toggleSettings = useUIStore((s) => s.toggleSettings);
+  // When the floating model-detail window is open we want the user to
+  // interact with both the Settings drawer and the window simultaneously,
+  // so we hide the Drawer's own scrim (z-index ~1000, sits above the FW).
+  const modelDetailOpen = useModelsStore((s) => s.detailRepoId !== null);
   // Seed from persisted store so the drawer re-opens on the last-used tab.
   const [activeTab, setActiveTab] = useState<SettingsTab>(() => {
     const stored = useUIStore.getState().lastSettingsTab;
@@ -248,6 +251,26 @@ export function SettingsDrawer() {
   const isInferenceTab = activeTab === "local" || activeTab === "remote";
   const activeInferenceTab = INFERENCE_TABS.find((t) => t.id === activeTab) ?? INFERENCE_TABS[0];
 
+  // Toggle scrollbar gutter only when content actually overflows. Without this,
+  // `scrollbar-gutter: stable` reserves an 8px strip on every tab even when
+  // there's nothing to scroll, which reads as dead space.
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  const [contentOverflowing, setContentOverflowing] = useState(false);
+  useEffect(() => {
+    const el = contentRef.current;
+    if (!el) return;
+    const update = () => setContentOverflowing(el.scrollHeight > el.clientHeight + 1);
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    const mo = new MutationObserver(update);
+    mo.observe(el, { childList: true, subtree: true, characterData: true });
+    return () => {
+      ro.disconnect();
+      mo.disconnect();
+    };
+  }, [activeTab]);
+
   useEffect(() => {
     if (!inferenceDropdownOpen) return;
     const handler = (e: MouseEvent) => {
@@ -268,15 +291,6 @@ export function SettingsDrawer() {
     setActiveTriggers(triggers);
   }, []);
 
-  useEffect(() => {
-    return onAuthRequired(() => {
-      useUIStore.setState({ settingsRequestedTab: "general" });
-      if (!useUIStore.getState().settingsOpen) {
-        toggleSettings();
-      }
-    });
-  }, [toggleSettings]);
-
   return (
     <>
       <Drawer
@@ -288,6 +302,9 @@ export function SettingsDrawer() {
       lockScroll={false}
       styles={{
         header: { display: "none" },
+        overlay: modelDetailOpen
+          ? { background: "transparent", pointerEvents: "none" }
+          : undefined,
         body: {
           overflow: "hidden",
           display: "flex",
@@ -354,24 +371,34 @@ export function SettingsDrawer() {
       </div>
 
       {/* ── Tab content ──────────────────────────────────── */}
-      <div className={`${classes.content} bonobo-scrollbar-thin`} style={{ position: "relative" }}>
+      <div
+        className={`${classes.content} bonobo-scrollbar-thin`}
+        ref={contentRef}
+        style={{ position: "relative" }}
+        data-overflowing={contentOverflowing || undefined}
+      >
         {activeTab === "local" && <ModelPanel mode="local" />}
         {activeTab === "remote" && <ModelPanel mode="remote" />}
 
         {activeTab === "toolbox" && (
           <>
             {profileError && (
-              <Alert color="red" variant="light" withCloseButton onClose={() => setProfileError(null)}>
-                {profileError}
-              </Alert>
+              <div className={classes.tabHeaderStack}>
+                <Alert color="red" variant="light" withCloseButton onClose={() => setProfileError(null)}>
+                  {profileError}
+                </Alert>
+              </div>
             )}
-            <ToolBudgetBar onTriggersLoaded={handleTriggersLoaded} />
 
             <SettingSection icon={<IconVideo size={12} />} title="Video Model">
               <VideoModelSelector />
             </SettingSection>
 
-            <BuiltinToolsSection activeTriggers={activeTriggers} refreshKey={builtinToolsRefreshKey} />
+            <BuiltinToolsSection
+              activeTriggers={activeTriggers}
+              refreshKey={builtinToolsRefreshKey}
+              onTriggersLoaded={handleTriggersLoaded}
+            />
 
 
             <SettingSection
