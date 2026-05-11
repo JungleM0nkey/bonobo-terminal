@@ -3,9 +3,12 @@ import { useConversationStore } from "../stores/conversationStore.js";
 import { useUIStore } from "../stores/uiStore.js";
 import { useSettingsStore } from "../stores/settingsStore.js";
 import { useRemoteModelsStore } from "../stores/remoteModelsStore.js";
+import { useLiveWriteStore } from "../stores/liveWriteStore.js";
+import { useProjectScriptsStore } from "../stores/projectScriptsStore.js";
 import { storageService } from "../services/storageService";
 import { extractSources } from "@bonobo/ui";
 import { apiFetch } from "../services/api";
+import { canonicalPath } from "./canonicalPath";
 
 // ---------------------------------------------------------------------------
 // "Model removed/deprecated" detection — runs against any chat error message
@@ -50,6 +53,13 @@ export interface StreamState {
   pendingToolCalls: Map<string, string>;
   /** Counter for orchestrator rounds (incremented on each tool_calls SSE event) */
   toolRound: number;
+  /** Pre-bind buffer for `write_file` content deltas. The script id isn't known
+   *  until the final `tool_calls` event carries the `path` arg, so deltas before
+   *  that point are stashed here keyed by tool_call_id. */
+  liveWritePendingContent?: Map<string, string>;
+  /** Tool-call ids that have been bound to a liveWriteStore entry. Deltas for
+   *  bound ids stream directly to the store; on tool_result we finalize. */
+  liveWriteBound?: Map<string, { scriptId: string }>;
 }
 
 interface StreamCallbacksOptions {
@@ -148,6 +158,18 @@ export function createStreamCallbacks(opts: StreamCallbacksOptions) {
         data.arg,
         data.partial,
       );
+      // Live-write: stash partial content for write_file. Backend only streams
+      // `content`/`script`/`code` arg deltas, so we'll buffer until `tool_calls`
+      // arrives with the path and we can bind to a script.
+      if (data.name === "write_file" && data.arg === "content") {
+        const bound = state.liveWriteBound?.get(data.tool_call_id);
+        if (bound) {
+          useLiveWriteStore.getState().upsertDelta(data.tool_call_id, bound.scriptId, data.partial);
+        } else {
+          if (!state.liveWritePendingContent) state.liveWritePendingContent = new Map();
+          state.liveWritePendingContent.set(data.tool_call_id, data.partial);
+        }
+      }
     },
     onToolCalls: (calls: Array<{ id: string; name: string; arguments: unknown }>) => {
       state.toolRound++;
@@ -162,6 +184,10 @@ export function createStreamCallbacks(opts: StreamCallbacksOptions) {
       // Track tool call id → name for detecting memory saves in onToolResult
       for (const c of calls) state.pendingToolCalls.set(c.id, c.name);
       useConversationStore.getState().addLastMessageToolCalls(conversationId, inlineCalls);
+
+      // Live-write trigger: bind any `write_file` call to a project script and
+      // open the floating editor in live-write mode.
+      maybeBindLiveWriteCalls(calls, conversationId, state);
     },
     onToolResult: (data: { tool_call_id: string; result: string | { content: string; status: string; toolCallId: string } }) => {
       const resultText = typeof data.result === 'string' ? data.result : data.result.content;
@@ -173,6 +199,13 @@ export function createStreamCallbacks(opts: StreamCallbacksOptions) {
         useUIStore.getState().signalMemorySaved();
       }
       state.pendingToolCalls.delete(data.tool_call_id);
+
+      // Live-write finalize
+      if (state.liveWriteBound?.has(data.tool_call_id)) {
+        useLiveWriteStore.getState().finalize(data.tool_call_id, resultStatus);
+        state.liveWriteBound.delete(data.tool_call_id);
+      }
+      state.liveWritePendingContent?.delete(data.tool_call_id);
     },
     onAuthError: (data: { error: string; status: number }) => {
       const errorBlock = `\n\n<!--AUTH_ERROR:${data.error}-->`;
@@ -238,6 +271,12 @@ export function createStreamCallbacks(opts: StreamCallbacksOptions) {
         }
       }
 
+      // Capture per-turn timing for the 3D memory-graph link detail.
+      convStore.updateLastMessageTiming(conversationId, {
+        generationMs: Date.now() - streamStart,
+        stepCount: state.toolRound,
+      });
+
       persistLastAssistantMessage();
       useUIStore.getState().signalMessageComplete();
     },
@@ -266,7 +305,87 @@ export function createStreamCallbacks(opts: StreamCallbacksOptions) {
         }
       }
 
+      // Live-write: any bound write_file that hasn't finalized should flip to
+      // `cancelled` so the editor reverts to the on-disk version.
+      if (state.liveWriteBound) {
+        for (const toolCallId of state.liveWriteBound.keys()) {
+          useLiveWriteStore.getState().finalize(toolCallId, "cancelled");
+        }
+        state.liveWriteBound.clear();
+      }
+      state.liveWritePendingContent?.clear();
+
       persistLastAssistantMessage();
     },
   };
+}
+
+// ---------------------------------------------------------------------------
+// Live-write helper: bind any `write_file` calls in a `tool_calls` batch to
+// a project script and open the floating editor in live-write mode.
+// ---------------------------------------------------------------------------
+
+function maybeBindLiveWriteCalls(
+  calls: Array<{ id: string; name: string; arguments: unknown }>,
+  conversationId: string,
+  state: StreamState,
+): void {
+  const conv = useConversationStore.getState().conversations.get(conversationId);
+  const projectId = conv?.projectId && conv.projectId !== "none" ? conv.projectId : undefined;
+  if (!projectId) return;
+
+  for (const call of calls) {
+    if (call.name !== "write_file") continue;
+    const args = (call.arguments ?? {}) as Record<string, unknown>;
+    const rawPath = typeof args.path === "string" ? args.path : null;
+    if (!rawPath) continue;
+
+    // Ensure scripts are loaded (no-op if cached).
+    void useProjectScriptsStore.getState().loadForProject(projectId);
+    const pathIndex = useProjectScriptsStore.getState().pathIndex(projectId);
+    const canonical = canonicalPath(rawPath);
+    let scriptId = pathIndex.get(canonical);
+    if (!scriptId) {
+      // Relative paths: pathIndex resolves script names against project cwd
+      // so the entry key is absolute. Walk and tail-match for robustness.
+      for (const [k, v] of pathIndex) {
+        if (k === canonical || k.endsWith(`/${rawPath}`)) {
+          scriptId = v;
+          break;
+        }
+      }
+    }
+    if (!scriptId) continue;
+
+    if (!state.liveWriteBound) state.liveWriteBound = new Map();
+    state.liveWriteBound.set(call.id, { scriptId });
+
+    const pendingContent = state.liveWritePendingContent?.get(call.id);
+    const initialContent =
+      pendingContent ?? (typeof args.content === "string" ? args.content : "");
+    useLiveWriteStore.getState().upsertDelta(call.id, scriptId, initialContent);
+    state.liveWritePendingContent?.delete(call.id);
+
+    requestLiveWriteOpen(projectId, scriptId, call.id);
+  }
+}
+
+/**
+ * Request a live-write editor open. If the editor is currently open on a
+ * different script, this preempts it silently. If the editor is open on the
+ * same script AND has unsaved edits AND the user hasn't dismissed the warning,
+ * we stash a `liveWritePreemptRequest` for the modal to consume; otherwise we
+ * open immediately.
+ */
+function requestLiveWriteOpen(projectId: string, scriptId: string, toolCallId: string): void {
+  const ui = useUIStore.getState();
+  const settings = useSettingsStore.getState();
+  const dirty = ui.editorDirty;
+  const sameScript = ui.projectEditorTarget?.scriptId === scriptId;
+
+  if (sameScript && dirty?.scriptId === scriptId && !settings.dismissLiveWritePreemptWarning) {
+    ui.setLiveWritePreemptRequest({ projectId, scriptId, toolCallId });
+    return;
+  }
+  ui.openProjectEditor(projectId, scriptId, { mode: "live-write", toolCallId });
 }

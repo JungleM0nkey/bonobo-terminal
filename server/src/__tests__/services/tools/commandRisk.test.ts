@@ -553,3 +553,19 @@ describe("MCP_UNKNOWN_DEFAULT_TIER constant", () => {
     expect(getRiskTier("mcp_untrusted_dangerTool", {}, lookup)).toBe("destructive");
   });
 });
+
+describe("set_project_cwd runtime escalation", () => {
+  it("stays at the static 'write' tier when only the cwd is changing", () => {
+    expect(getRiskTier("set_project_cwd", { cwd: "/home/u/new" })).toBe("write");
+  });
+
+  it("escalates to 'destructive' when move_directory=true", () => {
+    expect(getRiskTier("set_project_cwd", { cwd: "/home/u/new", move_directory: true })).toBe("destructive");
+  });
+
+  it("does NOT escalate for falsy values that aren't strictly === true", () => {
+    expect(getRiskTier("set_project_cwd", { cwd: "/x", move_directory: false })).toBe("write");
+    expect(getRiskTier("set_project_cwd", { cwd: "/x", move_directory: "true" })).toBe("write");
+    expect(getRiskTier("set_project_cwd", { cwd: "/x" })).toBe("write");
+  });
+});

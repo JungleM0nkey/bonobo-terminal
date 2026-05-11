@@ -53,8 +53,19 @@ import "./video/generateVideo.js";
 // Diagram: network
 import "./diagram/generateNetworkDiagram.js";
 
-// Projects: script management
+// Projects: script + file + metadata management
 import "./projects/addScriptToProject.js";
+import "./projects/getProjectInfo.js";
+import "./projects/updateProject.js";
+import "./projects/setProjectCwd.js";
+import "./projects/renameProjectScript.js";
+import "./projects/updateProjectScript.js";
+import "./projects/deleteProjectScript.js";
+import "./projects/addFileToProject.js";
+import "./projects/moveProjectFile.js";
+import "./projects/untrackProjectFile.js";
+import "./projects/deleteProjectFile.js";
+import "./projects/syncProjectFiles.js";
 
 // MCP: tool discovery + server connection
 import "./mcp/discoverTools.js";

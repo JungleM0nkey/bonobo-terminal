@@ -35,7 +35,9 @@ export {
   removeProjectFile,
   fetchFileContent,
   saveFileContent,
+  syncProjectFiles,
 } from "./files.js";
+export type { ProjectSyncResult } from "./files.js";
 export {
   resolveScriptByPath,
   fetchProjectScripts,

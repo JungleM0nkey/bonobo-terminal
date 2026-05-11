@@ -179,21 +179,6 @@
   gap: 8px;
 }
 
-/* ── Loading spinner (blocky, no border-radius) ──────────── */
-
-.emptySpinner {
-  width: 18px;
-  height: 18px;
-  border: 2px solid var(--bonobo-color-border);
-  border-top-color: var(--bonobo-color-blue-6);
-  border-radius: 0;
-  animation: spinnerRotate 0.8s linear infinite;
-}
-
-@keyframes spinnerRotate {
-  to { transform: rotate(360deg); }
-}
-
 /* ── Viewer modal ─────────────────────────────────────────── */
 
 .viewerTitle {

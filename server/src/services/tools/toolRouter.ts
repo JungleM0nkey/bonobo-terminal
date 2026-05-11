@@ -18,6 +18,7 @@ import {
   TOOL_RESULT_TOOLS,
   RESEARCH_AGENT_TOOLS,
   MODEL_INSTALL_TOOLS,
+  PROJECT_MANAGEMENT_TOOLS,
 } from "../../config/toolDefinitions.js";
 
 // Memory tools are always available (not gated behind keywords).
@@ -136,6 +137,16 @@ export const TOOL_TRIGGERS: Array<{
     pattern:
       /\b(install|download|tune|swap|activate|switch\s+to)\b[^.]*\b(model|gguf|llama|qwen|mistral|gemma|deepseek|phi|granite|quant)\b|\b(qwen|llama|mistral|gemma|deepseek|phi|granite)[-_\s]?\d/i,
     tools: MODEL_INSTALL_TOOLS,
+  },
+  {
+    // Project management — fires whenever the user mentions project, scripts,
+    // tracked files, cwd, renaming, or syncing. The system prompt's "## Linked
+    // Project" block lists all 11 tools by name so the model can also reach
+    // them via find_tool/call_tool when no trigger keyword fires.
+    label: "project-management",
+    pattern:
+      /\b(project|tracked\s+files?|cwd|working\s+directory|untrack|sync\s+(?:project|files?)|scripts?\s+(?:list|tab)?|rename\s+(?:script|file|project)|delete\s+(?:script|file)|move\s+(?:script|file))\b/i,
+    tools: PROJECT_MANAGEMENT_TOOLS,
   },
 ];
 

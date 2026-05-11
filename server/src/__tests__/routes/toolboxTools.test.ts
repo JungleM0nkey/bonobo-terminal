@@ -12,10 +12,10 @@ async function getCatalog(): Promise<{ status: number; body: ToolCatalogResponse
 }
 
 describe("GET /api/toolbox/tools — AC-B2 / AC-B3 / AC-B4 / AC-B5 / AC-B10", () => {
-  it("AC-B2: returns HTTP 200 with tools.length === 46", async () => {
+  it("AC-B2: returns HTTP 200 with tools.length === 57", async () => {
     const { status, body } = await getCatalog();
     expect(status).toBe(200);
-    expect(body.tools.length).toBe(46);
+    expect(body.tools.length).toBe(57);
   });
 
   it("AC-B3: every tool has required fields non-empty", async () => {

@@ -39,7 +39,7 @@ Once `src/index.css` settles (parallel session), tokens move there so they load 
 | `.slideIn` | `rowFadeIn`, `legendExpand` | -8px translateY entry |
 | `.fadeIn` | — | opacity 0→1 |
 | `.pulse` | `vpnGlow`, `recordPulse` | 1.2s opacity oscillation |
-| `.spin` | `spinnerRotate` | 1s linear rotate |
+| `.spin` | — | 1s linear rotate |
 | `.loadingSlide` | — | marquee for indeterminate loading bars |
 | `.panelSlideIn` | — | horizontal slide-in (panels, drawers) |
 | `.rowDeleteOut` | — | collapse-and-fade for row delete; parameterize via `--row-collapse-height` |

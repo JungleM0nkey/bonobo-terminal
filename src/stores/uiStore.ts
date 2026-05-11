@@ -67,8 +67,24 @@ export interface UIStore {
   diagramPanelSvg: string | null;
   /** Content currently open in the floating code/preview window (null = closed). */
   htmlPreviewContent: { content: string; language: string; sourceId?: string; filename?: string } | null;
-  /** Project script currently open in the global editor window (null = closed). */
-  projectEditorTarget: { projectId: string; scriptId: string } | null;
+  /** Project script currently open in the global editor window (null = closed).
+   *  `mode` defaults to `"edit"`; `"live-write"` paints the editor read-only and
+   *  streams `liveWriteStore` content under the matching `toolCallId`. */
+  projectEditorTarget:
+    | {
+        projectId: string;
+        scriptId: string;
+        mode?: "edit" | "live-write";
+        toolCallId?: string;
+      }
+    | null;
+  /** Pushed by ProjectCodeEditor whenever the buffer differs from disk; used
+   *  by the live-write trigger to decide whether to prompt before preempting. */
+  editorDirty: { scriptId: string } | null;
+  /** When set, a "model is writing to this file" confirmation modal is mounted.
+   *  Consuming the request either calls `openProjectEditor` (confirm) or clears
+   *  state (dismiss) — see LiveWritePreemptModal. */
+  liveWritePreemptRequest: { projectId: string; scriptId: string; toolCallId: string } | null;
   /** Floating chat windows keyed by conversation ID. Value = initial position. */
   floatingChatWindows: Map<string, { left: number; top: number }>;
   /** Screenshot currently open in the floating viewer (null = closed). */
@@ -141,8 +157,16 @@ export interface UIStore {
   closeDiagramPanel: () => void;
   openHtmlPreview: (content: string, language?: string, sourceId?: string, filename?: string) => void;
   closeHtmlPreview: () => void;
-  openProjectEditor: (projectId: string, scriptId: string) => void;
+  openProjectEditor: (
+    projectId: string,
+    scriptId: string,
+    opts?: { mode?: "edit" | "live-write"; toolCallId?: string },
+  ) => void;
   closeProjectEditor: () => void;
+  setEditorDirty: (dirty: { scriptId: string } | null) => void;
+  setLiveWritePreemptRequest: (
+    req: { projectId: string; scriptId: string; toolCallId: string } | null,
+  ) => void;
   openFloatingChat: (convId: string, pos: { left: number; top: number }) => void;
   closeFloatingChat: (convId: string) => void;
   openScreenshotViewer: (entry: ScreenshotEntry) => void;
@@ -200,6 +224,8 @@ export const useUIStore = create<UIStore>()(
     diagramPanelSvg: null,
     htmlPreviewContent: null,
     projectEditorTarget: null,
+    editorDirty: null,
+    liveWritePreemptRequest: null,
     floatingChatWindows: new Map(),
     screenshotViewerEntry: null,
     dockGhost: null,
@@ -274,8 +300,18 @@ export const useUIStore = create<UIStore>()(
     })),
     openHtmlPreview: (content, language = "html", sourceId, filename) => set({ htmlPreviewContent: { content, language, sourceId, filename } }),
     closeHtmlPreview: () => set({ htmlPreviewContent: null }),
-    openProjectEditor: (projectId, scriptId) => set({ projectEditorTarget: { projectId, scriptId } }),
-    closeProjectEditor: () => set({ projectEditorTarget: null }),
+    openProjectEditor: (projectId, scriptId, opts) =>
+      set({
+        projectEditorTarget: {
+          projectId,
+          scriptId,
+          mode: opts?.mode,
+          toolCallId: opts?.toolCallId,
+        },
+      }),
+    closeProjectEditor: () => set({ projectEditorTarget: null, editorDirty: null }),
+    setEditorDirty: (dirty) => set({ editorDirty: dirty }),
+    setLiveWritePreemptRequest: (req) => set({ liveWritePreemptRequest: req }),
     openFloatingChat: (convId, pos) =>
       set((s) => {
         const next = new Map(s.floatingChatWindows);

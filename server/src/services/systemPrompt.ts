@@ -26,6 +26,10 @@ interface SystemPromptOpts {
   systemPromptExtra?: string;
   /** When true, inject the Plan-First Workflow instruction block. */
   planMode?: boolean;
+  /** Pre-rendered "## Linked Project" block (built when the conversation has
+   *  a project linked). Injected verbatim so callers can keep token budgeting
+   *  out of this function. */
+  linkedProjectContext?: string;
 }
 
 /**
@@ -196,6 +200,10 @@ Model: ${opts.model ?? "default"}`);
 
   if (opts.sessionState) {
     parts.push(opts.sessionState);
+  }
+
+  if (opts.linkedProjectContext) {
+    parts.push(opts.linkedProjectContext);
   }
 
   if (opts.uploadedImagePath) {

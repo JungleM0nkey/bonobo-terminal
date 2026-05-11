@@ -119,20 +119,3 @@
   text-align: center;
 }
 
-/* ── Spinner ─────────────────────────────────────────────── */
-
-.spinner {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  border: 1.5px solid var(--bonobo-color-border);
-  border-top-color: var(--bonobo-color-blue-6);
-  border-radius: 0;
-  animation: spinnerRotate 0.8s linear infinite;
-  margin-right: 6px;
-  vertical-align: middle;
-}
-
-@keyframes spinnerRotate {
-  to { transform: rotate(360deg); }
-}

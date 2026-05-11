@@ -40,6 +40,20 @@ export const RISK_TIERS: Record<string, RiskTier> = {
   ssh_write_file: "write",
   ssh_disconnect: "write",
   add_script_to_project: "write",
+  // Project management — operate on the conversation's linked project.
+  get_project_info: "read",
+  update_project: "write",
+  set_project_cwd: "write",
+  rename_project_script: "write",
+  update_project_script: "write",
+  delete_project_script: "write",
+  add_file_to_project: "write",
+  move_project_file: "write",
+  untrack_project_file: "write",
+  // delete_project_file removes the file on disk; sync_project_files walks
+  // the cwd and mutates many rows + reads file content — bumped accordingly.
+  delete_project_file: "destructive",
+  sync_project_files: "execute",
   exec_command: "execute",
   exec_script: "execute",
   browse_web: "execute",
@@ -194,6 +208,14 @@ export function getRiskTier(
     if (innerTool === "call_tool") return "execute"; // prevent infinite recursion
     const innerArgs = (args.args as Record<string, unknown>) ?? {};
     return getRiskTier(innerTool, innerArgs, _annotationLookup);
+  }
+
+  // set_project_cwd escalates to "destructive" when move_directory=true —
+  // it performs an `mv` on the project's root directory on disk. Without the
+  // bump, a user who auto-approves "write"-tier tools would have a directory
+  // rename happen silently.
+  if (toolName === "set_project_cwd" && args?.move_directory === true) {
+    return "destructive";
   }
 
   // exec_script commands-mode: check each command individually

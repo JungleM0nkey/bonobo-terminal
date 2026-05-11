@@ -30,6 +30,10 @@ export interface SettingsStore {
   /** Default plan mode for new conversations. */
   defaultPlanMode: boolean;
   setDefaultPlanMode: (enabled: boolean) => void;
+  /** Suppress the "model is writing to this file" confirmation when the live-write
+   *  trigger would discard unsaved edits on the same script. */
+  dismissLiveWritePreemptWarning: boolean;
+  setDismissLiveWritePreemptWarning: (dismissed: boolean) => void;
   setModel: (model: string, label?: string) => void;
   setAuthToken: (token: string) => void;
   setUsername: (name: string) => void;
@@ -61,6 +65,8 @@ export const useSettingsStore = create<SettingsStore>()(
       terminalFontSize: 14,
       defaultPlanMode: false,
       setDefaultPlanMode: (enabled) => set({ defaultPlanMode: enabled }),
+      dismissLiveWritePreemptWarning: false,
+      setDismissLiveWritePreemptWarning: (dismissed) => set({ dismissLiveWritePreemptWarning: dismissed }),
       setModel: (model, label?) => set({ model, presetLabel: label ?? model }),
       setAuthToken: (token) => {
         setStoredToken(token);
@@ -110,6 +116,7 @@ export const useSettingsStore = create<SettingsStore>()(
         terminalTheme: state.terminalTheme,
         terminalFontSize: state.terminalFontSize,
         defaultPlanMode: state.defaultPlanMode,
+        dismissLiveWritePreemptWarning: state.dismissLiveWritePreemptWarning,
       }),
       onRehydrateStorage: () => (state) => {
         if (state?.authToken) {

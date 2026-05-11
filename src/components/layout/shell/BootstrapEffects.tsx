@@ -6,6 +6,8 @@ import { apiFetch } from "../../../services/api";
 import { useSettingsStore } from "../../../stores/settingsStore.js";
 import { useUIStore } from "../../../stores/uiStore.js";
 import { useModelsStore } from "../../../stores/modelsStore.js";
+import { useConversationStore } from "../../../stores/conversationStore.js";
+import { useProjectScriptsStore } from "../../../stores/projectScriptsStore.js";
 
 // One-shot bootstrap side effects mounted at the app shell. Renders nothing.
 // Centralises the global subscriptions (llama status, preset sync, model
@@ -48,6 +50,32 @@ export function BootstrapEffects() {
       })
       .catch(() => {});
   }, [authToken, llamaStatus]);
+
+  // Pre-load project scripts whenever the active conversation belongs to a
+  // project. Lets the live-write trigger resolve a `write_file` path to a
+  // scriptId on the first matching tool call (no fetch race).
+  const activeConversationId = useConversationStore((s) => s.activeConversationId);
+  const projectsUpdatedSeq = useUIStore((s) => s.projectsUpdatedSeq);
+  useEffect(() => {
+    if (!activeConversationId) return;
+    const conv = useConversationStore.getState().conversations.get(activeConversationId);
+    const pid = conv?.projectId;
+    if (!pid || pid === "none") return;
+    void useProjectScriptsStore.getState().loadForProject(pid);
+  }, [activeConversationId, projectsUpdatedSeq]);
+
+  // Invalidate the project scripts cache when the project list bumps (covers
+  // script add/remove/run that flip the index out-of-date).
+  useEffect(() => {
+    if (projectsUpdatedSeq === 0) return;
+    const conv = useConversationStore.getState().conversations.get(
+      useConversationStore.getState().activeConversationId ?? "",
+    );
+    const pid = conv?.projectId;
+    if (!pid || pid === "none") return;
+    useProjectScriptsStore.getState().invalidate(pid);
+    void useProjectScriptsStore.getState().loadForProject(pid);
+  }, [projectsUpdatedSeq]);
 
   return null;
 }

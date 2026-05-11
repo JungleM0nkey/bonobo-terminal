@@ -5,11 +5,12 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import CodeMirror from "@uiw/react-codemirror";
+import CodeMirror, { type ReactCodeMirrorRef } from "@uiw/react-codemirror";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { EditorView } from "@codemirror/view";
 import type { Extension } from "@codemirror/state";
 import { ActionIcon, Tooltip, notify } from "@bonobo/ui";
+import { useUIStore } from "../../stores/uiStore";
 import {
   IconDeviceFloppy,
   IconArrowBack,
@@ -135,6 +136,20 @@ interface Props {
   output?: { output: string; exitCode: number } | null;
   /** Called when the user dismisses the output side panel. */
   onClearOutput?: () => void;
+  /** `"live-write"` paints the editor as a read-only stream of model output;
+   *  `"edit"` (default) is the normal interactive mode. */
+  mode?: "edit" | "live-write";
+  /** True while the model is actively writing — controls the status pill and
+   *  the CodeMirror read-only flag. Ignored when `mode !== "live-write"`. */
+  liveWriting?: boolean;
+  /** Current byte length of the streaming buffer (for the header pill label). */
+  liveByteCount?: number;
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes}B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)}KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)}MB`;
 }
 
 export function ProjectCodeEditor({
@@ -148,12 +163,22 @@ export function ProjectCodeEditor({
   running,
   output,
   onClearOutput,
+  mode = "edit",
+  liveWriting = false,
+  liveByteCount = 0,
 }: Props) {
   const [value, setValue] = useState(content);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [langExt, setLangExt] = useState<Extension | null>(null);
   const initialContent = useRef(content);
+  const cmRef = useRef<ReactCodeMirrorRef>(null);
+  /** When the user has scrolled away from the doc end, suppress auto-scroll so
+   *  the cursor doesn't fight them. Reset to true when the doc is replaced. */
+  const liveAutoScrollRef = useRef(true);
+  const liveScrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const isLiveWrite = mode === "live-write";
 
   const isHtml = language === "html";
 
@@ -229,17 +254,76 @@ export function ProjectCodeEditor({
     loadLanguageExtension(language).then(setLangExt);
   }, [language]);
 
-  // Reset state when content prop changes (new file opened)
+  // Reset state when content prop changes (new file opened, or live-write delta)
   useEffect(() => {
     setValue(content);
-    setDirty(false);
-    initialContent.current = content;
-  }, [content]);
+    if (!isLiveWrite) {
+      setDirty(false);
+      initialContent.current = content;
+    }
+  }, [content, isLiveWrite]);
+
+  // Auto-scroll the doc end into view when in live-write mode (debounced).
+  useEffect(() => {
+    if (!isLiveWrite || !liveWriting) return;
+    if (!liveAutoScrollRef.current) return;
+    if (liveScrollTimerRef.current !== null) clearTimeout(liveScrollTimerRef.current);
+    liveScrollTimerRef.current = setTimeout(() => {
+      liveScrollTimerRef.current = null;
+      const view = cmRef.current?.view;
+      if (!view) return;
+      const lastLine = view.state.doc.lines;
+      try {
+        view.dispatch({
+          effects: EditorView.scrollIntoView(view.state.doc.line(lastLine).from, { y: "end" }),
+        });
+      } catch {
+        // Doc shape changed mid-flight; safe to ignore for the next tick.
+      }
+    }, 120);
+    return () => {
+      if (liveScrollTimerRef.current !== null) {
+        clearTimeout(liveScrollTimerRef.current);
+        liveScrollTimerRef.current = null;
+      }
+    };
+  }, [value, isLiveWrite, liveWriting]);
+
+  // When the doc-end auto-scroll should suspend (user scrolled up).
+  useEffect(() => {
+    if (!isLiveWrite) return;
+    const scroller = cmRef.current?.view?.scrollDOM;
+    if (!scroller) return;
+    const onScroll = () => {
+      const atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 16;
+      liveAutoScrollRef.current = atBottom;
+    };
+    scroller.addEventListener("scroll", onScroll, { passive: true });
+    return () => scroller.removeEventListener("scroll", onScroll);
+  }, [isLiveWrite, langExt]);
+
+  // Mirror dirty state into uiStore so the live-write trigger can prompt
+  // before discarding unsaved work. Cleared on unmount and on mode change.
+  useEffect(() => {
+    if (isLiveWrite) return;
+    if (dirty) {
+      // We only know our own scriptId via the title (sufficient — the trigger
+      // matches on scriptId, which is what the parent passes us as `key`).
+      // The id is propagated via uiStore.projectEditorTarget; the modal reads
+      // it directly. Here we just push the dirty flag.
+      const target = useUIStore.getState().projectEditorTarget;
+      if (target) useUIStore.getState().setEditorDirty({ scriptId: target.scriptId });
+    } else {
+      useUIStore.getState().setEditorDirty(null);
+    }
+    return () => useUIStore.getState().setEditorDirty(null);
+  }, [dirty, isLiveWrite]);
 
   const handleChange = useCallback((val: string) => {
+    if (isLiveWrite) return; // read-only
     setValue(val);
     setDirty(val !== initialContent.current);
-  }, []);
+  }, [isLiveWrite]);
 
   const handleSave = useCallback(async () => {
     setSaving(true);
@@ -261,9 +345,9 @@ export function ProjectCodeEditor({
   }, []);
 
   const handleClose = useCallback(() => {
-    if (dirty && !confirm("Discard unsaved changes?")) return;
+    if (!isLiveWrite && dirty && !confirm("Discard unsaved changes?")) return;
     onClose();
-  }, [dirty, onClose]);
+  }, [dirty, isLiveWrite, onClose]);
 
   const handleDelete = useCallback(async () => {
     if (!onDelete) return;
@@ -305,8 +389,14 @@ export function ProjectCodeEditor({
       onClose={handleClose}
       headerExtras={
         <>
-          {dirty && <span className={classes.dirtyDot} title="Unsaved changes" />}
-          {dirty && (
+          {isLiveWrite && liveWriting && (
+            <span className={classes.liveWritePill} title="Model is writing to this file">
+              <span className={classes.liveWriteDot} aria-hidden="true" />
+              Writing… ({formatBytes(liveByteCount)})
+            </span>
+          )}
+          {!isLiveWrite && dirty && <span className={classes.dirtyDot} title="Unsaved changes" />}
+          {!isLiveWrite && dirty && (
             <>
               <Tooltip label="Revert changes">
                 <ActionIcon variant="subtle" size="xs" onClick={handleRevert} className={utilClasses.fwBtn}>
@@ -382,11 +472,13 @@ export function ProjectCodeEditor({
       <div ref={bodyRef} className={classes.body}>
         <div className={classes.editorWrap}>
           <CodeMirror
+            ref={cmRef}
             value={value}
             onChange={handleChange}
             theme={oneDark}
             extensions={extensions}
             height="100%"
+            editable={!(isLiveWrite && liveWriting)}
             basicSetup={{
               lineNumbers: true,
               foldGutter: true,

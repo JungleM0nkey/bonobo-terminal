@@ -3,7 +3,7 @@
  * and project detail (right).
  */
 
-import { type MutableRefObject, useCallback, useEffect, useRef, useState } from "react";
+import { type MutableRefObject, useCallback, useEffect, useState } from "react";
 import { Text, notify } from "@bonobo/ui";
 import {
   IconFolderCode,
@@ -13,18 +13,13 @@ import {
   IconGripVertical,
 } from "@tabler/icons-react";
 import { ModalPortal } from "@bonobo/ui";
-import { useProjects } from "../../hooks/useProjects";
+import { useProjects } from "../../hooks/projects/useProjects";
+import { useProjectListDnd } from "../../hooks/projects/useProjectListDnd";
 import { ProjectDetail } from "./ProjectDetail";
 import { CreateProjectModal } from "./CreateProjectModal";
+import { PanelLoading } from "../shared/PanelLoading";
 
 import classes from "./ProjectsView.module.css";
-
-interface DragState {
-  draggingId: string;
-  startX: number;
-  startY: number;
-  currentY: number;
-}
 
 interface Props {
   onCreateRef?: MutableRefObject<(() => void) | null>;
@@ -49,10 +44,17 @@ export function ProjectsView({ onCreateRef }: Props) {
   const [deleting, setDeleting] = useState<Set<string>>(new Set());
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
-  const [dragState, setDragState] = useState<DragState | null>(null);
-  const [dropTargetId, setDropTargetId] = useState<string | null>(null);
-  const listRef = useRef<HTMLDivElement>(null);
-  const pendingCaptureRef = useRef<{ el: HTMLElement; pointerId: number } | null>(null);
+
+  const handleReorderError = useCallback(() => {
+    notify({ title: "Reorder failed", message: "Could not save project order", color: "red" });
+  }, []);
+
+  const { containerRef, dragState, dropTargetId, getGripProps, getItemProps } =
+    useProjectListDnd({
+      items: projects,
+      onReorder: reorder,
+      onError: handleReorderError,
+    });
 
   // Expose create trigger to parent tab bar
   const handleCreateClick = useCallback(() => setCreateOpen(true), []);
@@ -91,82 +93,6 @@ export function ProjectsView({ onCreateRef }: Props) {
     setRenaming(null);
   }, [renaming, update]);
 
-  const computeDropTarget = useCallback(
-    (pointerY: number): string | null => {
-      const container = listRef.current;
-      if (!container) return null;
-      const rows = container.querySelectorAll<HTMLElement>("[data-project-id]");
-      for (const row of rows) {
-        const rect = row.getBoundingClientRect();
-        if (pointerY >= rect.top && pointerY <= rect.bottom) {
-          return row.dataset.projectId!;
-        }
-      }
-      return null;
-    },
-    [],
-  );
-
-  const handleGripPointerDown = useCallback(
-    (e: React.PointerEvent, projectId: string) => {
-      if (e.button !== 0) return;
-      e.stopPropagation();
-      pendingCaptureRef.current = { el: e.currentTarget as HTMLElement, pointerId: e.pointerId };
-      setDragState({ draggingId: projectId, startX: e.clientX, startY: e.clientY, currentY: e.clientY });
-      setDropTargetId(null);
-    },
-    [],
-  );
-
-  useEffect(() => {
-    if (!dragState) return;
-
-    const onMove = (e: PointerEvent) => {
-      setDragState((prev) => prev ? { ...prev, currentY: e.clientY } : null);
-      const target = computeDropTarget(e.clientY);
-      setDropTargetId(target ?? null);
-    };
-
-    const onUp = async (e: PointerEvent) => {
-      pendingCaptureRef.current = null;
-      const dx = Math.abs(e.clientX - dragState.startX);
-      const dy = Math.abs(e.clientY - dragState.startY);
-
-      if (dx < 4 && dy < 4) {
-        setDragState(null);
-        setDropTargetId(null);
-        return;
-      }
-
-      if (dropTargetId && dropTargetId !== dragState.draggingId) {
-        const ids = projects.map((p) => p.id);
-        const dragIdx = ids.indexOf(dragState.draggingId);
-        const dropIdx = ids.indexOf(dropTargetId);
-        if (dragIdx !== -1 && dropIdx !== -1 && dragIdx !== dropIdx) {
-          ids.splice(dragIdx, 1);
-          const insertIdx = dropIdx > dragIdx ? dropIdx - 1 : dropIdx;
-          ids.splice(insertIdx, 0, dragState.draggingId);
-          try {
-            await reorder(ids);
-          } catch {
-            notify({ title: "Reorder failed", message: "Could not save project order", color: "red" });
-          }
-        }
-      }
-      setDragState(null);
-      setDropTargetId(null);
-    };
-
-    document.addEventListener("pointermove", onMove);
-    document.addEventListener("pointerup", onUp);
-    document.addEventListener("pointercancel", onUp);
-    return () => {
-      document.removeEventListener("pointermove", onMove);
-      document.removeEventListener("pointerup", onUp);
-      document.removeEventListener("pointercancel", onUp);
-    };
-  }, [dragState, dropTargetId, projects, reorder, computeDropTarget]);
-
   const filtered = filter
     ? projects.filter((p) =>
         p.name.toLowerCase().includes(filter.toLowerCase()) ||
@@ -181,9 +107,7 @@ export function ProjectsView({ onCreateRef }: Props) {
         {/* Left: project list */}
         <div className={`${classes.listColumn} bonobo-scrollbar-thin`}>
           {loading ? (
-            <div className={classes.empty}>
-              <span className={classes.emptySpinner} />
-            </div>
+            <PanelLoading variant="list" rows={6} rowHeight={48} />
           ) : filtered.length === 0 ? (
             <div className={classes.empty}>
               <IconFolderCode size={28} color="var(--bonobo-color-dimmed)" />
@@ -197,7 +121,7 @@ export function ProjectsView({ onCreateRef }: Props) {
               )}
             </div>
           ) : (
-            <div ref={listRef} className={classes.listContent}>
+            <div ref={containerRef} className={classes.listContent}>
               {projects.length > 3 && (
                 <div className={classes.filterWrapper}>
                   <IconSearch size={12} className={classes.filterIcon} />
@@ -220,7 +144,7 @@ export function ProjectsView({ onCreateRef }: Props) {
                     <div className={classes.dropIndicator} />
                   )}
                   <div
-                    data-project-id={project.id}
+                    {...getItemProps(project.id)}
                     className={classes.projectRow}
                     data-selected={selectedProjectId === project.id || undefined}
                     data-deleting={deleting.has(project.id) || undefined}
@@ -229,10 +153,7 @@ export function ProjectsView({ onCreateRef }: Props) {
                     tabIndex={0}
                     onKeyDown={(e) => e.key === "Enter" && setSelectedProject(project.id)}
                   >
-                    <div
-                      className={classes.gripHandle}
-                      onPointerDown={(e) => handleGripPointerDown(e, project.id)}
-                    >
+                    <div className={classes.gripHandle} {...getGripProps(project.id)}>
                       <IconGripVertical size={12} />
                     </div>
                     <div className={classes.projectIcon} data-auto={project.autoDetected || undefined}>

@@ -6,8 +6,9 @@
  * DB lives at ~/.bonobo-terminal/projects.db.
  */
 
-import { join } from "path";
-import { existsSync, statSync } from "fs";
+import { join, relative as pathRelative, extname } from "path";
+import { existsSync, statSync, readdirSync, lstatSync } from "fs";
+import { extToLanguage } from "../../config/languageMap.js";
 import { USER_DATA_DIR } from "../../config/paths.js";
 import { createSqliteStore } from "./sqliteStore.js";
 import type { Database } from "bun:sqlite";
@@ -82,7 +83,7 @@ export interface ProjectSummary extends Project {
 // ---------------------------------------------------------------------------
 
 const store = createSqliteStore(() => overridePath ?? DB_PATH, {
-  currentVersion: 2,
+  currentVersion: 3,
   migrate(db: Database, fromVersion: number) {
     // ALTER only when upgrading from an existing v1 schema. fromVersion === 0
     // means a brand-new DB, which will get `position` via CREATE TABLE below.
@@ -133,6 +134,30 @@ const store = createSqliteStore(() => overridePath ?? DB_PATH, {
       )
     `);
     db.run("CREATE INDEX IF NOT EXISTS idx_ps_proj ON project_scripts(project_id)");
+
+    // v2 → v3: enable upsert-by-name for project_scripts. Required so that
+    // `write_file` to the same path doesn't accumulate duplicate script rows.
+    // Pre-existing duplicates (project_id, name) are deduped — keep the
+    // most-recently-created row. NULL names are not deduped (multiple unnamed
+    // scripts remain legal).
+    if (fromVersion < 3) {
+      // Use MAX(rowid) (not MAX(created_at)) as the tiebreaker. Multiple rows
+      // sharing the same created_at would otherwise all match the inner select
+      // and survive the DELETE, leaving the UNIQUE INDEX creation below to
+      // fail.
+      db.run(`
+        DELETE FROM project_scripts
+        WHERE name IS NOT NULL
+          AND rowid NOT IN (
+            SELECT MAX(rowid) FROM project_scripts
+            WHERE name IS NOT NULL
+            GROUP BY project_id, name
+          )
+      `);
+    }
+    db.run(
+      "CREATE UNIQUE INDEX IF NOT EXISTS idx_ps_proj_name ON project_scripts(project_id, name) WHERE name IS NOT NULL"
+    );
 
     db.run(`
       CREATE TABLE IF NOT EXISTS project_conversations (
@@ -253,7 +278,10 @@ export function createProject(data: {
   return { id, name: data.name, cwd: data.cwd, description: data.description ?? null, tags: data.tags ?? [], autoDetected: !!data.autoDetected, createdAt: now, updatedAt: now };
 }
 
-export function updateProject(id: string, patch: Partial<Pick<Project, "name" | "description" | "tags">>): Project | null {
+export function updateProject(
+  id: string,
+  patch: Partial<Pick<Project, "name" | "description" | "tags" | "cwd">>,
+): Project | null {
   const db = getDb();
   const existing = getProject(id);
   if (!existing) return null;
@@ -264,6 +292,7 @@ export function updateProject(id: string, patch: Partial<Pick<Project, "name" | 
   if (patch.name !== undefined) { sets.push("name = ?"); params.push(patch.name); }
   if (patch.description !== undefined) { sets.push("description = ?"); params.push(patch.description); }
   if (patch.tags !== undefined) { sets.push("tags = ?"); params.push(JSON.stringify(patch.tags)); }
+  if (patch.cwd !== undefined) { sets.push("cwd = ?"); params.push(patch.cwd); }
 
   if (sets.length === 0) return existing;
 
@@ -272,7 +301,25 @@ export function updateProject(id: string, patch: Partial<Pick<Project, "name" | 
   params.push(now);
   params.push(id);
 
-  db.run(`UPDATE projects SET ${sets.join(", ")} WHERE id = ?`, params);
+  const tx = db.transaction(() => {
+    db.run(`UPDATE projects SET ${sets.join(", ")} WHERE id = ?`, params);
+    // When cwd changes, recompute `relative_path` on every tracked file. We
+    // keep the absolute `path` rows even if they fall outside the new cwd —
+    // they remain queryable for untrack/delete operations.
+    if (patch.cwd !== undefined && patch.cwd !== existing.cwd) {
+      const newCwdNorm = patch.cwd.endsWith("/") ? patch.cwd : `${patch.cwd}/`;
+      const files = db.query("SELECT id, path FROM project_files WHERE project_id = ?").all(id) as { id: string; path: string }[];
+      for (const f of files) {
+        const rel = f.path === patch.cwd
+          ? ""
+          : f.path.startsWith(newCwdNorm)
+            ? f.path.slice(newCwdNorm.length)
+            : f.path; // outside new cwd — keep absolute as a degraded marker
+        db.run("UPDATE project_files SET relative_path = ? WHERE id = ?", [rel, f.id]);
+      }
+    }
+  });
+  tx();
   return getProject(id);
 }
 
@@ -353,6 +400,61 @@ export function removeProjectFile(fileId: string): boolean {
   return result.changes > 0;
 }
 
+export function getProjectFile(fileId: string): ProjectFile | null {
+  const db = getDb();
+  const row = db.query("SELECT * FROM project_files WHERE id = ?").get(fileId) as Record<string, unknown> | null;
+  if (!row) return null;
+  return {
+    id: row.id as string,
+    projectId: row.project_id as string,
+    path: row.path as string,
+    relativePath: row.relative_path as string,
+    language: (row.language as string) ?? null,
+    addedAt: row.added_at as number,
+    sourceTool: row.source_tool as ProjectFile["sourceTool"],
+  };
+}
+
+export function getProjectFileByPath(projectId: string, absPath: string): ProjectFile | null {
+  const db = getDb();
+  const row = db.query("SELECT * FROM project_files WHERE project_id = ? AND path = ?").get(projectId, absPath) as Record<string, unknown> | null;
+  if (!row) return null;
+  return {
+    id: row.id as string,
+    projectId: row.project_id as string,
+    path: row.path as string,
+    relativePath: row.relative_path as string,
+    language: (row.language as string) ?? null,
+    addedAt: row.added_at as number,
+    sourceTool: row.source_tool as ProjectFile["sourceTool"],
+  };
+}
+
+/**
+ * Update a project_files row's path + relative_path (used by `move_project_file`).
+ * Returns the updated row, or null if the row was missing or the target
+ * absolute path collides with an existing row in the same project.
+ */
+export function updateProjectFilePath(
+  fileId: string,
+  newAbsPath: string,
+  newRelativePath: string,
+): ProjectFile | null {
+  const db = getDb();
+  const existing = getProjectFile(fileId);
+  if (!existing) return null;
+  const collision = db.query(
+    "SELECT id FROM project_files WHERE project_id = ? AND path = ? AND id <> ?"
+  ).get(existing.projectId, newAbsPath, fileId) as { id?: string } | null;
+  if (collision?.id) return null;
+  db.run(
+    "UPDATE project_files SET path = ?, relative_path = ? WHERE id = ?",
+    [newAbsPath, newRelativePath, fileId],
+  );
+  touchProject(existing.projectId);
+  return getProjectFile(fileId);
+}
+
 // ---------------------------------------------------------------------------
 // Project scripts
 // ---------------------------------------------------------------------------
@@ -392,6 +494,78 @@ export function addProjectScript(
   return { id, projectId, name: data.name ?? null, content: data.content, language: data.language, lastRunAt: null, lastExitCode: null, createdAt: now, conversationId: data.conversationId ?? null };
 }
 
+/**
+ * Insert-or-update a script row keyed on (project_id, name). Used by
+ * projectTracker when write_file lands under a linked project's cwd so that
+ * the live-write editor wires up on the next write to the same path.
+ *
+ * Returns the row that ends up in the table (new or updated).
+ */
+export function upsertProjectScript(
+  projectId: string,
+  data: { name: string; content: string; language: string; conversationId?: string },
+): ProjectScript {
+  const db = getDb();
+  // Wrap the check-then-insert/update in a transaction. Without it, two
+  // concurrent write_file calls to the same path can both see "no existing
+  // row" and race to INSERT — the second one then trips the unique index
+  // and the content gets silently lost in projectTracker's catch.
+  const tx = db.transaction((): ProjectScript => {
+    const existing = db.query(
+      "SELECT id FROM project_scripts WHERE project_id = ? AND name = ?"
+    ).get(projectId, data.name) as { id: string } | null;
+
+    if (existing) {
+      db.run(
+        "UPDATE project_scripts SET content = ?, language = ?, conversation_id = COALESCE(?, conversation_id) WHERE id = ?",
+        [data.content, data.language, data.conversationId ?? null, existing.id],
+      );
+      touchProject(projectId);
+      const row = getProjectScript(existing.id);
+      if (!row) {
+        // Should be impossible since we're in a transaction and the UPDATE
+        // succeeded — surface loudly rather than fall through to INSERT
+        // (which would create a duplicate-name row).
+        throw new Error(`upsertProjectScript: row ${existing.id} disappeared mid-transaction`);
+      }
+      return row;
+    }
+
+    const id = crypto.randomUUID();
+    const now = Date.now();
+    db.run(
+      `INSERT INTO project_scripts (id, project_id, name, content, language, created_at, conversation_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [id, projectId, data.name, data.content, data.language, now, data.conversationId ?? null],
+    );
+    touchProject(projectId);
+    return {
+      id, projectId, name: data.name, content: data.content, language: data.language,
+      lastRunAt: null, lastExitCode: null, createdAt: now, conversationId: data.conversationId ?? null,
+    };
+  });
+  return tx();
+}
+
+export function getProjectScriptByName(projectId: string, name: string): ProjectScript | null {
+  const db = getDb();
+  const row = db.query(
+    "SELECT * FROM project_scripts WHERE project_id = ? AND name = ? ORDER BY created_at DESC LIMIT 1"
+  ).get(projectId, name) as Record<string, unknown> | null;
+  if (!row) return null;
+  return {
+    id: row.id as string,
+    projectId: row.project_id as string,
+    name: (row.name as string) ?? null,
+    content: row.content as string,
+    language: row.language as string,
+    lastRunAt: (row.last_run_at as number) ?? null,
+    lastExitCode: (row.last_exit_code as number) ?? null,
+    createdAt: row.created_at as number,
+    conversationId: (row.conversation_id as string) ?? null,
+  };
+}
+
 export function getProjectScript(scriptId: string): ProjectScript | null {
   const db = getDb();
   const row = db.query("SELECT * FROM project_scripts WHERE id = ?").get(scriptId) as Record<string, unknown> | null;
@@ -417,18 +591,25 @@ export function updateScriptRun(scriptId: string, exitCode: number): void {
   );
 }
 
-export function updateScriptContent(scriptId: string, patch: { content?: string; name?: string }): ProjectScript | null {
+export function updateScriptContent(
+  scriptId: string,
+  patch: { content?: string; name?: string; language?: string },
+): ProjectScript | null {
   const db = getDb();
   const sets: string[] = [];
   const params: (string | number | null)[] = [];
 
   if (patch.content !== undefined) { sets.push("content = ?"); params.push(patch.content); }
   if (patch.name !== undefined) { sets.push("name = ?"); params.push(patch.name); }
+  if (patch.language !== undefined) { sets.push("language = ?"); params.push(patch.language); }
   if (sets.length === 0) return getProjectScript(scriptId);
 
   params.push(scriptId);
   db.run(`UPDATE project_scripts SET ${sets.join(", ")} WHERE id = ?`, params);
-  return getProjectScript(scriptId);
+
+  const updated = getProjectScript(scriptId);
+  if (updated) touchProject(updated.projectId);
+  return updated;
 }
 
 export function removeProjectScript(scriptId: string): boolean {
@@ -550,6 +731,100 @@ export function getProjectsForConversation(conversationId: string): ProjectSumma
 // ---------------------------------------------------------------------------
 // File content
 // ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// Directory walk (used by sync_project_files)
+// ---------------------------------------------------------------------------
+
+const DEFAULT_SKIP_DIRS = new Set([
+  ".git", "node_modules", ".bun", ".next", "dist", "build", "out", "target",
+  ".venv", "venv", "__pycache__", ".pytest_cache", ".mypy_cache", ".cache",
+  ".turbo", ".parcel-cache", ".bonobo", ".idea", ".vscode", "coverage",
+]);
+
+// Cap chosen to keep sync_project_files responsive on large trees. Anything
+// larger probably means the cwd is the wrong granularity for a project.
+const WALK_MAX_DEPTH = 8;
+const WALK_MAX_FILES = 1000;
+
+export interface WalkCandidate {
+  absPath: string;
+  relPath: string;
+  language: string | null;
+}
+
+export interface WalkResult {
+  candidates: WalkCandidate[];
+  trackedRelPaths: Set<string>;
+  truncated: boolean;
+}
+
+/**
+ * Walk a project's cwd, returning candidate files (those NOT already tracked
+ * in project_files) plus the set of already-tracked relative paths. Skips
+ * common build/cache/vendor directories and files larger than 2 MB. Caps at
+ * WALK_MAX_FILES total — returns `truncated: true` when the cap is hit.
+ */
+export function walkProjectCwd(projectId: string): WalkResult {
+  const project = getProject(projectId);
+  if (!project) return { candidates: [], trackedRelPaths: new Set(), truncated: false };
+
+  const db = getDb();
+  const trackedRows = db.query(
+    "SELECT relative_path FROM project_files WHERE project_id = ?",
+  ).all(projectId) as { relative_path: string }[];
+  const trackedRelPaths = new Set(trackedRows.map((r) => r.relative_path));
+
+  const candidates: WalkCandidate[] = [];
+  let truncated = false;
+
+  // Allowlist for dotfiles we still want to track even though we skip dotdirs.
+  const DOTFILE_ALLOWLIST = new Set([".gitignore", ".env.example", ".prettierrc", ".eslintrc"]);
+
+  const walk = (dir: string, depth: number): boolean => {
+    if (depth > WALK_MAX_DEPTH) return true;
+    let entries: string[] = [];
+    try { entries = readdirSync(dir); } catch { return true; }
+    for (const entry of entries) {
+      const full = join(dir, entry);
+      // Use lstatSync so we identify symlinks and skip them — following them
+      // can re-enter ancestor directories and create unbounded walks.
+      let lstat;
+      try { lstat = lstatSync(full); } catch { continue; }
+      if (lstat.isSymbolicLink()) continue;
+      if (lstat.isDirectory()) {
+        if (DEFAULT_SKIP_DIRS.has(entry)) continue;
+        // Skip ANY dotdir (e.g. .github/, .vscode/) unless it's an allowlisted
+        // tooling dir we explicitly want to track (none today).
+        if (entry.startsWith(".")) continue;
+        const cont = walk(full, depth + 1);
+        if (!cont) return false;
+      } else if (lstat.isFile()) {
+        // Dotfiles: skip unless on the allowlist.
+        if (entry.startsWith(".") && !DOTFILE_ALLOWLIST.has(entry)) continue;
+        if (lstat.size > 2 * 1024 * 1024) continue;
+        const rel = pathRelative(project.cwd, full);
+        if (rel.startsWith("..")) continue;
+        if (trackedRelPaths.has(rel)) continue;
+        candidates.push({
+          absPath: full,
+          relPath: rel,
+          language: extToLanguage(extname(full)) ?? null,
+        });
+        if (candidates.length >= WALK_MAX_FILES) {
+          truncated = true;
+          return false;
+        }
+      }
+    }
+    return true;
+  };
+
+  if (existsSync(project.cwd)) {
+    walk(project.cwd, 0);
+  }
+  return { candidates, trackedRelPaths, truncated };
+}
 
 export async function readProjectFileContent(filePath: string): Promise<string | null> {
   try {

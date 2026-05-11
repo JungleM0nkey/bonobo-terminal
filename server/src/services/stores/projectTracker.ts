@@ -14,6 +14,7 @@ import {
   getProject,
   addFileToProject,
   addProjectScript,
+  upsertProjectScript,
   linkConversation,
 } from "./projectStore.js";
 import { createLogger } from "../../utils/logger.js";
@@ -81,15 +82,35 @@ function handleWriteFile(event: ProjectToolEvent): void {
   const ext = extname(absPath);
   const language = extToLanguage(ext) ?? undefined;
   const relPath = relative(event.cwd, absPath);
+  const normalizedRel = relPath.startsWith("..") ? basename(absPath) : relPath;
 
   const project = resolveProject(event);
 
   addFileToProject(project.id, {
     path: absPath,
-    relativePath: relPath.startsWith("..") ? basename(absPath) : relPath,
+    relativePath: normalizedRel,
     language,
     sourceTool: "write_file",
   });
+
+  // Upsert a project_scripts row keyed on (project_id, relative-path-as-name)
+  // so that the live-write editor binds path → scriptId on subsequent writes.
+  // Only do this when the file actually lives under the project's cwd —
+  // out-of-tree writes (e.g. `write_file: /tmp/scratch`) shouldn't pollute
+  // the scripts list with arbitrary basenames.
+  if (!relPath.startsWith("..")) {
+    const content = String(event.args.content ?? "");
+    try {
+      upsertProjectScript(project.id, {
+        name: normalizedRel,
+        content,
+        language: language ?? "text",
+        conversationId: event.convId,
+      });
+    } catch (err) {
+      log.warn(`upsertProjectScript failed for ${normalizedRel}: ${err}`);
+    }
+  }
 
   linkConversation(project.id, event.convId);
 }

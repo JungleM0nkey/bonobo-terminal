@@ -22,7 +22,6 @@
      rowFadeIn       → use .slideIn        (4 sites)
      vpnGlow         → use .pulse          (2 sites, alpha diff is invisible)
      recordPulse     → use .pulse          (2 sites)
-     spinnerRotate   → use .spin           (3 sites)
      legendExpand    → use .slideIn        (2 sites, -4px vs -8px is invisible)
      modalSlideIn    → handled by <Modal>  (orphan, delete on next sweep)
      modalFadeIn     → handled by <Modal>  (orphan, delete on next sweep)

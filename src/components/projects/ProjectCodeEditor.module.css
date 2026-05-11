@@ -17,6 +17,38 @@
   flex-shrink: 0;
 }
 
+/* ── Live-write status pill (header) ─────────────────────── */
+
+.liveWritePill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 18px;
+  padding: 0 8px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--bonobo-color-blue-3);
+  background: color-mix(in srgb, var(--bonobo-color-blue-9) 25%, transparent);
+  border: 1px solid color-mix(in srgb, var(--bonobo-color-blue-9) 40%, transparent);
+  border-radius: 0;
+}
+
+.liveWriteDot {
+  width: 6px;
+  height: 6px;
+  background: var(--bonobo-color-blue-4);
+  border-radius: 50%;
+  animation: liveWritePulse 1.2s ease-in-out infinite;
+}
+
+@keyframes liveWritePulse {
+  0%, 100% { opacity: 0.4; }
+  50% { opacity: 1; }
+}
+
 /* ── Body: horizontal split (editor | output) ────────────── */
 
 .body {

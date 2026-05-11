@@ -20,6 +20,7 @@ import {
   listProjectScripts,
   getProjectScript,
   addProjectScript,
+  upsertProjectScript,
   updateScriptRun,
   updateScriptContent,
   removeProjectScript,
@@ -29,6 +30,7 @@ import {
   readProjectFileContent,
   getProjectsForConversation,
   findScriptByPath,
+  walkProjectCwd,
 } from "../../services/stores/projectStore.js";
 import { runShell } from "../../services/tools/runAsUser.js";
 import { extToLanguage } from "../../config/languageMap.js";
@@ -226,6 +228,68 @@ projectRoutes.delete("/projects/:id/files/:fileId", (c) => {
   if (!file) return c.json({ error: "Not found" }, 404);
   removeProjectFile(file.id);
   return c.body(null, 204);
+});
+
+// POST /api/projects/:id/sync
+// Walks the project cwd, registers untracked files in project_files, and
+// (by default) also upserts project_scripts rows so the live-write editor
+// can wire up on subsequent writes. Mirrors the `sync_project_files` LLM
+// tool but is callable directly from the UI without going through chat.
+const syncSchema = z.object({
+  scripts: z.boolean().optional(),
+});
+projectRoutes.post("/projects/:id/sync", async (c) => {
+  const project = getProject(c.req.param("id"));
+  if (!project) return c.json({ error: "Not found" }, 404);
+
+  let body: unknown = {};
+  try { body = await c.req.json(); } catch { /* empty body is fine */ }
+  const parsed = syncSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: "Invalid request", details: parsed.error.flatten() }, 400);
+  const upsertScripts = parsed.data.scripts !== false;
+
+  const result = walkProjectCwd(project.id);
+  let filesAdded = 0;
+  let scriptsAdded = 0;
+  let scriptsSkipped = 0;
+  const MAX_SCRIPT_BYTES = 256 * 1024;
+
+  for (const cand of result.candidates) {
+    const row = addFileToProject(project.id, {
+      path: cand.absPath,
+      relativePath: cand.relPath,
+      language: cand.language ?? undefined,
+      sourceTool: "manual",
+    });
+    if (row) filesAdded++;
+
+    if (upsertScripts) {
+      const content = await readProjectFileContent(cand.absPath);
+      if (content === null || content.length > MAX_SCRIPT_BYTES) {
+        scriptsSkipped++;
+        continue;
+      }
+      try {
+        upsertProjectScript(project.id, {
+          name: cand.relPath,
+          content,
+          language: cand.language ?? "text",
+        });
+        scriptsAdded++;
+      } catch {
+        scriptsSkipped++;
+      }
+    }
+  }
+
+  return c.json({
+    filesAdded,
+    filesSkipped: result.candidates.length - filesAdded,
+    scriptsAdded,
+    scriptsSkipped,
+    alreadyTracked: result.trackedRelPaths.size,
+    truncated: result.truncated,
+  });
 });
 
 // GET /api/projects/:id/files/:fileId/content

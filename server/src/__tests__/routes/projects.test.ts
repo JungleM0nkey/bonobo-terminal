@@ -211,3 +211,51 @@ describe("PATCH /api/projects/:id", () => {
     expect(body.name).toBe("renamed");
   });
 });
+
+describe("POST /api/projects/:id/sync", () => {
+  it("returns 404 for an unknown project", async () => {
+    const res = await app.request("/api/projects/missing-id/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    expect(res.status).toBe(404);
+  });
+
+  it("scans cwd, returns counts, and registers untracked files + scripts", async () => {
+    const { mkdtempSync: mk, writeFileSync, mkdirSync } = await import("fs");
+    const workDir = mk(join(tmpRoot, "sync-route-"));
+    mkdirSync(join(workDir, "src"), { recursive: true });
+    writeFileSync(join(workDir, "src", "a.ts"), "console.log('a')");
+    writeFileSync(join(workDir, "README.md"), "# hi");
+
+    const proj = createProject({ name: "synced", cwd: workDir });
+    const res = await app.request(`/api/projects/${proj.id}/sync`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ scripts: true }),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as { filesAdded: number; scriptsAdded: number; alreadyTracked: number };
+    expect(body.filesAdded).toBe(2);
+    expect(body.scriptsAdded).toBe(2);
+    expect(body.alreadyTracked).toBe(0);
+  });
+
+  it("supports scripts=false to register files only", async () => {
+    const { mkdtempSync: mk, writeFileSync } = await import("fs");
+    const workDir = mk(join(tmpRoot, "sync-route-no-scripts-"));
+    writeFileSync(join(workDir, "x.md"), "# x");
+
+    const proj = createProject({ name: "p", cwd: workDir });
+    const res = await app.request(`/api/projects/${proj.id}/sync`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ scripts: false }),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as { filesAdded: number; scriptsAdded: number };
+    expect(body.filesAdded).toBe(1);
+    expect(body.scriptsAdded).toBe(0);
+  });
+});

@@ -182,6 +182,35 @@
       }
     },
     {
+      "name": "add_file_to_project",
+      "title": "Add File To Project",
+      "category": "file_io",
+      "description": "Register an existing on-disk file as a tracked file on the linked project. Does NOT create the file — use write_file first.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "description": "Project ID. Defaults to the conversation's linked project."
+          },
+          "path": {
+            "type": "string",
+            "description": "Absolute or cwd-relative path to the file (must exist on disk)."
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "riskTier": "write",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "add_script_to_project",
       "title": "Add Script To Project",
       "category": "file_io",
@@ -223,6 +252,131 @@
       }
     },
     {
+      "name": "delete_project_file",
+      "title": "Delete Project File",
+      "category": "file_io",
+      "description": "Permanently delete a tracked file: removes the row AND the file on disk. Destructive and irreversible. Use untrack_project_file when you only want to forget about a file.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "description": "Project ID. Defaults to the conversation's linked project."
+          },
+          "file_id": {
+            "type": "string",
+            "description": "File ID. Alternative to path."
+          },
+          "path": {
+            "type": "string",
+            "description": "Absolute or cwd-relative path. Alternative to file_id."
+          }
+        },
+        "required": []
+      },
+      "riskTier": "destructive",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "delete_project_script",
+      "title": "Delete Project Script",
+      "category": "file_io",
+      "description": "Remove a script entry from the linked project. Operates on the project_scripts DB row only — does NOT delete any file on disk. Use delete_project_file to remove on-disk files.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "description": "Project ID. Defaults to the conversation's linked project."
+          },
+          "script_id": {
+            "type": "string",
+            "description": "Script ID. Alternative to current_name."
+          },
+          "current_name": {
+            "type": "string",
+            "description": "Existing script name. Alternative to script_id."
+          }
+        },
+        "required": []
+      },
+      "riskTier": "write",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "get_project_info",
+      "title": "Get Project Info",
+      "category": "file_io",
+      "description": "Return the linked project's metadata, scripts list, and tracked files list. Use this to discover what is already tracked before editing or syncing. With no arguments, returns the project linked to the current conversation. Pass project_id or project_name to inspect another project.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "description": "Project ID. Defaults to the conversation's linked project."
+          },
+          "project_name": {
+            "type": "string",
+            "description": "Project name (case-insensitive). Alternative to project_id."
+          }
+        },
+        "required": []
+      },
+      "riskTier": "read",
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "move_project_file",
+      "title": "Move Project File",
+      "category": "file_io",
+      "description": "Rename or move a tracked file on disk and update its project_files row. The source file must exist and the destination must not yet exist.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "description": "Project ID. Defaults to the conversation's linked project."
+          },
+          "file_id": {
+            "type": "string",
+            "description": "File ID from project_files. Alternative to current_path."
+          },
+          "current_path": {
+            "type": "string",
+            "description": "Current absolute or cwd-relative path. Alternative to file_id."
+          },
+          "new_path": {
+            "type": "string",
+            "description": "Destination absolute or cwd-relative path."
+          }
+        },
+        "required": [
+          "new_path"
+        ]
+      },
+      "riskTier": "write",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "read_file",
       "title": "Read File",
       "category": "file_io",
@@ -245,6 +399,215 @@
       "riskTier": "read",
       "annotations": {
         "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "rename_project_script",
+      "title": "Rename Project Script",
+      "category": "file_io",
+      "description": "Rename a script entry on the linked project (changes the `name` column only; does not touch any file on disk). Identify the script by script_id or current_name.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "description": "Project ID. Defaults to the conversation's linked project."
+          },
+          "script_id": {
+            "type": "string",
+            "description": "Script ID. Alternative to current_name."
+          },
+          "current_name": {
+            "type": "string",
+            "description": "Existing script name (relative path). Alternative to script_id."
+          },
+          "new_name": {
+            "type": "string",
+            "description": "New script name (typically a relative path like `scripts/build.ts`)."
+          }
+        },
+        "required": [
+          "new_name"
+        ]
+      },
+      "riskTier": "write",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "set_project_cwd",
+      "title": "Set Project Cwd",
+      "category": "file_io",
+      "description": "Re-anchor the linked project to a different working directory. Tracked files keep their absolute paths but their relative_path values are recomputed against the new cwd. When move_directory=true, the old cwd is moved on disk via `mv` (destructive, requires the new cwd to not yet exist).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "description": "Project ID. Defaults to the conversation's linked project."
+          },
+          "cwd": {
+            "type": "string",
+            "description": "New absolute working directory."
+          },
+          "move_directory": {
+            "type": "boolean",
+            "description": "When true, also mv the old cwd to the new path on disk. Default: false."
+          }
+        },
+        "required": [
+          "cwd"
+        ]
+      },
+      "riskTier": "write",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "sync_project_files",
+      "title": "Sync Project Files",
+      "category": "file_io",
+      "description": "Walk the linked project's cwd, find files NOT yet tracked, add them as project_files rows and upsert matching project_scripts rows (capped at 1000 files). Skips .git, node_modules, build/, dist/, .venv, cache dirs, and files larger than 2 MB.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "description": "Project ID. Defaults to the conversation's linked project."
+          },
+          "scripts": {
+            "type": "boolean",
+            "description": "When true (default), also upsert project_scripts rows for each discovered file using its on-disk content. When false, only project_files rows are created."
+          }
+        },
+        "required": []
+      },
+      "riskTier": "execute",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "untrack_project_file",
+      "title": "Untrack Project File",
+      "category": "file_io",
+      "description": "Remove a file's project_files row WITHOUT deleting the file on disk. Reversible by re-adding with add_file_to_project.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "description": "Project ID. Defaults to the conversation's linked project."
+          },
+          "file_id": {
+            "type": "string",
+            "description": "File ID. Alternative to path."
+          },
+          "path": {
+            "type": "string",
+            "description": "Absolute or cwd-relative path. Alternative to file_id."
+          }
+        },
+        "required": []
+      },
+      "riskTier": "write",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "update_project",
+      "title": "Update Project",
+      "category": "file_io",
+      "description": "Rename the linked project or update its description/tags. Operates on the conversation's linked project unless project_id is supplied.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "description": "Project ID. Defaults to the conversation's linked project."
+          },
+          "name": {
+            "type": "string",
+            "description": "New project name."
+          },
+          "description": {
+            "type": "string",
+            "description": "New description (use empty string to clear)."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Replacement tag list."
+          }
+        },
+        "required": []
+      },
+      "riskTier": "write",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "update_project_script",
+      "title": "Update Project Script",
+      "category": "file_io",
+      "description": "Update a script's content, name, or language on the linked project. Operates on the project_scripts DB row only — does NOT write to disk. Use write_file for the on-disk file.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "description": "Project ID. Defaults to the conversation's linked project."
+          },
+          "script_id": {
+            "type": "string",
+            "description": "Script ID. Alternative to current_name."
+          },
+          "current_name": {
+            "type": "string",
+            "description": "Existing script name. Alternative to script_id."
+          },
+          "content": {
+            "type": "string",
+            "description": "New script content (full replacement)."
+          },
+          "new_name": {
+            "type": "string",
+            "description": "Optional new name."
+          },
+          "language": {
+            "type": "string",
+            "description": "Optional new language tag."
+          }
+        },
+        "required": []
+      },
+      "riskTier": "write",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false
       }

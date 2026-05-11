@@ -1,0 +1,130 @@
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 320px;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sectionLabel {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--bonobo-color-dimmed);
+}
+
+.startChatRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.divider {
+  height: 1px;
+  background: var(--bonobo-color-border);
+  margin: 4px 0;
+}
+
+.filterWrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.filterIcon {
+  position: absolute;
+  left: 10px;
+  color: var(--bonobo-color-dimmed);
+  pointer-events: none;
+}
+
+.filterInput {
+  width: 100%;
+  background: var(--bonobo-surface-input);
+  border: 1px solid var(--bonobo-color-border);
+  color: var(--bonobo-color-text);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  height: 26px;
+  padding: 0 0 0 28px;
+  outline: none;
+  transition: border-color 40ms ease;
+  border-radius: 0;
+
+  &::placeholder {
+    color: var(--bonobo-color-dimmed);
+  }
+
+  &:focus {
+    border-color: var(--bonobo-color-blue-5);
+    background: var(--bonobo-surface-elevated);
+  }
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  max-height: 260px;
+  overflow-y: auto;
+  border: 1px solid var(--bonobo-color-border);
+  border-radius: 0;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  cursor: pointer;
+  border-bottom: 1px solid var(--bonobo-color-border);
+  transition: background 40ms ease;
+
+  &:hover {
+    background: light-dark(
+      var(--bonobo-color-dark-0),
+      var(--bonobo-color-dark-5)
+    );
+  }
+
+  &:last-child {
+    border-bottom: none;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--bonobo-color-primary);
+    outline-offset: -2px;
+  }
+}
+
+.rowIcon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  color: var(--bonobo-color-dimmed);
+}
+
+.rowInfo {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.emptyList {
+  padding: 24px 12px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--bonobo-color-dimmed);
+}

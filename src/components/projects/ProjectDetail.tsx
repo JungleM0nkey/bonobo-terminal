@@ -3,12 +3,13 @@
  * for a selected project. Scripts open in an inline code editor.
  */
 
-import { useCallback, useEffect, useState } from "react";
-import { ActionIcon, Text, Tooltip, Tabs, notify } from "@bonobo/ui";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ActionIcon, Button, Text, Tooltip, Tabs, notify } from "@bonobo/ui";
 import {
   IconCode,
   IconTrash,
   IconMessageCircle,
+  IconMessagePlus,
   IconTerminal2,
   IconFolderOpen,
   IconEdit,
@@ -16,20 +17,24 @@ import {
   IconX,
   IconFolder,
   IconFolderCode,
+  IconRefresh,
 } from "@tabler/icons-react";
+import { LinkOrStartChatModal } from "./LinkOrStartChatModal";
 import type { ProjectSummary } from "../../services/projectApi";
 import {
-  fetchProjectScripts,
   fetchProjectConversations,
   removeProjectScript,
   unlinkConversation,
   openFolderInExplorer,
+  syncProjectFiles,
 } from "../../services/projectApi";
 import { useUIStore } from "../../stores/uiStore";
 import { useConversationStore } from "../../stores/conversationStore";
+import { useProjectScriptsStore } from "../../stores/projectScriptsStore";
 import type { ProjectScript, ProjectConversation } from "../../services/projectApi";
 import { formatDate } from "@bonobo/ui";
-import classes from "./ProjectsView.module.css";
+import { PanelLoading } from "../shared/PanelLoading";
+import classes from "./ProjectDetail.module.css";
 
 interface Props {
   project: ProjectSummary;
@@ -53,10 +58,11 @@ export function ProjectDetail({
   onRequestDelete,
 }: Props) {
   const isRenaming = renaming?.id === project.id;
-  const [scripts, setScripts] = useState<ProjectScript[]>([]);
   const [conversations, setConversations] = useState<ProjectConversation[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loadingConversations, setLoadingConversations] = useState(true);
   const [activeTab, setActiveTab] = useState<string>("scripts");
+  const [linkChatOpen, setLinkChatOpen] = useState(false);
+  const [syncing, setSyncing] = useState(false);
 
   const conversationsById = useConversationStore((s) => s.conversations);
   const conversationsLoaded = useConversationStore((s) => s.conversationsLoaded);
@@ -64,39 +70,83 @@ export function ProjectDetail({
   const openProjectEditor = useUIStore((s) => s.openProjectEditor);
   const projectsUpdatedSeq = useUIStore((s) => s.projectsUpdatedSeq);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  // Scripts live in projectScriptsStore — the live-write trigger reads the
+  // same source. Conversations are fetched locally (small list, project-local).
+  const scripts = useProjectScriptsStore((s) => s.byProject.get(project.id)) ?? [];
+  const loadingScripts = useProjectScriptsStore((s) => s.loading.has(project.id));
+
+  const loadConversations = useCallback(async () => {
+    setLoadingConversations(true);
     try {
-      const [s, c] = await Promise.all([
-        fetchProjectScripts(project.id),
-        fetchProjectConversations(project.id),
-      ]);
-      setScripts(s);
+      const c = await fetchProjectConversations(project.id);
       setConversations(c);
     } catch {
       notify({ title: "Load failed", message: "Could not load project details", color: "red" });
     } finally {
-      setLoading(false);
+      setLoadingConversations(false);
     }
   }, [project.id]);
 
+  // Scripts: triggered on mount + invalidation; the store dedupes.
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    void useProjectScriptsStore.getState().loadForProject(project.id);
+  }, [project.id]);
+
+  // Conversations: local fetch.
+  useEffect(() => {
+    loadConversations();
+  }, [loadConversations]);
 
   // Re-fetch when the global editor signals a save/run/delete.
   useEffect(() => {
-    if (projectsUpdatedSeq > 0) loadData();
-  }, [projectsUpdatedSeq, loadData]);
+    if (projectsUpdatedSeq === 0) return;
+    useProjectScriptsStore.getState().invalidate(project.id);
+    void useProjectScriptsStore.getState().loadForProject(project.id);
+    loadConversations();
+  }, [projectsUpdatedSeq, project.id, loadConversations]);
+
+  const loading = loadingScripts || loadingConversations;
+
+  const alreadyLinkedIds = useMemo(
+    () => new Set(conversations.map((c) => c.conversationId)),
+    [conversations],
+  );
 
   const handleOpenScript = useCallback((script: ProjectScript) => {
     openProjectEditor(project.id, script.id);
   }, [project.id, openProjectEditor]);
 
+  // Walk the project cwd, register untracked files, and upsert scripts.
+  // Same operation the LLM's `sync_project_files` tool performs.
+  const handleSync = useCallback(async () => {
+    if (syncing) return;
+    setSyncing(true);
+    try {
+      const result = await syncProjectFiles(project.id, true);
+      useProjectScriptsStore.getState().invalidate(project.id);
+      void useProjectScriptsStore.getState().loadForProject(project.id);
+      onRefresh();
+      const noop = result.filesAdded === 0 && result.scriptsAdded === 0;
+      notify({
+        title: noop ? "Already in sync" : "Synced",
+        message: noop
+          ? `No new files (${result.alreadyTracked} already tracked).`
+          : `+${result.filesAdded} files, +${result.scriptsAdded} scripts${result.truncated ? " (truncated)" : ""}.`,
+        color: noop ? "gray" : "teal",
+        autoClose: 3000,
+      });
+    } catch {
+      notify({ title: "Sync failed", message: "Could not scan project directory", color: "red" });
+    } finally {
+      setSyncing(false);
+    }
+  }, [project.id, syncing, onRefresh]);
+
   const handleDeleteScript = useCallback(async (scriptId: string) => {
     try {
       await removeProjectScript(project.id, scriptId);
-      setScripts((prev) => prev.filter((s) => s.id !== scriptId));
+      useProjectScriptsStore.getState().invalidate(project.id);
+      void useProjectScriptsStore.getState().loadForProject(project.id);
       onRefresh();
     } catch {
       notify({ title: "Delete failed", message: "Could not remove script", color: "red" });
@@ -191,6 +241,18 @@ export function ProjectDetail({
                 <IconFolderOpen size={12} />
               </ActionIcon>
             </Tooltip>
+            <Tooltip label={syncing ? "Syncing…" : "Sync files from disk"}>
+              <ActionIcon
+                variant="subtle"
+                size="xs"
+                onClick={handleSync}
+                disabled={syncing}
+                aria-busy={syncing}
+                className={syncing ? classes.syncSpinning : undefined}
+              >
+                <IconRefresh size={12} />
+              </ActionIcon>
+            </Tooltip>
             <Tooltip label="Rename">
               <ActionIcon
                 variant="subtle"
@@ -241,7 +303,7 @@ export function ProjectDetail({
 
         <Tabs.Panel value="scripts">
           {loading ? (
-            <div className={classes.empty}><span className={classes.emptySpinner} /></div>
+            <PanelLoading variant="list" rows={4} rowHeight={56} />
           ) : scripts.length === 0 ? (
             <div className={classes.empty}>
               <IconCode size={28} color="var(--bonobo-color-dimmed)" />
@@ -290,11 +352,19 @@ export function ProjectDetail({
 
         <Tabs.Panel value="conversations">
           {loading ? (
-            <div className={classes.empty}><span className={classes.emptySpinner} /></div>
+            <PanelLoading variant="list" rows={4} rowHeight={48} />
           ) : conversations.length === 0 ? (
             <div className={classes.empty}>
               <IconMessageCircle size={28} color="var(--bonobo-color-dimmed)" />
               <Text size="xs" c="dimmed">No linked conversations</Text>
+              <Button
+                size="xs"
+                variant="default"
+                leftSection={<IconMessagePlus size={12} />}
+                onClick={() => setLinkChatOpen(true)}
+              >
+                Link or start chat
+              </Button>
             </div>
           ) : (
             conversations.map((conv) => {
@@ -370,6 +440,14 @@ export function ProjectDetail({
           )}
         </Tabs.Panel>
       </Tabs>
+
+      <LinkOrStartChatModal
+        projectId={project.id}
+        alreadyLinkedIds={alreadyLinkedIds}
+        opened={linkChatOpen}
+        onClose={() => setLinkChatOpen(false)}
+        onLinked={loadConversations}
+      />
     </>
   );
 }

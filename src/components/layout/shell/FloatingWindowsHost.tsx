@@ -23,6 +23,12 @@ const GlobalProjectScriptEditor = lazy(() =>
   })),
 );
 
+const LiveWritePreemptModal = lazy(() =>
+  import("../../projects/LiveWritePreemptModal").then((m) => ({
+    default: m.LiveWritePreemptModal,
+  })),
+);
+
 // Mounted at app root (rather than inside ModelsPage) so the floating detail
 // window can be opened from anywhere — e.g. clicking a model name in chat.
 const ModelDetailWindow = lazy(() =>
@@ -41,17 +47,26 @@ export function FloatingWindowsHost() {
   const floatingChats = useUIStore((s) => s.floatingChatWindows);
   const screenshotViewerEntry = useUIStore((s) => s.screenshotViewerEntry);
   const projectEditorOpen = useUIStore((s) => s.projectEditorTarget !== null);
+  const liveWritePreemptOpen = useUIStore((s) => s.liveWritePreemptRequest !== null);
   const modelDetailOpen = useModelsStore((s) => s.detailRepoId !== null);
 
+  // Read live store state inside the handler so guards aren't snapshot at
+  // render time — a window opened/closed between renders would otherwise be
+  // skipped or double-acted.
   const handleDimClick = () => {
     const ui = useUIStore.getState();
-    if (htmlPreviewOpen) ui.closeHtmlPreview();
-    if (projectEditorOpen) ui.closeProjectEditor();
-    if (screenshotViewerEntry) ui.closeScreenshotViewer();
-    if (floatingChats.size > 0) {
-      for (const convId of floatingChats.keys()) ui.closeFloatingChat(convId);
+    if (ui.htmlPreviewContent !== null) ui.closeHtmlPreview();
+    if (ui.projectEditorTarget !== null) ui.closeProjectEditor();
+    if (ui.screenshotViewerEntry) ui.closeScreenshotViewer();
+    for (const convId of ui.floatingChatWindows.keys()) ui.closeFloatingChat(convId);
+    const models = useModelsStore.getState();
+    if (models.detailRepoId !== null) {
+      models.closeModelDetail();
+      // Details is anchored to the right-slideout providers tab; closing
+      // the overlay collapses the slideout too so the user lands back at
+      // the main app surface in one click.
+      if (ui.settingsOpen) ui.toggleSettings();
     }
-    if (modelDetailOpen) useModelsStore.getState().closeModelDetail();
   };
 
   return (
@@ -77,6 +92,11 @@ export function FloatingWindowsHost() {
       {projectEditorOpen && (
         <Suspense fallback={null}>
           <GlobalProjectScriptEditor />
+        </Suspense>
+      )}
+      {liveWritePreemptOpen && (
+        <Suspense fallback={null}>
+          <LiveWritePreemptModal />
         </Suspense>
       )}
       {modelDetailOpen && (

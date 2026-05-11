@@ -74,3 +74,19 @@ export const MODEL_INSTALL_TOOLS  = byName(
   "auto_tune_preset",
   "pick_optimal_quant",
 );
+// Project management — always-on so the model can manage the conversation's
+// linked project without keyword triggers. Order is intentional: get/update
+// first (most-used), then file ops, then sync (most expensive).
+export const PROJECT_MANAGEMENT_TOOLS = byName(
+  "get_project_info",
+  "update_project",
+  "set_project_cwd",
+  "rename_project_script",
+  "update_project_script",
+  "delete_project_script",
+  "add_file_to_project",
+  "move_project_file",
+  "untrack_project_file",
+  "delete_project_file",
+  "sync_project_files",
+);

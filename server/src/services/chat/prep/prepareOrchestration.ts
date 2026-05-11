@@ -11,6 +11,7 @@ import { getConversation } from "../../conversationStore.js";
 import { getSessionState } from "../../sessionState.js";
 import { isCodeRelated } from "../context/index.js";
 import { buildSystemPrompt } from "../../systemPrompt.js";
+import { buildLinkedProjectContext } from "./linkedProjectContext.js";
 import { getCliToolContext, shouldInjectCliContext } from "../../tools/cliToolLayer.js";
 import { DISCOVERABLE_TOOL_NAMES } from "../../tools/toolRouter.js";
 import { repomapService } from "../../repomapService.js";
@@ -123,6 +124,7 @@ export async function prepareOrchestration(
     skillBodies: skillSection.length > 0 ? skillSection : undefined,
     systemPromptExtra: preset?.systemPromptExtra,
     planMode: params.planMode,
+    linkedProjectContext: buildLinkedProjectContext(session.getProjectId()),
   });
 
   // --- Prepare user content (resize images, expand queries) ---

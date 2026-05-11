@@ -1,12 +1,16 @@
 /**
  * App-wide single mount point for ProjectCodeEditor.
- * Opened via useUIStore.openProjectEditor(projectId, scriptId) from anywhere
- * (chat tool-call inline, Projects panel, etc.). Loads current script state
- * from the server on open, shows ProjectCodeEditor, wires save/run/delete to
- * the same projectApi calls the Projects panel uses.
+ * Opened via useUIStore.openProjectEditor(projectId, scriptId, opts?) from
+ * anywhere (chat tool-call inline, Projects panel, live-write trigger). Loads
+ * current script state from the server on open, shows ProjectCodeEditor, wires
+ * save/run/delete to the same projectApi calls the Projects panel uses.
+ *
+ * Live-write mode (`opts.mode === "live-write"`): subscribes to liveWriteStore
+ * by toolCallId, mirrors the partial content into the editor, and auto-flips
+ * back to edit mode (re-fetching from disk) once the write finalizes.
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { notify } from "@bonobo/ui";
 import { useUIStore } from "../../stores/uiStore";
 import {
@@ -16,11 +20,14 @@ import {
   removeProjectScript,
   type ProjectScript,
 } from "../../services/projectApi";
+import { useLiveWriteSubscription } from "../../hooks/useLiveWriteSubscription";
+import type { LiveWriteStatus } from "../../stores/liveWriteStore";
 import { ProjectCodeEditor } from "./ProjectCodeEditor";
 
 export function GlobalProjectScriptEditor() {
   const target = useUIStore((s) => s.projectEditorTarget);
   const close = useUIStore((s) => s.closeProjectEditor);
+  const openProjectEditor = useUIStore((s) => s.openProjectEditor);
   const signalProjectsUpdated = useUIStore((s) => s.signalProjectsUpdated);
 
   const [script, setScript] = useState<ProjectScript | null>(null);
@@ -28,31 +35,68 @@ export function GlobalProjectScriptEditor() {
   const [running, setRunning] = useState(false);
   const [output, setOutput] = useState<{ output: string; exitCode: number } | null>(null);
 
-  // Load current script content whenever the target changes.
+  const live = useLiveWriteSubscription(target?.toolCallId);
+  const isLiveWriteOpen = target?.mode === "live-write";
+  const isLiveWriting = isLiveWriteOpen && live?.status === "writing";
+
+  const prevStatusRef = useRef<LiveWriteStatus | null>(null);
+
+  const refetchScript = useCallback(async (signal?: { cancelled: boolean }) => {
+    if (!target) return;
+    try {
+      const scripts = await fetchProjectScripts(target.projectId);
+      if (signal?.cancelled) return;
+      const found = scripts.find((s) => s.id === target.scriptId);
+      if (!found) {
+        setLoadError(true);
+        return;
+      }
+      setScript(found);
+      setLoadError(false);
+    } catch {
+      if (!signal?.cancelled) setLoadError(true);
+    }
+  }, [target]);
+
+  // Initial fetch (and re-fetch when the target changes).
   useEffect(() => {
     if (!target) {
       setScript(null);
       setOutput(null);
       setLoadError(false);
+      prevStatusRef.current = null as never;
       return;
     }
-    let cancelled = false;
-    fetchProjectScripts(target.projectId)
-      .then((scripts) => {
-        if (cancelled) return;
-        const found = scripts.find((s) => s.id === target.scriptId);
-        if (!found) {
-          setLoadError(true);
-          return;
+    const ctl = { cancelled: false };
+    void refetchScript(ctl);
+    return () => { ctl.cancelled = true; };
+  }, [target, refetchScript]);
+
+  // On live-write status transition (writing → terminal), refetch the on-disk
+  // version and flip the target back to edit mode so the editor becomes
+  // interactive again.
+  useEffect(() => {
+    if (!target || !target.toolCallId) return;
+    const status = live?.status;
+    const prev = prevStatusRef.current;
+    if (status && status !== "writing" && prev === "writing") {
+      void refetchScript().then(() => {
+        if (status === "cancelled" || status === "error") {
+          notify({
+            title: status === "error" ? "Write failed" : "Write cancelled",
+            message: "Reverting to saved version",
+            color: status === "error" ? "red" : "yellow",
+            autoClose: 3000,
+          });
         }
-        setScript(found);
-        setLoadError(false);
-      })
-      .catch(() => {
-        if (!cancelled) setLoadError(true);
+        // Flip to edit mode (clears toolCallId, drops live-write pill).
+        if (target.mode === "live-write") {
+          openProjectEditor(target.projectId, target.scriptId);
+        }
       });
-    return () => { cancelled = true; };
-  }, [target]);
+    }
+    prevStatusRef.current = (status ?? null) as never;
+  }, [live?.status, target, refetchScript, openProjectEditor]);
 
   // Surface load failure once, then auto-close.
   useEffect(() => {
@@ -91,16 +135,23 @@ export function GlobalProjectScriptEditor() {
 
   if (!target || !script) return null;
 
+  // While live-writing, content is the streaming partial. Otherwise fall back
+  // to the on-disk fetch.
+  const editorContent = isLiveWriting && live ? live.partial : script.content;
+
   return (
     <ProjectCodeEditor
-      key={script.id}
+      key={`${script.id}-${target.mode ?? "edit"}-${target.toolCallId ?? ""}`}
       title={script.name || `${script.language} script`}
-      content={script.content}
+      content={editorContent}
       language={script.language}
+      mode={isLiveWriteOpen ? "live-write" : "edit"}
+      liveWriting={!!isLiveWriting}
+      liveByteCount={isLiveWriting && live ? live.partial.length : 0}
       onSave={handleSave}
       onClose={close}
-      onDelete={handleDelete}
-      onRun={handleRun}
+      onDelete={isLiveWriteOpen ? undefined : handleDelete}
+      onRun={isLiveWriteOpen ? undefined : handleRun}
       running={running}
       output={output}
       onClearOutput={() => setOutput(null)}
