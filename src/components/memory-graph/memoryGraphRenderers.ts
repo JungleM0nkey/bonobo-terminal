@@ -211,13 +211,36 @@ export function disposeGpuResources(res: GpuResources): void {
 
 // ── Full node object builder ─────────────────────────────────
 
+/** Per-group userData record stamped on the returned Group. The highlight
+ *  animation loop reads these refs each frame to lerp opacities + emissive
+ *  intensity toward selection/hover targets without re-running the renderer. */
+export interface NodeHighlightRefs {
+  core: Mesh;
+  selectionRing: Mesh;
+  hoverRing: Mesh;
+  /** Resting emissive intensity (0 for regular nodes, 0.35 for seed). */
+  baseEmissive: number;
+}
+
+/** Selection ring color — bright cyan, distinct from any node base color so
+ *  the centered node visually pops regardless of type. */
+const SELECTION_RING_COLOR = "#22d3ee";
+/** Hover ring color — slightly desaturated cyan so hover reads as "softer"
+ *  than the centered ring at full opacity. */
+const HOVER_RING_COLOR = "#7dd3fc";
+
 /**
  * Build the complete Three.js Group for a graph node:
- * solid core mesh + wireframe halo + icon sprite.
+ * solid core mesh + wireframe halo + selection ring + hover ring + icon sprite.
  *
  * When `isOriginalPrompt` is true, the node is styled as the conversation's
  * seed: warm amber instead of the default user blue, a softly emissive core,
  * and a larger wireframe halo so it reads as "where this turn started."
+ *
+ * The selection + hover rings are always created with opacity 0; the
+ * `useNodeHighlight` hook animates them on demand by lerping toward target
+ * opacities in a render-frame loop, so the renderer never re-runs on
+ * highlight changes.
  */
 export function buildNodeObject(
   node: MemoryGraphNode,
@@ -232,6 +255,7 @@ export function buildNodeObject(
       )[node.type] ?? "#64748b";
   const opacity = node.kept || node.type === "memory" ? 0.9 : 0.3;
   const color = new Color(baseColor);
+  const baseEmissive = isOriginalPrompt ? 0.35 : 0;
 
   // Solid core mesh
   const geo = makeGeometry(node.type, radius);
@@ -241,7 +265,7 @@ export function buildNodeObject(
     transparent: true,
     opacity,
     emissive: color,
-    emissiveIntensity: isOriginalPrompt ? 0.35 : 0,
+    emissiveIntensity: baseEmissive,
     shininess: 30,
   });
   gpu.materials.add(mat);
@@ -260,13 +284,53 @@ export function buildNodeObject(
   gpu.materials.add(haloMat);
   const halo = new Mesh(haloGeo, haloMat);
 
+  // Selection ring — bright cyan wireframe at 1.7x radius. Opacity 0 by
+  // default; animated up to ~0.85 when the node is centered.
+  const selRingGeo = makeGeometry(node.type, radius * 1.7);
+  gpu.geometries.add(selRingGeo);
+  const selRingMat = new MeshPhongMaterial({
+    color: new Color(SELECTION_RING_COLOR),
+    transparent: true,
+    opacity: 0,
+    wireframe: true,
+    emissive: new Color(SELECTION_RING_COLOR),
+    emissiveIntensity: 0.6,
+    // Don't write depth — the ring is rendered after the core in the group,
+    // and at high opacity it would otherwise occlude the solid core from
+    // some angles, causing the icon/core to flicker behind the wireframe.
+    depthWrite: false,
+  });
+  gpu.materials.add(selRingMat);
+  const selectionRing = new Mesh(selRingGeo, selRingMat);
+
+  // Hover ring — softer/smaller (1.4x) at lower target opacity.
+  const hovRingGeo = makeGeometry(node.type, radius * 1.4);
+  gpu.geometries.add(hovRingGeo);
+  const hovRingMat = new MeshPhongMaterial({
+    color: new Color(HOVER_RING_COLOR),
+    transparent: true,
+    opacity: 0,
+    wireframe: true,
+    emissive: new Color(HOVER_RING_COLOR),
+    emissiveIntensity: 0.4,
+    depthWrite: false,
+  });
+  gpu.materials.add(hovRingMat);
+  const hoverRing = new Mesh(hovRingGeo, hovRingMat);
+
   // Icon sprite -- billboard that always faces camera, renders on top
   const icon = makeIconSprite(node.type, radius, gpu.textureCache, gpu.materials);
 
   const group = new Group();
   group.add(core);
   group.add(halo);
+  group.add(selectionRing);
+  group.add(hoverRing);
   group.add(icon);
+
+  // Stamp the refs the highlight hook will look up each frame.
+  const refs: NodeHighlightRefs = { core, selectionRing, hoverRing, baseEmissive };
+  (group.userData as { highlight?: NodeHighlightRefs }).highlight = refs;
 
   return { group, coreMesh: core };
 }

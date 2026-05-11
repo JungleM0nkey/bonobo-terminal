@@ -1,5 +1,6 @@
 import { lazy, Suspense, useState } from "react";
-import { IconBrain, IconMap, IconTopologyStar3 } from "@tabler/icons-react";
+import { IconBrain, IconTopologyStar3 } from "@tabler/icons-react";
+import { Tabs } from "@bonobo/ui";
 import { PanelLoading } from "../../shared/PanelLoading";
 import classes from "./KnowledgeMemoryPanel.module.css";
 
@@ -11,47 +12,43 @@ const MemoryGraphView = lazy(() =>
 );
 
 interface KnowledgeMemoryPanelProps {
-  // Memory view requires an active conversation; without one the toggle
-  // button is disabled.
   activeConversationId: string | null;
 }
 
+type GraphView = "map" | "memory";
+
 export function KnowledgeMemoryPanel({ activeConversationId }: KnowledgeMemoryPanelProps) {
-  const [view, setView] = useState<"map" | "memory">("map");
-  const [legendOpen, setLegendOpen] = useState(false);
+  const [view, setView] = useState<GraphView>("map");
 
   return (
     <div className={classes.root}>
-      <Suspense fallback={<PanelLoading variant="list" rows={6} />}>
-        {view === "map" ? <KnowledgeMapView legendOpen={legendOpen} /> : <MemoryGraphView />}
-      </Suspense>
-      <div className={`${classes.toolbar} ${legendOpen ? classes.toolbarExpanded : ""}`}>
-        <button
-          className={`${classes.btn} ${view === "map" ? classes.btnActive : ""}`}
-          onClick={() => setView("map")}
-          title="Map"
-        >
-          <IconTopologyStar3 size={13} stroke={1.5} />
-          Map
-        </button>
-        <button
-          className={`${classes.btn} ${view === "memory" ? classes.btnActive : ""} ${!activeConversationId ? classes.btnDisabled : ""}`}
-          onClick={() => activeConversationId && setView("memory")}
-          title={activeConversationId ? "Memory" : "Start a conversation first"}
-        >
-          <IconBrain size={13} stroke={1.5} />
-          Memory
-        </button>
-        {view === "map" && (
-          <button
-            className={`${classes.btn} ${legendOpen ? classes.btnActive : ""}`}
-            onClick={() => setLegendOpen((v) => !v)}
-            title={legendOpen ? "Hide legend" : "Show legend"}
+      <Tabs
+        value={view}
+        onChange={(v) => setView(v as GraphView)}
+        variant="subtle"
+        className={classes.tabs}
+      >
+        <Tabs.List>
+          <Tabs.Tab value="map" leftSection={<IconTopologyStar3 size={12} />}>
+            Map
+          </Tabs.Tab>
+          <Tabs.Tab
+            value="memory"
+            leftSection={<IconBrain size={12} />}
+            disabled={!activeConversationId}
           >
-            <IconMap size={13} stroke={1.5} />
-            Legend
-          </button>
-        )}
+            3D Context
+          </Tabs.Tab>
+        </Tabs.List>
+      </Tabs>
+      {/* Body renders the active view only — kept-mounted Tabs.Panel would
+          run Three.js / SSE streams for hidden views; the conditional render
+          preserves the old unmount behavior and the memoryGraphStore picks
+          up state across remounts. */}
+      <div className={classes.body}>
+        <Suspense fallback={<PanelLoading variant="list" rows={6} />}>
+          {view === "map" ? <KnowledgeMapView /> : <MemoryGraphView />}
+        </Suspense>
       </div>
     </div>
   );

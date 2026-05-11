@@ -79,6 +79,8 @@ declare module "three" {
       emissiveIntensity?: number;
       shininess?: number;
       wireframe?: boolean;
+      depthWrite?: boolean;
+      depthTest?: boolean;
     });
     emissiveIntensity: number;
     opacity: number;

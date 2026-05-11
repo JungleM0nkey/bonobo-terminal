@@ -4,56 +4,6 @@
   width: 100%;
 }
 
-.streamStatus {
-  position: absolute;
-  top: 10px;
-  left: 10px;
-  z-index: 11;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 8px;
-  background: var(--bonobo-color-dark-7);
-  border: var(--border-default);
-  border-radius: 0;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  color: var(--bonobo-color-dimmed);
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  pointer-events: none;
-}
-
-.streamStatusDot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
-.streamStatusDotLive {
-  background: #14b8a6;
-  box-shadow: 0 0 6px color-mix(in srgb, #14b8a6 60%, transparent);
-}
-
-.streamStatusDotPolling {
-  background: #3b82f6;
-}
-
-.streamStatusDotConnecting {
-  background: #64748b;
-  animation: streamStatusPulse 1s ease-in-out infinite;
-}
-
-.streamStatusDotError {
-  background: #ef4444;
-}
-
-@keyframes streamStatusPulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.35; }
-}
-
 .placeholder {
   display: flex;
   align-items: center;
@@ -82,10 +32,12 @@
 }
 
 /* ── Legend ── */
+/* Map/3D-Context tabs now live in a sub-header above this canvas, so the
+   legend can sit at the canvas's natural top edge. */
 .legend {
   position: absolute;
   left: 10px;
-  top: 42px;
+  top: 10px;
   z-index: 10;
   background: var(--bonobo-color-dark-7);
   border: var(--border-default);

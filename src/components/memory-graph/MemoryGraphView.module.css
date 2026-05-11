@@ -14,12 +14,37 @@
   background: var(--bonobo-color-body);
 }
 
+/* ── Camera not-ready overlay ──
+ * Covers the canvas while the engine cools + the seed-focus tween runs so
+ * the user never sees the camera parked at the library's default position
+ * with the cluster off-center. Fades out via CSS transition once ready. */
+.cameraOverlay {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bonobo-color-body);
+  animation: cameraOverlayFadeIn 80ms ease-out;
+}
+
+@keyframes cameraOverlayFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 /* ── Legend ── */
-/* top offset clears the parent knowledgeToolbar (Map/Memory buttons) */
+/* Map/3D-Context tabs now live in a sub-header above this canvas, so the
+   legend can sit at the canvas's natural top edge. */
 .legend {
   position: absolute;
   left: 10px;
-  top: 44px;
+  top: 10px;
   z-index: 10;
   background: var(--bonobo-color-dark-7);
   border: var(--border-default);
@@ -350,4 +375,68 @@
 .detailClose:hover {
   color: var(--bonobo-color-text);
   background: color-mix(in srgb, white 6%, transparent);
+}
+
+/* ── Top-center control bar (camera/pan controls) ──
+ * Positioned at top center; the Map/Memory toolbar lives at top-left
+ * (~170px wide incl. opacity-on-hover ring) and the node detail panel at
+ * top-right (280px wide). Cap our width so we don't overlap on narrow
+ * viewports. */
+.controlBar {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  background: var(--bonobo-color-dark-7);
+  border: var(--border-default);
+  border-radius: 0;
+  opacity: 0.4;
+  transition: opacity 40ms ease;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--bonobo-color-dimmed);
+  max-width: calc(100% - 480px);
+}
+
+.controlBar:hover {
+  opacity: 1;
+}
+
+.controlStatus {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 360px;
+}
+
+.controlSep {
+  color: color-mix(in srgb, #64748b 40%, transparent);
+}
+
+.controlBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  background: none;
+  border: var(--border-default);
+  border-radius: 0;
+  color: var(--bonobo-color-dimmed);
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  transition: color 40ms ease, background 40ms ease;
+}
+
+.controlBtn:hover {
+  color: var(--bonobo-color-text);
+  background: var(--bonobo-color-dark-6);
 }

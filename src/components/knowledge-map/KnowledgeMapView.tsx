@@ -3,6 +3,7 @@ import {
   ReactFlow,
   Background,
   Controls,
+  ControlButton,
   MiniMap,
   useNodesState,
   useEdgesState,
@@ -16,6 +17,7 @@ import {
   type NodeMouseHandler,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
+import { IconHome } from "@tabler/icons-react";
 import { Loader, Text } from "@bonobo/ui";
 import { buildGraph, type KMapNodeData } from "./knowledgeMapData";
 import { useKnowledgeMapStream } from "./useKnowledgeMapStream";
@@ -27,49 +29,136 @@ import classes from "./KnowledgeMapView.module.css";
 
 const nodeTypes: NodeTypes = { kmap: KMapNode };
 
-const FIT_VIEW_OPTS = { padding: 0.25, duration: 400 };
+/** Camera animation duration for both initial framing and click-to-zoom. */
+const CAMERA_TRANSITION_MS = 400;
+/** Zoom level when clicking a node. Comfortable single-screen view that keeps
+ *  immediate neighbors visible. */
+const NODE_CLICK_ZOOM = 1.2;
+/** Zoom level for the initial framing on the model node. Slightly tighter so
+ *  the upper-left positioning has room for neighbors to fan out to the
+ *  lower-right. */
+const INITIAL_MODEL_ZOOM = 1.1;
+/** Initial screen-space anchor for the model node, expressed as a fraction
+ *  of the viewport (0,0 = top-left, 1,1 = bottom-right). Puts the model in
+ *  the upper-left quadrant with neighbors radiating into the visible area. */
+const INITIAL_MODEL_ANCHOR = { x: 0.25, y: 0.25 } as const;
+/** When a node is clicked, the right-side detail panel covers ~310 px.
+ *  Push the clicked node toward the left third so it stays uncovered. */
+const CLICK_NODE_ANCHOR = { x: 0.4, y: 0.5 } as const;
+
+/** Where the model node lives in the data graph — set by `buildGraph`. */
+const MODEL_NODE_ID = "model";
+
+/** Read node center in world coords. React Flow may not have measured the
+ *  node yet (initial render before layout settles); fall back to the
+ *  position alone when dimensions are missing. */
+function getNodeCenter(node: Node): { x: number; y: number } {
+  const w = node.measured?.width ?? node.width ?? 0;
+  const h = node.measured?.height ?? node.height ?? 0;
+  return { x: node.position.x + w / 2, y: node.position.y + h / 2 };
+}
 
 /* ── Main knowledge map ── */
-function KnowledgeMapInner({ legendOpen }: { legendOpen: boolean }) {
+function KnowledgeMapInner() {
   const [nodes, setNodes, onNodesChange] = useNodesState([] as Node[]);
   const [edges, setEdges, onEdgesChange] = useEdgesState([] as Edge[]);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
-  const hasFitRef = useRef(false);
+  const hasInitialZoomRef = useRef(false);
   const baseEdgesRef = useRef<Edge[]>([]);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const rfInstanceRef = useRef<ReactFlowInstance | null>(null);
 
-  const { data, error, status, refresh } = useKnowledgeMapStream();
+  const { data, error, refresh } = useKnowledgeMapStream();
   const presetAvatarAuthor = useUIStore((s) => s.presetAvatarAuthor);
-  const loading = data === null && status !== "error";
+  const loading = data === null && !error;
 
-  // Robust fitView
-  const doFitView = useCallback(() => {
-    if (hasFitRef.current) return;
+  /** Center the viewport on a node such that the node lands at the given
+   *  screen-space anchor (0..1 fractions of viewport width/height). */
+  const focusOnNode = useCallback(
+    (
+      node: Node,
+      anchor: { x: number; y: number },
+      zoom: number,
+      duration: number = CAMERA_TRANSITION_MS,
+    ) => {
+      const rf = rfInstanceRef.current;
+      const el = wrapperRef.current;
+      if (!rf || !el) return;
+      const W = el.offsetWidth;
+      const H = el.offsetHeight;
+      if (W === 0 || H === 0) return;
+      const { x: nx, y: ny } = getNodeCenter(node);
+      // Solve for the world point that, when placed at screen-center,
+      // makes (nx, ny) land at (anchor.x*W, anchor.y*H).
+      const cx = nx + (0.5 - anchor.x) * (W / zoom);
+      const cy = ny + (0.5 - anchor.y) * (H / zoom);
+      rf.setCenter(cx, cy, { zoom, duration });
+    },
+    [],
+  );
+
+  /** First-open framing: center on the LLM model node positioned in the
+   *  upper-left quadrant so neighbor nodes radiating outward are visible. */
+  const doInitialZoom = useCallback(() => {
+    if (hasInitialZoomRef.current) return;
     const rf = rfInstanceRef.current;
     const el = wrapperRef.current;
     if (!rf || !el || el.offsetWidth === 0 || el.offsetHeight === 0) return;
-    if (rf.getNodes().length === 0) return;
-    hasFitRef.current = true;
+    const allNodes = rf.getNodes();
+    if (allNodes.length === 0) return;
+    if (!allNodes.some((n) => n.id === MODEL_NODE_ID)) return;
+    hasInitialZoomRef.current = true;
+    // Two rAFs let React Flow finalize node measurements before we read
+    // them inside focusOnNode (same pattern the previous fitView used).
+    // CRUCIAL: re-query the node inside the inner rAF so we read the
+    // freshly-measured snapshot. If we closed over the pre-rAF reference,
+    // `measured.{width,height}` would still be undefined (RF measures on
+    // its own observer cycle) and `getNodeCenter` would silently fall back
+    // to the top-left corner.
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
-        rf.fitView(FIT_VIEW_OPTS);
+        const rfNow = rfInstanceRef.current;
+        if (!rfNow) return;
+        const freshModel = rfNow.getNodes().find((n) => n.id === MODEL_NODE_ID);
+        if (!freshModel) return;
+        focusOnNode(freshModel, INITIAL_MODEL_ANCHOR, INITIAL_MODEL_ZOOM);
       });
     });
-  }, []);
+  }, [focusOnNode]);
 
   const onInit = useCallback((instance: ReactFlowInstance) => {
     rfInstanceRef.current = instance;
-    doFitView();
-  }, [doFitView]);
+    doInitialZoom();
+  }, [doInitialZoom]);
 
+  /** Reset View — bypass the once-only guard and re-frame the model node
+   *  at its upper-left anchor. Used by the toolbar Reset button so the
+   *  user can return to the canonical framing after exploring. */
+  const resetView = useCallback(() => {
+    const rf = rfInstanceRef.current;
+    if (!rf) return;
+    const modelNode = rf.getNodes().find((n) => n.id === MODEL_NODE_ID);
+    if (!modelNode) return;
+    focusOnNode(modelNode, INITIAL_MODEL_ANCHOR, INITIAL_MODEL_ZOOM);
+    // Also clear any selection so the detail panel doesn't linger over
+    // the freshly-framed view.
+    setSelectedNodeId(null);
+    setNodes((nds) =>
+      nds.map((n) => ({ ...n, data: { ...n.data, selected: false } })),
+    );
+  }, [focusOnNode, setNodes]);
+
+  // On the first frame the wrapper may be 0×0 (parent still laying out).
+  // Re-attempt initial zoom when dimensions stabilize. Subsequent resizes
+  // are no-ops since `hasInitialZoomRef` is set — the user keeps the
+  // framing they chose.
   useEffect(() => {
     const el = wrapperRef.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => doFitView());
+    const ro = new ResizeObserver(() => doInitialZoom());
     ro.observe(el);
     return () => ro.disconnect();
-  }, [doFitView]);
+  }, [doInitialZoom]);
 
   // Rebuild the graph whenever the SSE stream delivers new data. Kept as an
   // effect (not inside the hook) so the ReactFlow state machines own their
@@ -90,10 +179,10 @@ function KnowledgeMapInner({ legendOpen }: { legendOpen: boolean }) {
   }, [data, presetAvatarAuthor, setNodes, setEdges]);
 
   useEffect(() => {
-    if (nodes.length > 0) doFitView();
-  }, [nodes, doFitView]);
+    if (nodes.length > 0) doInitialZoom();
+  }, [nodes, doInitialZoom]);
 
-  // ── Node click → select + show detail panel ──
+  // ── Node click → select + zoom + show detail panel ──
   const onNodeClick = useCallback(
     (_event: React.MouseEvent, node: Node) => {
       setSelectedNodeId((prev) => {
@@ -104,10 +193,16 @@ function KnowledgeMapInner({ legendOpen }: { legendOpen: boolean }) {
             data: { ...n.data, selected: n.id === newId },
           })),
         );
+        // Only zoom when SELECTING (not when re-clicking to deselect).
+        // The click anchor is shifted left of center so the right-side
+        // detail panel doesn't cover the focused node.
+        if (newId !== null) {
+          focusOnNode(node, CLICK_NODE_ANCHOR, NODE_CLICK_ZOOM);
+        }
         return newId;
       });
     },
-    [setNodes],
+    [setNodes, focusOnNode],
   );
 
   const closeDetail = useCallback(() => {
@@ -254,19 +349,29 @@ function KnowledgeMapInner({ legendOpen }: { legendOpen: boolean }) {
         <Controls
           showInteractive={false}
           style={{ background: "var(--bonobo-color-dark-7)", borderColor: "var(--bonobo-color-border)" }}
-        />
+        >
+          {/* React Flow renders the default buttons (zoom in/out, fit) and
+              then any children. So `<ControlButton>` lands directly below
+              the fit-view button. */}
+          <ControlButton onClick={resetView} title="Reset view" aria-label="Reset view">
+            <IconHome size={12} stroke={1.5} />
+          </ControlButton>
+        </Controls>
         <MiniMap
           pannable
           zoomable
           nodeColor={minimapNodeColor}
           maskColor="rgba(0,0,0,0.75)"
-          style={{ background: "var(--bonobo-color-dark-7)", borderRadius: 0 }}
+          style={{
+            background: "var(--bonobo-color-dark-7)",
+            borderRadius: 0,
+            width: 200,
+            height: 150,
+          }}
         />
       </ReactFlow>
 
-      {legendOpen && <KMapLegend />}
-
-      <StreamStatusPill status={status} />
+      <KMapLegend />
 
       {selectedNodeData && (
         <KMapDetailPanel nodeData={selectedNodeData} onClose={closeDetail} onRefresh={refresh} />
@@ -275,27 +380,10 @@ function KnowledgeMapInner({ legendOpen }: { legendOpen: boolean }) {
   );
 }
 
-export function KnowledgeMapView({ legendOpen = false }: { legendOpen?: boolean }) {
+export function KnowledgeMapView() {
   return (
     <ReactFlowProvider>
-      <KnowledgeMapInner legendOpen={legendOpen} />
+      <KnowledgeMapInner />
     </ReactFlowProvider>
-  );
-}
-
-/** Small top-left pill showing SSE connection state. `live` = healthy stream,
- *  `polling` = falling back to 30s refetch, `connecting` = initial handshake
- *  or reconnect in flight, `error` = schema drift or fatal network error. */
-function StreamStatusPill({ status }: { status: "connecting" | "live" | "polling" | "error" }) {
-  const dotClass =
-    status === "live" ? classes.streamStatusDotLive
-    : status === "polling" ? classes.streamStatusDotPolling
-    : status === "error" ? classes.streamStatusDotError
-    : classes.streamStatusDotConnecting;
-  return (
-    <div className={classes.streamStatus}>
-      <span className={`${classes.streamStatusDot} ${dotClass}`} />
-      <span>{status}</span>
-    </div>
   );
 }

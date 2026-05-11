@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ForceGraph3D from "react-force-graph-3d";
 import { GridHelper } from "three";
-import { forceCollide } from "d3-force-3d";
+import { forceCollide, forceX, forceY, forceZ } from "d3-force-3d";
 import { Loader, Text } from "@bonobo/ui";
 import { useUIStore } from "../../stores/uiStore.js";
 import {
@@ -13,10 +13,32 @@ import type { MemoryGraphNode, MemoryGraphLink } from "./memoryGraphData";
 import { buildNodeObject, createGpuResources, disposeGpuResources } from "./memoryGraphRenderers";
 import { useMemoryGraphData } from "./useMemoryGraphData";
 import { useNodeAnimation } from "./useNodeAnimation";
+import { useNodeHighlight } from "./useNodeHighlight";
+import { useMemoryGraphCamera } from "./useMemoryGraphCamera";
+import { buildDetailContext } from "./memoryDetailContext";
+import { useConversationStore } from "../../stores/conversationStore.js";
+import { useSettingsStore } from "../../stores/settingsStore.js";
 import { MemoryLegend } from "./MemoryLegend";
 import { MemoryStatsOverlay } from "./MemoryStatsOverlay";
 import { MemoryDetailPanel } from "./MemoryDetailPanel";
+import { MemoryGraphControls } from "./MemoryGraphControls";
+import { MemoryLinkDetailPanel } from "@bonobo/ui";
 import classes from "./MemoryGraphView.module.css";
+
+/** d3-force mutates `link.source`/`link.target` from string IDs into the
+ *  resolved node refs after the first tick. Normalize to the underlying id so
+ *  hover/select state stays stable across ticks. */
+function linkEndpointId(endpoint: unknown): string {
+  if (typeof endpoint === "string") return endpoint;
+  if (endpoint && typeof endpoint === "object" && "id" in endpoint) {
+    return String((endpoint as { id: unknown }).id);
+  }
+  return "";
+}
+
+function linkKey(link: { source: unknown; target: unknown }): string {
+  return `${linkEndpointId(link.source)}__${linkEndpointId(link.target)}`;
+}
 
 // ── Type-safe cast helpers (avoid double `as unknown as` casts) ──
 
@@ -30,8 +52,30 @@ function asLink(link: { [key: string]: unknown }): MemoryGraphLink {
 
 const NODE_REL_SIZE = 4;
 
+/** Link distance per link type. Kept at module scope so the setup effect and
+ *  the graphData-change effect can re-assert the same configuration without
+ *  duplicating literals. */
+function linkDistanceFor(l: unknown): number {
+  const type = (l as { type?: string }).type;
+  if (type === "memory-link") return 250;
+  if (type === "similarity") return 150;
+  return 80; // sequence
+}
+
+function linkStrengthFor(l: unknown): number {
+  return (l as { type?: string }).type === "memory-link" ? 0.5 : 0.7;
+}
+
+/** Brighter cyan for memory-links to make them readable against the dark
+ *  background — the LINK_COLORS value from @bonobo/ui (0.4 alpha) is too
+ *  subtle at the shorter distances we now use. Inline so we don't have to
+ *  bump @bonobo/ui again for a color tweak. */
+const MEMORY_LINK_COLOR = "rgba(34,211,238,0.7)";
+
 function MemoryGraphInner() {
-  const [selectedNode, setSelectedNode] = useState<MemoryGraphNode | null>(null);
+  const [selectedLinkKey, setSelectedLinkKey] = useState<string | null>(null);
+  const [hoveredLinkKey, setHoveredLinkKey] = useState<string | null>(null);
+  const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
 
@@ -48,6 +92,50 @@ function MemoryGraphInner() {
   } = useMemoryGraphData();
 
   const { registerAnimation, onEngineTick } = useNodeAnimation();
+
+  // Identify the conversation's seed: the user node with the lowest
+  // messageIndex. Rendered with a distinct amber accent instead of plain blue.
+  const originalPromptId = useMemo(() => {
+    let earliest: MemoryGraphNode | null = null;
+    for (const node of graphData.nodes) {
+      if (node.type !== "user") continue;
+      if (node.messageIndex == null) continue;
+      if (!earliest || node.messageIndex < (earliest.messageIndex ?? Infinity)) {
+        earliest = node;
+      }
+    }
+    return earliest?.id ?? null;
+  }, [graphData.nodes]);
+
+  const {
+    cameraReady,
+    selectedNodeId,
+    selectedNode,
+    selectedNodeLabel,
+    nextResetMode,
+    focusNode,
+    fitAll,
+    resetCycle,
+    handleEngineStop,
+  } = useMemoryGraphCamera({ graphRef, graphData, originalPromptId, activeConversationId });
+
+  // Drive selection/hover ring opacities + core emissive each frame.
+  useNodeHighlight({
+    nodes: graphData.nodes,
+    selectedNodeId,
+    hoveredNodeId,
+  });
+
+  // ── Extended context for the detail panel ────────────────
+  const activeConversation = useConversationStore((s) =>
+    s.activeConversationId ? s.conversations.get(s.activeConversationId) ?? null : null,
+  );
+  const userName = useSettingsStore((s) => s.username);
+  const userAvatarId = useSettingsStore((s) => s.userAvatarId);
+  const detailExtras = useMemo(
+    () => buildDetailContext(selectedNode, activeConversation, userName, userAvatarId),
+    [selectedNode, activeConversation, userName, userAvatarId],
+  );
 
   // ── GPU resource lifecycle ───────────────────────────────
   const gpuRef = useRef(createGpuResources());
@@ -70,61 +158,69 @@ function MemoryGraphInner() {
   // ── Add grid to the scene + increase charge repulsion for spacing ──
   // ForceGraph3D attaches the ref asynchronously after mount, so useEffect
   // fires before graphRef.current is populated. Poll until it's available.
+  // Two flags so a throw in force setup doesn't cause grids to be re-added
+  // on the next retry (which would duplicate every grid mesh).
   const gridAdded = useRef(false);
+  const forcesApplied = useRef(false);
   useEffect(() => {
-    if (gridAdded.current) return;
+    if (gridAdded.current && forcesApplied.current) return;
     if (dimensions.width === 0 || dimensions.height === 0) return;
     let cancelled = false;
     const attempt = (tries: number) => {
-      if (cancelled || gridAdded.current) return;
+      if (cancelled || (gridAdded.current && forcesApplied.current)) return;
       const fg = graphRef.current;
       if (!fg) {
         if (tries < 40) setTimeout(() => attempt(tries + 1), 100);
         return;
       }
       runSetup(fg);
+      if (!forcesApplied.current && tries < 40) {
+        setTimeout(() => attempt(tries + 1), 100);
+      }
     };
     const runSetup = (fg: NonNullable<typeof graphRef.current>) => {
     try {
-      const scene = fg.scene?.() as object | undefined;
-      if (scene && typeof scene === "object" && "add" in scene) {
-        const addToScene = (obj: object) => (scene as { add: (o: object) => void }).add(obj);
+      if (!gridAdded.current) {
+        const scene = fg.scene?.() as object | undefined;
+        if (scene && typeof scene === "object" && "add" in scene) {
+          const addToScene = (obj: object) => (scene as { add: (o: object) => void }).add(obj);
 
-        // Enclosed grid cube -- 6 faces so every angle has a grid backdrop
-        const S = 2000;
-        const D = 80;
-        const center = 0x222238;
-        const line = 0x1a1a2e;
-        const H = S / 2;
+          // Enclosed grid cube -- 6 faces so every angle has a grid backdrop
+          const S = 2000;
+          const D = 80;
+          const center = 0x222238;
+          const line = 0x1a1a2e;
+          const H = S / 2;
 
-        // Floor + Ceiling (XZ planes)
-        const floor = new GridHelper(S, D, center, line);
-        floor.position.y = -H;
-        addToScene(floor);
-        const ceil = new GridHelper(S, D, center, line);
-        ceil.position.y = H;
-        addToScene(ceil);
+          // Floor + Ceiling (XZ planes)
+          const floor = new GridHelper(S, D, center, line);
+          floor.position.y = -H;
+          addToScene(floor);
+          const ceil = new GridHelper(S, D, center, line);
+          ceil.position.y = H;
+          addToScene(ceil);
 
-        // Back + Front walls (XY planes)
-        const back = new GridHelper(S, D, center, line);
-        back.rotation.x = Math.PI / 2;
-        back.position.z = -H;
-        addToScene(back);
-        const front = new GridHelper(S, D, center, line);
-        front.rotation.x = Math.PI / 2;
-        front.position.z = H;
-        addToScene(front);
+          // Back + Front walls (XY planes)
+          const back = new GridHelper(S, D, center, line);
+          back.rotation.x = Math.PI / 2;
+          back.position.z = -H;
+          addToScene(back);
+          const front = new GridHelper(S, D, center, line);
+          front.rotation.x = Math.PI / 2;
+          front.position.z = H;
+          addToScene(front);
 
-        // Left + Right walls (YZ planes)
-        const left = new GridHelper(S, D, center, line);
-        left.rotation.z = Math.PI / 2;
-        left.position.x = -H;
-        addToScene(left);
-        const right = new GridHelper(S, D, center, line);
-        right.rotation.z = Math.PI / 2;
-        right.position.x = H;
-        addToScene(right);
-        gridAdded.current = true;
+          // Left + Right walls (YZ planes)
+          const left = new GridHelper(S, D, center, line);
+          left.rotation.z = Math.PI / 2;
+          left.position.x = -H;
+          addToScene(left);
+          const right = new GridHelper(S, D, center, line);
+          right.rotation.z = Math.PI / 2;
+          right.position.x = H;
+          addToScene(right);
+          gridAdded.current = true;
+        }
       }
       // Moderate charge — keeps the conversation core (user/assistant/tool)
       // tight enough to read as a unit. Charge is not exposed as a prop so we
@@ -147,6 +243,13 @@ function MemoryGraphInner() {
             return base + pad;
           }),
         );
+        // Soft per-axis pull toward origin (0.05) so the cluster centroid
+        // stays near the middle of the grid cube without aggressively
+        // re-translating every tick. Lets the layout breathe while
+        // preventing the slow drift that puts the cluster in a corner.
+        setForce("x", forceX(0).strength(0.05));
+        setForce("y", forceY(0).strength(0.05));
+        setForce("z", forceZ(0).strength(0.05));
       }
       // Configure link force directly — the linkDistance/linkStrength props
       // on react-force-graph-3d are not honored by this library version
@@ -157,25 +260,20 @@ function MemoryGraphInner() {
         strength?: (fn: (l: unknown) => number) => void;
       } | undefined;
       if (linkForce) {
-        linkForce.distance?.((l) => {
-          const type = (l as { type?: string }).type;
-          if (type === "memory-link") return 900;
-          if (type === "similarity") return 150;
-          return 80; // sequence
-        });
-        linkForce.strength?.((l) => {
-          const type = (l as { type?: string }).type;
-          return type === "memory-link" ? 0.3 : 0.7;
-        });
+        linkForce.distance?.(linkDistanceFor);
+        linkForce.strength?.(linkStrengthFor);
       }
       const reheat = (fg as { d3ReheatSimulation?: () => void }).d3ReheatSimulation;
       if (typeof reheat === "function") reheat.call(fg);
-      const zoomToFit = fg.zoomToFit as ((ms?: number, padding?: number) => void) | undefined;
-      if (typeof zoomToFit === "function") {
-        setTimeout(() => zoomToFit(800, 60), 3000);
-      }
+      // Initial framing is handled by useGraphCamera (snapshot restore on
+      // remount, or auto-focus to seed on first onEngineStop).
+
+      // Mark forces done only after all force mutations succeeded so that
+      // a partial-throw scenario retries forces without re-adding grids.
+      forcesApplied.current = true;
     } catch {
-      // Graph ref not ready yet
+      // Graph ref not ready yet — retry on the next poll. Grid is guarded
+      // by its own flag so it's not re-added even if forces failed.
     }
     };
     attempt(0);
@@ -195,33 +293,11 @@ function MemoryGraphInner() {
       strength?: (fn: (l: unknown) => number) => void;
     } | undefined;
     if (!linkForce) return;
-    linkForce.distance?.((l) => {
-      const type = (l as { type?: string }).type;
-      if (type === "memory-link") return 900;
-      if (type === "similarity") return 150;
-      return 80;
-    });
-    linkForce.strength?.((l) => {
-      const type = (l as { type?: string }).type;
-      return type === "memory-link" ? 0.3 : 0.7;
-    });
+    linkForce.distance?.(linkDistanceFor);
+    linkForce.strength?.(linkStrengthFor);
   }, [graphRef, graphData.nodes.length, graphData.links.length]);
 
   // ── Custom Three.js node objects with animation ───────────
-
-  // Identify the conversation's seed: the user node with the lowest
-  // messageIndex. Rendered with a distinct amber accent instead of plain blue.
-  const originalPromptId = useMemo(() => {
-    let earliest: MemoryGraphNode | null = null;
-    for (const node of graphData.nodes) {
-      if (node.type !== "user") continue;
-      if (node.messageIndex == null) continue;
-      if (!earliest || node.messageIndex < (earliest.messageIndex ?? Infinity)) {
-        earliest = node;
-      }
-    }
-    return earliest?.id ?? null;
-  }, [graphData.nodes]);
 
   const nodeThreeObject = useCallback((node: { [key: string]: unknown }) => {
     const n = asNode(node);
@@ -238,21 +314,32 @@ function MemoryGraphInner() {
     return group;
   }, [newNodeIds, registerAnimation, originalPromptId]);
 
-  // ── Node click -> select + scroll chat ─────────────────────
+  // ── Node click -> focus camera + select + scroll chat ─────
 
   const handleNodeClick = useCallback(
     (node: { [key: string]: unknown }) => {
       const n = asNode(node);
-      setSelectedNode((prev) => (prev?.id === n.id ? null : n));
+      setSelectedLinkKey(null);
+      if (selectedNodeId === n.id) {
+        // Re-clicking the centered node deselects and pulls camera back.
+        fitAll();
+        return;
+      }
+      focusNode(n);
       if (n.messageIndex != null && n.messageIndex >= 0) {
         useUIStore.getState().scrollToMessage(n.messageIndex);
       }
     },
-    [],
+    [selectedNodeId, focusNode, fitAll],
   );
 
   const handleBackgroundClick = useCallback(() => {
-    setSelectedNode(null);
+    setSelectedLinkKey(null);
+    fitAll();
+  }, [fitAll]);
+
+  const handleNodeHover = useCallback((node: { [key: string]: unknown } | null) => {
+    setHoveredNodeId(node ? asNode(node).id : null);
   }, []);
 
   // ── Accessors ─────────────────────────────────────────────
@@ -273,20 +360,62 @@ function MemoryGraphInner() {
 
   const getLinkColor = useCallback((link: { [key: string]: unknown }) => {
     const l = asLink(link);
+    const key = linkKey(l);
+    // Bright cyan highlight for the active link (hover/selected); subtle
+    // dimming for everything else when something is active.
+    if (key === selectedLinkKey || key === hoveredLinkKey) return "#22d3ee";
+    if (selectedLinkKey || hoveredLinkKey) return "rgba(100,116,139,0.18)";
+    // Memory-link gets a brighter cyan than the @bonobo/ui default so users
+    // can actually trace which conversation node a chunk attaches to.
+    if (l.type === "memory-link") return MEMORY_LINK_COLOR;
     return LINK_COLORS[l.type] ?? "rgba(100,116,139,0.2)";
-  }, []);
+  }, [selectedLinkKey, hoveredLinkKey]);
 
   const getLinkWidth = useCallback((link: { [key: string]: unknown }) => {
     const l = asLink(link);
-    if (l.type === "sequence") return 0.3;
-    if (l.type === "memory-link") return Math.max(0.4, l.similarity * 1.5);
-    return Math.max(0.5, l.similarity * 2.5);
-  }, []);
+    const key = linkKey(l);
+    const baseWidth =
+      l.type === "sequence" ? 0.3
+      : l.type === "memory-link" ? Math.max(1.5, l.similarity * 3)
+      : Math.max(0.5, l.similarity * 2.5);
+    if (key === selectedLinkKey) return Math.max(2.5, baseWidth * 4);
+    if (key === hoveredLinkKey) return Math.max(2, baseWidth * 3);
+    return baseWidth;
+  }, [selectedLinkKey, hoveredLinkKey]);
 
+  /** Particles convey direction + animation. Memory-links get 3 (one more
+   *  than similarity) so they read as "actively flowing into memory" rather
+   *  than a static line. Three on a 250-distance link gives a clear rhythm. */
   const getLinkParticles = useCallback((link: { [key: string]: unknown }) => {
     const l = asLink(link);
-    return l.type === "similarity" ? 2 : 0;
+    if (l.type === "memory-link") return 3;
+    if (l.type === "similarity") return 2;
+    return 0;
   }, []);
+
+  const handleLinkHover = useCallback((link: { [key: string]: unknown } | null) => {
+    setHoveredLinkKey(link ? linkKey(asLink(link)) : null);
+  }, []);
+
+  const handleLinkClick = useCallback((link: { [key: string]: unknown }) => {
+    const key = linkKey(asLink(link));
+    setSelectedLinkKey((prev) => (prev === key ? null : key));
+    // Opening a link panel supersedes any open node panel; pull camera back so
+    // both endpoints are visible while the link panel is open.
+    if (selectedNodeId) fitAll();
+  }, [selectedNodeId, fitAll]);
+
+  // Snapshot the selected link + endpoint nodes once the key resolves so the
+  // panel reads from stable refs even as d3 keeps mutating link endpoints.
+  const selectedLink = selectedLinkKey
+    ? graphData.links.find((l) => linkKey(l) === selectedLinkKey) ?? null
+    : null;
+  const selectedLinkSource = selectedLink
+    ? graphData.nodes.find((n) => n.id === linkEndpointId(selectedLink.source)) ?? null
+    : null;
+  const selectedLinkTarget = selectedLink
+    ? graphData.nodes.find((n) => n.id === linkEndpointId(selectedLink.target)) ?? null
+    : null;
 
   return (
     <div ref={containerRef} className={classes.wrapper}>
@@ -325,8 +454,12 @@ function MemoryGraphInner() {
               linkDirectionalParticleColor={getLinkColor}
               linkDirectionalParticleSpeed={0.005}
               onNodeClick={handleNodeClick}
+              onNodeHover={handleNodeHover}
               onBackgroundClick={handleBackgroundClick}
+              onLinkHover={handleLinkHover}
+              onLinkClick={handleLinkClick}
               onEngineTick={onEngineTick}
+              onEngineStop={handleEngineStop}
               enableNodeDrag={false}
               cooldownTicks={400}
               d3AlphaDecay={0.01}
@@ -339,7 +472,31 @@ function MemoryGraphInner() {
           {stats && <MemoryStatsOverlay stats={stats} />}
 
           {selectedNode && (
-            <MemoryDetailPanel node={selectedNode} onClose={() => setSelectedNode(null)} />
+            <MemoryDetailPanel node={selectedNode} onClose={fitAll} {...detailExtras} />
+          )}
+
+          {!selectedNode && selectedLink && (
+            <MemoryLinkDetailPanel
+              link={selectedLink}
+              sourceNode={selectedLinkSource}
+              targetNode={selectedLinkTarget}
+              onClose={() => setSelectedLinkKey(null)}
+            />
+          )}
+
+          <MemoryGraphControls
+            centeredLabel={selectedNodeLabel}
+            onReset={resetCycle}
+            nextResetMode={nextResetMode}
+          />
+
+          {/* Block the canvas until the camera lands on the seed (or restores
+              the persisted snapshot). Hides the d3 engine cooldown + the
+              from-default-position tween entirely. */}
+          {!cameraReady && (
+            <div className={classes.cameraOverlay} aria-hidden="true">
+              <Loader size="sm" />
+            </div>
           )}
         </>
       )}
