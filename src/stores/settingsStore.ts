@@ -30,6 +30,10 @@ export interface SettingsStore {
   /** Default plan mode for new conversations. */
   defaultPlanMode: boolean;
   setDefaultPlanMode: (enabled: boolean) => void;
+  /** Flash tab title + favicon when an assistant response finishes while
+   *  the window is unfocused. */
+  notifyOnResponse: boolean;
+  setNotifyOnResponse: (enabled: boolean) => void;
   /** Suppress the "model is writing to this file" confirmation when the live-write
    *  trigger would discard unsaved edits on the same script. */
   dismissLiveWritePreemptWarning: boolean;
@@ -65,6 +69,8 @@ export const useSettingsStore = create<SettingsStore>()(
       terminalFontSize: 14,
       defaultPlanMode: false,
       setDefaultPlanMode: (enabled) => set({ defaultPlanMode: enabled }),
+      notifyOnResponse: true,
+      setNotifyOnResponse: (enabled) => set({ notifyOnResponse: enabled }),
       dismissLiveWritePreemptWarning: false,
       setDismissLiveWritePreemptWarning: (dismissed) => set({ dismissLiveWritePreemptWarning: dismissed }),
       setModel: (model, label?) => set({ model, presetLabel: label ?? model }),
@@ -94,11 +100,14 @@ export const useSettingsStore = create<SettingsStore>()(
       // app chrome better than the previous gruvbox auto-promotion. Only
       // promote untouched-`default` users; anyone who deliberately picked
       // gruvbox/catppuccin/etc. keeps their choice.
-      version: 4,
+      version: 5,
       migrate: (persisted, version) => {
         const state = (persisted ?? {}) as Partial<SettingsStore>;
         if (version < 4 && state.terminalTheme === "default") {
           state.terminalTheme = "nord";
+        }
+        if (version < 5 && state.notifyOnResponse === undefined) {
+          state.notifyOnResponse = true;
         }
         return state as SettingsStore;
       },
@@ -116,6 +125,7 @@ export const useSettingsStore = create<SettingsStore>()(
         terminalTheme: state.terminalTheme,
         terminalFontSize: state.terminalFontSize,
         defaultPlanMode: state.defaultPlanMode,
+        notifyOnResponse: state.notifyOnResponse,
         dismissLiveWritePreemptWarning: state.dismissLiveWritePreemptWarning,
       }),
       onRehydrateStorage: () => (state) => {

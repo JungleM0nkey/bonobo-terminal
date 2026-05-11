@@ -28,6 +28,7 @@ export function GeneralSettingsTab() {
   const setAuthToken = useSettingsStore((s) => s.setAuthToken);
   const codeWordWrap = useSettingsStore((s) => s.codeWordWrap);
   const defaultPlanMode = useSettingsStore((s) => s.defaultPlanMode);
+  const notifyOnResponse = useSettingsStore((s) => s.notifyOnResponse);
   const terminalTheme = useSettingsStore((s) => s.terminalTheme);
   const terminalFontSize = useSettingsStore((s) => s.terminalFontSize);
   const hiddenTabs = useSettingsStore((s) => s.hiddenTabs);
@@ -118,6 +119,13 @@ export function GeneralSettingsTab() {
           <SquareToggle
             checked={defaultPlanMode}
             onChange={(e) => useSettingsStore.getState().setDefaultPlanMode(e.currentTarget.checked)}
+            size="sm"
+          />
+        </SettingRow>
+        <SettingRow label="Notify when response ready (while unfocused)">
+          <SquareToggle
+            checked={notifyOnResponse}
+            onChange={(e) => useSettingsStore.getState().setNotifyOnResponse(e.currentTarget.checked)}
             size="sm"
           />
         </SettingRow>

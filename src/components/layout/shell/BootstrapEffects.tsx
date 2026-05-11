@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useLlamaStatus } from "../../../hooks/useLlamaStatus";
 import { usePresetSync } from "../../../hooks/usePresetSync";
 import { useModelPortalEvents } from "../../../hooks/useModelPortalEvents";
+import { useResponseNotification } from "../../../hooks/system/useResponseNotification";
 import { apiFetch } from "../../../services/api";
 import { useSettingsStore } from "../../../stores/settingsStore.js";
 import { useUIStore } from "../../../stores/uiStore.js";
@@ -18,6 +19,7 @@ export function BootstrapEffects() {
   useLlamaStatus(authToken);
   usePresetSync(authToken);
   useModelPortalEvents();
+  useResponseNotification();
 
   // Fetch terminal username once at startup.
   useEffect(() => {
