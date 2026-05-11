@@ -6,6 +6,17 @@
   background: var(--bonobo-color-body);
 }
 
+/* MemoryStatsOverlay ships from @bonobo/ui with `position: absolute; left: 10px;
+ * bottom: 10px;` baked into its own CSS module. The canvas controls now own
+ * the bottom-left corner, so flip the stats to the top-left where there's no
+ * other content (legend lives at bottom-right inside @bonobo/ui, detail panel
+ * at top-right when shown). CSS modules suffix the original class name, so
+ * `[class*="statsOverlay"]` reliably matches without bumping the library. */
+.wrapper :global([class*="statsOverlay"]) {
+  bottom: auto;
+  top: 10px;
+}
+
 .placeholder {
   display: flex;
   align-items: center;
@@ -14,17 +25,19 @@
   background: var(--bonobo-color-body);
 }
 
-/* ── Camera not-ready overlay ──
- * Covers the canvas while the engine cools + the seed-focus tween runs so
- * the user never sees the camera parked at the library's default position
- * with the cluster off-center. Fades out via CSS transition once ready. */
-.cameraOverlay {
+/* ── Loading overlay (wireframe cube + dynamic phase) ──
+ * Covers the canvas through every pre-ready phase (fetch, mount, engine
+ * warmup + cooldown, camera framing). Replaces the old plain spinner so the
+ * user sees concrete feedback about what's loading. */
+.loadingOverlay {
   position: absolute;
   inset: 0;
   z-index: 5;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 18px;
   background: var(--bonobo-color-body);
   animation: cameraOverlayFadeIn 80ms ease-out;
 }
@@ -36,6 +49,82 @@
   to {
     opacity: 1;
   }
+}
+
+/* CSS-3D rotating wireframe cube. Faces are transparent with a single cyan
+ * border so all 12 edges read as a true wireframe; each face fades in on a
+ * staggered delay to give a "being rendered" feel before settling into its
+ * steady rotation. */
+.loadingCubeStage {
+  width: 80px;
+  height: 80px;
+  perspective: 320px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.loadingCube {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  transform-style: preserve-3d;
+  animation: cubeSpin 6s linear infinite;
+}
+
+.cubeFace {
+  position: absolute;
+  inset: 0;
+  border: 1px solid color-mix(in srgb, #22d3ee 75%, transparent);
+  background: color-mix(in srgb, #22d3ee 4%, transparent);
+  box-shadow: 0 0 8px color-mix(in srgb, #22d3ee 25%, transparent) inset;
+  opacity: 0;
+  animation: faceFadeIn 600ms ease-out forwards;
+}
+
+.cubeFaceFront  { transform: translateZ(28px); animation-delay: 0ms; }
+.cubeFaceBack   { transform: rotateY(180deg) translateZ(28px); animation-delay: 80ms; }
+.cubeFaceRight  { transform: rotateY(90deg)  translateZ(28px); animation-delay: 160ms; }
+.cubeFaceLeft   { transform: rotateY(-90deg) translateZ(28px); animation-delay: 240ms; }
+.cubeFaceTop    { transform: rotateX(90deg)  translateZ(28px); animation-delay: 320ms; }
+.cubeFaceBottom { transform: rotateX(-90deg) translateZ(28px); animation-delay: 400ms; }
+
+@keyframes faceFadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@keyframes cubeSpin {
+  from { transform: rotateX(0deg) rotateY(0deg); }
+  to   { transform: rotateX(360deg) rotateY(360deg); }
+}
+
+.loadingPhaseLabel {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--bonobo-color-dimmed);
+  min-height: 14px;
+  /* Cross-fade the label as the phase advances. */
+  transition: color 80ms ease;
+}
+
+.loadingProgressTrack {
+  width: 200px;
+  height: 3px;
+  background: var(--bonobo-color-dark-5);
+  border-radius: 0;
+  overflow: hidden;
+}
+
+.loadingProgressFill {
+  height: 100%;
+  background: linear-gradient(90deg, #22d3ee, #3b82f6);
+  width: 0%;
+  /* Match GRAPH_FOCUS_TRANSITION_MS-ish so the bar feels coupled to the
+   * actual signals advancing it rather than racing ahead on its own. */
+  transition: width 320ms ease-out;
 }
 
 /* ── Legend ── */
@@ -165,77 +254,6 @@
   width: 14px;
   height: 2px;
   flex-shrink: 0;
-}
-
-/* ── Stats overlay ── */
-.statsOverlay {
-  position: absolute;
-  left: 10px;
-  bottom: 10px;
-  z-index: 10;
-  background: var(--bonobo-color-dark-7);
-  border: var(--border-default);
-  border-radius: 0;
-  padding: 8px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  opacity: 0.4;
-  transition: opacity 40ms ease;
-}
-
-.statsOverlay:hover {
-  opacity: 1;
-}
-
-.statsRow {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  color: var(--bonobo-color-dimmed);
-}
-
-.statsValue {
-  color: var(--bonobo-color-text);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.statsIndicator {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
-.statsOnline {
-  background: #14b8a6;
-  box-shadow: 0 0 4px color-mix(in srgb, #14b8a6 60%, transparent);
-}
-
-.statsOffline {
-  background: #64748b;
-}
-
-.statsSep {
-  margin: 0 4px;
-  color: color-mix(in srgb, #64748b 40%, transparent);
-}
-
-/* ── Context bar ── */
-.contextBar {
-  width: 100%;
-  height: 3px;
-  background: var(--bonobo-color-dark-5);
-  margin-top: 2px;
-}
-
-.contextBarFill {
-  height: 100%;
-  background: linear-gradient(90deg, #14b8a6, #3b82f6);
-  transition: width 80ms ease;
 }
 
 /* ── Node Detail Panel ── */
@@ -377,66 +395,5 @@
   background: color-mix(in srgb, white 6%, transparent);
 }
 
-/* ── Top-center control bar (camera/pan controls) ──
- * Positioned at top center; the Map/Memory toolbar lives at top-left
- * (~170px wide incl. opacity-on-hover ring) and the node detail panel at
- * top-right (280px wide). Cap our width so we don't overlap on narrow
- * viewports. */
-.controlBar {
-  position: absolute;
-  top: 10px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 10;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 10px;
-  background: var(--bonobo-color-dark-7);
-  border: var(--border-default);
-  border-radius: 0;
-  opacity: 0.4;
-  transition: opacity 40ms ease;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  color: var(--bonobo-color-dimmed);
-  max-width: calc(100% - 480px);
-}
-
-.controlBar:hover {
-  opacity: 1;
-}
-
-.controlStatus {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 360px;
-}
-
-.controlSep {
-  color: color-mix(in srgb, #64748b 40%, transparent);
-}
-
-.controlBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 8px;
-  background: none;
-  border: var(--border-default);
-  border-radius: 0;
-  color: var(--bonobo-color-dimmed);
-  cursor: pointer;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  transition: color 40ms ease, background 40ms ease;
-}
-
-.controlBtn:hover {
-  color: var(--bonobo-color-text);
-  background: var(--bonobo-color-dark-6);
-}
+/* Camera controls toolbar lives in src/components/shared/CanvasCameraControls
+ * and is shared with the System Map. */

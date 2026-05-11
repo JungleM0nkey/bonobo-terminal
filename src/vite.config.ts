@@ -89,6 +89,11 @@ export default defineConfig(({ command }) => {
     }),
   ],
   resolve: { alias: [...liveAlias, ...xtermHeadlessAlias] },
+  // @module-federation/vite emits __mf__virtual modules using top-level await.
+  // build.target=esnext only covers prod rollup; dev's dep-optimizer + transform
+  // pipeline have their own esbuild targets that must also allow TLA.
+  esbuild: { target: "esnext" },
+  optimizeDeps: { esbuildOptions: { target: "esnext" } },
   publicDir: "public",
   server: {
     host: "192.168.100.200",

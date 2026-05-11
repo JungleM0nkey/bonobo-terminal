@@ -134,6 +134,9 @@ export function useMemoryGraphData(): UseMemoryGraphDataReturn {
         content: extractTextContent(m.content) || null,
         tool_calls: m.tool_calls,
         tool_call_id: m.tool_call_id,
+        timestamp: m.timestamp,
+        generationMs: m.generationMs,
+        stepCount: m.stepCount,
       }));
 
       let currentMessage: string | undefined;

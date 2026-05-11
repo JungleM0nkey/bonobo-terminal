@@ -1,0 +1,55 @@
+/* Shared camera-controls toolbar.
+ * Used by both the 3D Memory Graph and the 2D System Map so the two views
+ * present a single visual style for zoom in / zoom out / fit view / reset.
+ *
+ * Layout: vertical stack of small square buttons in the bottom-left corner,
+ * dark-7 surface with a single border around the group and 1px separators
+ * between buttons (no separator under the last one). Dim-by-default like the
+ * other canvas overlays so it doesn't compete with the graph content. */
+
+.bar {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  background: var(--bonobo-color-dark-7);
+  border: var(--border-default);
+  border-radius: 0;
+  opacity: 0.55;
+  transition: opacity 40ms ease;
+}
+
+.bar:hover {
+  opacity: 1;
+}
+
+.btn {
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: none;
+  border-bottom: 1px solid var(--bonobo-color-border);
+  color: var(--bonobo-color-dimmed);
+  cursor: pointer;
+  padding: 0;
+  transition: color 40ms ease, background 40ms ease;
+}
+
+.btn:last-child {
+  border-bottom: none;
+}
+
+.btn:hover {
+  color: var(--bonobo-color-text);
+  background: var(--bonobo-color-dark-6);
+}
+
+.btn:focus-visible {
+  outline: 1px solid color-mix(in srgb, #22d3ee 60%, transparent);
+  outline-offset: -1px;
+}

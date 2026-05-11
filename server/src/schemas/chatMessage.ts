@@ -23,6 +23,11 @@ export const chatMessageSchema = z.object({
   content: z.string().nullable(),
   tool_calls: z.array(toolCallSchema).optional(),
   tool_call_id: z.string().optional(),
+  /** Client-side timing carried by the memory-graph request only.
+   *  Optional so the existing chat endpoint accepts the same schema. */
+  timestamp: z.number().optional(),
+  generationMs: z.number().optional(),
+  stepCount: z.number().optional(),
 });
 
 /** Schema for conversation history arrays. */

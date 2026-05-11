@@ -70,6 +70,10 @@ export interface ChatMessage {
   content: string | ContentPart[] | null;
   tool_calls?: OpenAIToolCall[];
   tool_call_id?: string;
+  /** Client-side wall-clock timing forwarded by the memory-graph endpoint. */
+  timestamp?: number;
+  generationMs?: number;
+  stepCount?: number;
 }
 
 export interface SSEChunk {

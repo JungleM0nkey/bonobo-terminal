@@ -45,6 +45,9 @@ interface StoredMessage {
   modelAvatarAuthor?: string | null;
   modelIsRemote?: boolean;
   modelRepoId?: string;
+  /** Assistant-turn timing surfaced in the 3D memory-graph link detail. */
+  generationMs?: number;
+  stepCount?: number;
 }
 
 export interface StoredAvatar {
@@ -146,6 +149,8 @@ export const storageService = {
         modelAvatarAuthor: m.modelAvatarAuthor,
         modelIsRemote: m.modelIsRemote,
         modelRepoId: m.modelRepoId,
+        generationMs: m.generationMs,
+        stepCount: m.stepCount,
       };
     });
   },
@@ -164,6 +169,8 @@ export const storageService = {
       modelAvatarAuthor: message.modelAvatarAuthor,
       modelIsRemote: message.modelIsRemote,
       modelRepoId: message.modelRepoId,
+      generationMs: message.generationMs,
+      stepCount: message.stepCount,
     });
 
     await db.conversations

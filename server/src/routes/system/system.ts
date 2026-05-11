@@ -409,6 +409,56 @@ systemRoutes.post("/system/memory-graph", async (c) => {
   return c.json(result);
 });
 
+// ---------------------------------------------------------------------------
+// Memory body lazy-load — used by the 3D-context detail panel after a user
+// clicks a memory node. Memory bodies are no longer inlined in the
+// /system/memory-graph payload (saved ~2000 chars × N memories per refresh).
+// ---------------------------------------------------------------------------
+
+systemRoutes.get("/system/memory/:id", async (c) => {
+  const id = c.req.param("id");
+  if (!id || id.trim() === "") {
+    return c.json({ error: "Missing memory ID" }, 400);
+  }
+
+  let available = false;
+  try {
+    available = await memoryService.isAvailable();
+  } catch {
+    available = false;
+  }
+  if (!available) {
+    return c.json({ error: "Memory store unavailable" }, 503);
+  }
+
+  let entry: Awaited<ReturnType<typeof memoryService.getById>> = null;
+  try {
+    entry = await memoryService.getById(id);
+  } catch (err) {
+    log.warn(`memoryService.getById(${id}) failed: ${(err as Error).message}`);
+    return c.json({ error: "Memory lookup failed" }, 503);
+  }
+  if (!entry) {
+    return c.json({ error: "Memory not found" }, 404);
+  }
+
+  const md = (entry.metadata ?? {}) as Record<string, unknown>;
+  const source = typeof md.source === "string" ? md.source : undefined;
+  const createdAt =
+    typeof md.timestamp === "string"
+      ? md.timestamp
+      : typeof md.timestamp === "number"
+      ? new Date(md.timestamp).toISOString()
+      : undefined;
+
+  return c.json({
+    id: entry.id ?? id,
+    content: entry.content,
+    source,
+    createdAt,
+  });
+});
+
 /** Lightweight GPU VRAM + system RAM stats (~20ms). */
 systemRoutes.get("/system/vram", async (c) => {
   const pid = llamaManager.pid;

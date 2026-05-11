@@ -33,6 +33,12 @@ export interface ChatMessage {
   modelAvatarAuthor?: string | null;
   modelIsRemote?: boolean;
   modelRepoId?: string;
+  /** Wall-clock duration of the assistant turn, measured client-side from the
+   *  start of the chat request to the SSE `[DONE]` event. Surfaced in the 3D
+   *  memory-graph link detail panel. */
+  generationMs?: number;
+  /** Number of tool rounds executed during the turn (0 = no tools). */
+  stepCount?: number;
 }
 
 export interface ToolCallInfo {

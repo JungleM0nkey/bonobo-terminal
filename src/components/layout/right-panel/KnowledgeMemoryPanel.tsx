@@ -30,7 +30,7 @@ export function KnowledgeMemoryPanel({ activeConversationId }: KnowledgeMemoryPa
       >
         <Tabs.List>
           <Tabs.Tab value="map" leftSection={<IconTopologyStar3 size={12} />}>
-            Map
+            System Map
           </Tabs.Tab>
           <Tabs.Tab
             value="memory"

@@ -43,6 +43,10 @@ export interface ConversationStore {
   updateToolCallStreamingArg: (conversationId: string, toolCallId: string, name: string, argName: string, partial: string) => void;
   updateLastMessageTokenStats: (conversationId: string, stats: TokenStats) => void;
   updateLastMessageSources: (conversationId: string, sources: SourceCitation[]) => void;
+  updateLastMessageTiming: (
+    conversationId: string,
+    timing: { generationMs: number; stepCount: number }
+  ) => void;
 }
 
 /* ── Conversation mutation helpers (DRY) ───────────────────────────── */
@@ -234,5 +238,13 @@ export const useConversationStore = create<ConversationStore>()(
       set((s) => updateLastMsg(s, conversationId, (m) => ({ ...m, tokenStats: stats }))),
     updateLastMessageSources: (conversationId, sources) =>
       set((s) => updateLastMsg(s, conversationId, (m) => ({ ...m, sources }))),
+    updateLastMessageTiming: (conversationId, timing) =>
+      set((s) =>
+        updateLastMsg(s, conversationId, (m) => ({
+          ...m,
+          generationMs: timing.generationMs,
+          stepCount: timing.stepCount,
+        }))
+      ),
   })
 );

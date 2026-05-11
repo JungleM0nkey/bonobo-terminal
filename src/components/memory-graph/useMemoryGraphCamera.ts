@@ -20,6 +20,11 @@ const NODE_REL_SIZE = 4;
 const FOCUS_DISTANCE_MULT = 5;
 const MIN_FOCUS_DISTANCE = 80;
 const FIT_ALL_PADDING = 60;
+/** Multiplicative zoom step. <1 zooms in (camera moves toward target); >1 zooms out. */
+const ZOOM_STEP = 0.8;
+const ZOOM_TRANSITION_MS = 180;
+const MIN_ZOOM_DISTANCE = 30;
+const MAX_ZOOM_DISTANCE = 4000;
 
 interface Vec3 {
   x: number;
@@ -110,6 +115,10 @@ export interface UseMemoryGraphCameraReturn {
   focusNode: (node: MemoryGraphNode) => void;
   /** Fit all nodes in view (deselect). */
   fitAll: () => void;
+  /** Move camera toward the current orbit target. */
+  zoomIn: () => void;
+  /** Move camera away from the current orbit target. */
+  zoomOut: () => void;
   /** Cycle: seed-focus (no select) → fitAll → seed-focus → … */
   resetCycle: () => void;
   /** Hand to ForceGraph3D's onEngineStop prop. */
@@ -231,6 +240,42 @@ export function useMemoryGraphCamera(
     setNextResetMode("seed");
   }, [graphRef, setSelection, setNextResetMode]);
 
+  /** Scale camera distance by `factor` (≈ multiplicative zoom). Preserves
+   *  the current orbit target so subsequent drags rotate around the same
+   *  pivot. Clamped so the user can't fly inside the focused node or end
+   *  up so far away the cluster collapses to a dot. */
+  const zoomBy = useCallback(
+    (factor: number) => {
+      const fg = graphRef.current as ForceGraphInstance | null;
+      if (!fg) return;
+      try {
+        const camera = fg.camera?.() as { position?: Vec3 } | undefined;
+        const controls = fg.controls?.() as { target?: Vec3 } | undefined;
+        const camPos = camera?.position;
+        const target = controls?.target ?? { x: 0, y: 0, z: 0 };
+        if (!camPos) return;
+        const dx = camPos.x - target.x;
+        const dy = camPos.y - target.y;
+        const dz = camPos.z - target.z;
+        const dist = Math.hypot(dx, dy, dz) || 1;
+        const newDist = Math.min(MAX_ZOOM_DISTANCE, Math.max(MIN_ZOOM_DISTANCE, dist * factor));
+        const k = newDist / dist;
+        const newPos: Vec3 = {
+          x: target.x + dx * k,
+          y: target.y + dy * k,
+          z: target.z + dz * k,
+        };
+        fg.cameraPosition?.(newPos, target, ZOOM_TRANSITION_MS);
+      } catch {
+        // graph not ready
+      }
+    },
+    [graphRef],
+  );
+
+  const zoomIn = useCallback(() => zoomBy(ZOOM_STEP), [zoomBy]);
+  const zoomOut = useCallback(() => zoomBy(1 / ZOOM_STEP), [zoomBy]);
+
   /** Internal: focus the seed node WITHOUT selecting it (for Reset taps). */
   const focusSeedSilent = useCallback(() => {
     if (!originalPromptId) return;
@@ -297,6 +342,8 @@ export function useMemoryGraphCamera(
     nextResetMode,
     focusNode,
     fitAll,
+    zoomIn,
+    zoomOut,
     resetCycle,
     handleEngineStop,
   };

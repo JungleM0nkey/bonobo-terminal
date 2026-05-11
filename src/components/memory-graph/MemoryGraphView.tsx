@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ForceGraph3D from "react-force-graph-3d";
 import { GridHelper } from "three";
 import { forceCollide, forceX, forceY, forceZ } from "d3-force-3d";
-import { Loader, Text } from "@bonobo/ui";
+import { Text } from "@bonobo/ui";
 import { useUIStore } from "../../stores/uiStore.js";
 import {
   NODE_TYPE_LABELS,
@@ -19,9 +19,10 @@ import { buildDetailContext } from "./memoryDetailContext";
 import { useConversationStore } from "../../stores/conversationStore.js";
 import { useSettingsStore } from "../../stores/settingsStore.js";
 import { MemoryLegend } from "./MemoryLegend";
-import { MemoryStatsOverlay } from "./MemoryStatsOverlay";
+import { ConversationSummaryPanel } from "./ConversationSummaryPanel";
 import { MemoryDetailPanel } from "./MemoryDetailPanel";
-import { MemoryGraphControls } from "./MemoryGraphControls";
+import { CanvasCameraControls } from "../shared/CanvasCameraControls";
+import { MemoryGraphLoadingOverlay, type LoadingPhase } from "./MemoryGraphLoadingOverlay";
 import { MemoryLinkDetailPanel } from "@bonobo/ui";
 import classes from "./MemoryGraphView.module.css";
 
@@ -111,13 +112,33 @@ function MemoryGraphInner() {
     cameraReady,
     selectedNodeId,
     selectedNode,
-    selectedNodeLabel,
     nextResetMode,
     focusNode,
     fitAll,
+    zoomIn,
+    zoomOut,
     resetCycle,
     handleEngineStop,
   } = useMemoryGraphCamera({ graphRef, graphData, originalPromptId, activeConversationId });
+
+  // ── Loading phase tracking ─────────────────────────────
+  // Drives the LoadingOverlay's dynamic label/progress. Resets on conversation
+  // change so the wireframe + label re-animate from scratch for each new graph.
+  const [engineHasTicked, setEngineHasTicked] = useState(false);
+  const [engineHasStopped, setEngineHasStopped] = useState(false);
+  useEffect(() => {
+    setEngineHasTicked(false);
+    setEngineHasStopped(false);
+  }, [activeConversationId]);
+
+  const loadingPhase: LoadingPhase = useMemo(() => {
+    if (loading) return "fetching";
+    if (graphData.nodes.length === 0) return "init";
+    if (dimensions.width === 0 || dimensions.height === 0) return "mounting";
+    if (!engineHasTicked) return "warmup";
+    if (!engineHasStopped) return "rendering";
+    return "framing";
+  }, [loading, graphData.nodes.length, dimensions.width, dimensions.height, engineHasTicked, engineHasStopped]);
 
   // Drive selection/hover ring opacities + core emissive each frame.
   useNodeHighlight({
@@ -316,12 +337,14 @@ function MemoryGraphInner() {
 
   // ── Node click -> focus camera + select + scroll chat ─────
 
-  const handleNodeClick = useCallback(
-    (node: { [key: string]: unknown }) => {
-      const n = asNode(node);
+  /** Shared focus + scroll handler used by both the 3D scene
+   *  (`onNodeClick`) and the summary-panel row clicks. Re-clicking the
+   *  centered node deselects + pulls the camera back; otherwise focus the
+   *  node and emit a scroll signal when the node maps to a real message. */
+  const handleNodeSelect = useCallback(
+    (n: MemoryGraphNode) => {
       setSelectedLinkKey(null);
       if (selectedNodeId === n.id) {
-        // Re-clicking the centered node deselects and pulls camera back.
         fitAll();
         return;
       }
@@ -333,6 +356,11 @@ function MemoryGraphInner() {
     [selectedNodeId, focusNode, fitAll],
   );
 
+  const handleNodeClick = useCallback(
+    (node: { [key: string]: unknown }) => handleNodeSelect(asNode(node)),
+    [handleNodeSelect],
+  );
+
   const handleBackgroundClick = useCallback(() => {
     setSelectedLinkKey(null);
     fitAll();
@@ -341,6 +369,19 @@ function MemoryGraphInner() {
   const handleNodeHover = useCallback((node: { [key: string]: unknown } | null) => {
     setHoveredNodeId(node ? asNode(node).id : null);
   }, []);
+
+  /** Wrap onEngineTick/onEngineStop so the loading overlay's phase can
+   *  advance through "warmup" → "rendering" → "framing". The animation hook
+   *  still gets every tick. */
+  const handleEngineTick = useCallback(() => {
+    if (!engineHasTicked) setEngineHasTicked(true);
+    onEngineTick();
+  }, [engineHasTicked, onEngineTick]);
+
+  const handleEngineStopWrapped = useCallback(() => {
+    setEngineHasStopped(true);
+    handleEngineStop();
+  }, [handleEngineStop]);
 
   // ── Accessors ─────────────────────────────────────────────
 
@@ -417,89 +458,102 @@ function MemoryGraphInner() {
     ? graphData.nodes.find((n) => n.id === linkEndpointId(selectedLink.target)) ?? null
     : null;
 
-  return (
-    <div ref={containerRef} className={classes.wrapper}>
-      {loading ? (
-        <div className={classes.placeholder}>
-          <Loader size="sm" />
-        </div>
-      ) : !activeConversationId || messages.length === 0 ? (
+  // Empty/error states get their own placeholders (no value in showing the
+  // wireframe loader when there's nothing to load).
+  if (!activeConversationId || (messages.length === 0 && !loading)) {
+    return (
+      <div ref={containerRef} className={classes.wrapper}>
         <div className={classes.placeholder}>
           <Text c="dimmed" size="sm">
             Start a conversation to see the memory graph.
           </Text>
         </div>
-      ) : error ? (
+      </div>
+    );
+  }
+  if (error) {
+    return (
+      <div ref={containerRef} className={classes.wrapper}>
         <div className={classes.placeholder}>
           <Text size="sm" c="red">
             {error}
           </Text>
         </div>
-      ) : (
-        <>
-          {dimensions.width > 0 && dimensions.height > 0 && (
-            <ForceGraph3D
-              ref={graphRef}
-              graphData={graphData}
-              width={dimensions.width}
-              height={dimensions.height}
-              backgroundColor="#141620"
-              nodeThreeObject={nodeThreeObject}
-              nodeLabel={getNodeLabel}
-              linkColor={getLinkColor}
-              linkWidth={getLinkWidth}
-              linkOpacity={0.6}
-              linkDirectionalParticles={getLinkParticles}
-              linkDirectionalParticleWidth={1.5}
-              linkDirectionalParticleColor={getLinkColor}
-              linkDirectionalParticleSpeed={0.005}
-              onNodeClick={handleNodeClick}
-              onNodeHover={handleNodeHover}
-              onBackgroundClick={handleBackgroundClick}
-              onLinkHover={handleLinkHover}
-              onLinkClick={handleLinkClick}
-              onEngineTick={onEngineTick}
-              onEngineStop={handleEngineStop}
-              enableNodeDrag={false}
-              cooldownTicks={400}
-              d3AlphaDecay={0.01}
-              d3VelocityDecay={0.3}
-            />
-          )}
+      </div>
+    );
+  }
 
-          <MemoryLegend />
+  // The loading overlay covers the canvas through every pre-ready phase:
+  // fetch → mount → engine warmup → engine cooldown → camera framing.
+  const showOverlay = !cameraReady;
 
-          {stats && <MemoryStatsOverlay stats={stats} />}
-
-          {selectedNode && (
-            <MemoryDetailPanel node={selectedNode} onClose={fitAll} {...detailExtras} />
-          )}
-
-          {!selectedNode && selectedLink && (
-            <MemoryLinkDetailPanel
-              link={selectedLink}
-              sourceNode={selectedLinkSource}
-              targetNode={selectedLinkTarget}
-              onClose={() => setSelectedLinkKey(null)}
-            />
-          )}
-
-          <MemoryGraphControls
-            centeredLabel={selectedNodeLabel}
-            onReset={resetCycle}
-            nextResetMode={nextResetMode}
-          />
-
-          {/* Block the canvas until the camera lands on the seed (or restores
-              the persisted snapshot). Hides the d3 engine cooldown + the
-              from-default-position tween entirely. */}
-          {!cameraReady && (
-            <div className={classes.cameraOverlay} aria-hidden="true">
-              <Loader size="sm" />
-            </div>
-          )}
-        </>
+  return (
+    <div ref={containerRef} className={classes.wrapper}>
+      {dimensions.width > 0 && dimensions.height > 0 && graphData.nodes.length > 0 && (
+        <ForceGraph3D
+          ref={graphRef}
+          graphData={graphData}
+          width={dimensions.width}
+          height={dimensions.height}
+          backgroundColor="#141620"
+          nodeThreeObject={nodeThreeObject}
+          nodeLabel={getNodeLabel}
+          linkColor={getLinkColor}
+          linkWidth={getLinkWidth}
+          linkOpacity={0.6}
+          linkDirectionalParticles={getLinkParticles}
+          linkDirectionalParticleWidth={1.5}
+          linkDirectionalParticleColor={getLinkColor}
+          linkDirectionalParticleSpeed={0.005}
+          onNodeClick={handleNodeClick}
+          onNodeHover={handleNodeHover}
+          onBackgroundClick={handleBackgroundClick}
+          onLinkHover={handleLinkHover}
+          onLinkClick={handleLinkClick}
+          onEngineTick={handleEngineTick}
+          onEngineStop={handleEngineStopWrapped}
+          enableNodeDrag={false}
+          cooldownTicks={400}
+          d3AlphaDecay={0.01}
+          d3VelocityDecay={0.3}
+        />
       )}
+
+      <MemoryLegend />
+
+      {stats && messages.length > 0 && (
+        <ConversationSummaryPanel
+          stats={stats}
+          nodes={graphData.nodes}
+          selectedNodeId={selectedNodeId}
+          onNodeSelect={handleNodeSelect}
+        />
+      )}
+
+      {selectedNode && (
+        <MemoryDetailPanel node={selectedNode} onClose={fitAll} {...detailExtras} />
+      )}
+
+      {!selectedNode && selectedLink && (
+        <MemoryLinkDetailPanel
+          link={selectedLink}
+          sourceNode={selectedLinkSource}
+          targetNode={selectedLinkTarget}
+          onClose={() => setSelectedLinkKey(null)}
+        />
+      )}
+
+      <CanvasCameraControls
+        onZoomIn={zoomIn}
+        onZoomOut={zoomOut}
+        onFitView={fitAll}
+        onReset={resetCycle}
+        resetTitle={nextResetMode === "seed" ? "Reset to original prompt" : "Fit all nodes"}
+      />
+
+      {/* Single overlay covers the canvas through every pre-ready phase
+          (fetch → mount → engine warmup → cooldown → camera framing). */}
+      {showOverlay && <MemoryGraphLoadingOverlay phase={loadingPhase} />}
     </div>
   );
 }
