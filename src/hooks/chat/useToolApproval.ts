@@ -1,7 +1,7 @@
 import { useEffect, useRef, useCallback } from "react";
-import { useToolStore } from "../stores/toolStore.js";
-import { wsUrl, getAuthToken } from "../services/api";
-import type { ExtendedToolCall } from "../types/tools";
+import { useToolStore } from "../../stores/toolStore.js";
+import { wsUrl, getAuthToken } from "../../services/api";
+import type { ExtendedToolCall } from "../../types/tools";
 import {
   ApprovalServerMessageSchema,
   type ApprovalClientMessage,

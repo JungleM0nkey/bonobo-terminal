@@ -1,5 +1,5 @@
-import { useSettingsStore } from "../stores/settingsStore.js";
-import { fetchJson } from "../services/api.js";
+import { useSettingsStore } from "../../stores/settingsStore.js";
+import { fetchJson } from "../../services/api.js";
 
 export interface SnapshotState {
   frontend: {

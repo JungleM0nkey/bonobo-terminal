@@ -11,7 +11,7 @@ import {
   IconTrash,
 } from "@tabler/icons-react";
 import { useUIStore } from "../../stores/uiStore.js";
-import { useScreenshots } from "../../hooks/useScreenshots.js";
+import { useScreenshots } from "../../hooks/system/useScreenshots.js";
 import { fetchThumbBlobUrl } from "../../services/screenshotService.js";
 import { AnnotationCanvas } from "./AnnotationCanvas.js";
 import classes from "./FloatingScreenshotViewer.module.css";

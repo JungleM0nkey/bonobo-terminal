@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState, useEffect } from "react";
 import type { SearchAddon } from "@xterm/addon-search";
-import { useTerminalHeadless } from "../../hooks/useTerminalHeadless";
+import { useTerminalHeadless } from "../../hooks/terminal/useTerminalHeadless";
 import { TerminalSearch } from "./TerminalSearch";
 import { DistroWatermark } from "./DistroWatermark";
 import { BlockOverlayLayer } from "./BlockOverlayLayer";

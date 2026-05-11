@@ -13,7 +13,7 @@ import { useCallback, useEffect, useState } from "react";
 import { IconFolder, IconFolderPlus, IconArrowRight, IconX } from "@tabler/icons-react";
 import { useConversationStore } from "../../../stores/conversationStore.js";
 import { storageService } from "../../../services/storageService.js";
-import { useChat, consumePendingFile } from "../../../hooks/useChat.js";
+import { useChat, consumePendingFile } from "../../../hooks/chat/useChat.js";
 import {
   fetchProjects,
   linkConversation,

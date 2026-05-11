@@ -1,15 +1,15 @@
 import { useCallback } from "react";
-import { useConversationStore } from "../stores/conversationStore.js";
-import { useUIStore } from "../stores/uiStore.js";
-import { useSettingsStore } from "../stores/settingsStore.js";
-import { useDownloadStore } from "../stores/downloadStore.js";
+import { useConversationStore } from "../../stores/conversationStore.js";
+import { useUIStore } from "../../stores/uiStore.js";
+import { useSettingsStore } from "../../stores/settingsStore.js";
+import { useDownloadStore } from "../../stores/downloadStore.js";
 import { useChat } from "./useChat";
-import { parseSlashCommand, executeSlashCommand } from "../services/slashCommands";
-import { captureScreenshot } from "../services/screenshotService";
-import { startRecording, stopRecording, isRecording } from "../services/recordingService";
-import { storageService } from "../services/storageService";
-import { apiFetch } from "../services/api";
-import type { ChatMessage, WidgetData } from "../types/chat";
+import { parseSlashCommand, executeSlashCommand } from "../../services/slashCommands";
+import { captureScreenshot } from "../../services/screenshotService";
+import { startRecording, stopRecording, isRecording } from "../../services/recordingService";
+import { storageService } from "../../services/storageService";
+import { apiFetch } from "../../services/api";
+import type { ChatMessage, WidgetData } from "../../types/chat";
 
 interface UseChatActionsOptions {
   showToast: (text: string) => void;

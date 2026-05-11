@@ -1,5 +1,4 @@
 import { type MutableRefObject, useCallback, useEffect, useRef, useState } from "react";
-import { Modal } from "@bonobo/ui";
 import { ActionIcon, Group, Text, Tooltip, notify } from "@bonobo/ui";
 import {
   IconDatabase,
@@ -26,6 +25,7 @@ import { formatBytes, formatDateShort, Scrollbar } from "@bonobo/ui";
 import { useUIStore } from "../../stores/uiStore.js";
 import { StreamingMarkdown } from "../chat/messages/StreamingMarkdown";
 import { PanelLoading } from "../shared/PanelLoading.js";
+import { Modal } from "@bonobo/ui";
 import classes from "./KnowledgeView.module.css";
 
 /* ── Helpers ──────────────────────────────────────────────────── */

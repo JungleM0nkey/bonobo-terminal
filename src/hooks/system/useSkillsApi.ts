@@ -1,5 +1,5 @@
 import { useState, useCallback } from "react";
-import { apiFetch } from "../services/api.js";
+import { apiFetch } from "../../services/api.js";
 
 export type SkillOrigin = "personal" | "bonobo-native" | "plugin-cache";
 

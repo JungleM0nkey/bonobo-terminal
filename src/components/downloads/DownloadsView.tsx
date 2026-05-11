@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 import { Group, Text, Tooltip, useClipboard } from "@bonobo/ui";
 import { IconAlertTriangle, IconDownload } from "@tabler/icons-react";
-import { useDownloads } from "../../hooks/useDownloads";
-import { useDownloadsHealth } from "../../hooks/useDownloadsHealth";
+import { useDownloads } from "../../hooks/modelPortal/useDownloads";
+import { useDownloadsHealth } from "../../hooks/modelPortal/useDownloadsHealth";
 import { formatBytes, Scrollbar } from "@bonobo/ui";
 import { fetchDumpContent } from "../../services/downloadService";
 import { DownloadItemRow } from "./DownloadItem";

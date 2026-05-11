@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
-import { useDownloadStore } from "../stores/downloadStore.js";
-import * as dlService from "../services/downloadService";
+import { useDownloadStore } from "../../stores/downloadStore.js";
+import * as dlService from "../../services/downloadService";
 
 export function useDownloads() {
   const downloads = useDownloadStore((s) => s.downloads);

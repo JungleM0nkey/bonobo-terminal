@@ -1,9 +1,9 @@
 import { useEffect, useCallback } from "react";
-import { useConversationStore } from "../stores/conversationStore.js";
-import { useSettingsStore } from "../stores/settingsStore.js";
-import { storageService } from "../services/storageService.js";
-import { apiFetch } from "../services/api.js";
-import type { Conversation } from "../types/chat.js";
+import { useConversationStore } from "../../stores/conversationStore.js";
+import { useSettingsStore } from "../../stores/settingsStore.js";
+import { storageService } from "../../services/storageService.js";
+import { apiFetch } from "../../services/api.js";
+import type { Conversation } from "../../types/chat.js";
 import { abortStream, abortAllStreams } from "./useChat.js";
 
 export function useConversations() {

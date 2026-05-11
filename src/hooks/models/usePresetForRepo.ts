@@ -1,6 +1,6 @@
 import type { ModelPresetEgress } from "@bonobo/shared-schemas";
-import { useModelsStore } from "../stores/modelsStore.js";
-import { findLocalPresetForPath } from "../components/shared/localModelGroups.js";
+import { useModelsStore } from "../../stores/modelsStore.js";
+import { findLocalPresetForPath } from "../../components/shared/localModelGroups.js";
 
 /**
  * Resolve a HuggingFace repo id to the local preset that owns it.

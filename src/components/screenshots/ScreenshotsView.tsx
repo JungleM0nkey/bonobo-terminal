@@ -1,7 +1,7 @@
 import { type MutableRefObject, useCallback, useEffect, useRef, useState } from "react";
 import { Group, Text } from "@bonobo/ui";
 import { IconCamera } from "@tabler/icons-react";
-import { useScreenshots } from "../../hooks/useScreenshots.js";
+import { useScreenshots } from "../../hooks/system/useScreenshots.js";
 import type { ScreenshotEntry } from "../../services/screenshotService.js";
 import { exportScreenshotsToFolder } from "../../services/screenshotService.js";
 import { formatBytes, Scrollbar } from "@bonobo/ui";

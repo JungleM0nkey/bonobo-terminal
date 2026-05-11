@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
-import { apiFetch } from "../services/api";
-import { useUIStore } from "../stores/uiStore.js";
+import { apiFetch } from "../../services/api";
+import { useUIStore } from "../../stores/uiStore.js";
 
 /** Shared llama start/stop/restart handler used by StatusBar and ModelPanel. */
 export function useLlamaActions() {

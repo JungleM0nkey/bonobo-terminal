@@ -4,7 +4,7 @@ import {
   type DiscoveredSkill,
   type ImportedSkill,
   type SkillsPayload,
-} from "../../hooks/useSkillsApi.js";
+} from "../../hooks/system/useSkillsApi.js";
 
 export type FilterChip = "all" | "active" | "inactive" | "broken" | "pending" | "scripts";
 

@@ -16,9 +16,9 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { fetchJsonValidated } from "../services/api";
-import { HEALTH_POLL_MS } from "../config/timing";
-import { useSettingsStore } from "../stores/settingsStore.js";
+import { fetchJsonValidated } from "../../services/api";
+import { HEALTH_POLL_MS } from "../../config/timing";
+import { useSettingsStore } from "../../stores/settingsStore.js";
 import {
   ServiceHealthSchema,
   type PersistErrorSnapshot,

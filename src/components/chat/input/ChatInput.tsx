@@ -16,9 +16,9 @@ import { useUIStore } from "../../../stores/uiStore.js";
 import { useSettingsStore } from "../../../stores/settingsStore.js";
 import { useConversationStore } from "../../../stores/conversationStore.js";
 import { useShallow } from "zustand/react/shallow";
-import { useLlamaActions } from "../../../hooks/useLlamaActions";
+import { useLlamaActions } from "../../../hooks/models/useLlamaActions";
 import { useInputHistory } from "@bonobo/ui";
-import { useFileAttachment } from "../../../hooks/useFileAttachment";
+import { useFileAttachment } from "../../../hooks/chat/useFileAttachment";
 import { formatQuotaRenewal } from "../../settings/models/modelPanelTypes";
 import classes from "./ChatInput.module.css";
 

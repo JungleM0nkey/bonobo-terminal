@@ -7,11 +7,11 @@ import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { LigaturesAddon } from "@xterm/addon-ligatures";
 import { SearchAddon } from "@xterm/addon-search";
 import { ImageAddon } from "xterm-addon-image";
-import { TerminalWS } from "../services/terminalService";
-import { useUIStore } from "../stores/uiStore.js";
-import { useSettingsStore } from "../stores/settingsStore.js";
-import { findTerminalTheme } from "../components/terminal/terminalThemes";
-import type { DistroId } from "../components/terminal/distroIcons";
+import { TerminalWS } from "../../services/terminalService";
+import { useUIStore } from "../../stores/uiStore.js";
+import { useSettingsStore } from "../../stores/settingsStore.js";
+import { findTerminalTheme } from "../../components/terminal/terminalThemes";
+import type { DistroId } from "../../components/terminal/distroIcons";
 
 interface UseTerminalOptions {
   conversationId: string | null;

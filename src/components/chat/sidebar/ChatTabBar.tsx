@@ -15,7 +15,7 @@ import {
   IconTrashX,
   IconX,
 } from "@tabler/icons-react";
-import { useConversations } from "../../../hooks/useConversations";
+import { useConversations } from "../../../hooks/chat/useConversations";
 import { useUIStore } from "../../../stores/uiStore.js";
 import { exportAsJSON, exportAsMarkdown } from "../../../services/exportService";
 import { AddToProjectMenu } from "./AddToProjectMenu";

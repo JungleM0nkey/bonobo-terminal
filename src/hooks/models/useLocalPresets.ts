@@ -1,5 +1,5 @@
-import type { ModelPreset } from "../components/settings/models/modelPanelTypes.js";
-import { useModelsStore } from "../stores/modelsStore.js";
+import type { ModelPreset } from "../../components/settings/models/modelPanelTypes.js";
+import { useModelsStore } from "../../stores/modelsStore.js";
 
 /**
  * Lightweight read of local + remote presets for surfaces that need the

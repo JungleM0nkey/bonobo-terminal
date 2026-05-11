@@ -217,7 +217,7 @@ Other routes still use unchecked `fetchJson<T>` (`src/services/api.ts:56`) — d
 - **Plan mode chip**: `ChatInput` infoRow has a per-conversation toggle; sends `planMode: true` (system prompt receives a Plan-First Workflow block). Persists in Dexie; `defaultPlanMode` in `settingsStore` seeds new conversations.
 - **Inference Tuning**: per-preset overrides in `InferenceTuning.tsx` → `server/data/preset-overrides.json`.
 
-Hooks: `useChat`, `useChatActions`, `useInputHistory`, `useFileAttachment`, `useDragDrop`, `useVram`, `useMelmboxStatus`, `useLlamaActions`, `useTerminal`, `useConversations`, `useToolApproval`, `useDownloads`, `useLlamaStatus`, `usePresetSync`, `useScreenshots`.
+Hooks live under `src/hooks/<domain>/` — six folders (`chat/`, `terminal/`, `models/`, `modelPortal/`, `projects/`, `system/`) plus `__tests__/<domain>/`. Direct deep imports (`hooks/models/useVram`); no barrels. `useInputHistory` + `useDragDrop` re-export from `@bonobo/ui`.
 
 ### Shared CSS (`src/styles/`)
 

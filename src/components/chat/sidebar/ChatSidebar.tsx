@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { ChatSidebar as BaseChatSidebar } from "@bonobo/ui";
 import type { ChatSidebarItem } from "@bonobo/ui";
-import { useConversations } from "../../../hooks/useConversations";
+import { useConversations } from "../../../hooks/chat/useConversations";
 import { useUIStore } from "../../../stores/uiStore.js";
 import { exportAsJSON, exportAsMarkdown } from "../../../services/exportService";
 import { SEARCH_DEBOUNCE_MS, CONFIRM_RESET_MS } from "../../../config/timing";

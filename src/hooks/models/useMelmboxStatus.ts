@@ -1,8 +1,8 @@
 import { useEffect, useRef } from "react";
-import { fetchJsonValidated } from "../services/api";
-import { HEALTH_POLL_MS } from "../config/timing";
-import { useUIStore } from "../stores/uiStore.js";
-import { useSettingsStore } from "../stores/settingsStore.js";
+import { fetchJsonValidated } from "../../services/api";
+import { HEALTH_POLL_MS } from "../../config/timing";
+import { useUIStore } from "../../stores/uiStore.js";
+import { useSettingsStore } from "../../stores/settingsStore.js";
 import { ServiceHealthSchema } from "@bonobo/shared-schemas";
 
 /** Poll melmbox service health every 30s. */

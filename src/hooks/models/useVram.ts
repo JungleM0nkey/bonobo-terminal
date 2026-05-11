@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { fetchJsonValidated } from "../services/api";
-import { VRAM_POLL_MS } from "../config/timing";
+import { fetchJsonValidated } from "../../services/api";
+import { VRAM_POLL_MS } from "../../config/timing";
 import { ResourceStatsSchema } from "@bonobo/shared-schemas";
 
 export type { ResourceStats } from "@bonobo/ui";

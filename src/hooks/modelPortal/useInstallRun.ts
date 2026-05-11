@@ -8,8 +8,8 @@
  */
 
 import { useEffect, useState } from "react";
-import { getAuthToken } from "../services/api.js";
-import { fetchInstallRun, type InstallRun } from "../services/installRunsApi.js";
+import { getAuthToken } from "../../services/api.js";
+import { fetchInstallRun, type InstallRun } from "../../services/installRunsApi.js";
 
 const SSE_PATH = (id: string) => `/api/install-runs/${id}/sse`;
 const POLL_INTERVAL_MS = 2_000;

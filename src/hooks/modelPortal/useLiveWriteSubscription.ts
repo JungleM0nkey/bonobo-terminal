@@ -5,7 +5,7 @@
  * whole chat message list to ~80ms delta flushes.
  */
 
-import { useLiveWriteStore, type LiveWriteEntry } from "../stores/liveWriteStore";
+import { useLiveWriteStore, type LiveWriteEntry } from "../../stores/liveWriteStore";
 
 export interface LiveWriteSubscriptionResult {
   partial: string;

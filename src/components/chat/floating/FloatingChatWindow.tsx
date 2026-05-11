@@ -16,7 +16,7 @@ import { useConversationStore } from "../../../stores/conversationStore.js";
 import { useUIStore } from "../../../stores/uiStore.js";
 import { useDownloadStore } from "../../../stores/downloadStore.js";
 import { useSettingsStore } from "../../../stores/settingsStore.js";
-import { useConversations } from "../../../hooks/useConversations.js";
+import { useConversations } from "../../../hooks/chat/useConversations.js";
 import { captureScreenshot } from "../../../services/screenshotService.js";
 import { exportAsJSON, exportAsMarkdown } from "../../../services/exportService.js";
 import { apiFetch } from "../../../services/api.js";

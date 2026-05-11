@@ -1,7 +1,7 @@
 import { useEffect } from "react";
-import { useLlamaStatus } from "../../../hooks/useLlamaStatus";
-import { usePresetSync } from "../../../hooks/usePresetSync";
-import { useModelPortalEvents } from "../../../hooks/useModelPortalEvents";
+import { useLlamaStatus } from "../../../hooks/models/useLlamaStatus";
+import { usePresetSync } from "../../../hooks/models/usePresetSync";
+import { useModelPortalEvents } from "../../../hooks/modelPortal/useModelPortalEvents";
 import { useResponseNotification } from "../../../hooks/system/useResponseNotification";
 import { apiFetch } from "../../../services/api";
 import { useSettingsStore } from "../../../stores/settingsStore.js";

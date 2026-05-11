@@ -1,7 +1,7 @@
 import { useEffect } from "react";
-import { useSettingsStore } from "../stores/settingsStore.js";
-import { useUIStore } from "../stores/uiStore.js";
-import { useModelsStore } from "../stores/modelsStore.js";
+import { useSettingsStore } from "../../stores/settingsStore.js";
+import { useUIStore } from "../../stores/uiStore.js";
+import { useModelsStore } from "../../stores/modelsStore.js";
 
 /**
  * Long-lived subscription to `/api/models/events` — the global model-portal

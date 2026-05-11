@@ -1,11 +1,11 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useDebouncedValue } from "@bonobo/ui";
-import { FEEDBACK_RESET_MS } from "../config/timing";
+import { FEEDBACK_RESET_MS } from "../../config/timing";
 import { useVram } from "./useVram";
-import { apiFetch, fetchJsonValidated } from "../services/api";
-import { useSettingsStore } from "../stores/settingsStore.js";
-import { useUIStore } from "../stores/uiStore.js";
-import { useModelsStore } from "../stores/modelsStore.js";
+import { apiFetch, fetchJsonValidated } from "../../services/api";
+import { useSettingsStore } from "../../stores/settingsStore.js";
+import { useUIStore } from "../../stores/uiStore.js";
+import { useModelsStore } from "../../stores/modelsStore.js";
 import { useLlamaActions } from "./useLlamaActions";
 import {
   LlamaConfigSchema,
@@ -15,8 +15,8 @@ import {
   ProviderStatusSchema,
   ProviderUsageSchema,
 } from "@bonobo/shared-schemas";
-import type { ModelPreset, LlamaConfig, SyntheticStatusData, CrashRecord } from "../components/settings/models/modelPanelTypes";
-import type { ProviderStatus } from "../components/settings/models/ProviderGroup.js";
+import type { ModelPreset, LlamaConfig, SyntheticStatusData, CrashRecord } from "../../components/settings/models/modelPanelTypes";
+import type { ProviderStatus } from "../../components/settings/models/ProviderGroup.js";
 
 export function useModelPanelState() {
   // Presets are owned by `modelsStore` — bootstrapped once at app start

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ScreenshotEntry } from "../services/screenshotService";
+import type { ScreenshotEntry } from "../../services/screenshotService";
 import {
   fetchScreenshots,
   deleteScreenshot,
   deleteAllScreenshots,
   fetchThumbBlobUrl,
-} from "../services/screenshotService";
+} from "../../services/screenshotService";
 
 export function useScreenshots() {
   const [screenshots, setScreenshots] = useState<ScreenshotEntry[]>([]);

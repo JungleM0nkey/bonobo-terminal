@@ -1,5 +1,5 @@
 import { Tooltip } from "@bonobo/ui";
-import { useVram } from "../../../hooks/useVram";
+import { useVram } from "../../../hooks/models/useVram";
 import classes from "./StatusBar.module.css";
 
 export function VramIndicator() {

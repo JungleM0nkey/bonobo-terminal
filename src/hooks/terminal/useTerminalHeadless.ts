@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Terminal as HeadlessTerminal } from "@xterm/headless";
-import { TerminalWS, GLOBAL_SESSION_KEY } from "../services/terminalService.js";
-import { useUIStore } from "../stores/uiStore.js";
-import { useSettingsStore } from "../stores/settingsStore.js";
-import { useToolStore } from "../stores/toolStore.js";
-import { findTerminalTheme } from "../components/terminal/terminalThemes.js";
-import type { DistroId } from "../components/terminal/distroIcons.js";
+import { TerminalWS, GLOBAL_SESSION_KEY } from "../../services/terminalService.js";
+import { useUIStore } from "../../stores/uiStore.js";
+import { useSettingsStore } from "../../stores/settingsStore.js";
+import { useToolStore } from "../../stores/toolStore.js";
+import { findTerminalTheme } from "../../components/terminal/terminalThemes.js";
+import type { DistroId } from "../../components/terminal/distroIcons.js";
 import {
   CanvasRenderer,
   BlockOverlay,
@@ -21,7 +21,7 @@ import {
   extractSelectionText,
   TEXT_LEFT_PAD_PX,
   type Selection,
-} from "../components/terminal/renderer/index.js";
+} from "../../components/terminal/renderer/index.js";
 
 interface UseTerminalHeadlessOptions {
   conversationId: string | null;
@@ -196,28 +196,36 @@ export function useTerminalHeadless({ conversationId }: UseTerminalHeadlessOptio
     });
 
     // ----- Initial size & ResizeObserver -----
+    // Read sizes from `container` (CSS 100%/100%, observed by RO), never from
+    // `canvas` — `resizeCanvas()` overwrites canvas inline width/height with
+    // fixed pixel values, so canvas.clientWidth stops tracking the parent.
     const dpr0 = window.devicePixelRatio || 1;
-    const initialCss = container.getBoundingClientRect();
-    renderer.resizeCanvas(initialCss.width || 800, initialCss.height || 480, dpr0);
-    const { cellWidth, cellHeight } = renderer.cellMetrics();
-    setCellMetrics({ cellWidth, cellHeight });
-    const initialCols = Math.max(2, Math.floor((canvas.clientWidth - TEXT_LEFT_PAD_PX) / cellWidth));
-    const initialRows = Math.max(2, Math.floor(canvas.clientHeight / cellHeight));
-    term.resize(initialCols, initialRows);
-    ws.resize(initialCols, initialRows);
-    renderer.schedule();
+    const initialW = container.clientWidth;
+    const initialH = container.clientHeight;
+    if (initialW > 0 && initialH > 0) {
+      renderer.resizeCanvas(initialW, initialH, dpr0);
+      const { cellWidth, cellHeight } = renderer.cellMetrics();
+      setCellMetrics({ cellWidth, cellHeight });
+      const initialCols = Math.max(2, Math.floor((initialW - TEXT_LEFT_PAD_PX) / cellWidth));
+      const initialRows = Math.max(2, Math.floor(initialH / cellHeight));
+      term.resize(initialCols, initialRows);
+      ws.resize(initialCols, initialRows);
+      renderer.schedule();
+    }
 
     let rafResize = 0;
     const ro = new ResizeObserver(() => {
       cancelAnimationFrame(rafResize);
       rafResize = requestAnimationFrame(() => {
-        if (canvas.clientWidth === 0 || canvas.clientHeight === 0) return;
+        const cssW = container.clientWidth;
+        const cssH = container.clientHeight;
+        if (cssW === 0 || cssH === 0) return;
         const dpr = window.devicePixelRatio || 1;
-        renderer.resizeCanvas(canvas.clientWidth, canvas.clientHeight, dpr);
+        renderer.resizeCanvas(cssW, cssH, dpr);
         const { cellWidth: cw, cellHeight: ch } = renderer.cellMetrics();
         setCellMetrics({ cellWidth: cw, cellHeight: ch });
-        const cols = Math.max(2, Math.floor((canvas.clientWidth - TEXT_LEFT_PAD_PX) / cw));
-        const rows = Math.max(2, Math.floor(canvas.clientHeight / ch));
+        const cols = Math.max(2, Math.floor((cssW - TEXT_LEFT_PAD_PX) / cw));
+        const rows = Math.max(2, Math.floor(cssH / ch));
         term.resize(cols, rows);
         ws.resize(cols, rows);
         renderer.schedule();
@@ -536,8 +544,8 @@ export function useTerminalHeadless({ conversationId }: UseTerminalHeadlessOptio
         renderer.setOptions({ fontSize: s.terminalFontSize });
         // Re-resize so col/row counts stay correct with new cell metrics.
         const { cellWidth: cw, cellHeight: ch } = renderer.cellMetrics();
-        const cols = Math.max(2, Math.floor((canvas.clientWidth - TEXT_LEFT_PAD_PX) / cw));
-        const rows = Math.max(2, Math.floor(canvas.clientHeight / ch));
+        const cols = Math.max(2, Math.floor((container.clientWidth - TEXT_LEFT_PAD_PX) / cw));
+        const rows = Math.max(2, Math.floor(container.clientHeight / ch));
         term.resize(cols, rows);
         ws.resize(cols, rows);
       }

@@ -5,7 +5,7 @@
  */
 
 import { useMemo } from "react";
-import { useInstallRun } from "../../../hooks/useInstallRun.js";
+import { useInstallRun } from "../../../hooks/modelPortal/useInstallRun.js";
 import { cancelInstallRun } from "../../../services/installRunsApi.js";
 import styles from "./InstallProgressCard.module.css";
 

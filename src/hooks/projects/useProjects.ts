@@ -5,15 +5,15 @@
  */
 
 import { useCallback, useEffect, useRef } from "react";
-import { useProjectStore } from "../stores/projectStore";
-import { useUIStore } from "../stores/uiStore";
+import { useProjectStore } from "../../stores/projectStore";
+import { useUIStore } from "../../stores/uiStore";
 import {
   fetchProjects,
   createProject as apiCreate,
   updateProject as apiUpdate,
   deleteProject as apiDelete,
   reorderProjects as apiReorder,
-} from "../services/projectApi";
+} from "../../services/projectApi";
 
 export function useProjects() {
   const projects = useProjectStore((s) => s.projects);

@@ -1,14 +1,14 @@
 import { useCallback } from "react";
-import { useConversationStore } from "../stores/conversationStore.js";
-import { useUIStore } from "../stores/uiStore.js";
-import { useSettingsStore } from "../stores/settingsStore.js";
-import { useModelsStore } from "../stores/modelsStore.js";
-import { streamChat, streamChatWithFile } from "../services/chatService";
-import { storageService } from "../services/storageService";
-import type { ChatMessage, ContentPart } from "../types/chat";
+import { useConversationStore } from "../../stores/conversationStore.js";
+import { useUIStore } from "../../stores/uiStore.js";
+import { useSettingsStore } from "../../stores/settingsStore.js";
+import { useModelsStore } from "../../stores/modelsStore.js";
+import { streamChat, streamChatWithFile } from "../../services/chatService";
+import { storageService } from "../../services/storageService";
+import type { ChatMessage, ContentPart } from "../../types/chat";
 import { extractTextContent, fileToDataUrl } from "@bonobo/ui";
-import { createStreamCallbacks } from "../utils/streamCallbacks";
-import type { StreamState } from "../utils/streamCallbacks";
+import { createStreamCallbacks } from "../../utils/streamCallbacks";
+import type { StreamState } from "../../utils/streamCallbacks";
 
 const abortControllers = new Map<string, AbortController>();
 

@@ -1,9 +1,9 @@
 import { useEffect } from "react";
-import { apiFetch } from "../services/api";
-import { useSettingsStore } from "../stores/settingsStore.js";
-import { useUIStore } from "../stores/uiStore.js";
-import { useModelsStore } from "../stores/modelsStore.js";
-import { useModelAvatarStore } from "../stores/modelAvatarStore.js";
+import { apiFetch } from "../../services/api";
+import { useSettingsStore } from "../../stores/settingsStore.js";
+import { useUIStore } from "../../stores/uiStore.js";
+import { useModelsStore } from "../../stores/modelsStore.js";
+import { useModelAvatarStore } from "../../stores/modelAvatarStore.js";
 
 /**
  * On mount (and whenever the backend signals a preset change via SSE),

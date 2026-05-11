@@ -1,4 +1,4 @@
-import { useMelmboxStatus } from "../../../hooks/useMelmboxStatus";
+import { useMelmboxStatus } from "../../../hooks/models/useMelmboxStatus";
 import { useUIStore } from "../../../stores/uiStore.js";
 import { StatusPill } from "./StatusPill";
 

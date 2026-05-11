@@ -11,7 +11,7 @@ import {
   IconShieldLock,
 } from "@tabler/icons-react";
 import { useUIStore } from "../../../stores/uiStore.js";
-import { useVpnGateway } from "../../../hooks/useVpnGateway";
+import { useVpnGateway } from "../../../hooks/system/useVpnGateway";
 import { startRecording, stopRecording } from "../../../services/recordingService";
 import animClasses from "../../../styles/animations.module.css";
 import utilClasses from "../../../styles/utilities.module.css";

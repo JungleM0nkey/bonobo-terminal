@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { fetchJsonValidated } from "../services/api";
+import { fetchJsonValidated } from "../../services/api";
 import { VpnProxyConfigSchema } from "@bonobo/shared-schemas";
-import { useSettingsStore } from "../stores/settingsStore.js";
-import { useUIStore } from "../stores/uiStore.js";
+import { useSettingsStore } from "../../stores/settingsStore.js";
+import { useUIStore } from "../../stores/uiStore.js";
 
 /** Track VPN proxy state (proxy URL configured = protected). */
 export function useVpnGateway() {
