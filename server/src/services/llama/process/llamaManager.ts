@@ -407,9 +407,45 @@ class LlamaManagerImpl extends EventEmitter {
       this.config.activePresetId = presetId;
 
       await this._startInner();
+      // _startInner returns at status="starting" — the spawn happened but
+      // the HTTP server hasn't bound yet. The HealthMonitor's 2 s poll
+      // interval then flips status to "running" once /health responds.
+      // Callers like benchPhase fire the next operation immediately, so
+      // swap() must not resolve until the server is actually ready.
+      await this.waitForReady(60_000);
       // Persist only after successful start so a missing-model swap doesn't
       // leave stale config that fails on next server restart
       setActivePresetId(presetId);
+    });
+  }
+
+  /**
+   * Resolve when status flips to `running`. Reject on `error` or timeout.
+   * Resolves immediately if already running. Subscribes to the `status`
+   * event emitted by setStatus(), so the wait costs nothing while idle.
+   */
+  async waitForReady(timeoutMs = 60_000): Promise<void> {
+    if (this._status === "running") return;
+    if (this._status === "error") {
+      throw new Error(`llama-server in error state: ${this._error ?? "unknown"}`);
+    }
+    return new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.off("status", onStatus);
+        reject(new Error(`llama-server did not become ready within ${timeoutMs}ms (status=${this._status})`));
+      }, timeoutMs);
+      const onStatus = (payload: LlamaStatusPayload) => {
+        if (payload.status === "running") {
+          clearTimeout(timer);
+          this.off("status", onStatus);
+          resolve();
+        } else if (payload.status === "error") {
+          clearTimeout(timer);
+          this.off("status", onStatus);
+          reject(new Error(`llama-server entered error state: ${payload.error ?? "unknown"}`));
+        }
+      };
+      this.on("status", onStatus);
     });
   }
 
