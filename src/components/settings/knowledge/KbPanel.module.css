@@ -1,3 +1,17 @@
+.knowledgeConfigActions {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.probeResult {
+  white-space: pre-wrap;
+  font-size: 13px;
+}
+
+.knowledgeConfigAlert {
+  margin-top: 12px;
+}
 .statusDot {
   width: 6px;
   height: 6px;

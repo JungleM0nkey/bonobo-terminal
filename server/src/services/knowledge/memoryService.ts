@@ -122,6 +122,22 @@ class MemoryServiceShim {
   }
 
   /**
+   * Fetch a single memory by point ID. Returns null when the point is missing.
+   * Used by the 3D-context detail panel to lazy-load the full body of a memory
+   * chunk after the user clicks its node (graph payload no longer inlines it).
+   */
+  async getById(id: string): Promise<MemoryEntry | null> {
+    const records = await getMemoryStore().retrieveByIds([id]);
+    if (records.length === 0) return null;
+    const r = records[0];
+    return {
+      id: r.id,
+      content: r.text,
+      metadata: r.metadata as unknown as MemoryEntry["metadata"],
+    };
+  }
+
+  /**
    * Retrieve specific points by their IDs. Used for reassembling document chunks.
    */
   async retrieveByIds(ids: string[]): Promise<Array<{ content: string; chunkIndex: number }>> {

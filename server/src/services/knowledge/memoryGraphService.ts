@@ -35,6 +35,14 @@ export interface GraphNode {
   kept: boolean;
   groupIndex: number;
   messageIndex?: number;
+  /** For assistant nodes: wall-clock duration and tool-round count for the turn. */
+  generationMs?: number;
+  stepCount?: number;
+  /** Memory nodes only: the Qdrant point ID used to resolve the full body via
+   *  GET /api/system/memory/:id. Same as `id` today, but kept as a separate
+   *  field so the frontend doesn't conflate "graph node identifier" with
+   *  "backend lookup key". */
+  pointId?: string;
 }
 
 export interface GraphLink {
@@ -42,6 +50,10 @@ export interface GraphLink {
   target: string;
   similarity: number;
   type: "similarity" | "sequence" | "memory-link";
+  /** Populated on the sequence link feeding an assistant node so the 3D view
+   *  can show prompt-generation timing without a node lookup. */
+  generationMs?: number;
+  stepCount?: number;
 }
 
 export interface MemoryGraphResult {
@@ -204,26 +216,48 @@ export async function buildMemoryGraph(
     const text = groupTexts[i];
     const preview = text.slice(0, 80) || `(${role})`;
 
+    // For assistant groups, surface client-reported turn timing on the node.
+    // The assistant message is typically the first in its group; if a later
+    // message in the group carries timing, fall back to that.
+    let generationMs: number | undefined;
+    let stepCount: number | undefined;
+    let nodeTimestamp: number | undefined = firstMsg.timestamp;
+    if (role === "assistant") {
+      for (const m of g.messages) {
+        if (m.generationMs !== undefined) generationMs = m.generationMs;
+        if (m.stepCount !== undefined) stepCount = m.stepCount;
+        if (m.timestamp !== undefined && nodeTimestamp === undefined) nodeTimestamp = m.timestamp;
+      }
+    }
+
     nodes.push({
       id: `group-${i}`,
       type: role === "tool" ? "tool" : role,
       label: preview,
       fullContent: text.slice(0, 2000),
       tokens: g.tokens,
+      timestamp: nodeTimestamp,
       relevance: relevanceScores[i],
       kept: keptStatus[i],
       groupIndex: i,
       messageIndex: groupStartIndices[i],
+      generationMs,
+      stepCount,
     });
   }
 
-  // Sequence links (chronological order)
+  // Sequence links (chronological order). For an assistant target, mirror its
+  // timing onto the link so the 3D view can show "this prompt took N ms" on
+  // hover/click without joining back through the node table.
   for (let i = 1; i < nodes.length; i++) {
+    const target = nodes[i];
     links.push({
       source: nodes[i - 1].id,
-      target: nodes[i].id,
+      target: target.id,
       similarity: 0,
       type: "sequence",
+      generationMs: target.generationMs,
+      stepCount: target.stepCount,
     });
   }
 
@@ -261,7 +295,11 @@ export async function buildMemoryGraph(
 
       for (let mi = 0; mi < memories.length; mi++) {
         const mem = memories[mi];
-        const memId = `memory-${mi}`;
+        // Use Qdrant point ID when present, otherwise fall back to the legacy
+        // ordinal identifier so the link graph still resolves. Memories
+        // without an `id` are exceptional (in-memory test fakes) — they get
+        // no `pointId` and the lazy body fetch is a no-op for them.
+        const memId = mem.id ?? `memory-${mi}`;
         const memRelevance =
           userEmbedding && memEmbeddings[mi]
             ? cosineSimilarity(userEmbedding, memEmbeddings[mi]!)
@@ -274,11 +312,15 @@ export async function buildMemoryGraph(
           id: memId,
           type: "memory",
           label: mem.content.slice(0, 80),
-          fullContent: mem.content.slice(0, 2000),
+          // Memory bodies are lazy-loaded via GET /api/system/memory/:id —
+          // dropping the inlined content here saves ~2000 chars × N memories
+          // per graph refresh.
+          fullContent: "",
           tokens: memTokens,
           relevance: memRelevance,
           kept: true,
           groupIndex: -1,
+          ...(mem.id ? { pointId: mem.id } : {}),
         });
 
         // Link memories to most similar conversation groups (lower threshold than inter-message)

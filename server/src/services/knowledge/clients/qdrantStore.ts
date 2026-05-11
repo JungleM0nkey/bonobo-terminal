@@ -68,6 +68,38 @@ export function buildQdrantFilter(
 
 // ── Config ────────────────────────────────────────────────────────────────────
 
+/**
+ * Thrown by `ensureCollection()` when the existing Qdrant collection's
+ * vector size differs from the configured `vectorSize` AND the collection
+ * is non-empty. Empty mismatching collections are silently recreated.
+ *
+ * Routes catch this and surface as 409 with a structured payload so the
+ * UI can show a "re-embed required" banner.
+ */
+export class DimensionMismatchError extends Error {
+  readonly collection: string;
+  readonly existingVectorSize: number;
+  readonly expectedVectorSize: number;
+  readonly pointCount: number;
+  constructor(args: {
+    collection: string;
+    existingVectorSize: number;
+    expectedVectorSize: number;
+    pointCount: number;
+  }) {
+    super(
+      `QdrantStore: collection "${args.collection}" has vector size ${args.existingVectorSize} ` +
+        `but configured embedding produces ${args.expectedVectorSize}-dim vectors ` +
+        `(${args.pointCount} points exist — re-embed required)`,
+    );
+    this.name = "DimensionMismatchError";
+    this.collection = args.collection;
+    this.existingVectorSize = args.existingVectorSize;
+    this.expectedVectorSize = args.expectedVectorSize;
+    this.pointCount = args.pointCount;
+  }
+}
+
 export interface QdrantStoreConfig {
   /** Qdrant base URL. Defaults to env QDRANT_URL or http://${MELMBOX_HOST}:6333. */
   url?: string;
@@ -132,6 +164,36 @@ export class QdrantStore implements VectorStore {
       log.info(
         `Created Qdrant collection "${this.collectionName}" (${this.vectorSize}-dim Cosine)`,
       );
+    } else {
+      // Existing collection — verify vector size matches our embedding dim.
+      const info = await this.client.getCollection(this.collectionName);
+      const vectors = info.config?.params?.vectors;
+      let existingSize: number | null = null;
+      if (vectors && typeof vectors === "object" && "size" in vectors) {
+        const sz = (vectors as Record<string, unknown>).size;
+        if (typeof sz === "number") existingSize = sz;
+      }
+      const pointCount = info.points_count ?? 0;
+
+      if (existingSize !== null && existingSize !== this.vectorSize) {
+        if (pointCount === 0) {
+          log.warn(
+            `Qdrant collection "${this.collectionName}" has vector size ${existingSize} but ` +
+              `embedding produces ${this.vectorSize}-dim vectors; collection is empty — recreating.`,
+          );
+          await this.client.deleteCollection(this.collectionName);
+          await this.client.createCollection(this.collectionName, {
+            vectors: { size: this.vectorSize, distance: "Cosine" },
+          });
+        } else {
+          throw new DimensionMismatchError({
+            collection: this.collectionName,
+            existingVectorSize: existingSize,
+            expectedVectorSize: this.vectorSize,
+            pointCount,
+          });
+        }
+      }
     }
     // Idempotently ensure indexes — allSettled so "already exists" errors don't bubble.
     await this.ensurePayloadIndexes();

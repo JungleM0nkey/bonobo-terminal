@@ -185,6 +185,38 @@ describe("memoryService (shim)", () => {
     });
   });
 
+  describe("getById", () => {
+    it("returns the entry in legacy MemoryEntry shape when present", async () => {
+      const stamp = Date.now();
+      const store = new MemoryStore({
+        embeddings: makeFakeEmbeddings(),
+        vectorStore: makeFakeVectorStore({
+          getByIds: mock(async <M extends MemoryMetadata = MemoryMetadata>(ids: string[]): Promise<MemoryRecord<M>[]> => {
+            if (ids[0] !== "known") return [];
+            return [{
+              id: "known",
+              text: "remembered content",
+              timestamp: stamp,
+              metadata: { type: "fact", source: "extracted", extractedAt: stamp } as unknown as M,
+            }];
+          }) as VectorStore["getByIds"],
+        }),
+      });
+      setMemoryStoreForTesting(store);
+
+      const entry = await memoryService.getById("known");
+      expect(entry).not.toBeNull();
+      expect(entry!.id).toBe("known");
+      expect(entry!.content).toBe("remembered content");
+      expect(entry!.metadata).toBeDefined();
+    });
+
+    it("returns null when the point is missing", async () => {
+      const entry = await memoryService.getById("nope");
+      expect(entry).toBeNull();
+    });
+  });
+
   describe("getCollectionStats", () => {
     it("reshapes CollectionStats to legacy keys", async () => {
       const stats = await memoryService.getCollectionStats();

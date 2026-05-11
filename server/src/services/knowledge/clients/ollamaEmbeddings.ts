@@ -101,7 +101,7 @@ export interface OllamaEmbeddingsConfig {
  */
 export class OllamaEmbeddings extends RemoteServiceClient implements EmbeddingProvider {
   private readonly _model: string;
-  private readonly _dimensions: number;
+  private _dimensions: number;
   private readonly _maxInputTokens: number;
   private readonly _cache: EmbeddingCache;
 
@@ -277,6 +277,23 @@ export class OllamaEmbeddings extends RemoteServiceClient implements EmbeddingPr
   /** LRU cache statistics for health-check / metrics endpoints. */
   getCacheStats(): { hits: number; misses: number; size: number; maxSize: number; hitRate: number } {
     return this._cache.stats();
+  }
+
+  // ── Dimension probe ─────────────────────────────────────────────────────────
+
+  /**
+   * Embed a sentinel string and return the actual vector length. Updates
+   * `info.dimensions` so subsequent reads reflect the live value. Used by
+   * the lifecycle layer when `knowledge-config.embeddings.dimensions` is
+   * null (auto-detect mode).
+   *
+   * Throws on transport failure — callers should treat that as a config
+   * problem (unreachable host or model not pulled).
+   */
+  async probeDimensions(): Promise<number> {
+    const vec = await this.embedQuery("dim-probe");
+    this._dimensions = vec.length;
+    return vec.length;
   }
 
   // ── Model info (Ollama /api/show) ────────────────────────────────────────────

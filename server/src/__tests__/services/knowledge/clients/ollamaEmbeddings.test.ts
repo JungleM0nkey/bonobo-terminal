@@ -33,4 +33,22 @@ describe("OllamaEmbeddings (EmbeddingProvider impl)", () => {
     expect(stats).toHaveProperty("size");
     expect(typeof stats.hits).toBe("number");
   });
+
+  it("probeDimensions updates info.dimensions to the live vector length", async () => {
+    class StubEmbeddings extends OllamaEmbeddings {
+      private readonly _stub: number[];
+      constructor(stub: number[]) {
+        super({ baseUrl: "http://127.0.0.1:99999", model: "test", dimensions: 999 });
+        this._stub = stub;
+      }
+      override async embedQuery(_text: string): Promise<number[]> {
+        return this._stub;
+      }
+    }
+    const e = new StubEmbeddings(new Array(768).fill(0));
+    expect(e.info.dimensions).toBe(999);
+    const dims = await e.probeDimensions();
+    expect(dims).toBe(768);
+    expect(e.info.dimensions).toBe(768);
+  });
 });

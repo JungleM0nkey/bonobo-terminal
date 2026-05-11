@@ -28,7 +28,7 @@ import {
 } from "../../config/knowledgeConfig.js";
 import { reconfigureKnowledge } from "../../services/knowledge/lifecycle.js";
 import { OllamaEmbeddings } from "../../services/knowledge/clients/ollamaEmbeddings.js";
-import { QdrantStore } from "../../services/knowledge/clients/qdrantStore.js";
+import { QdrantStore, DimensionMismatchError } from "../../services/knowledge/clients/qdrantStore.js";
 
 const log = createLogger("knowledge-routes");
 
@@ -202,7 +202,7 @@ function redactConfig(cfg: KnowledgeConfig): KnowledgeConfig {
  * against the embedding host so we capture the actual returned dimension
  * atomically.
  */
-async function probeConfig(cfg: KnowledgeConfig): Promise<{
+async function defaultProbeConfig(cfg: KnowledgeConfig): Promise<{
   vectorStore: { ok: boolean; error?: string; vectorSize?: number };
   embeddings: { ok: boolean; error?: string; model: string; dimensions?: number };
 }> {
@@ -252,6 +252,18 @@ async function probeConfig(cfg: KnowledgeConfig): Promise<{
   }
 
   return result;
+}
+
+type ProbeFn = typeof defaultProbeConfig;
+let _probeFn: ProbeFn = defaultProbeConfig;
+
+/** Test-only — override the probe so route tests don't hit real services. */
+export function setProbeConfigForTesting(fn: ProbeFn | null): void {
+  _probeFn = fn ?? defaultProbeConfig;
+}
+
+function probeConfig(cfg: KnowledgeConfig) {
+  return _probeFn(cfg);
 }
 
 // GET /knowledge/config — current resolved config (apiKey redacted)
@@ -307,6 +319,20 @@ knowledgeRoutes.put("/knowledge/config", async (c) => {
     const { config: applied } = await reconfigureKnowledge(cfg);
     return c.json({ config: redactConfig(applied), probe });
   } catch (err) {
+    if (err instanceof DimensionMismatchError) {
+      log.warn(`reconfigureKnowledge dimension mismatch: ${err.message}`);
+      return c.json(
+        {
+          error: "dimension mismatch",
+          code: "VECTOR_DIM_MISMATCH",
+          collection: err.collection,
+          existingVectorSize: err.existingVectorSize,
+          expectedVectorSize: err.expectedVectorSize,
+          pointCount: err.pointCount,
+        },
+        409,
+      );
+    }
     log.error(`reconfigureKnowledge failed: ${getErrorMessage(err)}`);
     return c.json({ error: getErrorMessage(err) }, 500);
   }

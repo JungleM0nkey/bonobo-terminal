@@ -367,4 +367,79 @@ describe("QdrantStore (VectorStore impl)", () => {
     expect(fieldNames).toContain("type");
     expect(fieldNames).toContain("tags");
   });
+
+  // ── ensureCollection: dimension mismatch ──────────────────────────────────
+
+  it("ensureCollection recreates the collection when existing vector size mismatches AND collection is empty", async () => {
+    const createCollectionFn = mock(async () => true);
+    const deleteCollectionFn = mock(async () => true);
+    const client = makeFakeClient({
+      getCollections: mock(async () => ({ collections: [{ name: "memories" }] })),
+      getCollection: mock(async () => ({
+        points_count: 0,
+        segments_count: 1,
+        config: { params: { vectors: { size: 768, distance: "Cosine" } } },
+      })),
+      createCollection: createCollectionFn,
+      deleteCollection: deleteCollectionFn,
+    });
+    const store = new QdrantStore({ vectorSize: 1024 }, client);
+    await store.ensureCollection();
+
+    expect(deleteCollectionFn).toHaveBeenCalledTimes(1);
+    expect(createCollectionFn).toHaveBeenCalledTimes(1);
+    const createArgs = (createCollectionFn as ReturnType<typeof mock>).mock.calls[0] as [string, Record<string, unknown>];
+    expect((createArgs[1].vectors as Record<string, unknown>).size).toBe(1024);
+  });
+
+  it("ensureCollection throws DimensionMismatchError when existing vector size mismatches AND collection has points", async () => {
+    const { DimensionMismatchError } = await import("../../../../services/knowledge/clients/qdrantStore.js");
+    const createCollectionFn = mock(async () => true);
+    const deleteCollectionFn = mock(async () => true);
+    const client = makeFakeClient({
+      getCollections: mock(async () => ({ collections: [{ name: "memories" }] })),
+      getCollection: mock(async () => ({
+        points_count: 5,
+        segments_count: 1,
+        config: { params: { vectors: { size: 768, distance: "Cosine" } } },
+      })),
+      createCollection: createCollectionFn,
+      deleteCollection: deleteCollectionFn,
+    });
+    const store = new QdrantStore({ vectorSize: 1024 }, client);
+
+    let caught: unknown = null;
+    try {
+      await store.ensureCollection();
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toBeInstanceOf(DimensionMismatchError);
+    const e = caught as InstanceType<typeof DimensionMismatchError>;
+    expect(e.existingVectorSize).toBe(768);
+    expect(e.expectedVectorSize).toBe(1024);
+    expect(e.pointCount).toBe(5);
+    expect(deleteCollectionFn).not.toHaveBeenCalled();
+    expect(createCollectionFn).not.toHaveBeenCalled();
+  });
+
+  it("ensureCollection no-ops when existing vector size matches", async () => {
+    const createCollectionFn = mock(async () => true);
+    const deleteCollectionFn = mock(async () => true);
+    const client = makeFakeClient({
+      getCollections: mock(async () => ({ collections: [{ name: "memories" }] })),
+      getCollection: mock(async () => ({
+        points_count: 100,
+        segments_count: 1,
+        config: { params: { vectors: { size: 1024, distance: "Cosine" } } },
+      })),
+      createCollection: createCollectionFn,
+      deleteCollection: deleteCollectionFn,
+    });
+    const store = new QdrantStore({ vectorSize: 1024 }, client);
+    await store.ensureCollection();
+
+    expect(deleteCollectionFn).not.toHaveBeenCalled();
+    expect(createCollectionFn).not.toHaveBeenCalled();
+  });
 });

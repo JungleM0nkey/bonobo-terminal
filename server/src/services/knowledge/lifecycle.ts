@@ -47,11 +47,28 @@ const realBuildClients: ClientBuilder = async (cfg) => {
     cacheSize: cfg.embeddings.cacheSize,
     maxInputTokens: cfg.embeddings.maxInputTokens,
   });
+
+  // Resolve effective vector size. When config.embeddings.dimensions is null,
+  // probe the live model to discover its true output dim. This is what makes
+  // swapping nomic-embed-text (768) ↔ pplx-embed-v1 (1024) "just work" for
+  // an empty collection — QdrantStore.ensureCollection() recreates on size
+  // mismatch when point_count == 0, or refuses with DimensionMismatchError
+  // when populated.
+  let vectorSize: number;
+  if (cfg.embeddings.dimensions !== null) {
+    vectorSize = cfg.embeddings.dimensions;
+  } else {
+    vectorSize = await embeddings.probeDimensions();
+    log.info(
+      `Probed embedding dimensions for ${cfg.embeddings.model}: ${vectorSize}`,
+    );
+  }
+
   const qdrant = new QdrantStore({
     url: cfg.vectorStore.url,
     collectionName: cfg.vectorStore.collection,
     timeoutMs: cfg.vectorStore.timeoutMs,
-    ...(cfg.embeddings.dimensions !== null ? { vectorSize: cfg.embeddings.dimensions } : {}),
+    vectorSize,
   });
   await qdrant.ensureCollection();
   try {
