@@ -22,7 +22,7 @@ import {
   getProvider,
   listProviders,
   setProviderFetchState,
-  upsertProvider,
+  upsertProviderStatic,
   upsertModel,
   listModelsByProvider,
   listEnabledModels as storeListEnabledModels,
@@ -366,18 +366,19 @@ export function listEnabledModels(): RemoteModel[] {
  * and safe to call repeatedly.
  */
 export function ensureProvidersSeeded(): void {
+  // `upsertProviderStatic` inserts missing rows AND reconciles static
+  // columns on existing rows without touching `last_fetched_at` /
+  // `last_fetch_error`. Lets registry edits (e.g. a new docsUrl) flow to
+  // already-seeded databases on the next boot.
   for (const reg of PROVIDER_REGISTRATIONS) {
-    if (getProvider(reg.providerId)) continue;
-    upsertProvider({
+    upsertProviderStatic({
       providerId: reg.providerId,
       displayName: reg.displayName,
       baseUrl: reg.baseUrl,
       catalogUrl: reg.catalogUrl,
+      docsUrl: reg.docsUrl,
       apiKeyEnv: reg.apiKeyEnv,
       strategy: reg.strategy,
-      lastFetchedAt: null,
-      lastFetchError: null,
-      keySet: false, // ignored by store, derived at read-time
     });
   }
 }

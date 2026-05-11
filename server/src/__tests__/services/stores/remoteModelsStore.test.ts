@@ -33,6 +33,7 @@ function providerFixture(overrides: Partial<RemoteProvider> = {}): RemoteProvide
     displayName: "Synthetic",
     baseUrl: "https://api.synthetic.new/v1",
     catalogUrl: "https://api.synthetic.new/v1/models",
+    docsUrl: "https://docs.synthetic.new",
     apiKeyEnv: "SYNTHETIC_API_KEY",
     strategy: "openaiCompat",
     lastFetchedAt: null,

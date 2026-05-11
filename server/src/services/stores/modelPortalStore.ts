@@ -23,7 +23,7 @@ export function __setDbPathForTest(path: string): void {
 const store = createSqliteStore(
   () => overridePath ?? join(USER_DATA_DIR, "model-portal.db"),
   {
-    currentVersion: 2,
+    currentVersion: 3,
     migrate(db: Database, fromVersion: number) {
       // ─── v1: installed_models ──────────────────────────────────────
       if (fromVersion < 1) {
@@ -100,6 +100,14 @@ const store = createSqliteStore(
           `CREATE INDEX IF NOT EXISTS idx_remote_models_enabled
            ON remote_models(enabled) WHERE enabled = 1`,
         );
+      }
+
+      // ─── v3: remote_providers.docs_url ─────────────────────────────
+      // Public-docs URL surfaced as an outbound link in the Remote tab
+      // provider header. Backfill is driven by `ensureProvidersSeeded`
+      // re-running its INSERT...ON CONFLICT against PROVIDER_REGISTRATIONS.
+      if (fromVersion < 3) {
+        db.run(`ALTER TABLE remote_providers ADD COLUMN docs_url TEXT`);
       }
     },
     // Cascade deletes (remote_models.provider_id → remote_providers) require

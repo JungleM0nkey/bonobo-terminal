@@ -1,33 +1,98 @@
 import { useEffect, useMemo, useState } from "react";
-import { ActionIcon, Button, Modal, PasswordInput, Tabs, Tooltip } from "@bonobo/ui";
+import {
+  ActionIcon,
+  Button,
+  Modal,
+  PasswordInput,
+  Scrollbar,
+  TextInput,
+  Tooltip,
+  formatRelativeTime,
+} from "@bonobo/ui";
 import {
   IconAlertTriangle,
+  IconBuildingFactory,
   IconDeviceFloppy,
+  IconExternalLink,
   IconKey,
   IconKeyOff,
   IconPencil,
+  IconRefresh,
   IconRosetteDiscountCheck,
+  IconSearch,
   IconShieldCheck,
+  IconSparkles,
   IconX,
 } from "@tabler/icons-react";
-import type { ProviderId, RemoteProvider } from "@bonobo/shared-schemas";
+import {
+  capabilitiesFromRemoteModel,
+  type PresetTag,
+  type ProviderId,
+  type RemoteProvider,
+} from "@bonobo/shared-schemas";
 import { useRemoteModelsStore } from "../../stores/remoteModelsStore.js";
 import { RemoteCatalogPanel } from "./components/RemoteCatalogPanel.js";
 import { ProviderAvatar } from "./components/ProviderAvatar.js";
 import { PanelLoading } from "../../components/shared/PanelLoading.js";
+import {
+  FacetRow,
+  FacetSidebar,
+  type FacetSectionDef,
+} from "./components/FacetSidebar.js";
+import {
+  AppliedFiltersBar,
+  type AppliedChip,
+} from "./components/AppliedFiltersBar.js";
+import { toggleInSet } from "./components/modelFilters.js";
+import {
+  capabilityChips,
+  renderCapabilityRows,
+} from "./components/capabilityFilter.js";
+import { capsAsTagSet } from "./components/capabilityBadge.js";
 import classes from "./RemoteTab.module.css";
+import browseClasses from "./BrowseTab.module.css";
+
+interface RemoteFilterState {
+  providers: Set<ProviderId>;
+  caps: Set<PresetTag>;
+  keyStatus: Set<"set" | "missing">;
+}
+
+const emptyFilters = (): RemoteFilterState => ({
+  providers: new Set(),
+  caps: new Set(),
+  keyStatus: new Set(),
+});
+
+function hasActiveFilters(f: RemoteFilterState): boolean {
+  return (
+    f.providers.size > 0
+    || f.caps.size > 0
+    || f.keyStatus.size > 0
+  );
+}
+
+type SectionKey = "providers" | "caps" | "key";
+
+function keyStatusForProvider(p: RemoteProvider): "set" | "missing" {
+  return p.keySet ? "set" : "missing";
+}
 
 /**
  * Remote-models tab — peer of Browse / Installed / Updates inside the
- * Models page. Top-level Tabs scope the catalog to a single provider at a
- * time, then defer to <RemoteCatalogPanel> for the search/enable/refresh
- * surface.
+ * Models page. The new layout mirrors Browse: a filter sidebar on the
+ * left selects which providers + capabilities are visible; the results
+ * column renders one section per visible provider, each backed by
+ * <RemoteCatalogPanel>. Per-provider API-key actions live on the section
+ * header so they stay reachable when multiple providers are shown at once.
  */
 export function RemoteTab() {
   const providers = useRemoteModelsStore((s) => s.providers);
   const providersLoading = useRemoteModelsStore((s) => s.providersLoading);
   const loadProviders = useRemoteModelsStore((s) => s.loadProviders);
-  const [activeProviderId, setActiveProviderId] = useState<ProviderId | null>(null);
+
+  const [filters, setFilters] = useState<RemoteFilterState>(emptyFilters);
+  const [query, setQuery] = useState("");
 
   useEffect(() => {
     if (providers.length === 0 && !providersLoading) {
@@ -35,19 +100,53 @@ export function RemoteTab() {
     }
   }, [providers.length, providersLoading, loadProviders]);
 
-  // Default the tab selection to the first provider once the list loads.
-  useEffect(() => {
-    if (activeProviderId === null && providers.length > 0) {
-      setActiveProviderId(providers[0].providerId);
-    }
-  }, [activeProviderId, providers]);
+  const visibleProviders = useMemo<RemoteProvider[]>(() => {
+    return providers.filter((p) => {
+      if (filters.providers.size > 0 && !filters.providers.has(p.providerId)) return false;
+      if (filters.keyStatus.size > 0 && !filters.keyStatus.has(keyStatusForProvider(p))) return false;
+      return true;
+    });
+  }, [providers, filters.providers, filters.keyStatus]);
 
-  const activeProvider = useMemo<RemoteProvider | null>(
+  // Union of capability tags present across all loaded catalogs. We can
+  // only count caps for providers whose catalog has been fetched; until
+  // then the Capabilities section may render fewer rows than it will after
+  // browsing the providers. Auto-loading every catalog up-front would
+  // burn API quota — accept the incremental discovery instead.
+  const catalogs = useRemoteModelsStore((s) => s.catalogs);
+  const availableCaps = useMemo<Set<PresetTag>>(() => {
+    const found = new Set<PresetTag>();
+    for (const pid of Object.keys(catalogs)) {
+      const c = catalogs[pid as ProviderId];
+      if (!c) continue;
+      for (const m of c.models) {
+        const caps = capabilitiesFromRemoteModel({
+          modelId: m.modelId,
+          displayLabel: m.displayLabel,
+          description: m.description,
+          supportsVision: m.capabilities.supportsVision,
+          supportsTools: m.capabilities.supportsTools,
+          supportsThinking: m.capabilities.supportsThinking,
+        });
+        for (const t of capsAsTagSet(caps)) found.add(t);
+      }
+    }
+    return found;
+  }, [catalogs]);
+
+  const facetsActive = hasActiveFilters(filters);
+  const queryActive = query.trim().length > 0;
+  const filtersActive = facetsActive || queryActive;
+  const resetFilters = () => {
+    setFilters(emptyFilters());
+    setQuery("");
+  };
+  const appliedChips = useMemo(
     () =>
-      activeProviderId
-        ? providers.find((p) => p.providerId === activeProviderId) ?? null
-        : null,
-    [activeProviderId, providers],
+      filtersActive
+        ? buildRemoteChips(filters, setFilters, providers, query, () => setQuery(""))
+        : [],
+    [filtersActive, filters, providers, query],
   );
 
   if (providersLoading && providers.length === 0) {
@@ -63,50 +162,195 @@ export function RemoteTab() {
 
   return (
     <div className={classes.root}>
-      <Tabs
-        value={activeProviderId ?? providers[0].providerId}
-        onChange={(v) => v && setActiveProviderId(v as ProviderId)}
-        className={classes.providerTabs}
-      >
-        <Tabs.List>
-          {providers.map((p) => (
-            <Tabs.Tab
-              key={p.providerId}
-              value={p.providerId}
-              leftSection={
-                <span
-                  className={`${classes.tabAvatar} ${
-                    p.keySet ? classes.tabAvatarOk : classes.tabAvatarMissing
-                  }`}
-                  title={p.keySet ? "API key set" : "No API key"}
-                >
-                  <ProviderAvatar provider={p} size={16} />
-                </span>
-              }
-            >
-              {p.displayName}
-            </Tabs.Tab>
-          ))}
-        </Tabs.List>
-      </Tabs>
-
-      {activeProvider && (
-        <ProviderSection
-          // Reset internal panel state when the provider changes.
-          key={activeProvider.providerId}
-          provider={activeProvider}
+      <div className={browseClasses.controlBar}>
+        <span />
+        <TextInput
+          size="sm"
+          leftSection={<IconSearch size={14} />}
+          placeholder="Filter by name or id…"
+          value={query}
+          onChange={(e) => setQuery(e.currentTarget.value)}
+          aria-label="Filter catalogs"
+          style={{ width: 320 }}
         />
-      )}
+      </div>
+      <div className={browseClasses.layout}>
+        <Scrollbar variant="thin" className={browseClasses.sidebarScroller}>
+          <FacetSidebar
+            sections={remoteFacetSections(filters, setFilters, providers, availableCaps)}
+          />
+        </Scrollbar>
+        <Scrollbar variant="thin" overflowX="hidden" className={classes.results}>
+          {filtersActive && (
+            <AppliedFiltersBar chips={appliedChips} onClearAll={resetFilters} />
+          )}
+          {visibleProviders.length === 0 ? (
+            <div className={browseClasses.emptyFiltered}>
+              <span>No providers match the current filters — clear some to see more.</span>
+              <Button variant="subtle" size="xs" onClick={resetFilters}>
+                Clear filters
+              </Button>
+            </div>
+          ) : (
+            visibleProviders.map((p) => (
+              <ProviderSection
+                key={p.providerId}
+                provider={p}
+                search={query}
+                capabilityFilter={filters.caps}
+              />
+            ))
+          )}
+        </Scrollbar>
+      </div>
     </div>
   );
 }
 
-interface ProviderSectionProps {
-  provider: RemoteProvider;
+// ---------------------------------------------------------------------------
+// Sidebar + chips
+// ---------------------------------------------------------------------------
+
+function remoteFacetSections(
+  filters: RemoteFilterState,
+  setFilters: (updater: (prev: RemoteFilterState) => RemoteFilterState) => void,
+  providers: RemoteProvider[],
+  availableCaps: Set<PresetTag>,
+): FacetSectionDef<SectionKey>[] {
+  return [
+    {
+      key: "providers",
+      icon: IconBuildingFactory,
+      title: "Provider",
+      hidden: providers.length === 0,
+      render: () =>
+        providers.map((p) => (
+          <FacetRow
+            key={p.providerId}
+            label={p.displayName}
+            checked={filters.providers.has(p.providerId)}
+            onChange={() =>
+              setFilters((prev) => ({
+                ...prev,
+                providers: toggleInSet(prev.providers, p.providerId),
+              }))
+            }
+          />
+        )),
+    },
+    {
+      key: "caps",
+      icon: IconSparkles,
+      title: "Capabilities",
+      hidden: availableCaps.size === 0,
+      render: () =>
+        renderCapabilityRows({
+          selected: filters.caps,
+          available: availableCaps,
+          setSelected: (next) => setFilters((prev) => ({ ...prev, caps: next })),
+        }),
+    },
+    {
+      key: "key",
+      icon: IconKey,
+      title: "Key status",
+      render: () => (
+        <>
+          <FacetRow
+            label="Has API key set"
+            checked={filters.keyStatus.has("set")}
+            onChange={() =>
+              setFilters((prev) => ({
+                ...prev,
+                keyStatus: toggleInSet(prev.keyStatus, "set"),
+              }))
+            }
+          />
+          <FacetRow
+            label="Missing key"
+            checked={filters.keyStatus.has("missing")}
+            onChange={() =>
+              setFilters((prev) => ({
+                ...prev,
+                keyStatus: toggleInSet(prev.keyStatus, "missing"),
+              }))
+            }
+          />
+        </>
+      ),
+    },
+  ];
 }
 
-function ProviderSection({ provider }: ProviderSectionProps) {
+function buildRemoteChips(
+  filters: RemoteFilterState,
+  setFilters: (updater: (prev: RemoteFilterState) => RemoteFilterState) => void,
+  providers: RemoteProvider[],
+  query: string,
+  clearQuery: () => void,
+): AppliedChip[] {
+  const byId = new Map(providers.map((p) => [p.providerId, p.displayName]));
+  const chips: AppliedChip[] = [];
+  if (query.trim().length > 0) {
+    chips.push({ key: "search", label: `Search: ${query}`, icon: IconSearch, onRemove: clearQuery });
+  }
+  for (const pid of filters.providers) {
+    chips.push({
+      key: `p:${pid}`,
+      label: byId.get(pid) ?? pid,
+      icon: IconBuildingFactory,
+      onRemove: () =>
+        setFilters((prev) => ({
+          ...prev,
+          providers: toggleInSet(prev.providers, pid),
+        })),
+    });
+  }
+  for (const chip of capabilityChips(filters.caps, (next) =>
+    setFilters((prev) => ({ ...prev, caps: next })),
+  )) {
+    chips.push(chip);
+  }
+  for (const k of filters.keyStatus) {
+    chips.push({
+      key: `k:${k}`,
+      label: k === "set" ? "Has API key" : "Missing key",
+      icon: k === "set" ? IconKey : IconKeyOff,
+      onRemove: () =>
+        setFilters((prev) => ({
+          ...prev,
+          keyStatus: toggleInSet(prev.keyStatus, k),
+        })),
+    });
+  }
+  return chips;
+}
+
+// ---------------------------------------------------------------------------
+// Provider section (header + catalog + key modal)
+// ---------------------------------------------------------------------------
+
+interface ProviderSectionProps {
+  provider: RemoteProvider;
+  search: string;
+  capabilityFilter: Set<PresetTag>;
+}
+
+function ProviderSection({ provider, search, capabilityFilter }: ProviderSectionProps) {
   const setApiKey = useRemoteModelsStore((s) => s.setApiKey);
+  const loadCatalog = useRemoteModelsStore((s) => s.loadCatalog);
+  const refreshing = useRemoteModelsStore(
+    (s) => s.refreshingByProvider[provider.providerId] === true,
+  );
+  const catalog = useRemoteModelsStore(
+    (s) => s.catalogs[provider.providerId],
+  );
+  const fetchedAtLabel = catalog
+    ? `Updated ${formatRelativeTime(catalog.fetchedAt)}`
+    : "Never fetched";
+  const handleRefresh = (): void => {
+    void loadCatalog(provider.providerId, { refresh: true });
+  };
   const [keyInput, setKeyInput] = useState("");
   const [keyModalOpen, setKeyModalOpen] = useState(false);
   const [keyBusy, setKeyBusy] = useState(false);
@@ -181,19 +425,55 @@ function ProviderSection({ provider }: ProviderSectionProps) {
   return (
     <section className={classes.section}>
       <header className={classes.sectionHeader}>
-        <ProviderAvatar provider={provider} size={28} />
-        <h2 className={classes.sectionTitle}>{provider.displayName}</h2>
-        <Tooltip label={keyTooltip}>
-          <ActionIcon
-            variant="subtle"
-            size="sm"
-            color={provider.keySet ? "green" : "yellow"}
-            onClick={openKeyModal}
-            aria-label={keyTooltip}
+        <ProviderAvatar provider={provider} size={32} />
+        <div className={classes.sectionIdentity}>
+          <h2 className={classes.sectionTitle}>{provider.displayName}</h2>
+          <span className={classes.sectionSubtitle} title={fetchedAtLabel}>
+            {fetchedAtLabel}
+          </span>
+        </div>
+        <div className={classes.sectionActions}>
+          <Tooltip label={keyTooltip}>
+            <ActionIcon
+              variant="subtle"
+              size="sm"
+              color={provider.keySet ? "green" : "yellow"}
+              onClick={openKeyModal}
+              aria-label={keyTooltip}
+            >
+              {provider.keySet ? <IconKey size={14} /> : <IconKeyOff size={14} />}
+            </ActionIcon>
+          </Tooltip>
+          <Tooltip
+            label={refreshing ? "Refreshing…" : `Refresh ${provider.displayName} catalog`}
           >
-            {provider.keySet ? <IconKey size={14} /> : <IconKeyOff size={14} />}
-          </ActionIcon>
-        </Tooltip>
+            <ActionIcon
+              variant="subtle"
+              size="sm"
+              onClick={handleRefresh}
+              loading={refreshing}
+              disabled={refreshing}
+              aria-label={`Refresh ${provider.displayName} catalog`}
+            >
+              <IconRefresh size={14} />
+            </ActionIcon>
+          </Tooltip>
+          {provider.docsUrl && (
+            <Tooltip label={`Open ${provider.displayName} docs`}>
+              <ActionIcon
+                variant="subtle"
+                size="sm"
+                component="a"
+                href={provider.docsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`Open ${provider.displayName} docs`}
+              >
+                <IconExternalLink size={14} />
+              </ActionIcon>
+            </Tooltip>
+          )}
+        </div>
       </header>
 
       <Modal
@@ -301,7 +581,11 @@ function ProviderSection({ provider }: ProviderSectionProps) {
         </Modal.Footer>
       </Modal>
 
-      <RemoteCatalogPanel provider={provider} />
+      <RemoteCatalogPanel
+        provider={provider}
+        search={search}
+        capabilityFilter={capabilityFilter}
+      />
     </section>
   );
 }

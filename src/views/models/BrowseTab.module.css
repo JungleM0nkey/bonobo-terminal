@@ -11,21 +11,24 @@
   border-right: 1px solid var(--bonobo-color-border);
 }
 
-.sidebar {
-  padding: var(--space-2) var(--space-3);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-
-.results {
+/* Card-list scroller: symmetric, generous horizontal inset that gives the
+ * trailing card content (download / like counts) visible breathing room
+ * regardless of how the host paints its scrollbar. `scrollbar-gutter`
+ * reserves a stable lane on browsers that honor it (Chrome 94+, Safari
+ * 18.2+, Firefox 97+); the explicit 20px right padding then sits BETWEEN
+ * the cards' inner content and the scrollbar lane so cards never sit
+ * under the scrollbar even when the host renders an overlay-style or
+ * narrow scrollbar that `scrollbar-gutter` doesn't visibly compensate.
+ *
+ * `.results` is the Browse-specific name; `.cardList` is the alias for
+ * tabs without a legacy class. Same rule.
+ */
+.results,
+.cardList {
   flex: 1;
   min-width: 0;
-  /* Extra right padding keeps the 8px thin scrollbar from sitting flush
-     against the trailing card content (download/like counts). Browsers
-     that render overlay-style scrollbars (Linux GTK, some Chromium
-     configs) ignore `scrollbar-gutter`, so we use explicit padding. */
-  padding: var(--space-2) calc(var(--space-3) + 12px) var(--space-2) var(--space-3);
+  padding: var(--space-2) calc(var(--space-3) + 12px);
+  scrollbar-gutter: stable;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -38,63 +41,6 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-}
-
-.facetGroup {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  border: none;
-}
-
-.facetLegend {
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: color-mix(in srgb, var(--bonobo-color-text) 60%, transparent);
-  padding: 0;
-}
-
-.facetRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  font-size: 12px;
-}
-
-.facetLabel {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
-  user-select: none;
-  color: var(--bonobo-color-text);
-}
-
-.facetLabel.disabled {
-  cursor: default;
-  color: color-mix(in srgb, var(--bonobo-color-text) 40%, transparent);
-}
-
-.clearLink {
-  align-self: flex-start;
-  background: none;
-  border: none;
-  padding: 0;
-  font-size: 11px;
-  color: var(--bonobo-color-primary, var(--bonobo-color-text));
-  text-decoration: underline;
-  cursor: pointer;
-}
-
-.clearLink:hover {
-  opacity: 0.8;
 }
 
 .emptyFiltered {

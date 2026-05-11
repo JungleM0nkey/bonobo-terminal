@@ -1,29 +1,60 @@
 import { useMemo, useState } from "react";
 import {
-  Button, Scrollbar, SquareToggle, Stack, Text, TextInput,
+  Button, Scrollbar, Stack, Text, TextInput,
 } from "@bonobo/ui";
-import { IconSearch } from "@tabler/icons-react";
+import {
+  IconAdjustments,
+  IconCpu,
+  IconListCheck,
+  IconRulerMeasure,
+  IconSearch,
+  IconSparkles,
+  IconStack2,
+} from "@tabler/icons-react";
+import {
+  FacetRow,
+  FacetSidebar,
+  type FacetSectionDef,
+} from "./components/FacetSidebar.js";
+import {
+  AppliedFiltersBar,
+  type AppliedChip,
+} from "./components/AppliedFiltersBar.js";
+import {
+  ARCHITECTURES,
+  KNOWN_QUANTS,
+  SIZE_LABELS,
+  architecturesFromHaystack,
+  bucketQuant,
+  quantFromFilename,
+  sizeBucketForBytes,
+  toggleInSet,
+  type Architecture,
+  type QuantBucket,
+  type SizeBucket,
+} from "./components/modelFilters.js";
+import {
+  capabilityChips,
+  renderCapabilityRows,
+} from "./components/capabilityFilter.js";
+import { capsAsTagSet } from "./components/capabilityBadge.js";
 import { useModelsStore } from "../../stores/modelsStore.js";
-import { useVram } from "../../hooks/useVram.js";
+import { useVram } from "../../hooks/models/useVram.js";
 import { ModelResultCard } from "./components/ModelResultCard.js";
 import { SavePathStrip } from "./components/SavePathStrip.js";
 import { SortChips, type SortValue } from "./components/SortChips.js";
 import { useModelSearch } from "./hooks/useModelSearch.js";
 import { PanelLoading } from "../../components/shared/PanelLoading.js";
-import type { HFSearchResult } from "@bonobo/shared-schemas";
-import { hasMmproj, hasToolCallingHint } from "./components/modelCapabilities.js";
+import {
+  capabilitiesFromHFResult,
+  type HFSearchResult,
+  type PresetTag,
+} from "@bonobo/shared-schemas";
 import classes from "./BrowseTab.module.css";
 
 // ---------------------------------------------------------------------------
 // Facet extraction helpers (derived client-side from searchResults)
 // ---------------------------------------------------------------------------
-
-const KNOWN_QUANTS = ["Q4_K_M", "Q5_K_M", "Q6_K", "Q8_0", "IQ4_XS"] as const;
-type KnownQuant = (typeof KNOWN_QUANTS)[number];
-type QuantBucket = KnownQuant | "Other";
-
-const ARCHITECTURES = ["llama", "qwen2/3", "gemma3", "mistral"] as const;
-type Architecture = (typeof ARCHITECTURES)[number];
 
 // HF pipeline-task tags surfaced on GGUF repos. Mirrors the task filter on
 // huggingface.co/models. Only tasks that actually appear in the current
@@ -50,15 +81,12 @@ const KNOWN_TASKS: { id: string; label: string }[] = [
 ];
 const KNOWN_TASK_IDS = new Set(KNOWN_TASKS.map((t) => t.id));
 
-type SizeBucket = "small" | "medium" | "large"; // <5GB, 5-15GB, >15GB
-
 interface FilterState {
   quants: Set<QuantBucket>;
   sizes: Set<SizeBucket>;
   archs: Set<Architecture>;
   tasks: Set<string>;
-  vision: boolean;
-  toolCalling: boolean;
+  caps: Set<PresetTag>;
   hideGated: boolean;
 }
 
@@ -67,8 +95,7 @@ const emptyFilters = (): FilterState => ({
   sizes: new Set(),
   archs: new Set(),
   tasks: new Set(),
-  vision: false,
-  toolCalling: false,
+  caps: new Set(),
   hideGated: false,
 });
 
@@ -78,8 +105,7 @@ function hasActiveFilters(f: FilterState): boolean {
     || f.sizes.size > 0
     || f.archs.size > 0
     || f.tasks.size > 0
-    || f.vision
-    || f.toolCalling
+    || f.caps.size > 0
     || f.hideGated
   );
 }
@@ -92,39 +118,10 @@ function tasksFor(result: HFSearchResult): Set<string> {
   return out;
 }
 
-function quantFromFilename(filename: string): string | null {
-  const m = filename.match(
-    /(?:^|[.\-_])(IQ\d(?:_[A-Z0-9]+)*|Q\d(?:_[A-Z0-9]+)*|MXFP\d)(?=\.gguf$|[.\-_])/i,
-  );
-  return m ? m[1].toUpperCase() : null;
-}
-
-function bucketQuant(raw: string | null): QuantBucket {
-  if (!raw) return "Other";
-  const up = raw.toUpperCase();
-  for (const k of KNOWN_QUANTS) {
-    if (up === k) return k;
-  }
-  return "Other";
-}
-
-function sizeBucketForBytes(bytes: number): SizeBucket {
-  const gb = bytes / 1_000_000_000;
-  if (gb < 5) return "small";
-  if (gb <= 15) return "medium";
-  return "large";
-}
-
 /** Architecture derivation. Only tags + repo id are available on search
  *  results; GGUF-level `architecture` is only exposed post-inspect. */
 function architecturesFor(result: HFSearchResult): Set<Architecture> {
-  const archs = new Set<Architecture>();
-  const haystack = `${result.id.toLowerCase()} ${result.tags.join(" ").toLowerCase()}`;
-  if (/\bllama\b|\bllama[-_ ]?[234]\b/.test(haystack)) archs.add("llama");
-  if (/\bqwen2\b|\bqwen3\b|\bqwen[-_.]?[23]/.test(haystack)) archs.add("qwen2/3");
-  if (/\bgemma[-_]?3\b|\bgemma3\b/.test(haystack)) archs.add("gemma3");
-  if (/\bmistral\b/.test(haystack)) archs.add("mistral");
-  return archs;
+  return architecturesFromHaystack(`${result.id} ${result.tags.join(" ")}`);
 }
 
 // ---------------------------------------------------------------------------
@@ -187,9 +184,13 @@ function applyFilters(
       if (!hit) return false;
     }
 
-    // CAPABILITIES
-    if (filters.vision && !hasMmproj(r)) return false;
-    if (filters.toolCalling && !hasToolCallingHint(r)) return false;
+    // CAPABILITIES — AND semantics (all selected caps must be present).
+    if (filters.caps.size > 0) {
+      const present = capsAsTagSet(capabilitiesFromHFResult(r));
+      for (const t of filters.caps) {
+        if (!present.has(t)) return false;
+      }
+    }
 
     return true;
   });
@@ -219,104 +220,62 @@ function availableTaskIds(results: HFSearchResult[]): Set<string> {
   return found;
 }
 
+/** Capability tags that at least one row in `results` exposes. Used to
+ *  auto-hide checkboxes for caps no current row supports (mirrors the
+ *  Quantization / Tasks / Architecture facets). */
+function availableCapTags(results: HFSearchResult[]): Set<PresetTag> {
+  const found = new Set<PresetTag>();
+  for (const r of results) {
+    for (const t of capsAsTagSet(capabilitiesFromHFResult(r))) found.add(t);
+  }
+  return found;
+}
+
 // ---------------------------------------------------------------------------
-// Sidebar
+// Sidebar (consumes shared <FacetSidebar>)
 // ---------------------------------------------------------------------------
 
-interface FacetSidebarProps {
-  filters: FilterState;
-  setFilters: (updater: (prev: FilterState) => FilterState) => void;
-  availableQuants: Set<QuantBucket>;
-  availableTasks: Set<string>;
-  onClear: () => void;
-}
+type SectionKey = "quant" | "size" | "arch" | "tasks" | "caps" | "other";
 
-const SIZE_LABELS: Record<SizeBucket, string> = {
-  small: "< 5 GB",
-  medium: "5–15 GB",
-  large: "> 15 GB",
-};
-
-function toggleInSet<T>(set: Set<T>, value: T): Set<T> {
-  const next = new Set(set);
-  if (next.has(value)) next.delete(value);
-  else next.add(value);
-  return next;
-}
-
-function FacetRow({
-  label,
-  checked,
-  onChange,
-  disabled = false,
-}: {
-  label: string;
-  checked: boolean;
-  onChange: () => void;
-  disabled?: boolean;
-}) {
-  const handleLabelClick = () => {
-    if (!disabled) onChange();
-  };
-  return (
-    <div className={classes.facetRow}>
-      <span
-        role="presentation"
-        onClick={handleLabelClick}
-        className={`${classes.facetLabel}${disabled ? ` ${classes.disabled}` : ""}`}
-      >
-        {label}
-      </span>
-      <SquareToggle
-        checked={checked}
-        onChange={onChange}
-        disabled={disabled}
-        size="xs"
-        aria-label={label}
-      />
-    </div>
-  );
-}
-
-function FacetSidebar({
-  filters,
-  setFilters,
-  availableQuants,
-  availableTasks,
-  onClear,
-}: FacetSidebarProps) {
-  const active = hasActiveFilters(filters);
+/** Build the Browse-specific facet section definitions for `<FacetSidebar>`.
+ *  Section content lives here so the shared component stays generic; only
+ *  the rendering machinery (collapse animation, scroll anchoring, legend
+ *  styling) is shared. */
+function browseFacetSections(
+  filters: FilterState,
+  setFilters: (updater: (prev: FilterState) => FilterState) => void,
+  availableQuants: Set<QuantBucket>,
+  availableTasks: Set<string>,
+  availableCaps: Set<PresetTag>,
+): FacetSectionDef<SectionKey>[] {
   const allQuantOptions: QuantBucket[] = [...KNOWN_QUANTS, "Other"];
   const quantOptions = allQuantOptions.filter((q) => availableQuants.has(q));
   const taskOptions = KNOWN_TASKS.filter((t) => availableTasks.has(t.id));
 
-  return (
-    <div className={classes.sidebar}>
-      {active && (
-        <button type="button" className={classes.clearLink} onClick={onClear}>
-          Clear filters
-        </button>
-      )}
-
-      {quantOptions.length > 0 && (
-        <fieldset className={classes.facetGroup}>
-          <legend className={classes.facetLegend}>Quantization</legend>
-          {quantOptions.map((q) => (
-            <FacetRow
-              key={q}
-              label={q}
-              checked={filters.quants.has(q)}
-              onChange={() =>
-                setFilters((prev) => ({ ...prev, quants: toggleInSet(prev.quants, q) }))
-              }
-            />
-          ))}
-        </fieldset>
-      )}
-
-      <fieldset className={classes.facetGroup}>
-        <legend className={classes.facetLegend}>Size</legend>
-        {(Object.keys(SIZE_LABELS) as SizeBucket[]).map((s) => (
+  return [
+    {
+      key: "quant",
+      icon: IconStack2,
+      title: "Quantization",
+      hidden: quantOptions.length === 0,
+      render: () =>
+        quantOptions.map((q) => (
+          <FacetRow
+            key={q}
+            label={q}
+            checked={filters.quants.has(q)}
+            onChange={() =>
+              setFilters((prev) => ({ ...prev, quants: toggleInSet(prev.quants, q) }))
+            }
+          />
+        )),
+    },
+    {
+      key: "size",
+      icon: IconRulerMeasure,
+      title: "Size",
+      render: () =>
+        (Object.keys(SIZE_LABELS) as SizeBucket[]).map((s) => (
           <FacetRow
             key={s}
             label={SIZE_LABELS[s]}
@@ -325,12 +284,14 @@ function FacetSidebar({
               setFilters((prev) => ({ ...prev, sizes: toggleInSet(prev.sizes, s) }))
             }
           />
-        ))}
-      </fieldset>
-
-      <fieldset className={classes.facetGroup}>
-        <legend className={classes.facetLegend}>Architecture</legend>
-        {ARCHITECTURES.map((a) => (
+        )),
+    },
+    {
+      key: "arch",
+      icon: IconCpu,
+      title: "Architecture",
+      render: () =>
+        ARCHITECTURES.map((a) => (
           <FacetRow
             key={a}
             label={a}
@@ -339,45 +300,42 @@ function FacetSidebar({
               setFilters((prev) => ({ ...prev, archs: toggleInSet(prev.archs, a) }))
             }
           />
-        ))}
-      </fieldset>
-
-      {taskOptions.length > 0 && (
-        <fieldset className={classes.facetGroup}>
-          <legend className={classes.facetLegend}>Tasks</legend>
-          {taskOptions.map((t) => (
-            <FacetRow
-              key={t.id}
-              label={t.label}
-              checked={filters.tasks.has(t.id)}
-              onChange={() =>
-                setFilters((prev) => ({ ...prev, tasks: toggleInSet(prev.tasks, t.id) }))
-              }
-            />
-          ))}
-        </fieldset>
-      )}
-
-      <fieldset className={classes.facetGroup}>
-        <legend className={classes.facetLegend}>Capabilities</legend>
-        <FacetRow
-          label="Vision (mmproj)"
-          checked={filters.vision}
-          onChange={() =>
-            setFilters((prev) => ({ ...prev, vision: !prev.vision }))
-          }
-        />
-        <FacetRow
-          label="Tool calling"
-          checked={filters.toolCalling}
-          onChange={() =>
-            setFilters((prev) => ({ ...prev, toolCalling: !prev.toolCalling }))
-          }
-        />
-      </fieldset>
-
-      <fieldset className={classes.facetGroup}>
-        <legend className={classes.facetLegend}>Other</legend>
+        )),
+    },
+    {
+      key: "tasks",
+      icon: IconListCheck,
+      title: "Tasks",
+      hidden: taskOptions.length === 0,
+      render: () =>
+        taskOptions.map((t) => (
+          <FacetRow
+            key={t.id}
+            label={t.label}
+            checked={filters.tasks.has(t.id)}
+            onChange={() =>
+              setFilters((prev) => ({ ...prev, tasks: toggleInSet(prev.tasks, t.id) }))
+            }
+          />
+        )),
+    },
+    {
+      key: "caps",
+      icon: IconSparkles,
+      title: "Capabilities",
+      hidden: availableCaps.size === 0,
+      render: () =>
+        renderCapabilityRows({
+          selected: filters.caps,
+          available: availableCaps,
+          setSelected: (next) => setFilters((prev) => ({ ...prev, caps: next })),
+        }),
+    },
+    {
+      key: "other",
+      icon: IconAdjustments,
+      title: "Other",
+      render: () => (
         <FacetRow
           label="Hide gated"
           checked={filters.hideGated}
@@ -385,9 +343,91 @@ function FacetSidebar({
             setFilters((prev) => ({ ...prev, hideGated: !prev.hideGated }))
           }
         />
-      </fieldset>
-    </div>
-  );
+      ),
+    },
+  ];
+}
+
+// ---------------------------------------------------------------------------
+// Applied-filters bar (chips builder — bar component is shared)
+// ---------------------------------------------------------------------------
+
+const KNOWN_TASK_LABEL = new Map(KNOWN_TASKS.map((t) => [t.id, t.label]));
+
+const ARCH_ICON = IconCpu;
+const SIZE_ICON = IconRulerMeasure;
+const QUANT_ICON = IconStack2;
+const TASK_ICON = IconListCheck;
+const OTHER_ICON = IconAdjustments;
+
+/** Translates the current `FilterState` (+ the active search term) into
+ *  chips, each carrying its own removal callback. The search chip is always
+ *  first so it stays anchored when facets toggle. */
+function buildAppliedChips(
+  filters: FilterState,
+  setFilters: (updater: (prev: FilterState) => FilterState) => void,
+  searchQuery: string,
+  clearSearch: () => void,
+): AppliedChip[] {
+  const chips: AppliedChip[] = [];
+  if (searchQuery.trim().length > 0) {
+    chips.push({
+      key: "search",
+      label: `Search: ${searchQuery}`,
+      icon: IconSearch,
+      onRemove: clearSearch,
+    });
+  }
+  for (const q of filters.quants) {
+    chips.push({
+      key: `q:${q}`,
+      label: q,
+      icon: QUANT_ICON,
+      onRemove: () =>
+        setFilters((prev) => ({ ...prev, quants: toggleInSet(prev.quants, q) })),
+    });
+  }
+  for (const s of filters.sizes) {
+    chips.push({
+      key: `s:${s}`,
+      label: SIZE_LABELS[s],
+      icon: SIZE_ICON,
+      onRemove: () =>
+        setFilters((prev) => ({ ...prev, sizes: toggleInSet(prev.sizes, s) })),
+    });
+  }
+  for (const a of filters.archs) {
+    chips.push({
+      key: `a:${a}`,
+      label: a,
+      icon: ARCH_ICON,
+      onRemove: () =>
+        setFilters((prev) => ({ ...prev, archs: toggleInSet(prev.archs, a) })),
+    });
+  }
+  for (const t of filters.tasks) {
+    chips.push({
+      key: `t:${t}`,
+      label: KNOWN_TASK_LABEL.get(t) ?? t,
+      icon: TASK_ICON,
+      onRemove: () =>
+        setFilters((prev) => ({ ...prev, tasks: toggleInSet(prev.tasks, t) })),
+    });
+  }
+  for (const chip of capabilityChips(filters.caps, (next) =>
+    setFilters((prev) => ({ ...prev, caps: next })),
+  )) {
+    chips.push(chip);
+  }
+  if (filters.hideGated) {
+    chips.push({
+      key: "o:hideGated",
+      label: "Hide gated",
+      icon: OTHER_ICON,
+      onRemove: () => setFilters((prev) => ({ ...prev, hideGated: false })),
+    });
+  }
+  return chips;
 }
 
 // ---------------------------------------------------------------------------
@@ -413,13 +453,26 @@ export function BrowseTab() {
 
   const availableQuants = useMemo(() => availableQuantBuckets(results), [results]);
   const availableTasks = useMemo(() => availableTaskIds(results), [results]);
+  const availableCaps = useMemo(() => availableCapTags(results), [results]);
   const filteredResults = useMemo(
     () => applyFilters(results, filters),
     [results, filters],
   );
 
-  const filtersActive = hasActiveFilters(filters);
-  const resetFilters = () => setFilters(emptyFilters());
+  const facetsActive = hasActiveFilters(filters);
+  const queryActive = query.trim().length > 0;
+  const filtersActive = facetsActive || queryActive;
+  const resetFilters = () => {
+    setFilters(emptyFilters());
+    setQuery("");
+  };
+  const appliedChips = useMemo(
+    () =>
+      filtersActive
+        ? buildAppliedChips(filters, setFilters, query, () => setQuery(""))
+        : [],
+    [filters, filtersActive, query, setQuery],
+  );
 
   return (
     <Stack gap={0} style={{ flex: 1, minHeight: 0 }}>
@@ -438,14 +491,19 @@ export function BrowseTab() {
       <div className={classes.layout}>
         <Scrollbar variant="thin" className={classes.sidebarScroller}>
           <FacetSidebar
-            filters={filters}
-            setFilters={setFilters}
-            availableQuants={availableQuants}
-            availableTasks={availableTasks}
-            onClear={resetFilters}
+            sections={browseFacetSections(
+              filters,
+              setFilters,
+              availableQuants,
+              availableTasks,
+              availableCaps,
+            )}
           />
         </Scrollbar>
         <Scrollbar variant="thin" overflowX="hidden" className={classes.results}>
+          {filtersActive && (
+            <AppliedFiltersBar chips={appliedChips} onClearAll={resetFilters} />
+          )}
           {loading && <PanelLoading variant="list" rows={6} rowHeight={64} />}
           {!loading && results.length === 0 && <Text c="dimmed">No results.</Text>}
           {!loading && results.length > 0 && filteredResults.length === 0 && (
@@ -457,13 +515,14 @@ export function BrowseTab() {
             </div>
           )}
           <Stack gap="xs">
-            {filteredResults.map((r) => (
+            {filteredResults.map((r, i) => (
               <ModelResultCard
                 key={r.id}
                 result={r}
                 installed={installed}
                 updates={updates}
                 freeVramMB={freeVramMB}
+                index={i}
               />
             ))}
           </Stack>

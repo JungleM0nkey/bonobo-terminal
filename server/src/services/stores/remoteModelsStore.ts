@@ -56,6 +56,7 @@ interface ProviderRow {
   display_name: string;
   base_url: string;
   catalog_url: string | null;
+  docs_url: string | null;
   api_key_env: string;
   strategy: string;
   last_fetched_at: number | null;
@@ -71,6 +72,7 @@ function rowToProvider(r: ProviderRow): StoredProvider {
     displayName: r.display_name,
     baseUrl: r.base_url,
     catalogUrl: r.catalog_url,
+    docsUrl: r.docs_url,
     apiKeyEnv: r.api_key_env,
     strategy: r.strategy as CatalogStrategy,
     lastFetchedAt: r.last_fetched_at,
@@ -82,18 +84,53 @@ export function upsertProvider(p: RemoteProvider): void {
   // `keySet` is *not* persisted — derived from process.env at read time.
   getModelPortalDb().run(
     `INSERT OR REPLACE INTO remote_providers
-       (provider_id, display_name, base_url, catalog_url, api_key_env,
-        strategy, last_fetched_at, last_fetch_error)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+       (provider_id, display_name, base_url, catalog_url, docs_url,
+        api_key_env, strategy, last_fetched_at, last_fetch_error)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       p.providerId,
       p.displayName,
       p.baseUrl,
       p.catalogUrl,
+      p.docsUrl,
       p.apiKeyEnv,
       p.strategy,
       p.lastFetchedAt,
       p.lastFetchError,
+    ],
+  );
+}
+
+/**
+ * Reconcile static provider columns (display_name, base_url, catalog_url,
+ * docs_url, api_key_env, strategy) from the canonical registry without
+ * disturbing runtime state (`last_fetched_at`, `last_fetch_error`). Used
+ * by `ensureProvidersSeeded` so registry edits propagate to existing
+ * rows on the next boot.
+ */
+export function upsertProviderStatic(
+  p: Omit<RemoteProvider, "keySet" | "lastFetchedAt" | "lastFetchError">,
+): void {
+  getModelPortalDb().run(
+    `INSERT INTO remote_providers
+       (provider_id, display_name, base_url, catalog_url, docs_url,
+        api_key_env, strategy, last_fetched_at, last_fetch_error)
+     VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL)
+     ON CONFLICT (provider_id) DO UPDATE SET
+       display_name = excluded.display_name,
+       base_url     = excluded.base_url,
+       catalog_url  = excluded.catalog_url,
+       docs_url     = excluded.docs_url,
+       api_key_env  = excluded.api_key_env,
+       strategy     = excluded.strategy`,
+    [
+      p.providerId,
+      p.displayName,
+      p.baseUrl,
+      p.catalogUrl,
+      p.docsUrl,
+      p.apiKeyEnv,
+      p.strategy,
     ],
   );
 }

@@ -17,6 +17,11 @@
 .scrollArea {
   flex: 1;
   min-height: 0;
+  /* Symmetric, generous horizontal inset — keeps cards clear of the
+   * scrollbar lane on all host configurations. See BrowseTab.module.css
+   * for rationale. */
+  padding: var(--space-2) calc(var(--space-3) + 12px);
+  scrollbar-gutter: stable;
 }
 
 .installedEmpty {

@@ -149,6 +149,39 @@ export function capabilitiesFromPreset(preset: PresetCapabilityInputs): ModelCap
   };
 }
 
+/** Subset of a `RemoteModel` we read from. Declared structurally so this
+ *  file doesn't depend on the remote-models schema (avoids a cycle). */
+export interface RemoteCapabilityInputs {
+  modelId: string;
+  displayLabel: string;
+  description: string | null;
+  supportsVision: boolean;
+  supportsTools: boolean;
+  supportsThinking: boolean;
+}
+
+/** Derive capabilities from a remote-provider model row. The provider
+ *  surfaces vision/tools/thinking directly; the remaining tags
+ *  (coding/agentic/uncensored/moe/reasoning) come from keyword scans of
+ *  the model id, display label, and description. */
+export function capabilitiesFromRemoteModel(
+  m: RemoteCapabilityInputs,
+): ModelCapabilities {
+  const haystack = buildHaystack(m.modelId, [], `${m.displayLabel} ${m.description ?? ""}`);
+  return {
+    thinking:
+      m.supportsThinking
+      || /\b(thinking|reasoner|cot|chain[-_ ]?of[-_ ]?thought|r1|qwq)\b/.test(haystack),
+    coding: /\b(coder|coding|programmer|swe)\b/.test(haystack),
+    reasoning: /\breasoning\b/.test(haystack),
+    toolUse: m.supportsTools,
+    agentic: /\b(agent|agentic)\b/.test(haystack),
+    uncensored: /\b(uncensored|abliterated|dolphin|nsfw)\b/.test(haystack),
+    moe: /\bmoe\b|mixture[-_ ]?of[-_ ]?experts/.test(haystack),
+    vision: m.supportsVision,
+  };
+}
+
 /** Derive capabilities pre-preset, when the backend has just downloaded /
  *  scanned a GGUF. Combines mmproj sibling presence with optional HF tag
  *  hints (when the caller has them — e.g. the download path keeps the

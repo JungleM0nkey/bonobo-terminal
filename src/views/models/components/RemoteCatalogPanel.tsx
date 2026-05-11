@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
+import { Alert, Button, Scrollbar } from "@bonobo/ui";
+import { IconRefresh } from "@tabler/icons-react";
 import {
-  Alert,
-  Button,
-  Scrollbar,
-  TextInput,
-  formatRelativeTime,
-} from "@bonobo/ui";
-import { IconRefresh, IconSearch } from "@tabler/icons-react";
-import type { RemoteModel, RemoteProvider } from "@bonobo/shared-schemas";
+  capabilitiesFromRemoteModel,
+  capabilitiesToTags,
+  type PresetTag,
+  type RemoteModel,
+  type RemoteProvider,
+} from "@bonobo/shared-schemas";
 import { useRemoteModelsStore } from "../../../stores/remoteModelsStore.js";
 import { RemoteCatalogRow } from "./RemoteCatalogRow.js";
 import { PanelLoading } from "../../../components/shared/PanelLoading.js";
@@ -15,18 +15,28 @@ import classes from "./RemoteCatalogPanel.module.css";
 
 interface RemoteCatalogPanelProps {
   provider: RemoteProvider;
+  /** Global search string. Pushed down from `RemoteTab` so a single input
+   *  filters every visible provider's catalog at once. Empty string =
+   *  no search filter. */
+  search?: string;
+  /** Capability tags layered on top of `search`. A model passes only when
+   *  every selected tag is among the ones derived from its capabilities +
+   *  description. Empty / absent set applies no extra filtering. */
+  capabilityFilter?: Set<PresetTag>;
 }
 
 /**
- * Container-agnostic catalog browser for a single remote provider. Shows a
- * unified flat list of every model the provider exposes, with enabled
- * models hoisted to the top. Per-row deprecation handling lives inside
- * `<RemoteCatalogRow>` (chip + inline "Use replacement" button).
- *
- * Keying the parent on `provider.providerId` is recommended so the search
- * box and per-provider state reset cleanly when the user switches.
+ * Catalog body for a single remote provider — list, alerts, and empty
+ * state. The provider header (avatar / name / fetched-at / refresh / key /
+ * docs actions) and the search input both live in the parent
+ * `<ProviderSection>` and `<RemoteTab>` respectively; this component only
+ * renders the rows.
  */
-export function RemoteCatalogPanel({ provider }: RemoteCatalogPanelProps) {
+export function RemoteCatalogPanel({
+  provider,
+  search,
+  capabilityFilter,
+}: RemoteCatalogPanelProps) {
   const catalog = useRemoteModelsStore(
     (s) => s.catalogs[provider.providerId],
   );
@@ -40,7 +50,6 @@ export function RemoteCatalogPanel({ provider }: RemoteCatalogPanelProps) {
   const enableModel = useRemoteModelsStore((s) => s.enableModel);
   const disableModel = useRemoteModelsStore((s) => s.disableModel);
 
-  const [search, setSearch] = useState("");
   const [busyModelId, setBusyModelId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -75,21 +84,40 @@ export function RemoteCatalogPanel({ provider }: RemoteCatalogPanelProps) {
   // both the visible list and the in-place ordering (no group disappears).
   const sortedModels = useMemo<RemoteModel[]>(() => {
     const all = catalog?.models ?? [];
-    const q = search.trim().toLowerCase();
-    const filtered = q
-      ? all.filter(
-          (m) =>
-            m.displayLabel.toLowerCase().includes(q) ||
-            m.modelId.toLowerCase().includes(q),
-        )
-      : all;
+    const q = (search ?? "").trim().toLowerCase();
+    const filtered = all.filter((m) => {
+      if (q) {
+        const hit =
+          m.displayLabel.toLowerCase().includes(q) ||
+          m.modelId.toLowerCase().includes(q);
+        if (!hit) return false;
+      }
+      if (capabilityFilter && capabilityFilter.size > 0) {
+        const present = new Set(
+          capabilitiesToTags(
+            capabilitiesFromRemoteModel({
+              modelId: m.modelId,
+              displayLabel: m.displayLabel,
+              description: m.description,
+              supportsVision: m.capabilities.supportsVision,
+              supportsTools: m.capabilities.supportsTools,
+              supportsThinking: m.capabilities.supportsThinking,
+            }),
+          ),
+        );
+        for (const t of capabilityFilter) {
+          if (!present.has(t)) return false;
+        }
+      }
+      return true;
+    });
     return [...filtered].sort((a, b) => {
       const aRank = !a.enabled ? 2 : a.deprecated ? 1 : 0;
       const bRank = !b.enabled ? 2 : b.deprecated ? 1 : 0;
       if (aRank !== bRank) return aRank - bRank;
       return a.displayLabel.localeCompare(b.displayLabel);
     });
-  }, [catalog?.models, search]);
+  }, [catalog?.models, search, capabilityFilter]);
 
   // Build a fast-lookup map for resolving `replacedBy` references inside
   // the row component without each row re-scanning the full list.
@@ -99,10 +127,6 @@ export function RemoteCatalogPanel({ provider }: RemoteCatalogPanelProps) {
     return map;
   }, [catalog?.models]);
 
-  const fetchedLabel = catalog
-    ? `Updated ${formatRelativeTime(catalog.fetchedAt)}`
-    : "Never fetched";
-
   const isEmpty =
     !refreshing &&
     !error &&
@@ -111,32 +135,6 @@ export function RemoteCatalogPanel({ provider }: RemoteCatalogPanelProps) {
 
   return (
     <div className={classes.body}>
-      <div className={classes.header}>
-        <TextInput
-          variant="terminal"
-          size="sm"
-          value={search}
-          onChange={(e) => setSearch(e.currentTarget.value)}
-          placeholder="Filter by name or id…"
-          leftSection={<IconSearch size={14} />}
-          aria-label="Filter catalog"
-          className={classes.search}
-        />
-        <span className={classes.fetchedAt} title={fetchedLabel}>
-          {fetchedLabel}
-        </span>
-        <Button
-          variant="subtle"
-          size="xs"
-          leftSection={<IconRefresh size={14} />}
-          onClick={handleRefresh}
-          loading={refreshing === true}
-          disabled={refreshing === true}
-        >
-          Refresh
-        </Button>
-      </div>
-
       {error && (
         <div className={classes.alertWrap}>
           <Alert color="red" variant="light" title="Failed to load catalog">

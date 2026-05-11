@@ -54,6 +54,10 @@ export const RemoteProviderSchema = z.object({
   displayName: z.string(),
   baseUrl: z.string().url(),
   catalogUrl: z.string().url().nullable(),
+  /** Public documentation URL surfaced as an outbound link in the Remote
+   *  tab provider header. Optional — providers without a docs link render
+   *  no icon. */
+  docsUrl: z.string().url().nullable(),
   apiKeyEnv: z.string(),
   strategy: CatalogStrategySchema,
   /** Unix ms; `null` until the first catalog fetch succeeds. */

@@ -1,0 +1,22 @@
+/* Capability icon swatch — matches the chip used on cards (CapabilityTags
+ * + LocalModelCard) so the filter row reads as "the thing on the card,
+ * but rotated 90° into a checkbox row". */
+.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 16px;
+  flex-shrink: 0;
+  border: 1px solid currentColor;
+  color: var(--bonobo-color-dimmed);
+}
+
+.icon[data-tone="violet"] { color: var(--bonobo-color-violet-5); }
+.icon[data-tone="green"]  { color: var(--bonobo-color-green-5); }
+.icon[data-tone="orange"] { color: var(--bonobo-color-orange-5); }
+.icon[data-tone="cyan"]   { color: var(--bonobo-color-cyan-5); }
+.icon[data-tone="pink"]   { color: var(--bonobo-color-pink-5); }
+.icon[data-tone="red"]    { color: var(--bonobo-color-red-5); }
+.icon[data-tone="yellow"] { color: var(--bonobo-color-yellow-5); }
+.icon[data-tone="teal"]   { color: var(--bonobo-color-teal-5); }

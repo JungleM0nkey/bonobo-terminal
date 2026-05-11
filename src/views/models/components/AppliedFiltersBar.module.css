@@ -1,0 +1,86 @@
+/* Applied-filters bar — pinned at the top of the results column. Each chip
+ * carries a category icon + value; clicking the chip (anywhere) removes
+ * that filter. "Clear all" sits on the far right. Shared by Browse,
+ * Installed, and Remote. */
+.appliedBar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 6px 8px;
+  margin-bottom: var(--space-2);
+  border: 1px solid color-mix(in srgb, var(--bonobo-color-border) 60%, transparent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--bonobo-color-text) 4%, transparent);
+}
+
+.appliedLabel {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--bonobo-color-text) 60%, transparent);
+  padding: 0 4px 0 2px;
+  flex-shrink: 0;
+}
+
+.appliedChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.appliedChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px 2px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--bonobo-color-text);
+  background: color-mix(in srgb, var(--bonobo-color-primary, var(--bonobo-color-text)) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--bonobo-color-primary, var(--bonobo-color-text)) 30%, transparent);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast, 40ms) var(--ease-default, ease),
+    border-color var(--duration-fast, 40ms) var(--ease-default, ease);
+}
+
+.appliedChip:hover {
+  background: color-mix(in srgb, var(--bonobo-color-primary, var(--bonobo-color-text)) 22%, transparent);
+  border-color: color-mix(in srgb, var(--bonobo-color-primary, var(--bonobo-color-text)) 55%, transparent);
+}
+
+.appliedChip svg {
+  flex-shrink: 0;
+}
+
+.appliedChipClose {
+  opacity: 0.6;
+  margin-left: 2px;
+}
+
+.appliedChip:hover .appliedChipClose {
+  opacity: 1;
+}
+
+.appliedClear {
+  background: none;
+  border: none;
+  padding: 2px 6px;
+  font-size: 11px;
+  color: color-mix(in srgb, var(--bonobo-color-text) 70%, transparent);
+  cursor: pointer;
+  flex-shrink: 0;
+  border-radius: 4px;
+  transition:
+    background-color var(--duration-fast, 40ms) var(--ease-default, ease),
+    color var(--duration-fast, 40ms) var(--ease-default, ease);
+}
+
+.appliedClear:hover {
+  background: color-mix(in srgb, var(--bonobo-color-text) 8%, transparent);
+  color: var(--bonobo-color-text);
+}

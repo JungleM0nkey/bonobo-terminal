@@ -5,26 +5,6 @@
   min-height: 0;
 }
 
-.header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--bonobo-color-border);
-}
-
-.search {
-  flex: 1;
-  min-width: 0;
-}
-
-.fetchedAt {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--bonobo-color-dimmed);
-  font-variant-numeric: tabular-nums;
-}
-
 .alertWrap {
   padding: 8px 0 0;
 }

@@ -30,6 +30,9 @@ export interface ProviderRegistration {
   displayName: string;
   baseUrl: string;
   catalogUrl: string | null;
+  /** Public documentation URL surfaced as an outbound link in the Remote
+   *  tab provider header. `null` hides the icon. */
+  docsUrl: string | null;
   apiKeyEnv: string;
   strategy: CatalogStrategy;
 }
@@ -43,6 +46,7 @@ export const PROVIDER_REGISTRATIONS: ProviderRegistration[] = [
     // seed step probes both during migration.
     baseUrl: "https://api.synthetic.new/openai/v1",
     catalogUrl: "https://api.synthetic.new/openai/v1/models",
+    docsUrl: "https://docs.synthetic.new",
     apiKeyEnv: "SYNTHETIC_API_KEY",
     strategy: "openaiCompat",
   },
@@ -52,6 +56,7 @@ export const PROVIDER_REGISTRATIONS: ProviderRegistration[] = [
     baseUrl: "https://api.deepinfra.com/v1/openai",
     // DeepInfra's richer native catalog lives under /models/list (no /v1).
     catalogUrl: "https://api.deepinfra.com/models/list",
+    docsUrl: "https://deepinfra.com/docs",
     apiKeyEnv: "DEEPINFRA_API_KEY",
     strategy: "deepinfra",
   },
@@ -62,6 +67,7 @@ export const PROVIDER_REGISTRATIONS: ProviderRegistration[] = [
     // (`api.minimax.io`) is a separate config flag.
     baseUrl: "https://api.minimaxi.com/v1",
     catalogUrl: null,
+    docsUrl: "https://www.minimaxi.com/document",
     apiKeyEnv: "MINIMAX_API_KEY",
     strategy: "static",
   },

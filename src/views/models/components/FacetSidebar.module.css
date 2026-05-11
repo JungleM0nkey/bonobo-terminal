@@ -1,0 +1,165 @@
+.sidebar {
+  padding: var(--space-2) var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* Each facet section reads as a small card so the major filter categories
+ * feel grouped rather than running together as a flat list. Colours come
+ * from the @bonobo/ui palette tokens; `color-mix` derives subtle tints
+ * from `--bonobo-color-text` and `--bonobo-color-border` so light / dark
+ * themes stay coherent without per-mode overrides. */
+.facetGroup {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-2);
+  border: 1px solid color-mix(in srgb, var(--bonobo-color-border) 60%, transparent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--bonobo-color-text) 3%, transparent);
+}
+
+.facetLegendButton {
+  appearance: none;
+  background: none;
+  border: none;
+  padding: 2px 4px;
+  margin: 0 0 2px 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  cursor: pointer;
+  border-radius: 4px;
+  color: inherit;
+  font: inherit;
+  transition: background-color var(--duration-fast, 40ms) var(--ease-default, ease);
+}
+
+.facetLegendButton:hover {
+  background: color-mix(in srgb, var(--bonobo-color-text) 5%, transparent);
+}
+
+.facetLegend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--bonobo-color-text) 70%, transparent);
+  padding: 0;
+  margin: 0;
+}
+
+.facetLegend svg {
+  color: color-mix(in srgb, var(--bonobo-color-text) 55%, transparent);
+  flex-shrink: 0;
+}
+
+.facetChevron {
+  color: color-mix(in srgb, var(--bonobo-color-text) 50%, transparent);
+  transition: transform var(--duration-base, 80ms) var(--ease-default, ease);
+  flex-shrink: 0;
+}
+
+.facetChevronCollapsed {
+  transform: rotate(-90deg);
+}
+
+/* `grid-template-rows: 0fr ↔ 1fr` is the load-bearing trick: the implicit
+ * grid row sizes to the inner content but interpolates to zero so the
+ * section shrinks/expands with the same easing as the chevron rotation
+ * without needing a hard max-height. The inner div carries the layout. */
+.facetBody {
+  display: grid;
+  grid-template-rows: 1fr;
+  margin-top: var(--space-2);
+  transition:
+    grid-template-rows var(--duration-base, 80ms) var(--ease-default, ease),
+    margin-top var(--duration-base, 80ms) var(--ease-default, ease);
+}
+
+.facetBodyCollapsed {
+  grid-template-rows: 0fr;
+  margin-top: 0;
+}
+
+.facetBodyInner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .facetBody {
+    transition: none;
+  }
+}
+
+.facetRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: 12px;
+  padding: 2px 4px;
+  margin: 0 -4px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast, 40ms) var(--ease-default, ease),
+    color var(--duration-fast, 40ms) var(--ease-default, ease);
+}
+
+/* Whole-row hover lifts the label colour and rings the toggle so the
+ * hit-target reads as a single unit. Disabled rows opt out entirely. */
+.facetRow:hover:not(:has(.disabled)) {
+  background: color-mix(in srgb, var(--bonobo-color-text) 6%, transparent);
+}
+
+.facetRow:hover:not(:has(.disabled)) .facetLabel {
+  color: var(--bonobo-color-text);
+}
+
+.facetRow:hover:not(:has(.disabled)) :global([data-size="xs"]) {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--bonobo-color-primary, var(--bonobo-color-text)) 25%, transparent);
+  border-radius: 4px;
+  transition: box-shadow var(--duration-fast, 40ms) var(--ease-default, ease);
+}
+
+.facetLabel {
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+  user-select: none;
+  color: color-mix(in srgb, var(--bonobo-color-text) 80%, transparent);
+  transition: color var(--duration-fast, 40ms) var(--ease-default, ease);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.facetLabel.disabled {
+  cursor: default;
+  color: color-mix(in srgb, var(--bonobo-color-text) 40%, transparent);
+}
+
+.facetLabelIcon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.facetLabelText {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
