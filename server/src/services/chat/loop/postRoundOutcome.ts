@@ -14,6 +14,7 @@ import { emitTruncationBannerIfNeeded } from "../postRound/truncationBannerEmitt
 import { decideTruncationContinue } from "../postRound/decideTruncationContinue.js";
 import { observeInlineDump } from "../postRound/inlineDumpObserver.js";
 import { decideAbandonedIntentNudge } from "../postRound/decideAbandonedIntentNudge.js";
+import { decideRedundantToolNudge } from "../postRound/decideRedundantToolNudge.js";
 import { decideEmptyFollowupNudge } from "../postRound/decideEmptyFollowupNudge.js";
 import { decideThinkingRescue } from "../postRound/decideThinkingRescue.js";
 import { decideFinalizeOrContinue } from "../postRound/decideFinalizeOrContinue.js";
@@ -80,6 +81,13 @@ export async function handlePostRoundOutcome(params: PostRoundOutcomeParams): Pr
   if (!ctx.result.hasToolCalls) {
     observeInlineDump(ctx);
   }
+
+  // Anti-thrash (Phase B1): fire BEFORE abandoned-intent so a model that
+  // re-runs the same tool inside an otherwise-coherent round still gets the
+  // "use what you have" nudge. Both deciders share the single-shot nudge
+  // budget so only one will ever land per request.
+  const redundant = decideRedundantToolNudge(ctx);
+  if (redundant) return { action: toAction(redundant) };
 
   const abandoned = decideAbandonedIntentNudge(ctx);
   if (abandoned) return { action: toAction(abandoned) };

@@ -109,7 +109,7 @@ describe("validatePath", () => {
   it("rejects paths outside baseCwd", () => {
     const result = validatePath(testDir, "/etc/passwd");
     expect(result).toBeString();
-    expect(result).toContain("within the working directory");
+    expect(result).toContain("outside the conversation cwd");
   });
 
   it("rejects paths with .. traversal that escape baseCwd", () => {
@@ -158,7 +158,7 @@ describe("validatePathForWrite", () => {
   it("rejects paths outside baseCwd", () => {
     const result = validatePathForWrite(testDir, "/etc/shadow");
     expect(result).toBeString();
-    expect(result).toContain("within the working directory");
+    expect(result).toContain("outside the conversation cwd");
   });
 
   it("rejects traversal paths that escape baseCwd", () => {

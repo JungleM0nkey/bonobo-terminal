@@ -31,3 +31,11 @@ export const STRING_TAIL_SCAN = 60;
 
 /** Max chars of system prompt captured into telemetry `systemPromptHead`. */
 export const SYSTEM_PROMPT_HEAD_LIMIT = 2000;
+
+/** Max completion tokens for the forced finalization synthesis round. */
+export const SYNTHESIS_MAX_TOKENS = 4096;
+
+/** How many prior rounds to scan for an identical tool-call fingerprint before
+ *  considering it "redundant". A 3-round look-back matches the dump's pattern
+ *  (rounds 8/9/10 all repeating the same read). */
+export const REDUNDANT_TOOL_LOOKBACK_ROUNDS = 3;

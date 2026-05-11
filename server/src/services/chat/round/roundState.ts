@@ -72,6 +72,10 @@ export class RoundStateStore {
   private _scrapeFailures = 0;
   private _scrapeWarningInjected = false;
   private readonly _failedToolCallKeys = new Set<string>();
+  /** (fingerprint → round numbers it appeared in) for anti-thrash detection (Phase B1). */
+  private readonly _toolCallFingerprints = new Map<string, number[]>();
+  /** Tracks whether the redundant-tool nudge has already fired this request. */
+  private _redundantNudgeFired = false;
 
   constructor(initialMessages: ChatMessage[]) {
     this._messages = initialMessages;
@@ -140,4 +144,18 @@ export class RoundStateStore {
   // --- failed tool-call dedup keys ---
   hasFailedToolCallKey(key: string): boolean { return this._failedToolCallKeys.has(key); }
   addFailedToolCallKey(key: string): void { this._failedToolCallKeys.add(key); }
+
+  // --- tool-call fingerprints (anti-thrash, Phase B1) ---
+  /** Record a tool-call fingerprint in the current round. */
+  recordToolCallFingerprint(fingerprint: string, roundNumber: number): void {
+    const existing = this._toolCallFingerprints.get(fingerprint);
+    if (existing) existing.push(roundNumber);
+    else this._toolCallFingerprints.set(fingerprint, [roundNumber]);
+  }
+  /** Return prior round numbers in which `fingerprint` was seen, or [] when fresh. */
+  getFingerprintHistory(fingerprint: string): readonly number[] {
+    return this._toolCallFingerprints.get(fingerprint) ?? [];
+  }
+  isRedundantNudgeFired(): boolean { return this._redundantNudgeFired; }
+  markRedundantNudgeFired(): void { this._redundantNudgeFired = true; }
 }

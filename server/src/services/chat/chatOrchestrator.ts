@@ -17,7 +17,7 @@ import { emitChatEvent } from "./sseEmitter.js";
 import { llamaManager } from "../llama/index.js";
 import type { ModelPreset } from "../../config/modelPresets.js";
 import type { ChatMessage, ToolDefinition } from "../../types/index.js";
-import { startRequest, endRequest } from "../telemetryCollector.js";
+import { startRequest, endRequest, recordMaxRoundsHit } from "../telemetryCollector.js";
 import {
   finalizeStream,
   type SamplingParams,
@@ -29,6 +29,7 @@ import {
 } from "./shared/orchestratorConstants.js";
 import { RetryBudget } from "./shared/retryBudget.js";
 import { runRoundLoop } from "./roundLoop.js";
+import { runFinalizationRound } from "./loop/runFinalizationRound.js";
 
 const log = createLogger("orchestrator");
 
@@ -206,7 +207,7 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
   // Track in-flight requests for frozen process detection (local models only)
   if (isLocalRequest) llamaManager.markRequestStart();
   try {
-    const outcome = await runRoundLoop({
+    const loopDeps = {
       roundState,
       retryBudget,
       reqTelemetry,
@@ -231,15 +232,33 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
       writeSSE,
       softBudget,
       isLocalRequest,
-    });
+    };
+    const outcome = await runRoundLoop(loopDeps);
 
     if (outcome.kind === "errored") {
       endRequest(reqTelemetry);
       return;
     }
 
+    // Phase A1: when the round loop exhausts MAX_ROUNDS without the model
+    // emitting a final answer, run one extra zero-tools synthesis round so
+    // the user sees something other than `content: ""`. Telemetry (Phase A2)
+    // records the outcome on the request object.
     if (outcome.kind === "max_rounds") {
-      log.warn(`${logTag} Max rounds (${MAX_ROUNDS}) exceeded`, conversationId);
+      log.warn(`${logTag} Max rounds (${MAX_ROUNDS}) exceeded — attempting forced finalization`, conversationId);
+      const fin = await runFinalizationRound(loopDeps);
+      recordMaxRoundsHit(reqTelemetry, {
+        synthesisAttempted: fin.attempted,
+        synthesisDurationMs: fin.durationMs,
+        synthesisCompletionTokens: Math.ceil(fin.contentLength / 4),
+        synthesisProducedContent: fin.contentLength > 0,
+        errorMessage: fin.errored ? fin.errorMessage : undefined,
+      });
+      if (fin.errored) {
+        log.warn(`${logTag} max_rounds_synthesis_failed: ${fin.errorMessage ?? "unknown"}`, conversationId);
+      } else if (!fin.contentLength) {
+        log.warn(`${logTag} max_rounds_synthesis produced empty content`, conversationId);
+      }
     }
 
     // Both "finalized" and "max_rounds" emit the final stream events.

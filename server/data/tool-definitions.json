@@ -380,7 +380,7 @@
       "name": "read_file",
       "title": "Read File",
       "category": "file_io",
-      "description": "Read file contents.",
+      "description": "Read file contents. Limited to paths inside the conversation cwd; for files elsewhere on the host, use exec_command with cat/head/tail (bwrap enforces sandbox bounds at the kernel level).",
       "parameters": {
         "type": "object",
         "properties": {

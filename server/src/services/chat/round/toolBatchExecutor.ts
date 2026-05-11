@@ -17,6 +17,7 @@ export interface ExecuteToolBatchDeps {
 import { emitChatEvent } from "../sseEmitter.js";
 import { llamaManager } from "../../llama/index.js";
 import { recordToolCall } from "../../telemetryCollector.js";
+import { fingerprintToolCall } from "../utils/toolCallFingerprint.js";
 import type { RoundTelemetry } from "../../telemetryCollector.js";
 import type { ToolCall } from "../../../types/index.js";
 import {
@@ -125,6 +126,12 @@ export async function executeToolBatch(
     // Track failed calls for duplicate detection
     if (toolResult.status === "error") {
       state.addFailedToolCallKey(callKey);
+    } else if (toolResult.status === "success") {
+      // Anti-thrash (Phase B1): record fingerprint of successful tool calls so
+      // the redundant-tool nudge can detect when the model re-runs the same
+      // call in a later round. Failures are tracked separately via callKey above.
+      const fp = fingerprintToolCall(tc.name, tc.arguments);
+      state.recordToolCallFingerprint(fp, state.getRoundNumber());
     }
 
     const isDiscovery =

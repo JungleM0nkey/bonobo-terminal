@@ -54,6 +54,24 @@ export interface TrimTelemetry {
   compactionFired: boolean;
 }
 
+/**
+ * Telemetry recorded when the round loop exhausts MAX_ROUNDS without a final
+ * answer. Populated by `recordMaxRoundsHit` from chatOrchestrator after the
+ * forced finalization round (Phase A1) attempts to synthesize a reply.
+ */
+export interface MaxRoundsFinalization {
+  /** Whether the synthesis round attempted to fire an LLM request at all. */
+  synthesisAttempted: boolean;
+  /** Wall-clock duration of the synthesis round in ms (0 when not attempted). */
+  synthesisDurationMs: number;
+  /** Completion token count from the synthesis round (estimated when API omits). */
+  synthesisCompletionTokens: number;
+  /** Whether synthesis produced at least one content char. */
+  synthesisProducedContent: boolean;
+  /** Populated when the synthesis round errored out (transport/stream failure). */
+  errorMessage?: string;
+}
+
 export interface RequestTelemetry {
   requestId: string;
   timestamp: number;
@@ -97,6 +115,9 @@ export interface RequestTelemetry {
   totalPromptTokens: number;
   totalCompletionTokens: number;
   totalTokens: number;
+
+  /** Populated only when the round loop exits with `max_rounds` (Phase A1+A2). */
+  maxRoundsFinalization?: MaxRoundsFinalization;
 }
 
 // ---------------------------------------------------------------------------
@@ -249,4 +270,12 @@ export function getTelemetry(conversationId: string): RequestTelemetry[] {
 /** Clear telemetry for a conversation (e.g., on /clear). */
 export function clearTelemetry(conversationId: string): void {
   store.delete(conversationId);
+}
+
+/** Record the outcome of the forced finalization round on a `max_rounds` exit. */
+export function recordMaxRoundsHit(
+  req: RequestTelemetry,
+  payload: MaxRoundsFinalization,
+): void {
+  req.maxRoundsFinalization = payload;
 }

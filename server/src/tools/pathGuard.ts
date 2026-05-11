@@ -15,13 +15,13 @@ export function validatePath(baseCwd: string, targetPath: string): string | null
     // Before returning "not found", check if the path would escape cwd
     const rel = relative(baseCwd, fullPath);
     if (rel.startsWith("..") || rel.startsWith("/")) {
-      return "Error: path must be within the working directory";
+      return "Error: path is outside the conversation cwd; use exec_command with cat/head to read paths elsewhere on the host";
     }
     return `Error: file not found: ${fullPath}`;
   }
   const rel = relative(baseCwd, realPath);
   if (rel.startsWith("..") || rel.startsWith("/")) {
-    return "Error: path must be within the working directory";
+    return "Error: path is outside the conversation cwd; use exec_command with cat/head to read paths elsewhere on the host";
   }
   return null;
 }
@@ -49,7 +49,7 @@ export function validatePathForWrite(baseCwd: string, targetPath: string): strin
   }
   const rel = relative(baseCwd, realPath);
   if (rel.startsWith("..") || rel.startsWith("/")) {
-    return "Error: path must be within the working directory";
+    return "Error: path is outside the conversation cwd; use exec_command with cat/head to read paths elsewhere on the host";
   }
   return null;
 }

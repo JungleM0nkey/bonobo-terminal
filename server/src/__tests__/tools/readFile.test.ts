@@ -34,8 +34,8 @@ describe("read_file path traversal", () => {
       name: "read_file",
       arguments: { path: "../../etc/passwd" },
     });
-    // realpathSync may return "file not found" or guard returns "path must be within"
-    expect(result.content).toMatch(/path must be within the working directory|file not found/);
+    // realpathSync may return "file not found" or guard returns the path-outside-cwd error
+    expect(result.content).toMatch(/path is outside the conversation cwd|file not found/);
   });
 
   it("blocks absolute path outside CWD", async () => {
@@ -44,7 +44,7 @@ describe("read_file path traversal", () => {
       name: "read_file",
       arguments: { path: "/etc/passwd" },
     });
-    expect(result.content).toMatch(/path must be within the working directory|file not found/);
+    expect(result.content).toMatch(/path is outside the conversation cwd|file not found/);
   });
 
   it("blocks symlink-like traversal", async () => {
@@ -53,6 +53,6 @@ describe("read_file path traversal", () => {
       name: "read_file",
       arguments: { path: "subdir/../../etc/shadow" },
     });
-    expect(result.content).toMatch(/path must be within the working directory|file not found/);
+    expect(result.content).toMatch(/path is outside the conversation cwd|file not found/);
   });
 });
