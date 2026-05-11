@@ -1,7 +1,36 @@
-import { describe, it, expect } from "bun:test";
+import { describe, it, expect, beforeAll, afterAll } from "bun:test";
 import { HFAuthProvider } from "../../../../services/downloadCoordinator/auth/hfAuthProvider.js";
 import { GitHubAuthProvider } from "../../../../services/downloadCoordinator/auth/githubAuthProvider.js";
 import { resolveHeaders, authChain } from "../../../../services/downloadCoordinator/auth/authChain.js";
+
+// The default `authChain` providers read `process.env.HF_TOKEN` /
+// `process.env.GITHUB_TOKEN` at call time (not module-load time), so an
+// operator running tests with either var exported in their shell would see
+// the resolveHeaders suite fail because the chain "helpfully" attaches a
+// real Authorization header. We isolate the whole file's worker process
+// from those vars and restore on teardown. Tests that pass an explicit
+// tokenReader are unaffected. See F3 in
+// `2026-05-11-downloadCoordinator-followups.md`.
+const STASHED_ENV: Record<string, string | undefined> = {};
+const STASHED_KEYS = ["HF_TOKEN", "GITHUB_TOKEN"] as const;
+
+beforeAll(() => {
+  for (const key of STASHED_KEYS) {
+    STASHED_ENV[key] = process.env[key];
+    delete process.env[key];
+  }
+});
+
+afterAll(() => {
+  for (const key of STASHED_KEYS) {
+    const original = STASHED_ENV[key];
+    if (original === undefined) {
+      delete process.env[key];
+    } else {
+      process.env[key] = original;
+    }
+  }
+});
 
 describe("HFAuthProvider", () => {
   it("returns Authorization Bearer header for huggingface.co URLs when token is set", () => {

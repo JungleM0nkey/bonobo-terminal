@@ -6,7 +6,7 @@
 import type { Server } from "bun";
 import type { createLogger } from "../utils/logger.js";
 
-import { downloadManager } from "../services/downloadManager.js";
+import { downloadCoordinator } from "../services/downloadCoordinator/index.js";
 import { closeKnowledgeIndex } from "../services/knowledge/knowledgeIndex.js";
 import { shutdownKnowledge } from "../services/knowledge/lifecycle.js";
 import { llamaManager } from "../services/llama/index.js";
@@ -51,7 +51,7 @@ export function createShutdownHandler(
 
       // Sync cleanup
       ptyManager.destroyAll();
-      downloadManager.destroy();
+      downloadCoordinator.destroy();
       closeToolResultStore();
       closeKnowledgeIndex();
       closeProjectDb();

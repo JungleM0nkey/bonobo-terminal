@@ -34,8 +34,8 @@ mock.module("../../../../../services/modelPortal/download.js", () => ({
   startModelDownload: startMock,
 }));
 
-mock.module("../../../../../services/downloadManager.js", () => ({
-  downloadManager: {
+mock.module("../../../../../services/downloadCoordinator/index.js", () => ({
+  downloadCoordinator: {
     getGroup: getGroupMock,
     getDownload: getDownloadMock,
     cancelGroup: cancelGroupMock,

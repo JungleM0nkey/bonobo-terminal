@@ -17,6 +17,27 @@
   flex-shrink: 0;
 }
 
+/* ── Persist-error badge row (F1 follow-up) ─────────────────── */
+
+.persistError {
+  display: flex;
+  align-items: center;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--bonobo-color-border);
+  background: color-mix(in srgb, var(--bonobo-color-red-9) 12%, transparent);
+  flex-shrink: 0;
+}
+
+.persistErrorInner {
+  cursor: help;
+  color: var(--bonobo-color-red-4);
+}
+
+.persistErrorLabel {
+  color: var(--bonobo-color-red-4);
+  letter-spacing: 0.3px;
+}
+
 .list {
   flex: 1;
 }

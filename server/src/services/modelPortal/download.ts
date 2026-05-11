@@ -26,7 +26,7 @@ import { createHash } from "crypto";
 
 import type { HFPreset, InstalledModel } from "../../types/modelPortal.js";
 import { getModelsDir } from "../../config/paths.js";
-import { downloadManager } from "../downloadManager.js";
+import { downloadCoordinator } from "../downloadCoordinator/index.js";
 import type {
   DownloadEntry,
   DownloadGroup,
@@ -195,7 +195,7 @@ export async function startModelDownload(
   // group-event relay (e.g. `meta.primaryFilename`).
   const primary = parts.find((p) => p.filename === input.filename) ?? parts[0];
 
-  const coord = downloadManager;
+  const coord = downloadCoordinator;
   const groupMeta: HfGroupMeta = {
     repoId: input.repoId,
     primaryFilename: input.filename,

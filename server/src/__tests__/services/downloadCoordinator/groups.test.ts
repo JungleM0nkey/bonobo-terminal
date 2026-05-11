@@ -356,6 +356,35 @@ describe("DownloadCoordinator groups — cancelGroup", () => {
     const result = await coord.cancelGroup("ghost-group");
     expect(result).toBe(false);
   });
+
+  it("cancelAll fails any owning groups exactly once (smell 3.10 regression)", async () => {
+    const { coord } = makeCoordinator();
+    const groupA = coord.createGroup({ kind: "hf-model" });
+    const groupB = coord.createGroup({ kind: "yt-dlp-playlist" });
+
+    const errorEvents: { groupId: string; group: DownloadGroup }[] = [];
+    coord.on("group:error", (groupId: string, group: DownloadGroup) => {
+      errorEvents.push({ groupId, group });
+    });
+
+    // Two members in groupA, one in groupB, and one ungrouped download.
+    await coord.startManagedDownload({ url: "https://a.example/1.bin", groupId: groupA.id });
+    await coord.startManagedDownload({ url: "https://a.example/2.bin", groupId: groupA.id });
+    await coord.startManagedDownload({ url: "https://b.example/1.bin", groupId: groupB.id });
+    await coord.startManagedDownload({ url: "https://lone.example/1.bin" });
+
+    const removedCount = coord.cancelAll();
+    expect(removedCount).toBe(4);
+
+    // Both groups must now be in "error". Before the fix, they silently
+    // stayed in "downloading" forever.
+    expect(coord.getGroup(groupA.id)?.status).toBe("error");
+    expect(coord.getGroup(groupB.id)?.status).toBe("error");
+
+    // Exactly one group:error per owning group, regardless of member count.
+    const erroredGroupIds = errorEvents.map((e) => e.groupId).sort();
+    expect(erroredGroupIds).toEqual([groupA.id, groupB.id].sort());
+  });
 });
 
 describe("DownloadCoordinator groups — post-processor race conditions", () => {
@@ -518,6 +547,60 @@ describe("DownloadCoordinator groups — post-processor race conditions", () => 
 
     // No additional group:error emit.
     expect(errorEvents.length).toBe(1);
+    expect(coord.getGroup(group.id)?.status).toBe("error");
+  });
+
+  it("cancelAll while group is mid-verifying: group transitions to error, processor resolution is swallowed", async () => {
+    const { coord, fakes } = makeCoordinator();
+    const group = coord.createGroup({ kind: "hf-model" });
+
+    let resolveProc!: () => void;
+    const procPromise = new Promise<void>((r) => {
+      resolveProc = r;
+    });
+    const processor: GroupPostProcessor = async () => {
+      await procPromise;
+    };
+    coord.registerGroupPostProcessor({ groupId: group.id }, processor);
+
+    const events: Array<{ kind: string; status: string }> = [];
+    coord.on("group:update", (_id: string, g: DownloadGroup) =>
+      events.push({ kind: "update", status: g.status }),
+    );
+    coord.on("group:complete", (_id: string, g: DownloadGroup) =>
+      events.push({ kind: "complete", status: g.status }),
+    );
+    coord.on("group:error", (_id: string, g: DownloadGroup) =>
+      events.push({ kind: "error", status: g.status }),
+    );
+
+    const e1 = await coord.startManagedDownload({
+      url: "https://example.com/a.bin",
+      groupId: group.id,
+    });
+
+    // Drive the member to completion → group transitions to verifying →
+    // processor begins awaiting our controlled promise.
+    completeMember(fakes[0]!, e1);
+    await new Promise((r) => setImmediate(r));
+    expect(coord.getGroup(group.id)?.status).toBe("verifying");
+
+    // cancelAll races the in-flight processor. The legacy invariant: exactly
+    // one group:error emit, no group:complete even after the processor settles.
+    const removedCount = coord.cancelAll();
+    expect(removedCount).toBe(1);
+
+    expect(coord.getGroup(group.id)?.status).toBe("error");
+    expect(events.filter((e) => e.kind === "error").length).toBe(1);
+    expect(events.filter((e) => e.kind === "complete").length).toBe(0);
+
+    // Resolve the processor *after* the cancel; the stillTracked guard inside
+    // evaluate() must swallow the would-be group:complete emit.
+    resolveProc();
+    await new Promise((r) => setImmediate(r));
+
+    expect(events.filter((e) => e.kind === "complete").length).toBe(0);
+    expect(events.filter((e) => e.kind === "error").length).toBe(1);
     expect(coord.getGroup(group.id)?.status).toBe("error");
   });
 });

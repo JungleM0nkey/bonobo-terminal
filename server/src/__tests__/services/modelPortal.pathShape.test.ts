@@ -28,13 +28,13 @@ import {
   __setModelsDirForTest,
   __setHFPresetsPathForTest,
 } from "../../services/modelPortal.js";
-import { downloadManager } from "../../services/downloadManager.js";
+import { downloadCoordinator } from "../../services/downloadCoordinator/index.js";
 
 /** Read part-array shape out of an `hf-model` group's meta. Mirrors the
  *  internal HfPart contract in `modelPortal/download.ts`; we only assert on
  *  `.path` here. */
 function groupParts(bundleId: string): Array<{ path: string }> {
-  const group = downloadManager.getGroup(bundleId);
+  const group = downloadCoordinator.getGroup(bundleId);
   if (!group) throw new Error(`group ${bundleId} not found`);
   const parts = group.meta.parts as Array<{ path: string }> | undefined;
   if (!parts) throw new Error(`group ${bundleId} has no parts in meta`);
@@ -126,10 +126,10 @@ describe("startModelDownload — namespaced path shape", () => {
 
     origFetch = globalThis.fetch;
 
-    // Stub downloadManager.startDownload so we don't enqueue real HTTP work.
+    // Stub downloadCoordinator.startDownload so we don't enqueue real HTTP work.
     // Returning an entry with a unique id is enough for the bundle machinery.
     let idCounter = 0;
-    dlSpy = spyOn(downloadManager, "startDownload").mockImplementation(
+    dlSpy = spyOn(downloadCoordinator, "startDownload").mockImplementation(
       async (url: string, filename?: string) => ({
         id: `dl-${++idCounter}`,
         groupId: null,

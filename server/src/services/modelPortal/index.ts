@@ -100,8 +100,8 @@ export {
 // Phase 10 / Task 10 retired the in-memory `Bundle` abstraction; HF model
 // downloads now flow through the DownloadCoordinator's group machinery.
 // Lifecycle/lookup APIs (pause/resume/cancel/getGroup/findGroupByMember)
-// live on `downloadManager` (the coordinator). Routes import them from
-// `services/downloadManager.js` directly.
+// live on `downloadCoordinator`. Routes import them from
+// `services/downloadCoordinator/index.js` directly.
 export {
   startModelDownload,
   computeFileSha256,

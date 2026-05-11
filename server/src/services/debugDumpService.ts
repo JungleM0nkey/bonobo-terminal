@@ -3,8 +3,8 @@
  *
  * Assembles and persists debug dumps for a conversation. Gathers telemetry,
  * session state, llama config, MCP server info, and frontend messages into
- * a single JSON file under server/dumps/. The file is registered with
- * downloadManager so it appears in the Downloads tab.
+ * a single JSON file under server/dumps/. The file is registered with the
+ * download coordinator so it appears in the Downloads tab.
  */
 
 import { mkdir, writeFile } from "fs/promises";
@@ -15,7 +15,7 @@ import { llamaManager } from "./llama/index.js";
 import { findPreset, isNativeToolCalling } from "../config/modelPresets.js";
 import { mcpClient } from "./mcp/mcpClient.js";
 import { DUMPS_DIR } from "../config/paths.js";
-import { downloadManager } from "./downloadManager.js";
+import { downloadCoordinator } from "./downloadCoordinator/index.js";
 import { createLogger } from "../utils/logger.js";
 
 const log = createLogger("debug-dump");
@@ -164,7 +164,7 @@ export async function createDebugDump(
 
   // Register in Downloads tab
   const totalBytes = Buffer.byteLength(content, "utf-8");
-  const dlEntry = downloadManager.registerCompleted({
+  const dlEntry = downloadCoordinator.registerCompleted({
     url: `debug-dump://${convId}`,
     filename,
     destPath,

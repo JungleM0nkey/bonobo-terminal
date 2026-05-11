@@ -3,7 +3,7 @@ import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import { resolve } from "path";
 import { readFileSync, existsSync } from "fs";
-import { downloadManager, type DownloadEntry } from "../../../services/downloadManager.js";
+import { downloadCoordinator, type DownloadEntry } from "../../../services/downloadCoordinator/index.js";
 import type { DownloadGroup } from "../../../services/downloadCoordinator/types.js";
 import { getErrorMessage } from "../../../utils/errorMessage.js";
 import { DUMPS_DIR, DOWNLOADS_DIR } from "../../../config/paths.js";
@@ -30,7 +30,7 @@ downloadRoutes.post("/downloads", async (c) => {
   }
 
   try {
-    const entry = await downloadManager.startDownload(parsed.data.url, parsed.data.filename);
+    const entry = await downloadCoordinator.startDownload(parsed.data.url, parsed.data.filename);
     return c.json({ id: entry.id, filename: entry.filename, totalBytes: entry.total }, 201);
   } catch (err: unknown) {
     const message = getErrorMessage(err);
@@ -40,13 +40,13 @@ downloadRoutes.post("/downloads", async (c) => {
 
 // GET /downloads — list all downloads
 downloadRoutes.get("/downloads", (c) => {
-  return c.json(downloadManager.listDownloads());
+  return c.json(downloadCoordinator.listDownloads());
 });
 
 // GET /downloads/:id/progress — SSE stream for real-time progress
 downloadRoutes.get("/downloads/:id/progress", (c) => {
   const id = c.req.param("id");
-  const entry = downloadManager.getDownload(id);
+  const entry = downloadCoordinator.getDownload(id);
 
   if (!entry) {
     return c.json({ error: "Download not found" }, 404);
@@ -77,27 +77,27 @@ downloadRoutes.get("/downloads/:id/progress", (c) => {
     };
 
     function cleanup() {
-      downloadManager.removeListener("update", onUpdate);
-      downloadManager.removeListener("removed", onRemoved);
+      downloadCoordinator.removeListener("update", onUpdate);
+      downloadCoordinator.removeListener("removed", onRemoved);
     }
 
-    downloadManager.on("update", onUpdate);
-    downloadManager.on("removed", onRemoved);
+    downloadCoordinator.on("update", onUpdate);
+    downloadCoordinator.on("removed", onRemoved);
 
     // Wait until stream is closed by client or download finishes
     await new Promise<void>((resolve) => {
       const checkDone = (_updatedId: string, updated: DownloadEntry) => {
         if (_updatedId !== id) return;
         if (updated.status === "complete" || updated.status === "error") {
-          downloadManager.removeListener("update", checkDone);
+          downloadCoordinator.removeListener("update", checkDone);
           resolve();
         }
       };
-      downloadManager.on("update", checkDone);
+      downloadCoordinator.on("update", checkDone);
 
       // Also resolve if client disconnects
       stream.onAbort(() => {
-        downloadManager.removeListener("update", checkDone);
+        downloadCoordinator.removeListener("update", checkDone);
         resolve();
       });
     });
@@ -116,8 +116,8 @@ downloadRoutes.get("/downloads/stream", (c) => {
     await stream.writeSSE({
       event: "snapshot",
       data: JSON.stringify({
-        entries: downloadManager.listDownloads(),
-        groups: downloadManager.listGroups(),
+        entries: downloadCoordinator.listDownloads(),
+        groups: downloadCoordinator.listGroups(),
       }),
     });
 
@@ -147,19 +147,19 @@ downloadRoutes.get("/downloads/stream", (c) => {
       void safeWrite("group.error", { id, group });
     };
 
-    downloadManager.on("update", onEntryUpdate);
-    downloadManager.on("removed", onEntryRemoved);
-    downloadManager.on("group:update", onGroupUpdate);
-    downloadManager.on("group:complete", onGroupComplete);
-    downloadManager.on("group:error", onGroupError);
+    downloadCoordinator.on("update", onEntryUpdate);
+    downloadCoordinator.on("removed", onEntryRemoved);
+    downloadCoordinator.on("group:update", onGroupUpdate);
+    downloadCoordinator.on("group:complete", onGroupComplete);
+    downloadCoordinator.on("group:error", onGroupError);
 
     const cleanup = (): void => {
       aborted = true;
-      downloadManager.off("update", onEntryUpdate);
-      downloadManager.off("removed", onEntryRemoved);
-      downloadManager.off("group:update", onGroupUpdate);
-      downloadManager.off("group:complete", onGroupComplete);
-      downloadManager.off("group:error", onGroupError);
+      downloadCoordinator.off("update", onEntryUpdate);
+      downloadCoordinator.off("removed", onEntryRemoved);
+      downloadCoordinator.off("group:update", onGroupUpdate);
+      downloadCoordinator.off("group:complete", onGroupComplete);
+      downloadCoordinator.off("group:error", onGroupError);
     };
 
     await new Promise<void>((resolve) => {
@@ -174,7 +174,7 @@ downloadRoutes.get("/downloads/stream", (c) => {
 // POST /downloads/:id/pause
 downloadRoutes.post("/downloads/:id/pause", (c) => {
   const id = c.req.param("id");
-  const entry = downloadManager.pauseDownload(id);
+  const entry = downloadCoordinator.pauseDownload(id);
   if (!entry) return c.json({ error: "Download not found" }, 404);
   return c.json(entry);
 });
@@ -182,21 +182,21 @@ downloadRoutes.post("/downloads/:id/pause", (c) => {
 // POST /downloads/:id/resume
 downloadRoutes.post("/downloads/:id/resume", (c) => {
   const id = c.req.param("id");
-  const entry = downloadManager.resumeDownload(id);
+  const entry = downloadCoordinator.resumeDownload(id);
   if (!entry) return c.json({ error: "Download not found" }, 404);
   return c.json(entry);
 });
 
 // DELETE /downloads — clear all downloads
 downloadRoutes.delete("/downloads", (c) => {
-  const count = downloadManager.cancelAll();
+  const count = downloadCoordinator.cancelAll();
   return c.json({ deleted: count });
 });
 
 // DELETE /downloads/:id
 downloadRoutes.delete("/downloads/:id", (c) => {
   const id = c.req.param("id");
-  const removed = downloadManager.cancelDownload(id);
+  const removed = downloadCoordinator.cancelDownload(id);
   if (!removed) return c.json({ error: "Download not found" }, 404);
   return c.body(null, 204);
 });
@@ -205,7 +205,7 @@ downloadRoutes.delete("/downloads/:id", (c) => {
 // Only supports text-based files (json, txt, html, css, js, etc.)
 downloadRoutes.get("/downloads/:id/content", (c) => {
   const id = c.req.param("id");
-  const entry = downloadManager.getDownload(id);
+  const entry = downloadCoordinator.getDownload(id);
   if (!entry) return c.json({ error: "Download not found" }, 404);
   if (entry.status !== "complete" || !entry.destPath) {
     return c.json({ error: "Download not complete" }, 400);

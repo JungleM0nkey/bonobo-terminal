@@ -1,5 +1,5 @@
 import { registerTool } from "../../services/tools/toolExecutor.js";
-import { downloadManager } from "../../services/downloadManager.js";
+import { downloadCoordinator } from "../../services/downloadCoordinator/index.js";
 import { getErrorMessage } from "../../utils/errorMessage.js";
 import { LIMITS } from "../../config/limits.js";
 import { getProxyForUrl } from "../../config/proxyConfig.js";
@@ -99,14 +99,14 @@ registerTool("download_file", async (args, context) => {
 
   try {
     context.onProgress?.("Starting download...");
-    const entry = await downloadManager.startDownload(url, filename);
+    const entry = await downloadCoordinator.startDownload(url, filename);
     entryId = entry.id;
 
     // Stream progress updates to the chat via onProgress (throttled)
     let lastReportAt = 0;
     progressHandler = (id: string) => {
       if (id !== entry.id) return;
-      const current = downloadManager.getDownload(entry.id);
+      const current = downloadCoordinator.getDownload(entry.id);
       if (!current) return;
       const now = Date.now();
       if (now - lastReportAt < PROGRESS_THROTTLE_MS) return;
@@ -117,10 +117,10 @@ registerTool("download_file", async (args, context) => {
         context.onProgress?.(`Downloading ${pct}% of ${sizeMB} MB`);
       }
     };
-    downloadManager.on("update", progressHandler);
+    downloadCoordinator.on("update", progressHandler);
 
     // Initial progress hint when the size is already known
-    const startState = downloadManager.getDownload(entry.id);
+    const startState = downloadCoordinator.getDownload(entry.id);
     if (startState?.total) {
       context.onProgress?.(`Downloading 0% of ${(startState.total / 1024 / 1024).toFixed(1)} MB`);
     }
@@ -133,7 +133,7 @@ registerTool("download_file", async (args, context) => {
     );
     signalCleanup = cleanup;
 
-    const completed = await downloadManager.waitForCompletion(entry.id, {
+    const completed = await downloadCoordinator.waitForCompletion(entry.id, {
       signal: composedSignal,
     });
 
@@ -164,7 +164,7 @@ registerTool("download_file", async (args, context) => {
   } finally {
     if (timeoutHandle) clearTimeout(timeoutHandle);
     if (progressHandler) {
-      downloadManager.removeListener("update", progressHandler);
+      downloadCoordinator.removeListener("update", progressHandler);
     }
     if (signalCleanup) {
       signalCleanup();

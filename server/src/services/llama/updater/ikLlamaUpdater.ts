@@ -18,7 +18,7 @@ import {
 } from "./versionMetadata.js";
 import { checkDiskSpace } from "./download.js";
 import { extractAndVerifyZip, findLlamaServerBinary } from "./installer.js";
-import { downloadManager } from "../../downloadManager.js";
+import { downloadCoordinator } from "../../downloadCoordinator/index.js";
 import type { DownloadEntry } from "../../downloadCoordinator/types.js";
 
 // Back-compat re-exports so existing consumers (and tests) can import from this
@@ -308,7 +308,7 @@ export class IkLlamaUpdater extends EventEmitter {
     // Downloads tab with live progress alongside everything else. The
     // updater's download lands in the coordinator's downloadDir; we move
     // it to baseDir before extracting so existing path conventions hold.
-    const group = downloadManager.createGroup({
+    const group = downloadCoordinator.createGroup({
       kind: "ikllama-update",
       meta: {
         build: releaseInfo.build,
@@ -318,7 +318,7 @@ export class IkLlamaUpdater extends EventEmitter {
       },
     });
 
-    const entry = await downloadManager.startManagedDownload({
+    const entry = await downloadCoordinator.startManagedDownload({
       url: asset.url,
       filename: asset.name,
       source: "ikllama-updater",
@@ -335,13 +335,13 @@ export class IkLlamaUpdater extends EventEmitter {
         percent: e.percent,
       });
     };
-    downloadManager.on("update", onUpdate);
+    downloadCoordinator.on("update", onUpdate);
 
     let completedEntry: DownloadEntry;
     try {
-      completedEntry = await downloadManager.waitForCompletion(entry.id);
+      completedEntry = await downloadCoordinator.waitForCompletion(entry.id);
     } finally {
-      downloadManager.off("update", onUpdate);
+      downloadCoordinator.off("update", onUpdate);
     }
 
     const zipPath = completedEntry.destPath;

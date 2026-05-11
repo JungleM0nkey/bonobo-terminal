@@ -10,6 +10,9 @@
  */
 
 import { describe, it, expect } from "bun:test";
+import { mkdtempSync, writeFileSync, existsSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { DownloadCoordinator } from "../../../services/downloadCoordinator/coordinator.js";
 import type {
   DownloadEntry,
@@ -323,5 +326,198 @@ describe("DownloadCoordinator external — markExternalError", () => {
     coord.on("update", () => emits++);
     expect(() => coord.markExternalError("nope", "boom")).not.toThrow();
     expect(emits).toBe(0);
+  });
+});
+
+describe("DownloadCoordinator external — terminal-status guard", () => {
+  it("reportExternalProgress after markExternalComplete is a silent no-op", () => {
+    const coord = makeCoordinator();
+    const entry = coord.registerExternal({
+      url: "https://example.com/clip.mp4",
+      filename: "clip.mp4",
+      destPath: "/tmp/test-downloads/clip.mp4",
+    });
+    coord.markExternalComplete(entry.id, { totalBytes: 1000 });
+
+    let emits = 0;
+    coord.on("update", () => emits++);
+    coord.reportExternalProgress(entry.id, {
+      downloaded: 500,
+      total: 1000,
+      speed: 100,
+      percent: 50,
+    });
+
+    // Status must NOT flip back to "downloading"; no update event fires.
+    const after = coord.getDownload(entry.id);
+    expect(after?.status).toBe("complete");
+    expect(after?.percent).toBe(100);
+    expect(after?.downloaded).toBe(1000);
+    expect(emits).toBe(0);
+  });
+
+  it("reportExternalProgress after markExternalError is a silent no-op", () => {
+    const coord = makeCoordinator();
+    const entry = coord.registerExternal({
+      url: "https://example.com/clip.mp4",
+      filename: "clip.mp4",
+      destPath: "/tmp/test-downloads/clip.mp4",
+    });
+    coord.markExternalError(entry.id, "boom");
+
+    let emits = 0;
+    coord.on("update", () => emits++);
+    coord.reportExternalProgress(entry.id, {
+      downloaded: 0,
+      total: 0,
+      speed: 0,
+      percent: 0,
+    });
+
+    const after = coord.getDownload(entry.id);
+    expect(after?.status).toBe("error");
+    expect(after?.error).toBe("boom");
+    expect(emits).toBe(0);
+  });
+
+  it("second markExternalComplete is a silent no-op", () => {
+    const coord = makeCoordinator();
+    const entry = coord.registerExternal({
+      url: "https://example.com/clip.mp4",
+      filename: "clip.mp4",
+      destPath: "/tmp/test-downloads/clip.mp4",
+    });
+    coord.markExternalComplete(entry.id, { totalBytes: 500 });
+
+    let emits = 0;
+    coord.on("update", () => emits++);
+    coord.markExternalComplete(entry.id, { totalBytes: 999 });
+
+    const after = coord.getDownload(entry.id);
+    expect(after?.status).toBe("complete");
+    // totalBytes from the first call wins — the second call doesn't get to
+    // overwrite it.
+    expect(after?.total).toBe(500);
+    expect(emits).toBe(0);
+  });
+
+  it("markExternalError after markExternalComplete is a silent no-op", () => {
+    const coord = makeCoordinator();
+    const entry = coord.registerExternal({
+      url: "https://example.com/clip.mp4",
+      filename: "clip.mp4",
+      destPath: "/tmp/test-downloads/clip.mp4",
+    });
+    coord.markExternalComplete(entry.id, { totalBytes: 1000 });
+
+    let emits = 0;
+    coord.on("update", () => emits++);
+    coord.markExternalError(entry.id, "late error");
+
+    const after = coord.getDownload(entry.id);
+    expect(after?.status).toBe("complete");
+    expect(after?.error).toBeUndefined();
+    expect(emits).toBe(0);
+  });
+
+  it("markExternalComplete after markExternalError is a silent no-op", () => {
+    const coord = makeCoordinator();
+    const entry = coord.registerExternal({
+      url: "https://example.com/clip.mp4",
+      filename: "clip.mp4",
+      destPath: "/tmp/test-downloads/clip.mp4",
+    });
+    coord.markExternalError(entry.id, "boom");
+
+    let emits = 0;
+    coord.on("update", () => emits++);
+    coord.markExternalComplete(entry.id, { totalBytes: 1000 });
+
+    const after = coord.getDownload(entry.id);
+    expect(after?.status).toBe("error");
+    expect(after?.error).toBe("boom");
+    expect(emits).toBe(0);
+  });
+});
+
+describe("DownloadCoordinator external — cancel does not touch external destPath", () => {
+  // Regression for follow-up F4: cancelDownload on an external entry must not
+  // invoke chunkCleanup on `destPath`, because the file is owned by the
+  // external process. Racing markExternalComplete + cancelDownload previously
+  // could silently `unlink` a fully-downloaded file.
+  it("cancelDownload after markExternalComplete leaves the file on disk", () => {
+    const tmpRoot = mkdtempSync(join(tmpdir(), "bonobo-f4-cancel-"));
+    try {
+      const destPath = join(tmpRoot, "clip.mp4");
+      writeFileSync(destPath, "external process wrote this");
+
+      const coord = new DownloadCoordinator({
+        persistence: makePersistence(),
+        downloadDir: tmpRoot,
+        skipOrphanCleanup: true,
+      });
+      const entry = coord.registerExternal({
+        url: "https://example.com/clip.mp4",
+        filename: "clip.mp4",
+        destPath,
+        source: "yt-dlp",
+      });
+      coord.markExternalComplete(entry.id, { totalBytes: 27 });
+
+      expect(coord.cancelDownload(entry.id)).toBe(true);
+      expect(existsSync(destPath)).toBe(true);
+    } finally {
+      rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("cancelDownload on an in-flight external entry leaves the partial file alone", () => {
+    const tmpRoot = mkdtempSync(join(tmpdir(), "bonobo-f4-cancel-"));
+    try {
+      const destPath = join(tmpRoot, "album.zip");
+      writeFileSync(destPath, "partial bytes");
+
+      const coord = new DownloadCoordinator({
+        persistence: makePersistence(),
+        downloadDir: tmpRoot,
+        skipOrphanCleanup: true,
+      });
+      const entry = coord.registerExternal({
+        url: "https://example.com/album",
+        filename: "album.zip",
+        destPath,
+        source: "gallery-dl",
+      });
+
+      expect(coord.cancelDownload(entry.id)).toBe(true);
+      expect(existsSync(destPath)).toBe(true);
+    } finally {
+      rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("cancelAll leaves external entries' destPath on disk", () => {
+    const tmpRoot = mkdtempSync(join(tmpdir(), "bonobo-f4-cancel-"));
+    try {
+      const externalPath = join(tmpRoot, "clip.mp4");
+      writeFileSync(externalPath, "external bytes");
+
+      const coord = new DownloadCoordinator({
+        persistence: makePersistence(),
+        downloadDir: tmpRoot,
+        skipOrphanCleanup: true,
+      });
+      coord.registerExternal({
+        url: "https://example.com/clip.mp4",
+        filename: "clip.mp4",
+        destPath: externalPath,
+        source: "yt-dlp",
+      });
+
+      expect(coord.cancelAll()).toBe(1);
+      expect(existsSync(externalPath)).toBe(true);
+    } finally {
+      rmSync(tmpRoot, { recursive: true, force: true });
+    }
   });
 });

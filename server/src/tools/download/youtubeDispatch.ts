@@ -12,7 +12,6 @@ import { runAsUser } from "../../services/tools/runAsUser.js";
 import { getErrorMessage } from "../../utils/errorMessage.js";
 import { extractMcpText } from "../../utils/mcpHelpers.js";
 import { createLogger } from "../../utils/logger.js";
-import { downloadManager } from "../../services/downloadManager.js";
 import { downloadCoordinator } from "../../services/downloadCoordinator/index.js";
 import { parseYtDlpLine } from "../../services/downloadCoordinator/parsers/ytDlpProgress.js";
 import { statSync } from "fs";
@@ -276,7 +275,7 @@ async function tryYtdlp(
         let fileSize = 0;
         try { fileSize = statSync(filePath).size; } catch { /* best effort */ }
         const baseName = filePath.split("/").pop() ?? filename;
-        downloadManager.registerCompleted({
+        downloadCoordinator.registerCompleted({
           url,
           filename: baseName,
           destPath: filePath,

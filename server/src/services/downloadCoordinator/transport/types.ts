@@ -1,10 +1,10 @@
 /**
  * Shared transport contracts.
  *
- * Both transport/easydl.ts and transport/fetchStream.ts implement the same
- * callback-driven lifecycle so the coordinator can drive them uniformly.
- * The types live here (not inside one transport) so neither has to import
- * from the other.
+ * `transport/easydl.ts` implements the callback-driven lifecycle defined
+ * here so the coordinator can drive it through a stable seam. The types
+ * live here (not inside the transport) so additional transports could be
+ * added later without circular imports.
  */
 
 export interface TransportProgress {

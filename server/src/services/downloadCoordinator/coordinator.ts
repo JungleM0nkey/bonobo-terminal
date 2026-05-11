@@ -1,112 +1,64 @@
 import { EventEmitter } from "events";
 import { resolve, basename } from "path";
-import { existsSync, readdirSync, unlinkSync } from "fs";
-import { createLogger } from "../../utils/logger.js";
 import {
   loadPersistedEntries,
   saveEntries,
-  upgradeEntry,
 } from "./persistence.js";
 import type {
+  DownloadCoordinatorEvents,
   DownloadEntry,
   DownloadGroup,
   DownloadSource,
   GroupKind,
   GroupPostProcessor,
 } from "./types.js";
-import {
-  startEasyDL,
-} from "./transport/easydl.js";
 import type {
   EasyDLLike,
-  TransportHandle,
 } from "./transport/easydl.js";
-import { ProgressThrottler } from "./progressThrottler.js";
-import { runOrphanCleanup } from "./orphanCleanup.js";
-import { evaluateMembersForCompletion } from "./groups.js";
+import { validateUrl } from "./urlValidation.js";
+import { DownloadStore } from "./downloadStore.js";
+import { GroupRegistry } from "./groupRegistry.js";
+import { GroupStateMachine } from "./groupStateMachine.js";
+import { ManagedDownloadRunner } from "./runners/managedDownload.js";
+import {
+  ExternalDownloadAdapter,
+  type RegisterExternalOptions,
+  type ProgressTick,
+} from "./runners/externalDownload.js";
+import { LifecycleManager, type CoordinatorPersistence } from "./lifecycle.js";
+import { awaitTerminalState } from "./awaitTerminalState.js";
+import { cleanupChunks } from "./chunkCleanup.js";
 
-const log = createLogger("downloadCoordinator");
+// Re-export so existing `import { ... } from ".../coordinator.js"` call sites
+// (notably tests that grab UnknownDownloadError, and any module that pulled
+// validateUrl directly) keep working without churn.
+export { validateUrl } from "./urlValidation.js";
+export { UnknownDownloadError } from "./errors.js";
+// Re-export the persistence contract so external typings that referenced
+// `CoordinatorPersistence` from "./coordinator.js" keep resolving.
+export type { CoordinatorPersistence } from "./lifecycle.js";
+// Re-export the persist-error snapshot type so callers (e.g. system route)
+// can strongly-type the health payload.
+export type { PersistErrorSnapshot } from "./lifecycle.js";
 
 const MAX_CONCURRENT = 5;
 const PROGRESS_THROTTLE_MS = 500;
 
-// ---------------------------------------------------------------------------
-// URL Validation (ported verbatim from legacy downloadManager.ts)
-// ---------------------------------------------------------------------------
-
-/** Reject URLs targeting private/internal networks or non-HTTP schemes. */
-export function validateUrl(url: string): void {
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    throw new Error("Invalid URL");
-  }
-
-  const scheme = parsed.protocol.toLowerCase();
-  if (scheme !== "http:" && scheme !== "https:") {
-    throw new Error(`Blocked URL scheme: ${scheme}`);
-  }
-
-  const hostname = parsed.hostname.toLowerCase();
-
-  // Block obvious names
-  if (hostname === "localhost" || hostname === "::1" || hostname === "0.0.0.0") {
-    throw new Error("Downloads from localhost/loopback are not allowed");
-  }
-
-  // Block IPv6 loopback in bracket form
-  if (hostname === "[::1]") {
-    throw new Error("Downloads from localhost/loopback are not allowed");
-  }
-
-  // Check IPv4 private ranges
-  const ipv4Match = hostname.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-  if (ipv4Match) {
-    const [, a, b] = ipv4Match.map(Number);
-    if (
-      a === 127 ||                         // 127.0.0.0/8
-      a === 10 ||                           // 10.0.0.0/8
-      (a === 172 && b >= 16 && b <= 31) ||  // 172.16.0.0/12
-      (a === 192 && b === 168) ||           // 192.168.0.0/16
-      (a === 169 && b === 254) ||           // 169.254.0.0/16 (link-local / cloud metadata)
-      a === 0                               // 0.0.0.0/8
-    ) {
-      throw new Error("Downloads from private/internal IP addresses are not allowed");
-    }
-  }
+/**
+ * Chunk cleanup is only safe for the managed easydl transport — it's the
+ * only source that owns the on-disk `destPath` *and* a sibling chunk layout.
+ * External entries (yt-dlp, gallery-dl, ikllama-updater) write the destination
+ * file via a process Bonobo doesn't control, so unlinking it on cancel can
+ * race a completed external file and silently delete the user's data. See
+ * `2026-05-11-downloadCoordinator-followups.md` F4.
+ */
+function isManagedSource(source: DownloadSource): boolean {
+  return source === "easydl";
 }
 
 // ---------------------------------------------------------------------------
-// Errors
+// Coordinator config + persistence adapter
 // ---------------------------------------------------------------------------
-
-/** Thrown by waitForCompletion when the requested id is not tracked. */
-export class UnknownDownloadError extends Error {
-  constructor(public readonly id: string) {
-    super(`Unknown download id: ${id}`);
-    this.name = "UnknownDownloadError";
-  }
-}
-
-function makeFailureError(entry: DownloadEntry): Error {
-  const msg = entry.error ?? "Download failed";
-  // Preserve the original message in .cause so callers can branch on it.
-  return new Error(`Download ${entry.id} failed: ${msg}`, { cause: new Error(msg) });
-}
-
-function makeAbortError(): Error {
-  return new DOMException("The operation was aborted", "AbortError");
-}
-
-// ---------------------------------------------------------------------------
-// Constructor options
-// ---------------------------------------------------------------------------
-
-export interface CoordinatorPersistence {
-  load: () => Record<string, unknown>[];
-  save: (entries: DownloadEntry[]) => void;
-}
 
 export interface CoordinatorOptions {
   /**
@@ -118,7 +70,7 @@ export interface CoordinatorOptions {
   downloadDir?: string;
   /**
    * DI seam for EasyDL factory — tests inject a FakeEasyDL here.
-   * Production callers omit this; the real EasyDl constructor is used.
+   * Production callers leave it unset and a real EasyDl is constructed.
    */
   easydlFactory?: (url: string, destPath: string, opts: unknown) => EasyDLLike;
   /** Skip startup orphan-file GC. Tests with hermetic tmp dirs use this so
@@ -137,35 +89,78 @@ const defaultPersistence: CoordinatorPersistence = {
 // ---------------------------------------------------------------------------
 
 export class DownloadCoordinator extends EventEmitter {
-  private downloads = new Map<string, DownloadEntry>();
-  // Active transport handles for managed downloads (keyed by download id)
-  private handles = new Map<string, TransportHandle>();
-  // Per-entry progress throttlers
-  private throttlers = new Map<string, ProgressThrottler>();
-  // Extra headers for resume (need to reconstruct the transport)
-  private extraHeaders = new Map<string, Record<string, string>>();
-  // Per-entry max-bytes override. The HF model install path passes
-  // Number.POSITIVE_INFINITY so multi-GB GGUFs bypass the generic 2 GB
-  // `download_file` cap. Stored separately from `extraHeaders` so the
-  // lifecycle is independent.
-  private maxBytesOverrides = new Map<string, number>();
-  // Per-entry progress throttlers for externally-driven entries
-  // (yt-dlp / gallery-dl). Kept separate from `throttlers` so the lifecycles
-  // don't collide with managed-transport bookkeeping.
-  private externalThrottlers = new Map<string, { throttler: ProgressThrottler; firstProgress: boolean }>();
+  // ---------------------------------------------------------------------------
+  // Typed event overloads (F6)
+  //
+  // EventEmitter's runtime is fine — these overloads only add compile-time
+  // type-safety on the event names the coordinator actually emits. Unknown
+  // names still resolve to the permissive `unknown[]` signature so callers
+  // that intentionally listen for plugin / debug events keep compiling.
+  //
+  // The overload pattern: typed signatures FIRST, permissive last. TypeScript
+  // picks the most-specific overload that matches the call site.
+  // ---------------------------------------------------------------------------
 
-  // NOTE: groups + postProcessors are NOT persisted across restarts.
-  // On restart, member entries reload as status="error" ("Server restarted")
-  // and group state is lost. Frontend must treat missing groups as failed.
-  private groups = new Map<string, DownloadGroup>();
-  private postProcessors = new Map<string, GroupPostProcessor>();
+  override on<E extends keyof DownloadCoordinatorEvents>(
+    event: E,
+    listener: (...args: DownloadCoordinatorEvents[E]) => void,
+  ): this;
+  override on(
+    event: string | symbol,
+    listener: (...args: unknown[]) => void,
+  ): this;
+  override on(event: string | symbol, listener: (...args: never[]) => void): this {
+    return super.on(event, listener as (...args: unknown[]) => void);
+  }
+
+  override off<E extends keyof DownloadCoordinatorEvents>(
+    event: E,
+    listener: (...args: DownloadCoordinatorEvents[E]) => void,
+  ): this;
+  override off(
+    event: string | symbol,
+    listener: (...args: unknown[]) => void,
+  ): this;
+  override off(event: string | symbol, listener: (...args: never[]) => void): this {
+    return super.off(event, listener as (...args: unknown[]) => void);
+  }
+
+  override emit<E extends keyof DownloadCoordinatorEvents>(
+    event: E,
+    ...args: DownloadCoordinatorEvents[E]
+  ): boolean;
+  override emit(event: string | symbol, ...args: unknown[]): boolean;
+  override emit(event: string | symbol, ...args: unknown[]): boolean {
+    return super.emit(event, ...args);
+  }
+
   /**
-   * Set of group ids currently being torn down via cancelGroup(). While a
-   * group id is in this set, member cancellations triggered by the fan-out
-   * loop must NOT re-fire a per-group `group:error` emit — cancelGroup itself
-   * owns that emit. Cleared at the end of cancelGroup().
+   * Per-id state (entries, transport handles, throttlers, extraHeaders,
+   * maxBytes overrides) lives in the store. The coordinator owns the
+   * orchestration policy on top — group state machine, transport selection,
+   * persistence-failure logging.
    */
-  private cancellingGroups = new Set<string>();
+  private readonly store: DownloadStore;
+
+  /**
+   * Group state + post-processor + cancellation flag. groups + postProcessors
+   * are NOT persisted across restarts — member entries reload as
+   * status="error" ("Server restarted") and the frontend treats missing
+   * groups as failed.
+   */
+  private readonly groupRegistry: GroupRegistry;
+
+  /** Drives group transitions when members finish or fail. */
+  private readonly groupStateMachine: GroupStateMachine;
+
+  /** Owns the 5-callback lifecycle for managed downloads (easydl). */
+  private readonly managedRunner: ManagedDownloadRunner;
+
+  /** Owns externally-driven entries (yt-dlp / gallery-dl / ikllama updater). */
+  private readonly externalAdapter: ExternalDownloadAdapter;
+
+  /** Owns boot (load + orphan GC) and the crash-safe persist wrapper. */
+  private readonly lifecycle: LifecycleManager;
 
   private persistence: CoordinatorPersistence;
   private downloadDir: string;
@@ -180,44 +175,78 @@ export class DownloadCoordinator extends EventEmitter {
         ? resolve(process.env.DOWNLOAD_DIR)
         : resolve(process.env.HOME ?? "/tmp", "Downloads"));
     this.easydlFactory = opts.easydlFactory;
-    this._loadFromDisk();
 
-    // GC orphan .part / chunk files left over from previous runs (e.g. process
-    // killed mid-download). Live entries are protected via knownPaths; files
-    // newer than 5 minutes are also skipped to avoid racing in-flight work.
-    if (!opts.skipOrphanCleanup) {
-      const knownPaths = new Set<string>();
-      for (const e of this.downloads.values()) {
-        if (e.status === "downloading" || e.status === "paused" || e.status === "queued") {
-          knownPaths.add(e.destPath);
-        }
-      }
-      runOrphanCleanup({ root: this.downloadDir, knownPaths });
-    }
+    this.lifecycle = new LifecycleManager({
+      persistence: this.persistence,
+      downloadDir: this.downloadDir,
+      skipOrphanCleanup: opts.skipOrphanCleanup,
+    });
+
+    this.store = new DownloadStore({
+      notify: {
+        emitUpdate: (id, entry) => this.emit("update", id, entry),
+        emitRemoved: (id) => this.emit("removed", id),
+      },
+      persist: (entries) => this.lifecycle.persist(entries),
+      progressThrottleMs: PROGRESS_THROTTLE_MS,
+    });
+
+    this.groupRegistry = new GroupRegistry();
+    this.groupStateMachine = new GroupStateMachine(
+      this.groupRegistry,
+      (id) => this.store.get(id),
+      (event, id, group) => this.emit(event, id, group),
+    );
+
+    this.managedRunner = new ManagedDownloadRunner({
+      store: this.store,
+      groupStateMachine: this.groupStateMachine,
+      easydlFactory: this.easydlFactory,
+    });
+
+    this.externalAdapter = new ExternalDownloadAdapter({
+      store: this.store,
+      groupRegistry: this.groupRegistry,
+      groupStateMachine: this.groupStateMachine,
+      emitUpdate: (id, entry) => this.emit("update", id, entry),
+      emitGroupUpdate: (groupId, group) => this.emit("group:update", groupId, group),
+    });
+
+    this.lifecycle.boot(this.store);
   }
 
   // -------------------------------------------------------------------------
   // Reads — working
   // -------------------------------------------------------------------------
 
-  /** The directory where managed downloads land. Transport modules (Task 5+) use this. */
+  /** The directory where managed downloads land. Transport modules use this. */
   get dir(): string {
     return this.downloadDir;
   }
 
   listDownloads(): DownloadEntry[] {
-    return Array.from(this.downloads.values());
+    return this.store.list();
   }
 
   getDownload(id: string): DownloadEntry | null {
-    return this.downloads.get(id) ?? null;
+    return this.store.get(id);
+  }
+
+  /**
+   * Read the last persist failure observed since process start, or null if
+   * no failure has happened. Surfaces disk-full / permission-denied issues
+   * that the crash-safe persist wrapper would otherwise only emit as a
+   * warn-log line. Compared `at` to wall-clock time to judge staleness.
+   */
+  getLastPersistError() {
+    return this.lifecycle.getLastPersistError();
   }
 
   // -------------------------------------------------------------------------
   // Managed downloads — EasyDL transport (Task 5)
   // -------------------------------------------------------------------------
 
-  /** Start a new managed download via EasyDL. Returns the entry immediately. */
+  /** Start a new managed download. Returns the entry immediately. */
   async startManagedDownload(opts: {
     url: string;
     filename?: string;
@@ -233,7 +262,7 @@ export class DownloadCoordinator extends EventEmitter {
     validateUrl(opts.url);
 
     // Concurrency cap on active handles (same as legacy MAX_CONCURRENT = 5)
-    if (this.handles.size >= MAX_CONCURRENT) {
+    if (this.store.activeHandleCount >= MAX_CONCURRENT) {
       throw new Error(`Concurrency limit reached (max ${MAX_CONCURRENT} simultaneous downloads)`);
     }
 
@@ -278,7 +307,7 @@ export class DownloadCoordinator extends EventEmitter {
     // Validate group membership BEFORE we mutate any maps so a bad groupId
     // doesn't leave a half-attached entry behind.
     if (opts.groupId) {
-      const group = this.groups.get(opts.groupId);
+      const group = this.groupRegistry.get(opts.groupId);
       if (!group) {
         throw new Error(`Unknown group: ${opts.groupId}`);
       }
@@ -286,24 +315,20 @@ export class DownloadCoordinator extends EventEmitter {
         // A terminal group cannot accept new members.
         throw new Error(`Group ${opts.groupId} is not accepting new members (status: ${group.status})`);
       }
-      group.memberIds.push(id);
+      this.groupRegistry.addMember(opts.groupId, id);
     }
 
-    this.downloads.set(id, entry);
-    if (opts.extraHeaders && Object.keys(opts.extraHeaders).length > 0) {
-      this.extraHeaders.set(id, opts.extraHeaders);
-    }
-    if (opts.maxBytes !== undefined) {
-      this.maxBytesOverrides.set(id, opts.maxBytes);
-    }
-    this._persist();
+    this.store.insert(entry, {
+      extraHeaders: opts.extraHeaders,
+      maxBytes: opts.maxBytes,
+    });
 
     if (opts.groupId) {
-      const group = this.groups.get(opts.groupId)!;
+      const group = this.groupRegistry.get(opts.groupId)!;
       this.emit("group:update", group.id, group);
     }
 
-    this._startTransport(id, entry);
+    this.managedRunner.start(id, entry);
 
     return entry;
   }
@@ -314,35 +339,25 @@ export class DownloadCoordinator extends EventEmitter {
 
   /** Pause an active download. Only acts when status === "downloading". */
   pauseDownload(id: string): DownloadEntry | null {
-    const entry = this.downloads.get(id);
+    const entry = this.store.get(id);
     if (!entry) return null;
     if (entry.status !== "downloading") return entry;
 
-    const handle = this.handles.get(id);
-    if (handle) {
-      handle.cancel();
-      this.handles.delete(id);
-    }
-    this.throttlers.delete(id);
-
-    entry.status = "paused";
-    entry.speed = 0;
-    this._persist();
-    this.emit("update", id, entry);
-    return entry;
+    this.store.releaseTransport(id);
+    return this.store.transition(id, { status: "paused", speed: 0 });
   }
 
   /** Resume a paused download. EasyDL auto-detects existing chunks. */
   resumeDownload(id: string): DownloadEntry | null {
-    const entry = this.downloads.get(id);
+    const entry = this.store.get(id);
     if (!entry) return null;
     if (entry.status !== "paused") return entry;
 
-    entry.status = "queued";
-    this._persist();
-    this.emit("update", id, entry);
-    this._startTransport(id, entry);
-    return entry;
+    const updated = this.store.transition(id, { status: "queued" });
+    if (updated) {
+      this.managedRunner.start(id, updated);
+    }
+    return updated;
   }
 
   // -------------------------------------------------------------------------
@@ -354,55 +369,51 @@ export class DownloadCoordinator extends EventEmitter {
    * Also tears down the active transport handle and cleans up chunk files.
    */
   cancelDownload(id: string): boolean {
-    if (!this.downloads.has(id)) return false;
+    const entry = this.store.get(id);
+    if (!entry) return false;
 
-    const handle = this.handles.get(id);
-    if (handle) {
-      handle.cancel();
-      this.handles.delete(id);
-    }
-    this.throttlers.delete(id);
-    this.externalThrottlers.delete(id);
-
-    const entry = this.downloads.get(id)!;
     const owningGroupId = entry.groupId;
-    this._cleanupChunks(entry.destPath);
-
-    this.downloads.delete(id);
-    this.extraHeaders.delete(id);
-    this.maxBytesOverrides.delete(id);
-    this._persist();
-    this.emit("removed", id);
+    this.store.releaseTransport(id);
+    if (isManagedSource(entry.source)) {
+      cleanupChunks(entry.destPath);
+    }
+    this.store.evict(id);
 
     // If this member belonged to a group AND the group isn't already being
     // torn down by cancelGroup(), fail the group. Mid-flight cancellation of
     // one member breaks the group's "all members complete" invariant.
-    if (owningGroupId && !this.cancellingGroups.has(owningGroupId)) {
-      this._failGroup(owningGroupId, `Member ${id} cancelled`);
+    if (owningGroupId && !this.groupRegistry.isCancelling(owningGroupId)) {
+      this.groupStateMachine.fail(owningGroupId, `Member ${id} cancelled`);
     }
     return true;
   }
 
   /** Cancel all known downloads. Returns number of entries removed. */
   cancelAll(): number {
-    const ids = Array.from(this.downloads.keys());
-    for (const id of ids) {
-      const handle = this.handles.get(id);
-      if (handle) {
-        handle.cancel();
-        this.handles.delete(id);
+    // Snapshot first — releaseTransport / cleanupChunks need entry data, and
+    // evictAll will wipe the store after.
+    const entries = this.store.list();
+    // Single pass: collect owning groups AND tear down transports + chunks.
+    // Smell 3.10 fix: pre-Phase-3 cancelAll left owning groups stuck in
+    // "downloading" forever; now it fails them through the state machine
+    // (after evictAll so the emit ordering matches cancelDownload).
+    const owningGroupIds = new Set<string>();
+    for (const entry of entries) {
+      if (entry.groupId) owningGroupIds.add(entry.groupId);
+      this.store.releaseTransport(entry.id);
+      if (isManagedSource(entry.source)) {
+        cleanupChunks(entry.destPath);
       }
-      this.throttlers.delete(id);
-      this.externalThrottlers.delete(id);
-      const entry = this.downloads.get(id);
-      if (entry) this._cleanupChunks(entry.destPath);
-      this.downloads.delete(id);
-      this.extraHeaders.delete(id);
-      this.maxBytesOverrides.delete(id);
-      this.emit("removed", id);
     }
-    this._persist();
-    return ids.length;
+    const count = this.store.evictAll().length;
+    for (const groupId of owningGroupIds) {
+      // Mirror cancelDownload: never re-fire `group:error` while cancelGroup
+      // owns the emit. cancelAll is rarely racing cancelGroup in practice,
+      // but the suppression flag is the canonical guard.
+      if (this.groupRegistry.isCancelling(groupId)) continue;
+      this.groupStateMachine.fail(groupId, "All downloads cancelled");
+    }
+    return count;
   }
 
   // -------------------------------------------------------------------------
@@ -453,8 +464,7 @@ export class DownloadCoordinator extends EventEmitter {
       percent: 100,
       startedAt: Date.now(),
     };
-    this.downloads.set(id, entry);
-    this._persist();
+    this.store.insert(entry);
     this.emit("update", id, entry);
     return entry;
   }
@@ -462,167 +472,24 @@ export class DownloadCoordinator extends EventEmitter {
   // -------------------------------------------------------------------------
   // External downloads (Task 14) — entries driven by an external process
   // (yt-dlp, gallery-dl, ...) where progress is parsed from stdout instead
-  // of being emitted by a managed transport.
-  //
-  // Persistence policy: we _persist() only on terminal transitions
-  // (registerExternal / markExternalComplete / markExternalError) so a chatty
-  // progress stream doesn't thrash the JSON file. The transient `downloaded`
-  // / `speed` / `percent` fields are intentionally non-durable.
+  // of being emitted by a managed transport. See ExternalDownloadAdapter for
+  // persistence + throttle semantics.
   // -------------------------------------------------------------------------
 
-  /**
-   * Track an externally-driven download. The returned entry starts in
-   * "downloading" state — callers that have already finished the file should
-   * use {@link registerCompleted} instead.
-   */
-  registerExternal(opts: {
-    url: string;
-    filename: string;
-    destPath: string;
-    source?: DownloadSource;
-    groupId?: string;
-    meta?: Record<string, unknown>;
-  }): DownloadEntry {
-    // Validate group membership BEFORE we mutate any maps.
-    if (opts.groupId) {
-      const group = this.groups.get(opts.groupId);
-      if (!group) {
-        throw new Error(`Unknown group: ${opts.groupId}`);
-      }
-      if (group.status !== "downloading") {
-        throw new Error(
-          `Group ${opts.groupId} is not accepting new members (status: ${group.status})`,
-        );
-      }
-    }
-
-    const id = crypto.randomUUID();
-    const entry: DownloadEntry = {
-      id,
-      groupId: opts.groupId ?? null,
-      source: opts.source ?? "yt-dlp",
-      url: opts.url,
-      filename: opts.filename,
-      destPath: opts.destPath,
-      status: "downloading",
-      downloaded: 0,
-      total: 0,
-      speed: 0,
-      percent: 0,
-      startedAt: Date.now(),
-      ...(opts.meta ? { meta: opts.meta } : {}),
-    };
-
-    this.downloads.set(id, entry);
-
-    if (opts.groupId) {
-      const group = this.groups.get(opts.groupId)!;
-      group.memberIds.push(id);
-      this._persist();
-      this.emit("update", id, entry);
-      this.emit("group:update", group.id, group);
-    } else {
-      this._persist();
-      this.emit("update", id, entry);
-    }
-
-    return entry;
+  registerExternal(opts: RegisterExternalOptions): DownloadEntry {
+    return this.externalAdapter.register(opts);
   }
 
-  /**
-   * Update an external entry's progress fields. Silent no-op when `id` is
-   * unknown — by the time a parser line lands, the entry may already have
-   * been cancelled, and the caller has no easy way to know.
-   *
-   * Throttled per-entry to roughly one emit every {@link PROGRESS_THROTTLE_MS},
-   * with the first call always firing so subscribers see progress immediately.
-   * Does NOT trigger group evaluation; only {@link markExternalComplete}
-   * advances the group state machine.
-   */
-  reportExternalProgress(
-    id: string,
-    p: { downloaded: number; total: number; speed: number; percent: number },
-  ): void {
-    const entry = this.downloads.get(id);
-    if (!entry) return;
-
-    entry.downloaded = p.downloaded;
-    entry.total = p.total;
-    entry.speed = p.speed;
-    entry.percent = p.percent;
-    entry.status = "downloading";
-
-    let bookkeeping = this.externalThrottlers.get(id);
-    if (!bookkeeping) {
-      bookkeeping = {
-        throttler: new ProgressThrottler(PROGRESS_THROTTLE_MS),
-        firstProgress: true,
-      };
-      this.externalThrottlers.set(id, bookkeeping);
-    }
-
-    const ticked = bookkeeping.throttler.shouldReport();
-    if (bookkeeping.firstProgress || ticked) {
-      bookkeeping.firstProgress = false;
-      this.emit("update", id, entry);
-    } else {
-      bookkeeping.firstProgress = false;
-    }
-    // Note: no _persist() here — see "Persistence policy" comment above.
+  reportExternalProgress(id: string, p: ProgressTick): void {
+    this.externalAdapter.reportProgress(id, p);
   }
 
-  /**
-   * Mark an external entry complete. If `opts.totalBytes` is supplied AND it
-   * exceeds the entry's current total (which can happen when the parser only
-   * ever saw 0% or the file size wasn't visible mid-stream), both `total`
-   * and `downloaded` are reset to the authoritative byte count. Otherwise
-   * `downloaded` snaps to `total` so the progress bar lands at 100%.
-   *
-   * Triggers group evaluation if this entry belongs to one.
-   */
   markExternalComplete(id: string, opts?: { totalBytes?: number }): void {
-    const entry = this.downloads.get(id);
-    if (!entry) return;
-
-    entry.status = "complete";
-    entry.percent = 100;
-    entry.speed = 0;
-    if (opts?.totalBytes !== undefined && opts.totalBytes > entry.total) {
-      entry.total = opts.totalBytes;
-      entry.downloaded = opts.totalBytes;
-    } else {
-      entry.downloaded = entry.total;
-    }
-
-    this.externalThrottlers.delete(id);
-    this._persist();
-    this.emit("update", id, entry);
-
-    if (entry.groupId) {
-      void this._evaluateGroup(entry.groupId);
-    }
+    this.externalAdapter.markComplete(id, opts);
   }
 
-  /**
-   * Mark an external entry as errored. Cleans up the throttler bookkeeping
-   * and (if the entry belongs to a group) fails the group via the existing
-   * private helper.
-   */
   markExternalError(id: string, error: string): void {
-    const entry = this.downloads.get(id);
-    if (!entry) return;
-
-    entry.status = "error";
-    entry.error = error;
-    entry.speed = 0;
-
-    this.externalThrottlers.delete(id);
-    this._persist();
-    this.emit("update", id, entry);
-
-    if (entry.groupId) {
-      this._failGroup(entry.groupId, `Member ${id} failed: ${error}`);
-    }
+    this.externalAdapter.markError(id, error);
   }
 
   // -------------------------------------------------------------------------
@@ -630,86 +497,22 @@ export class DownloadCoordinator extends EventEmitter {
   // -------------------------------------------------------------------------
 
   /**
-   * Resolve when `id`'s entry reaches a terminal state.
-   *
-   * - status === "complete"   -> resolves with the entry
-   * - status === "error"      -> rejects with Error whose .cause carries the original message
-   * - "removed" emit for `id` -> rejects with cancellation Error
-   * - signal aborts           -> cancels the underlying download and rejects with AbortError
-   * - id unknown at call time -> rejects synchronously with UnknownDownloadError
-   *
-   * Listeners are removed on every exit path; no leaks.
+   * Resolve when `id`'s entry reaches a terminal state. See
+   * {@link awaitTerminalState} for the full contract.
    */
   waitForCompletion(
     id: string,
     opts?: { signal?: AbortSignal },
   ): Promise<DownloadEntry> {
-    const signal = opts?.signal;
-
-    return new Promise<DownloadEntry>((resolve, reject) => {
-      const existing = this.downloads.get(id);
-      if (!existing) {
-        reject(new UnknownDownloadError(id));
-        return;
-      }
-
-      // Synchronous short-circuit for already-terminal entries.
-      if (existing.status === "complete") {
-        resolve(existing);
-        return;
-      }
-      if (existing.status === "error") {
-        reject(makeFailureError(existing));
-        return;
-      }
-
-      if (signal?.aborted) {
-        // Best-effort cancel; entry may already be gone.
-        this.cancelDownload(id);
-        reject(makeAbortError());
-        return;
-      }
-
-      const onUpdate = (updatedId: string, entry: DownloadEntry): void => {
-        if (updatedId !== id) return;
-        if (entry.status === "complete") {
-          cleanup();
-          resolve(entry);
-          return;
-        }
-        if (entry.status === "error") {
-          cleanup();
-          reject(makeFailureError(entry));
-        }
-      };
-
-      const onRemoved = (removedId: string): void => {
-        if (removedId !== id) return;
-        cleanup();
-        reject(new Error(`Download ${id} was cancelled`));
-      };
-
-      const onAbort = (): void => {
-        cleanup();
-        // Cancel under the listener-cleanup so we don't observe our own removed event.
-        this.cancelDownload(id);
-        reject(makeAbortError());
-      };
-
-      const cleanup = (): void => {
-        this.off("update", onUpdate);
-        this.off("removed", onRemoved);
-        if (signal) {
-          signal.removeEventListener("abort", onAbort);
-        }
-      };
-
-      this.on("update", onUpdate);
-      this.on("removed", onRemoved);
-      if (signal) {
-        signal.addEventListener("abort", onAbort, { once: true });
-      }
-    });
+    return awaitTerminalState(
+      {
+        get: (downloadId) => this.store.get(downloadId),
+        cancelDownload: (downloadId) => this.cancelDownload(downloadId),
+        emitter: this,
+      },
+      id,
+      opts?.signal,
+    );
   }
 
   // -------------------------------------------------------------------------
@@ -728,19 +531,7 @@ export class DownloadCoordinator extends EventEmitter {
     meta?: Record<string, unknown>;
     postProcessor?: GroupPostProcessor;
   }): DownloadGroup {
-    const group: DownloadGroup = {
-      id: crypto.randomUUID(),
-      kind: opts.kind,
-      memberIds: [],
-      status: "downloading",
-      startedAt: Date.now(),
-      meta: opts.meta ?? {},
-    };
-    this.groups.set(group.id, group);
-    if (opts.postProcessor) {
-      this.postProcessors.set(group.id, opts.postProcessor);
-    }
-    return group;
+    return this.groupRegistry.create(opts);
   }
 
   /**
@@ -752,12 +543,11 @@ export class DownloadCoordinator extends EventEmitter {
     target: { kind: GroupKind } | { groupId: string },
     fn: GroupPostProcessor,
   ): void {
-    const key = "kind" in target ? target.kind : target.groupId;
-    this.postProcessors.set(key, fn);
+    this.groupRegistry.registerPostProcessor(target, fn);
   }
 
   getGroup(groupId: string): DownloadGroup | null {
-    return this.groups.get(groupId) ?? null;
+    return this.groupRegistry.get(groupId);
   }
 
   /**
@@ -766,14 +556,11 @@ export class DownloadCoordinator extends EventEmitter {
    * dedicated reverse index isn't worth the bookkeeping cost yet.
    */
   findGroupByMember(downloadId: string): DownloadGroup | null {
-    for (const group of this.groups.values()) {
-      if (group.memberIds.includes(downloadId)) return group;
-    }
-    return null;
+    return this.groupRegistry.findByMember(downloadId);
   }
 
   listGroups(): DownloadGroup[] {
-    return Array.from(this.groups.values());
+    return this.groupRegistry.list();
   }
 
   /**
@@ -785,7 +572,7 @@ export class DownloadCoordinator extends EventEmitter {
    * Returns false if the groupId is unknown.
    */
   async cancelGroup(groupId: string): Promise<boolean> {
-    const group = this.groups.get(groupId);
+    const group = this.groupRegistry.get(groupId);
     if (!group) return false;
     if (group.status === "complete" || group.status === "error") {
       return false;
@@ -793,7 +580,7 @@ export class DownloadCoordinator extends EventEmitter {
 
     // Set the suppression flag BEFORE the cancellation loop so each
     // cancelDownload call sees it and skips the per-member group failure.
-    this.cancellingGroups.add(groupId);
+    this.groupRegistry.markCancelling(groupId);
     try {
       // Iterate over a snapshot — cancelDownload mutates downstream state.
       const memberIds = [...group.memberIds];
@@ -805,7 +592,7 @@ export class DownloadCoordinator extends EventEmitter {
       group.error = "Cancelled";
       this.emit("group:error", group.id, group);
     } finally {
-      this.cancellingGroups.delete(groupId);
+      this.groupRegistry.unmarkCancelling(groupId);
     }
     return true;
   }
@@ -819,7 +606,7 @@ export class DownloadCoordinator extends EventEmitter {
    * Returns false if the groupId is unknown or the group is already terminal.
    */
   pauseGroup(groupId: string): boolean {
-    const group = this.groups.get(groupId);
+    const group = this.groupRegistry.get(groupId);
     if (!group) return false;
     if (group.status === "complete" || group.status === "error") {
       return false;
@@ -837,7 +624,7 @@ export class DownloadCoordinator extends EventEmitter {
    * Returns false if the groupId is unknown or the group is already terminal.
    */
   resumeGroup(groupId: string): boolean {
-    const group = this.groups.get(groupId);
+    const group = this.groupRegistry.get(groupId);
     if (!group) return false;
     if (group.status === "complete" || group.status === "error") {
       return false;
@@ -849,301 +636,19 @@ export class DownloadCoordinator extends EventEmitter {
   }
 
   // -------------------------------------------------------------------------
-  // Group state machine — private
-  // -------------------------------------------------------------------------
-
-  /**
-   * Drive a group through its terminal transitions when one of its members
-   * finishes. Idempotent on already-terminal groups.
-   *
-   * Event ordering when the LAST member completes:
-   *   1. (caller) emit per-member `update` with status === "complete"
-   *   2. group → "verifying"; emit `group:update`
-   *   3. await postProcessor(group, members)
-   *   4. group → "complete"; emit `group:complete`
-   * If the processor throws, step 4 is replaced by:
-   *   4'. group → "error"; emit `group:error`  (the throw is swallowed —
-   *       observable via the event)
-   * If a member is missing or errored, the group goes straight to "error".
-   */
-  private async _evaluateGroup(groupId: string): Promise<void> {
-    const group = this.groups.get(groupId);
-    if (!group) return;
-    if (group.status === "complete" || group.status === "error") return;
-
-    const evalResult = evaluateMembersForCompletion(group, (id) =>
-      this.downloads.get(id) ?? null,
-    );
-
-    switch (evalResult.kind) {
-      case "incomplete":
-        return;
-      case "missing":
-        this._failGroup(groupId, `Member ${evalResult.missingId} removed`);
-        return;
-      case "errored":
-        this._failGroup(groupId, `Member ${evalResult.failedId} failed`);
-        return;
-      case "ready":
-        break;
-      default: {
-        const _exhaustive: never = evalResult;
-        throw new Error(`unhandled evaluation result: ${JSON.stringify(_exhaustive)}`);
-      }
-    }
-
-    // All members complete → run the post-processor (if any).
-    const members = group.memberIds
-      .map((id) => this.downloads.get(id))
-      .filter((m): m is DownloadEntry => m != null);
-
-    const processor =
-      this.postProcessors.get(group.id) ?? this.postProcessors.get(group.kind);
-
-    if (!processor) {
-      // No verifying step: skip straight to complete.
-      group.status = "complete";
-      this.emit("group:complete", group.id, group);
-      return;
-    }
-
-    group.status = "verifying";
-    this.emit("group:update", group.id, group);
-
-    try {
-      await processor(group, members);
-      // Re-check; cancelGroup may have raced us.
-      const stillTracked = this.groups.get(groupId);
-      if (!stillTracked || stillTracked.status === "error") return;
-      group.status = "complete";
-      this.emit("group:complete", group.id, group);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      // Don't go through _failGroup — we already mutated group.status to
-      // "verifying" and want a precise message ordering here.
-      const stillTracked = this.groups.get(groupId);
-      if (!stillTracked || stillTracked.status === "error") return;
-      group.status = "error";
-      group.error = message;
-      this.emit("group:error", group.id, group);
-    }
-  }
-
-  /**
-   * Transition a group to error and emit `group:error`. No-ops if the group
-   * is unknown or already terminal — making this safe to call from multiple
-   * member-failure paths without risking a double emit.
-   */
-  private _failGroup(groupId: string, reason: string): void {
-    const group = this.groups.get(groupId);
-    if (!group) return;
-    if (group.status === "complete" || group.status === "error") return;
-    group.status = "error";
-    group.error = reason;
-    this.emit("group:error", group.id, group);
-  }
-
-  // -------------------------------------------------------------------------
   // Lifecycle
   // -------------------------------------------------------------------------
 
   /** Graceful shutdown: tears down active transport handles, then clears state. */
   destroy(): void {
-    // Tear down all active transport handles
-    for (const handle of this.handles.values()) {
-      try {
-        handle.cancel();
-      } catch {
-        // best effort
-      }
-    }
-    this.handles.clear();
-    this.throttlers.clear();
-    this.externalThrottlers.clear();
-    this.extraHeaders.clear();
-    this.downloads.clear();
-    this.groups.clear();
-    this.postProcessors.clear();
+    this.store.clear();
+    this.groupRegistry.clear();
     this.removeAllListeners();
-  }
-
-  // -------------------------------------------------------------------------
-  // Private
-  // -------------------------------------------------------------------------
-
-  /** Start the EasyDL transport for a download entry. */
-  private _startTransport(id: string, entry: DownloadEntry): void {
-    const extraHeaders = this.extraHeaders.get(id);
-    const maxBytes = this.maxBytesOverrides.get(id);
-    const throttler = new ProgressThrottler(PROGRESS_THROTTLE_MS);
-    this.throttlers.set(id, throttler);
-    let firstProgress = true;
-
-    const handle = startEasyDL(
-      {
-        url: entry.url,
-        destPath: entry.destPath,
-        extraHeaders,
-        factory: this.easydlFactory,
-        ...(maxBytes !== undefined ? { maxBytes } : {}),
-      },
-      {
-        onMetadata: ({ totalBytes, savedFilePath }) => {
-          if (!this.downloads.has(id)) return;
-          entry.total = totalBytes;
-          entry.destPath = savedFilePath;
-          entry.status = "downloading";
-          this._persist();
-          this.emit("update", id, entry);
-        },
-
-        onProgress: ({ downloaded, speed, percent }) => {
-          if (!this.downloads.has(id)) return;
-          entry.downloaded = downloaded;
-          entry.speed = speed;
-          entry.percent = percent;
-          entry.status = "downloading";
-
-          // Always report the very first progress event so subscribers see something
-          // quickly; also tick the throttler so subsequent calls respect the window.
-          const ticked = throttler.shouldReport();
-          if (firstProgress || ticked) {
-            firstProgress = false;
-            this.emit("update", id, entry);
-          } else {
-            firstProgress = false;
-          }
-        },
-
-        onComplete: () => {
-          if (!this.downloads.has(id)) return;
-          entry.status = "complete";
-          entry.percent = 100;
-          entry.downloaded = entry.total;
-          entry.speed = 0;
-          this.handles.delete(id);
-          this.throttlers.delete(id);
-          this._persist();
-          this.emit("update", id, entry);
-          // Group state machine: now that this member is terminal, decide
-          // whether the group as a whole can advance. Fire-and-forget — the
-          // post-processor await is observed via group:complete / group:error.
-          if (entry.groupId) {
-            void this._evaluateGroup(entry.groupId);
-          }
-        },
-
-        onError: (err: Error) => {
-          if (!this.downloads.has(id)) return;
-          entry.status = "error";
-          entry.error = err.message;
-          entry.speed = 0;
-          this.handles.delete(id);
-          this.throttlers.delete(id);
-          this._persist();
-          this.emit("update", id, entry);
-          if (entry.groupId) {
-            this._failGroup(entry.groupId, `Member ${id} failed: ${err.message}`);
-          }
-        },
-
-        onSizeLimitExceeded: (sizeBytes: number, limitBytes: number) => {
-          if (!this.downloads.has(id)) return;
-          // Handle already destroyed by the transport
-          this.handles.delete(id);
-          this.throttlers.delete(id);
-          this._cleanupChunks(entry.destPath);
-
-          const sizeGb = (sizeBytes / 1024 / 1024 / 1024).toFixed(1);
-          const limitGb = (limitBytes / 1024 / 1024 / 1024).toFixed(1);
-          entry.status = "error";
-          entry.error = `File size ${sizeGb} GB exceeds ${limitGb} GB limit. Use exec_command with wget/curl for larger files.`;
-          entry.speed = 0;
-          this._persist();
-          this.emit("update", id, entry);
-          if (entry.groupId) {
-            this._failGroup(entry.groupId, `Member ${id} failed: ${entry.error}`);
-          }
-        },
-      },
-    );
-
-    this.handles.set(id, handle);
-  }
-
-  /** Restore persisted entries; mark interrupted downloads as error. */
-  private _loadFromDisk(): void {
-    // upgradeEntry runs on every record regardless of the persistence adapter so
-    // that schema defaults apply even when tests inject in-memory raw stubs.
-    const raw = this.persistence.load();
-    const entries = raw.map((r) => upgradeEntry(r));
-    let resetCount = 0;
-    for (const entry of entries) {
-      if (
-        entry.status === "downloading" ||
-        entry.status === "queued" ||
-        entry.status === "paused" ||
-        entry.status === "verifying"
-      ) {
-        entry.status = "error";
-        entry.error = "Server restarted";
-        entry.speed = 0;
-        resetCount++;
-      }
-      this.downloads.set(entry.id, entry);
-    }
-    if (entries.length > 0) {
-      log.info(
-        `Loaded ${entries.length} download entries from disk${
-          resetCount > 0 ? ` (${resetCount} interrupted → error)` : ""
-        }`,
-      );
-    }
-  }
-
-  /** Persist current entries, zeroing out transient speed values. */
-  private _persist(): void {
-    try {
-      const entries = Array.from(this.downloads.values()).map((e) => ({
-        ...e,
-        speed: 0, // transient — meaningless after reload
-      }));
-      this.persistence.save(entries);
-    } catch (err) {
-      log.warn(`Failed to persist downloads: ${err}`);
-    }
-  }
-
-  /** Remove leftover chunk files. Matches both EasyDL 0.x format
-   *  (`filename.0`, `filename.1`, ...) and EasyDL 1.x format
-   *  (`filename.$$0`, `filename.$$1$PART`, ...). The 1.x format was
-   *  introduced after the EasyDL upgrade and the original regex
-   *  silently stopped catching it, leaking GBs of orphans. */
-  private _cleanupChunks(destPath: string): void {
-    try {
-      // Remove the main file if it exists
-      if (existsSync(destPath)) unlinkSync(destPath);
-
-      // Remove chunk files
-      const dir = resolve(destPath, "..");
-      const base = destPath.split("/").pop() ?? "";
-      if (!base) return;
-
-      const files = readdirSync(dir);
-      for (const f of files) {
-        if (f.startsWith(base + ".") && /\.(?:\$\$\d+(?:\$PART)?|\d+)$/.test(f)) {
-          try {
-            unlinkSync(resolve(dir, f));
-          } catch {
-            // ignore
-          }
-        }
-      }
-    } catch {
-      // best effort
-    }
   }
 }
 
-// Singleton — callers can import this directly once Task 4's shim routes to it.
+// Singleton — callers can import this directly. NOTE: constructing the
+// singleton runs lifecycle.boot() at module import time (file read +
+// orphan GC), so any module that just needs the types should import them
+// from "./types.js" or "./index.js" rather than reaching into coordinator.js.
 export const downloadCoordinator = new DownloadCoordinator();

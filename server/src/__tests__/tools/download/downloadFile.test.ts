@@ -1,7 +1,7 @@
 /**
  * Tests for tools/download/downloadFile.ts (Task 7).
  *
- * Stubs the downloadManager singleton so we can drive the lifecycle
+ * Stubs the downloadCoordinator singleton so we can drive the lifecycle
  * deterministically without real fetch / EasyDL. Pre-flight HEAD is also
  * stubbed via globalThis.fetch.
  */
@@ -10,7 +10,7 @@ import { describe, it, expect, beforeEach, afterEach, mock } from "bun:test";
 import { EventEmitter } from "events";
 
 // ---------------------------------------------------------------------------
-// Fake downloadManager — minimum surface used by downloadFile.ts
+// Fake downloadCoordinator — minimum surface used by downloadFile.ts
 // ---------------------------------------------------------------------------
 
 interface FakeEntry {
@@ -75,8 +75,8 @@ class FakeManager extends EventEmitter {
 
 let fake: FakeManager;
 
-mock.module("../../../services/downloadManager.js", () => ({
-  get downloadManager() {
+mock.module("../../../services/downloadCoordinator/index.js", () => ({
+  get downloadCoordinator() {
     return fake;
   },
 }));

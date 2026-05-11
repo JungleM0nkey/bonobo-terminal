@@ -19,8 +19,3 @@ export type {
   TransportProgress,
   TransportCallbacks,
 } from "./transport/types.js";
-export { createFetchStreamTransport, NotImplementedError } from "./transport/fetchStream.js";
-export type {
-  FetchStreamTransportOptions,
-  FetchStreamFactory,
-} from "./transport/fetchStream.js";

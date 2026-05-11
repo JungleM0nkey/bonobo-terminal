@@ -12,7 +12,6 @@ export type DownloadStatus =
 
 export type DownloadSource =
   | "easydl"         // managed chunked HTTP (EasyDL)
-  | "fetch-stream"   // managed single-stream HTTP (Bun fetch)
   | "yt-dlp"
   | "gallery-dl"
   | "ikllama-updater";
@@ -55,6 +54,25 @@ export type GroupPostProcessor = (
   group: DownloadGroup,
   members: DownloadEntry[],
 ) => Promise<void>;
+
+/**
+ * Event-payload map for `DownloadCoordinator`. Keep in sync with every
+ * `this.emit(...)` call site in `coordinator.ts` — drift here is what the
+ * typed-overload work is meant to prevent. See F6 in
+ * `2026-05-11-downloadCoordinator-followups.md`.
+ *
+ * Used by:
+ *   - `DownloadCoordinator` typed `on` / `off` / `emit` overloads
+ *   - `TerminalStateEmitter` in `awaitTerminalState.ts` (consumes the
+ *     `"update"` + `"removed"` slice)
+ */
+export interface DownloadCoordinatorEvents {
+  update: [id: string, entry: DownloadEntry];
+  removed: [id: string];
+  "group:update": [groupId: string, group: DownloadGroup];
+  "group:complete": [groupId: string, group: DownloadGroup];
+  "group:error": [groupId: string, group: DownloadGroup];
+}
 
 /** Options for compat with the legacy startDownload API. */
 export interface StartDownloadOptions {

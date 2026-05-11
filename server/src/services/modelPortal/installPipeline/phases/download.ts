@@ -21,7 +21,7 @@
  */
 
 import { startModelDownload } from "../../download.js";
-import { downloadManager } from "../../../downloadManager.js";
+import { downloadCoordinator } from "../../../downloadCoordinator/index.js";
 import { modelPortalEvents } from "../../events.js";
 import type { PhaseResult, PipelineCtx } from "../types.js";
 
@@ -66,7 +66,7 @@ export async function downloadPhase(
 
   // Already aborted before listeners attached — cancel and bail.
   if (signal.aborted) {
-    try { await downloadManager.cancelGroup(bundleId); } catch { /* best-effort */ }
+    try { await downloadCoordinator.cancelGroup(bundleId); } catch { /* best-effort */ }
     return { kind: "halt", reason: "cancelled" };
   }
 
@@ -113,7 +113,7 @@ export async function downloadPhase(
     }
 
     function onAbort() {
-      downloadManager.cancelGroup(bundleId).catch(() => { /* best-effort */ });
+      downloadCoordinator.cancelGroup(bundleId).catch(() => { /* best-effort */ });
       settleOnce({ kind: "halt", reason: "cancelled" });
     }
 
@@ -126,12 +126,12 @@ export async function downloadPhase(
     // event drives the phase outcome.
     const tickProgress = () => {
       if (settled) return;
-      const group = downloadManager.getGroup(bundleId);
+      const group = downloadCoordinator.getGroup(bundleId);
       if (!group) return; // evicted or finalizing — terminal event will fire
       let bytesDone = 0;
       let bytesTotal = 0;
       for (const memberId of group.memberIds) {
-        const entry = downloadManager.getDownload(memberId);
+        const entry = downloadCoordinator.getDownload(memberId);
         if (!entry) continue;
         bytesDone += entry.downloaded;
         bytesTotal += entry.total;

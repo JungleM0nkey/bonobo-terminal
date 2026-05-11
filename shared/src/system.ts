@@ -31,9 +31,26 @@ export type ResourceStats = z.infer<typeof ResourceStatsSchema>;
 // GET /api/system/services
 // ---------------------------------------------------------------------------
 
+/**
+ * Sticky snapshot of the last DownloadCoordinator persist-adapter failure.
+ * Mirrors `PersistErrorSnapshot` in
+ * `server/src/services/downloadCoordinator/lifecycle.ts` — keep in sync.
+ */
+export const PersistErrorSnapshotSchema = z.object({
+  message: z.string(),
+  at: z.number(),
+  count: z.number(),
+});
+export type PersistErrorSnapshot = z.infer<typeof PersistErrorSnapshotSchema>;
+
 export const ServiceHealthSchema = z.object({
   embedding: z.boolean(),
   summarizer: z.boolean(),
+  downloads: z
+    .object({
+      lastPersistError: PersistErrorSnapshotSchema.nullable(),
+    })
+    .optional(),
 });
 export type ServiceHealth = z.infer<typeof ServiceHealthSchema>;
 

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
-import { Group, Text } from "@bonobo/ui";
-import { IconDownload } from "@tabler/icons-react";
+import { Group, Text, Tooltip } from "@bonobo/ui";
+import { IconAlertTriangle, IconDownload } from "@tabler/icons-react";
 import { useDownloads } from "../../hooks/useDownloads";
+import { useDownloadsHealth } from "../../hooks/useDownloadsHealth";
 import { formatBytes, Scrollbar } from "@bonobo/ui";
 import { fetchDumpContent } from "../../services/downloadService";
 import { DownloadItemRow } from "./DownloadItem";
@@ -24,6 +25,7 @@ const statusOrder: Record<string, number> = { downloading: 0, queued: 0, paused:
 
 export function DownloadsView({ addModalOpen = false, onAddModalClose, onHandleRef, onCountChange }: Props) {
   const { downloads, start, pause, resume, cancel, cancelAll } = useDownloads();
+  const { lastPersistError, isActive: persistErrorActive } = useDownloadsHealth();
   const openHtmlPreview = useUIStore((s) => s.openHtmlPreview);
   const activeItemId = useUIStore((s) => s.htmlPreviewContent?.sourceId ?? null);
   const [deletingSet, setDeletingSet] = useState<Set<string>>(new Set());
@@ -101,11 +103,34 @@ export function DownloadsView({ addModalOpen = false, onAddModalClose, onHandleR
 
   const totalBytes = downloads.reduce((sum, d) => sum + (d.total || 0), 0);
 
+  // Persist-error tooltip body. Keep terse — operators want to know "what
+  // broke + when" and recover (free disk / fix permissions on
+  // server/data/downloads.json). The cumulative count tells them whether
+  // it's a single hiccup or a sustained outage.
+  const persistTooltip = lastPersistError
+    ? `${lastPersistError.message}\nFailed ${lastPersistError.count}× since process start\n${formatRelativeTime(lastPersistError.at)}\n\nDownload state isn't persisting. Check disk space and permissions on server/data/downloads.json.`
+    : "";
+
   return (
     <div className={classes.container}>
       {toast && (
         <div className={classes.toast} data-visible={toastVisible || undefined}>
           {toast}
+        </div>
+      )}
+      {persistErrorActive && lastPersistError && (
+        <div className={classes.persistError}>
+          <Tooltip label={persistTooltip} multiline w={320} withArrow position="bottom">
+            <Group gap={6} className={classes.persistErrorInner}>
+              <IconAlertTriangle size={12} stroke={2} />
+              <Text size="xs" fw={600} className={classes.persistErrorLabel}>
+                Persist error
+              </Text>
+              <Text size="xs" c="dimmed">
+                · {lastPersistError.count}×
+              </Text>
+            </Group>
+          </Tooltip>
         </div>
       )}
       {downloads.length > 0 && (
@@ -152,4 +177,16 @@ export function DownloadsView({ addModalOpen = false, onAddModalClose, onHandleR
       />
     </div>
   );
+}
+
+function formatRelativeTime(at: number): string {
+  const deltaMs = Date.now() - at;
+  if (deltaMs < 0) return "just now";
+  const seconds = Math.floor(deltaMs / 1000);
+  if (seconds < 60) return `${seconds}s ago`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  return new Date(at).toLocaleString();
 }

@@ -35,7 +35,7 @@ import {
   modelPortalEvents,
   getHfToken,
 } from "../../../services/modelPortal.js";
-import { downloadManager, type DownloadEntry } from "../../../services/downloadManager.js";
+import { downloadCoordinator, type DownloadEntry } from "../../../services/downloadCoordinator/index.js";
 import { saveApiKey } from "../../../services/apiKeyStore.js";
 import { HttpError, httpErrorStatus } from "../../../lib/errors.js";
 import { jsonValidated } from "../../../lib/jsonValidated.js";
@@ -50,9 +50,9 @@ import { wireGroupEventRelay } from "../../_shared/groupEventRelay.js";
 // (verifying / error) are bridged separately by `wireGroupEventRelay`.
 // ---------------------------------------------------------------------------
 
-downloadManager.on("update", (entryId: string, entry: DownloadEntry) => {
+downloadCoordinator.on("update", (entryId: string, entry: DownloadEntry) => {
   if (!entry.groupId) return;
-  const group = downloadManager.getGroup(entry.groupId);
+  const group = downloadCoordinator.getGroup(entry.groupId);
   // Only relay progress while the group is actively downloading. Once the
   // group transitions to verifying/complete/error, member updates are no
   // longer interesting (the group-event relay drives those phases).
@@ -87,7 +87,7 @@ downloadManager.on("update", (entryId: string, entry: DownloadEntry) => {
 // deliberately does NOT bridge `group:complete`.
 // ---------------------------------------------------------------------------
 
-wireGroupEventRelay(downloadManager, modelPortalEvents);
+wireGroupEventRelay(downloadCoordinator, modelPortalEvents);
 
 // ---------------------------------------------------------------------------
 // Route helpers
@@ -291,7 +291,7 @@ modelRoutes.get("/models/download/:bundleId/progress", (c) => {
   const bundleId = c.req.param("bundleId");
 
   // Validate group exists before opening SSE
-  const group = downloadManager.getGroup(bundleId);
+  const group = downloadCoordinator.getGroup(bundleId);
   if (!group) {
     return c.json({ error: "Bundle not found" }, 404);
   }
@@ -358,19 +358,19 @@ modelRoutes.get("/models/download/:bundleId/progress", (c) => {
 
 // POST /api/models/download/:bundleId/pause
 modelRoutes.post("/models/download/:bundleId/pause", (c) => {
-  const ok = downloadManager.pauseGroup(c.req.param("bundleId"));
+  const ok = downloadCoordinator.pauseGroup(c.req.param("bundleId"));
   return ok ? c.json({ ok: true }) : c.json({ error: "bundle not found" }, 404);
 });
 
 // POST /api/models/download/:bundleId/resume
 modelRoutes.post("/models/download/:bundleId/resume", (c) => {
-  const ok = downloadManager.resumeGroup(c.req.param("bundleId"));
+  const ok = downloadCoordinator.resumeGroup(c.req.param("bundleId"));
   return ok ? c.json({ ok: true }) : c.json({ error: "bundle not found" }, 404);
 });
 
 // DELETE /api/models/download/:bundleId
 modelRoutes.delete("/models/download/:bundleId", async (c) => {
-  const ok = await downloadManager.cancelGroup(c.req.param("bundleId"));
+  const ok = await downloadCoordinator.cancelGroup(c.req.param("bundleId"));
   return ok ? c.json({ ok: true }) : c.json({ error: "bundle not found" }, 404);
 });
 

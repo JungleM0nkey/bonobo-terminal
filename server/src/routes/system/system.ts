@@ -21,6 +21,7 @@ import { getEmbeddingProvider } from "../../services/knowledge/lifecycle.js";
 import { isSummarizerAvailable } from "../../services/summarizer/index.js";
 import { mcpClient } from "../../services/mcp/mcpClient.js";
 import { llamaManager } from "../../services/llama/index.js";
+import { downloadCoordinator } from "../../services/downloadCoordinator/index.js";
 import { findPreset, isNativeToolCalling } from "../../config/modelPresets.js";
 import { computePromptBudget } from "../../services/chat/index.js";
 import { getRegisteredToolNames } from "../../services/tools/toolExecutor.js";
@@ -264,7 +265,16 @@ systemRoutes.get("/system/services", async (c) => {
     isEmbeddingAvailable(),
     isSummarizerAvailable(),
   ]);
-  return c.json({ embedding, summarizer });
+  return c.json({
+    embedding,
+    summarizer,
+    downloads: {
+      // Sticky snapshot of the last persist-adapter failure. Null when no
+      // failure has happened since process start. Operators compare `at` to
+      // wall-clock time to judge staleness.
+      lastPersistError: downloadCoordinator.getLastPersistError(),
+    },
+  });
 });
 
 /** Knowledge map: aggregated view of all knowledge sources and their status. */
