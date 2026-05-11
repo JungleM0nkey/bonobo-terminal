@@ -72,7 +72,8 @@ server/*.jpg
 server/*.jpeg
 
 # Docs — internal/working content (not for version control)
-# `docs/archive/`, `docs/reference/`, `docs/api/` are tracked.
+# `docs/reference/` and `docs/api/` are tracked.
+docs/archive/
 docs/research/
 docs/roadmaps/
 docs/regression-screenshots/
