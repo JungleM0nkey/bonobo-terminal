@@ -37,8 +37,30 @@ export function listInstalled(): InstalledModel[] {
   return storeListInstalled();
 }
 
+/** Unlink a path, treating ENOENT as already-done. Any other error is
+ *  logged and re-thrown so the caller can refuse to claim "deleted" when
+ *  the file is in fact still on disk (EBUSY, EACCES, EISDIR, EROFS, stale
+ *  path post-migration, etc.). The caller is responsible for skipping any
+ *  DB/preset cleanup when this throws — otherwise reconcile would re-mint
+ *  an orphan preset for the surviving file on the next scan. */
+async function unlinkOrThrow(p: string | null | undefined, kind: string): Promise<void> {
+  if (!p) return;
+  try {
+    await unlink(p);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === "ENOENT") return;
+    log.error(`deleteInstalled: failed to unlink ${kind} at ${p}: ${String(err)} (code=${code ?? "?"})`);
+    throw err;
+  }
+}
+
 /** Delete an installed model — file(s), SQLite row, and its auto-preset.
- *  Refuses (throws 409-tagged error) if the preset is the active one. */
+ *  Refuses (throws 409-tagged error) if the preset is the active one.
+ *  Refuses (re-throws underlying error) if any GGUF file fails to unlink
+ *  for a reason other than ENOENT — surfacing the real cause to the user
+ *  instead of silently leaving an orphan on disk that reconcile would
+ *  re-register on the next scan. */
 export async function deleteInstalled(repoId: string, filename: string): Promise<void> {
   const m = storeGet(repoId, filename);
   if (!m) {
@@ -54,10 +76,13 @@ export async function deleteInstalled(repoId: string, filename: string): Promise
     throw err;
   }
 
-  try { await unlink(m.modelPath); } catch {}
-  if (m.splitParts) for (const p of m.splitParts) { try { await unlink(p); } catch {} }
-  if (m.mmprojPath) { try { await unlink(m.mmprojPath); } catch {} }
+  await unlinkOrThrow(m.modelPath, "modelPath");
+  if (m.splitParts) for (const p of m.splitParts) await unlinkOrThrow(p, "splitPart");
+  await unlinkOrThrow(m.mmprojPath, "mmprojPath");
 
+  // DB/JSON cleanup only after every unlink either succeeded or was ENOENT.
+  // If any unlink threw above we never reach here — the row stays so the
+  // user can retry once they've cleared whatever was holding the file.
   const presetsPath = currentHFPresetsPath();
   const all = loadJson<HFPreset[]>(presetsPath, []);
   saveJson(presetsPath, all.filter((p) => p.id !== m.presetId));
