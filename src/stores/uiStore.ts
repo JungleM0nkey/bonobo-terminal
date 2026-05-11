@@ -95,6 +95,12 @@ export interface UIStore {
   scrollToBottomSeq: number;
   /** Skills tab badge count — newly-discovered skills since last visit. */
   skillNewCount: number;
+  /**
+   * Transient signal: when set, the Downloads tab should scroll the matching
+   * row into view and play a one-shot highlight pulse. Consumers clear via
+   * clearHighlightDownload after the animation duration.
+   */
+  highlightDownloadId: string | null;
 
   // Actions
   setPresetSynced: (synced: boolean) => void;
@@ -155,6 +161,8 @@ export interface UIStore {
   setSendToTerminal: (fn: ((data: string) => void) | null) => void;
   setRunInTerminal: (fn: ((cmd: string) => void) | null) => void;
   setSkillNewCount: (n: number) => void;
+  highlightDownload: (id: string) => void;
+  clearHighlightDownload: () => void;
 }
 
 export const useUIStore = create<UIStore>()(
@@ -207,6 +215,7 @@ export const useUIStore = create<UIStore>()(
     projectsUpdatedSeq: 0,
     scrollToBottomSeq: 0,
     skillNewCount: 0,
+    highlightDownloadId: null,
 
     setPresetSynced: (synced) => set({ presetSynced: synced }),
     toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
@@ -296,6 +305,8 @@ export const useUIStore = create<UIStore>()(
     signalProjectsUpdated: () => set((s) => ({ projectsUpdatedSeq: s.projectsUpdatedSeq + 1 })),
     signalScrollToBottom: () => set((s) => ({ scrollToBottomSeq: s.scrollToBottomSeq + 1 })),
     setSkillNewCount: (n) => set({ skillNewCount: n }),
+    highlightDownload: (id) => set({ highlightDownloadId: id }),
+    clearHighlightDownload: () => set({ highlightDownloadId: null }),
   }),
     {
       name: "bonobo.ui.v1",

@@ -7,6 +7,7 @@ import {
   IconRefresh,
   IconTrash,
   IconUpload,
+  IconX,
 } from "@tabler/icons-react";
 import type { ScreenshotsRefHandle } from "../../screenshots/ScreenshotsView";
 import classes from "../../../styles/utilities.module.css";
@@ -53,7 +54,7 @@ const REGISTRY: Record<string, TabActionRenderer> = {
     <>
       <Tooltip label="Clear all downloads">
         <ActionIcon variant="subtle" size="sm" color="orange" aria-label="Clear all downloads" disabled={ctx.downloadCount === 0} onClick={() => ctx.setClearAllDownloadsOpen(true)} className={classes.fwBtn}>
-          <IconTrash size={15} stroke={1.5} />
+          <IconX size={15} stroke={1.5} />
         </ActionIcon>
       </Tooltip>
       <Tooltip label="Add download">

@@ -104,6 +104,19 @@ export function useDownloads() {
     [removeDownload]
   );
 
+  const deleteFile = useCallback(
+    async (id: string) => {
+      try {
+        await dlService.deleteDownloadFile(id);
+        removeDownload(id);
+      } catch (e) {
+        console.debug("[useDownloads] delete file failed:", e);
+        throw e;
+      }
+    },
+    [removeDownload]
+  );
+
   const cancelAll = useCallback(async () => {
     try {
       // Abort all SSE connections
@@ -123,5 +136,6 @@ export function useDownloads() {
     resume,
     cancel,
     cancelAll,
+    deleteFile,
   };
 }

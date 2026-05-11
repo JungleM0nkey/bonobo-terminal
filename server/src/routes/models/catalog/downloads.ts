@@ -3,6 +3,7 @@ import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import { resolve } from "path";
 import { readFileSync, existsSync } from "fs";
+import { unlink } from "fs/promises";
 import { downloadCoordinator, type DownloadEntry } from "../../../services/downloadCoordinator/index.js";
 import type { DownloadGroup } from "../../../services/downloadCoordinator/types.js";
 import { getErrorMessage } from "../../../utils/errorMessage.js";
@@ -193,9 +194,40 @@ downloadRoutes.delete("/downloads", (c) => {
   return c.json({ deleted: count });
 });
 
-// DELETE /downloads/:id
-downloadRoutes.delete("/downloads/:id", (c) => {
+// DELETE /downloads/:id[?file=true]
+// Without the query, behaves like before: dismisses the entry from the
+// coordinator (and cleans chunks for in-progress managed downloads, but
+// leaves completed files on disk).
+// With ?file=true, additionally unlinks the on-disk file. Only allowed for
+// `complete` entries whose destPath lives under DOWNLOADS_DIR or DUMPS_DIR
+// (same boundary as /content).
+downloadRoutes.delete("/downloads/:id", async (c) => {
   const id = c.req.param("id");
+  const deleteFile = c.req.query("file") === "true";
+
+  if (deleteFile) {
+    const entry = downloadCoordinator.getDownload(id);
+    if (!entry) return c.json({ error: "Download not found" }, 404);
+    if (entry.status !== "complete" || !entry.destPath) {
+      return c.json({ error: "Only completed downloads can be deleted from disk" }, 400);
+    }
+    const realPath = resolve(entry.destPath);
+    const allowedDirs = [resolve(DUMPS_DIR), resolve(DOWNLOADS_DIR)];
+    const isAllowedDir = allowedDirs.some((dir) => realPath.startsWith(dir + "/"));
+    if (!isAllowedDir) {
+      return c.json({ error: "File deletion is not allowed for this path" }, 403);
+    }
+    try {
+      await unlink(realPath);
+    } catch (err: unknown) {
+      const code = (err as NodeJS.ErrnoException)?.code;
+      if (code !== "ENOENT") {
+        return c.json({ error: getErrorMessage(err) }, 500);
+      }
+      // ENOENT: file already gone — proceed to remove coordinator entry.
+    }
+  }
+
   const removed = downloadCoordinator.cancelDownload(id);
   if (!removed) return c.json({ error: "Download not found" }, 404);
   return c.body(null, 204);

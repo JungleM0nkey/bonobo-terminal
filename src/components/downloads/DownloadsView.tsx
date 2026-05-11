@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
-import { Group, Text, Tooltip } from "@bonobo/ui";
+import { Group, Text, Tooltip, useClipboard } from "@bonobo/ui";
 import { IconAlertTriangle, IconDownload } from "@tabler/icons-react";
 import { useDownloads } from "../../hooks/useDownloads";
 import { useDownloadsHealth } from "../../hooks/useDownloadsHealth";
@@ -9,6 +9,8 @@ import { DownloadItemRow } from "./DownloadItem";
 import { AddDownloadModal } from "./AddDownloadModal";
 import { useUIStore } from "../../stores/uiStore.js";
 import classes from "./DownloadsView.module.css";
+
+const HIGHLIGHT_DURATION_MS = 1500;
 
 export interface DownloadsRefHandle {
   cancelAll: () => Promise<void>;
@@ -24,14 +26,18 @@ interface Props {
 const statusOrder: Record<string, number> = { downloading: 0, queued: 0, paused: 1, error: 2, complete: 3 };
 
 export function DownloadsView({ addModalOpen = false, onAddModalClose, onHandleRef, onCountChange }: Props) {
-  const { downloads, start, pause, resume, cancel, cancelAll } = useDownloads();
+  const { downloads, start, pause, resume, cancel, cancelAll, deleteFile } = useDownloads();
   const { lastPersistError, isActive: persistErrorActive } = useDownloadsHealth();
   const openHtmlPreview = useUIStore((s) => s.openHtmlPreview);
   const activeItemId = useUIStore((s) => s.htmlPreviewContent?.sourceId ?? null);
+  const highlightDownloadId = useUIStore((s) => s.highlightDownloadId);
+  const clearHighlightDownload = useUIStore((s) => s.clearHighlightDownload);
+  const { copy } = useClipboard();
   const [deletingSet, setDeletingSet] = useState<Set<string>>(new Set());
   const [toast, setToast] = useState<string | null>(null);
   const [toastVisible, setToastVisible] = useState(false);
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const rowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
 
   const showToast = useCallback((text: string) => {
     clearTimeout(toastTimer.current);
@@ -44,13 +50,9 @@ export function DownloadsView({ addModalOpen = false, onAddModalClose, onHandleR
   }, []);
 
   const handleCopyPath = useCallback(async (path: string) => {
-    try {
-      await navigator.clipboard.writeText(path);
-      showToast(`Path copied: ${path}`);
-    } catch {
-      // Clipboard write may fail without user gesture
-    }
-  }, [showToast]);
+    const ok = await copy(path);
+    showToast(ok ? `Path copied: ${path}` : "Copy failed — clipboard unavailable");
+  }, [copy, showToast]);
 
   const handleOpenDump = useCallback(async (id: string, filename: string) => {
     try {
@@ -87,8 +89,36 @@ export function DownloadsView({ addModalOpen = false, onAddModalClose, onHandleR
     cancel(id);
   }, [cancel]);
 
+  const handleAnimatedDeleteFile = useCallback(async (id: string) => {
+    setDeletingSet((prev) => new Set(prev).add(id));
+    try {
+      await deleteFile(id);
+    } catch {
+      setDeletingSet((prev) => { const next = new Set(prev); next.delete(id); return next; });
+      showToast("Failed to delete file from disk");
+    }
+  }, [deleteFile, showToast]);
+
   const handleDeleteAnimationDone = useCallback((id: string) => {
     setDeletingSet((prev) => { const next = new Set(prev); next.delete(id); return next; });
+  }, []);
+
+  // Scroll + clear the highlight signal after the pulse runs. The CSS
+  // animation is bound to data-highlighted; we hold the attribute on for
+  // HIGHLIGHT_DURATION_MS then clear it so subsequent highlights can replay.
+  useEffect(() => {
+    if (!highlightDownloadId) return;
+    const node = rowRefs.current.get(highlightDownloadId);
+    if (node) {
+      node.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+    const t = setTimeout(() => clearHighlightDownload(), HIGHLIGHT_DURATION_MS);
+    return () => clearTimeout(t);
+  }, [highlightDownloadId, clearHighlightDownload]);
+
+  const registerRowRef = useCallback((id: string) => (node: HTMLDivElement | null) => {
+    if (node) rowRefs.current.set(id, node);
+    else rowRefs.current.delete(id);
   }, []);
 
   // Active downloads first (by status priority), then newest-first within each group
@@ -153,19 +183,22 @@ export function DownloadsView({ addModalOpen = false, onAddModalClose, onHandleR
           </div>
         ) : (
           sorted.map((item) => (
-            <DownloadItemRow
-              key={item.id}
-              item={item}
-              onPause={pause}
-              onResume={resume}
-              onCancel={handleAnimatedDelete}
-              onCopyPath={handleCopyPath}
-              onOpenDump={handleOpenDump}
-              onOpenFile={handleOpenDump}
-              active={activeItemId === item.id}
-              deleting={deletingSet.has(item.id)}
-              onAnimationEnd={() => handleDeleteAnimationDone(item.id)}
-            />
+            <div key={item.id} ref={registerRowRef(item.id)}>
+              <DownloadItemRow
+                item={item}
+                onPause={pause}
+                onResume={resume}
+                onCancel={handleAnimatedDelete}
+                onCopyPath={handleCopyPath}
+                onOpenDump={handleOpenDump}
+                onOpenFile={handleOpenDump}
+                onDeleteFile={handleAnimatedDeleteFile}
+                active={activeItemId === item.id}
+                highlighted={highlightDownloadId === item.id}
+                deleting={deletingSet.has(item.id)}
+                onAnimationEnd={() => handleDeleteAnimationDone(item.id)}
+              />
+            </div>
           ))
         )}
       </Scrollbar>

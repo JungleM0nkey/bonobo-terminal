@@ -227,9 +227,8 @@ export function FloatingChatWindow({
       });
 
       showToast(`Debug dump saved: ${result.filename}`);
-      if (useSettingsStore.getState().isTabVisible("downloads")) {
-        useUIStore.getState().setActiveRightTab("downloads");
-      }
+      useUIStore.getState().setActiveRightTab("downloads");
+      useUIStore.getState().highlightDownload(result.downloadId);
     } catch {
       showToast("Failed to export debug dump");
     }

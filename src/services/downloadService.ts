@@ -40,6 +40,15 @@ export async function cancelDownload(id: string): Promise<void> {
   await apiFetch(`/api/downloads/${id}`, { method: "DELETE" });
 }
 
+/** Delete a completed download's file from disk and remove the entry. */
+export async function deleteDownloadFile(id: string): Promise<void> {
+  const res = await apiFetch(`/api/downloads/${id}?file=true`, { method: "DELETE" });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: "Failed to delete file" }));
+    throw new Error(err.error ?? "Failed to delete file");
+  }
+}
+
 /** Cancel and remove all downloads. */
 export async function cancelAllDownloads(): Promise<void> {
   await apiFetch("/api/downloads", { method: "DELETE" });
