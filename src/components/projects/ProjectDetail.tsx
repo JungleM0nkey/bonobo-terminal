@@ -18,8 +18,12 @@ import {
   IconFolder,
   IconFolderCode,
   IconRefresh,
+  IconArrowsMove,
+  IconFiles,
 } from "@tabler/icons-react";
 import { LinkOrStartChatModal } from "./LinkOrStartChatModal";
+import { MoveProjectModal } from "./MoveProjectModal";
+import { ProjectFilesTab } from "./ProjectFilesTab";
 import type { ProjectSummary } from "../../services/projectApi";
 import {
   fetchProjectConversations,
@@ -62,6 +66,7 @@ export function ProjectDetail({
   const [loadingConversations, setLoadingConversations] = useState(true);
   const [activeTab, setActiveTab] = useState<string>("scripts");
   const [linkChatOpen, setLinkChatOpen] = useState(false);
+  const [moveOpen, setMoveOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
 
   const conversationsById = useConversationStore((s) => s.conversations);
@@ -206,11 +211,40 @@ export function ProjectDetail({
                 <IconFolder size={14} color="var(--bonobo-color-blue-4)" />
               )}
               <Text size="sm" fw={600} truncate>{project.name}</Text>
+              <div className={classes.nameActions}>
+                <Tooltip label="Rename">
+                  <ActionIcon
+                    variant="subtle"
+                    size="xs"
+                    onClick={() => onStartRename(project.id, project.name)}
+                  >
+                    <IconEdit size={12} />
+                  </ActionIcon>
+                </Tooltip>
+                <Tooltip label="Delete">
+                  <ActionIcon
+                    variant="subtle"
+                    size="xs"
+                    color="red"
+                    onClick={() => onRequestDelete(project.id)}
+                  >
+                    <IconTrash size={12} />
+                  </ActionIcon>
+                </Tooltip>
+              </div>
             </>
           )}
         </div>
         <div className={classes.detailCwdRow}>
-          <div className={classes.detailCwd}>{project.cwd}</div>
+          <button
+            type="button"
+            className={classes.detailCwd}
+            onClick={() => setMoveOpen(true)}
+            aria-label={`Move project from ${project.cwd}`}
+            title="Click to move or re-anchor this project"
+          >
+            {project.cwd}
+          </button>
           <div className={classes.cwdActions}>
             <Tooltip label="Open in terminal">
               <ActionIcon
@@ -253,23 +287,13 @@ export function ProjectDetail({
                 <IconRefresh size={12} />
               </ActionIcon>
             </Tooltip>
-            <Tooltip label="Rename">
+            <Tooltip label="Move or re-anchor project">
               <ActionIcon
                 variant="subtle"
                 size="xs"
-                onClick={() => onStartRename(project.id, project.name)}
+                onClick={() => setMoveOpen(true)}
               >
-                <IconEdit size={12} />
-              </ActionIcon>
-            </Tooltip>
-            <Tooltip label="Delete">
-              <ActionIcon
-                variant="subtle"
-                size="xs"
-                color="red"
-                onClick={() => onRequestDelete(project.id)}
-              >
-                <IconTrash size={12} />
+                <IconArrowsMove size={12} />
               </ActionIcon>
             </Tooltip>
           </div>
@@ -295,6 +319,9 @@ export function ProjectDetail({
         <Tabs.List>
           <Tabs.Tab value="scripts" leftSection={<IconCode size={12} />}>
             Scripts{scripts.length > 0 ? ` (${scripts.length})` : ""}
+          </Tabs.Tab>
+          <Tabs.Tab value="files" leftSection={<IconFiles size={12} />}>
+            Files
           </Tabs.Tab>
           <Tabs.Tab value="conversations" leftSection={<IconMessageCircle size={12} />}>
             Conversations{conversations.length > 0 ? ` (${conversationsTabLabel})` : ""}
@@ -348,6 +375,10 @@ export function ProjectDetail({
             ))}
             </>
           )}
+        </Tabs.Panel>
+
+        <Tabs.Panel value="files">
+          <ProjectFilesTab project={project} refreshKey={projectsUpdatedSeq} />
         </Tabs.Panel>
 
         <Tabs.Panel value="conversations">
@@ -447,6 +478,13 @@ export function ProjectDetail({
         opened={linkChatOpen}
         onClose={() => setLinkChatOpen(false)}
         onLinked={loadConversations}
+      />
+
+      <MoveProjectModal
+        project={project}
+        opened={moveOpen}
+        onClose={() => setMoveOpen(false)}
+        onMoved={onRefresh}
       />
     </>
   );

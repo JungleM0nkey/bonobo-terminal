@@ -759,6 +759,21 @@ export interface WalkResult {
   truncated: boolean;
 }
 
+/** Per-file entry returned by the Files tab listing. */
+export interface ProjectFileEntry {
+  relativePath: string;
+  language: string | null;
+  sizeBytes: number;
+  tracked: boolean;
+  fileId: string | null;
+  sourceTool: ProjectFile["sourceTool"] | null;
+}
+
+export interface ProjectFileListing {
+  entries: ProjectFileEntry[];
+  truncated: boolean;
+}
+
 /**
  * Walk a project's cwd, returning candidate files (those NOT already tracked
  * in project_files) plus the set of already-tracked relative paths. Skips
@@ -824,6 +839,76 @@ export function walkProjectCwd(projectId: string): WalkResult {
     walk(project.cwd, 0);
   }
   return { candidates, trackedRelPaths, truncated };
+}
+
+/**
+ * Walk a project's cwd and return ALL files (tracked AND untracked) merged
+ * with their tracking metadata. Mirrors walkProjectCwd's skip-dirs + dotfile
+ * rules + 2 MB size cap + 1000 file cap, but does NOT short-circuit on
+ * already-tracked entries — that's the only difference. Used by the Files
+ * tab.
+ */
+export function walkAllProjectFiles(projectId: string): ProjectFileListing {
+  const project = getProject(projectId);
+  if (!project) return { entries: [], truncated: false };
+
+  const db = getDb();
+  const trackedRows = db.query(
+    "SELECT id, relative_path, source_tool FROM project_files WHERE project_id = ?",
+  ).all(projectId) as { id: string; relative_path: string; source_tool: ProjectFile["sourceTool"] }[];
+  const trackedByRel = new Map<string, { id: string; sourceTool: ProjectFile["sourceTool"] }>();
+  for (const row of trackedRows) {
+    trackedByRel.set(row.relative_path, { id: row.id, sourceTool: row.source_tool });
+  }
+
+  const entries: ProjectFileEntry[] = [];
+  let truncated = false;
+
+  const DOTFILE_ALLOWLIST = new Set([".gitignore", ".env.example", ".prettierrc", ".eslintrc"]);
+
+  const walk = (dir: string, depth: number): boolean => {
+    if (depth > WALK_MAX_DEPTH) return true;
+    let names: string[] = [];
+    try { names = readdirSync(dir); } catch { return true; }
+    for (const entry of names) {
+      const full = join(dir, entry);
+      let lstat;
+      try { lstat = lstatSync(full); } catch { continue; }
+      if (lstat.isSymbolicLink()) continue;
+      if (lstat.isDirectory()) {
+        if (DEFAULT_SKIP_DIRS.has(entry)) continue;
+        if (entry.startsWith(".")) continue;
+        const cont = walk(full, depth + 1);
+        if (!cont) return false;
+      } else if (lstat.isFile()) {
+        if (entry.startsWith(".") && !DOTFILE_ALLOWLIST.has(entry)) continue;
+        if (lstat.size > 2 * 1024 * 1024) continue;
+        const rel = pathRelative(project.cwd, full);
+        if (rel.startsWith("..")) continue;
+        const tracked = trackedByRel.get(rel);
+        entries.push({
+          relativePath: rel,
+          language: extToLanguage(extname(full)) ?? null,
+          sizeBytes: lstat.size,
+          tracked: !!tracked,
+          fileId: tracked?.id ?? null,
+          sourceTool: tracked?.sourceTool ?? null,
+        });
+        if (entries.length >= WALK_MAX_FILES) {
+          truncated = true;
+          return false;
+        }
+      }
+    }
+    return true;
+  };
+
+  if (existsSync(project.cwd)) {
+    walk(project.cwd, 0);
+  }
+
+  entries.sort((a, b) => a.relativePath.localeCompare(b.relativePath, undefined, { sensitivity: "base" }));
+  return { entries, truncated };
 }
 
 export async function readProjectFileContent(filePath: string): Promise<string | null> {

@@ -4,7 +4,7 @@
 // optional service can't prevent the HTTP server from accepting traffic.
 // ---------------------------------------------------------------------------
 
-import type { createLogger } from "../utils/logger.js";
+import { createLogger } from "../utils/logger.js";
 
 type Log = ReturnType<typeof createLogger>;
 
@@ -27,6 +27,7 @@ import { resumeOrphans as resumeInstallOrphans } from "../services/modelPortal/i
 import { init as initCliToolLayer } from "../services/tools/cliToolLayer.js";
 import { initSshHostTriggers } from "../services/tools/toolRouter.js";
 import { initKnowledge } from "../services/knowledge/lifecycle.js";
+import { reconcilePendingMoves } from "../services/stores/cwdMoveMarker.js";
 
 /**
  * Synchronous, fast subsystem init that must complete before HTTP starts.
@@ -43,6 +44,30 @@ export function initEarlySubsystems(): void {
 
   // Wire LTX heartbeat to llamaManager (decoupled dependency).
   ltxService.setHeartbeat(() => llamaManager.markChunkReceived());
+
+  // Crash recovery: reconcile any project cwd moves that were in flight when
+  // the server last shut down (SIGKILL, OOM, host reboot mid-mv). Synchronous
+  // and cheap — reads ~/.bonobo-terminal/pending-cwd-moves.json once.
+  reconcileCwdMoves();
+}
+
+function reconcileCwdMoves(): void {
+  try {
+    const summary = reconcilePendingMoves();
+    if (
+      summary.reverted + summary.finalized + summary.ambiguous +
+      summary.catastrophic + summary.projectGone > 0
+    ) {
+      const log = createLogger("startup");
+      log.info(
+        `cwd-move reconcile: reverted=${summary.reverted} finalized=${summary.finalized} ` +
+        `ambiguous=${summary.ambiguous} catastrophic=${summary.catastrophic} projectGone=${summary.projectGone}`,
+      );
+    }
+  } catch (err) {
+    const log = createLogger("startup");
+    log.warn(`cwd-move reconcile failed: ${err}`);
+  }
 }
 
 /**

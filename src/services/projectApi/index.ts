@@ -13,6 +13,8 @@ export type {
   Project,
   ProjectSummary,
   ProjectFileWithStatus,
+  ProjectFileEntry,
+  ProjectFileListing,
   ProjectScript,
   ProjectConversation,
   FileContent,
@@ -28,9 +30,12 @@ export {
   updateProject,
   deleteProject,
   reorderProjects,
+  moveProjectCwd,
 } from "./projects.js";
 export {
   fetchProjectFiles,
+  fetchProjectAllFiles,
+  openProjectFile,
   addFileToProject,
   removeProjectFile,
   fetchFileContent,

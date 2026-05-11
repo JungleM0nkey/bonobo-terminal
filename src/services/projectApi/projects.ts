@@ -40,3 +40,20 @@ export async function reorderProjects(orderedIds: string[]): Promise<ProjectSumm
     errorLabel: "Reorder",
   });
 }
+
+/**
+ * Re-anchor a project to a new working directory.
+ * When `moveDirectory` is true the old cwd is `mv`-ed to the new path on disk;
+ * otherwise the destination is auto-created (mirrors project creation).
+ */
+export async function moveProjectCwd(
+  id: string,
+  cwd: string,
+  moveDirectory: boolean = false,
+): Promise<Project> {
+  return requestJson<Project>(`/api/projects/${id}/move-cwd`, {
+    method: "POST",
+    body: { cwd, moveDirectory },
+    errorLabel: "Move project",
+  });
+}

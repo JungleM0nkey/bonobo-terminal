@@ -5,7 +5,11 @@ import {
   requestVoid,
   requestVoidStrict,
 } from "./http.js";
-import type { FileContent, ProjectFileWithStatus } from "./types.js";
+import type {
+  FileContent,
+  ProjectFileWithStatus,
+  ProjectFileListing,
+} from "./types.js";
 
 export interface ProjectSyncResult {
   filesAdded: number;
@@ -30,6 +34,34 @@ export async function syncProjectFiles(
 
 export async function fetchProjectFiles(id: string): Promise<ProjectFileWithStatus[]> {
   return requestList<ProjectFileWithStatus>(`/api/projects/${id}/files`);
+}
+
+/**
+ * List ALL files on disk under the project cwd, merged with tracking metadata.
+ * Powers the Files tab. Returns an empty listing on error.
+ */
+export async function fetchProjectAllFiles(id: string): Promise<ProjectFileListing> {
+  const res = await requestOptional<ProjectFileListing>(`/api/projects/${id}/list-all-files`);
+  return res ?? { entries: [], truncated: false };
+}
+
+/**
+ * Ensure the file at `relativePath` is tracked and a project_script row exists
+ * with its on-disk content. Returns scriptId + fileId so the caller can wire
+ * the editor immediately.
+ */
+export async function openProjectFile(
+  id: string,
+  relativePath: string,
+): Promise<{ scriptId: string; fileId: string }> {
+  return requestJson<{ scriptId: string; fileId: string }>(
+    `/api/projects/${id}/files/open`,
+    {
+      method: "POST",
+      body: { relativePath },
+      errorLabel: "Open file",
+    },
+  );
 }
 
 export async function addFileToProject(id: string, path: string): Promise<void> {

@@ -6,6 +6,7 @@
  */
 
 import { Hono } from "hono";
+import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import {
   listProjects,
@@ -31,11 +32,17 @@ import {
   getProjectsForConversation,
   findScriptByPath,
   walkProjectCwd,
+  walkAllProjectFiles,
+  getProjectFileByPath,
+  getProjectScriptByName,
 } from "../../services/stores/projectStore.js";
+import { beginMove, finishMove } from "../../services/stores/cwdMoveMarker.js";
+import { subscribeProjectFiles } from "../../services/projectFilesWatcher.js";
 import { runShell } from "../../services/tools/runAsUser.js";
 import { extToLanguage } from "../../config/languageMap.js";
-import { existsSync, mkdirSync, readdirSync } from "fs";
-import { extname, relative, basename, resolve } from "path";
+import { existsSync, mkdirSync, readdirSync, rmdirSync } from "fs";
+import { rename as renamePath } from "fs/promises";
+import { extname, relative, basename, resolve, isAbsolute } from "path";
 
 const projectRoutes = new Hono();
 
@@ -180,6 +187,79 @@ projectRoutes.delete("/projects/:id", (c) => {
   return c.body(null, 204);
 });
 
+// POST /api/projects/:id/move-cwd
+// Re-anchor a project to a new working directory. With moveDirectory=true,
+// also `mv` the on-disk directory; otherwise create the destination if it
+// doesn't exist (mirrors POST /api/projects which auto-creates cwd).
+const moveCwdSchema = z.object({
+  cwd: z.string().min(1),
+  moveDirectory: z.boolean().optional(),
+});
+projectRoutes.post("/projects/:id/move-cwd", async (c) => {
+  const project = getProject(c.req.param("id"));
+  if (!project) return c.json({ error: "Not found" }, 404);
+
+  let body: unknown;
+  try { body = await c.req.json(); } catch { return c.json({ error: "Invalid JSON" }, 400); }
+  const parsed = moveCwdSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: "Invalid request", details: parsed.error.flatten() }, 400);
+
+  const newCwd = parsed.data.cwd.trim();
+  if (!isAbsolute(newCwd)) return c.json({ error: "cwd must be an absolute path" }, 400);
+  if (newCwd === project.cwd) return c.json(project);
+
+  const moveDirectory = parsed.data.moveDirectory === true;
+
+  if (moveDirectory) {
+    if (!existsSync(project.cwd)) {
+      return c.json({ error: `Source directory "${project.cwd}" does not exist on disk.` }, 400);
+    }
+    if (existsSync(newCwd)) {
+      return c.json({ error: `Destination "${newCwd}" already exists — refusing to overwrite.` }, 409);
+    }
+  }
+
+  // Track whether WE just created the destination — used to clean up the
+  // orphan dir if the DB update below fails (e.g. the project was deleted
+  // concurrently).
+  let createdDest = false;
+  if (!moveDirectory && !existsSync(newCwd)) {
+    try {
+      mkdirSync(newCwd, { recursive: true });
+      createdDest = true;
+    } catch (err) {
+      return c.json({ error: `Could not create directory: ${err instanceof Error ? err.message : String(err)}` }, 400);
+    }
+  }
+
+  // Update DB first; rollback if the disk rename fails afterwards.
+  const updated = updateProject(project.id, { cwd: newCwd });
+  if (!updated) {
+    // Clean up the directory we just created so we don't leak an empty dir.
+    if (createdDest) {
+      try { rmdirSync(newCwd); } catch { /* not empty / gone — leave it */ }
+    }
+    return c.json({ error: "Project no longer exists" }, 404);
+  }
+
+  if (moveDirectory) {
+    // Journal the move so a SIGKILL between updateProject() and rename()
+    // (or mid-rename for cross-filesystem mvs) can be reconciled at startup
+    // via reconcilePendingMoves().
+    beginMove(project.id, project.cwd, newCwd);
+    try {
+      await renamePath(project.cwd, newCwd);
+    } catch (err) {
+      updateProject(project.id, { cwd: project.cwd });
+      finishMove(project.id);
+      return c.json({ error: `Failed to move directory (DB change reverted): ${err instanceof Error ? err.message : String(err)}` }, 500);
+    }
+    finishMove(project.id);
+  }
+
+  return c.json(updated);
+});
+
 // ---------------------------------------------------------------------------
 // Project files
 // ---------------------------------------------------------------------------
@@ -290,6 +370,125 @@ projectRoutes.post("/projects/:id/sync", async (c) => {
     alreadyTracked: result.trackedRelPaths.size,
     truncated: result.truncated,
   });
+});
+
+// GET /api/projects/:id/list-all-files
+// Walks the project cwd and returns ALL files merged with tracking metadata.
+// Powers the "Files" tab in the projects panel.
+projectRoutes.get("/projects/:id/list-all-files", (c) => {
+  const project = getProject(c.req.param("id"));
+  if (!project) return c.json({ error: "Not found" }, 404);
+  return c.json(walkAllProjectFiles(project.id));
+});
+
+// GET /api/projects/:id/files/watch
+// SSE stream of `pulse` events whenever the project's cwd changes on disk.
+// Debounced 500ms server-side. Powers the auto-refresh in the Files tab so
+// external edits show up without manual reloads.
+projectRoutes.get("/projects/:id/files/watch", (c) => {
+  const projectId = c.req.param("id");
+  const project = getProject(projectId);
+  if (!project) return c.json({ error: "Not found" }, 404);
+
+  return streamSSE(c, async (stream) => {
+    const HEARTBEAT_MS = 25_000;
+    let closed = false;
+    let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+
+    const onPulse = () => {
+      if (closed) return;
+      void stream
+        .writeSSE({ event: "pulse", data: JSON.stringify({ ts: Date.now() }) })
+        .catch(() => { /* client gone */ });
+    };
+
+    const unsubscribe = subscribeProjectFiles(projectId, onPulse);
+    if (!unsubscribe) {
+      // Project disappeared between the check above and now — just close.
+      return;
+    }
+
+    heartbeatTimer = setInterval(() => {
+      if (closed) return;
+      void stream
+        .writeSSE({ data: "", event: "heartbeat" })
+        .catch(() => { /* client gone */ });
+    }, HEARTBEAT_MS);
+
+    function cleanup() {
+      if (closed) return;
+      closed = true;
+      if (heartbeatTimer) clearInterval(heartbeatTimer);
+      unsubscribe?.();
+    }
+
+    // Initial hello so the client knows it's connected; no payload needed.
+    await stream.writeSSE({ event: "ready", data: JSON.stringify({ ts: Date.now() }) });
+
+    await new Promise<void>((resolve) => {
+      stream.onAbort(() => { cleanup(); resolve(); });
+    });
+    cleanup();
+  });
+});
+
+// POST /api/projects/:id/files/open
+// Resolves a relative path under the project cwd to a script row the editor
+// can open. Ensures (a) the file is tracked in project_files and (b) a
+// project_script row exists with the file's on-disk content. Returns
+// { scriptId, fileId } so the caller can call openProjectEditor immediately.
+const openFileSchema = z.object({
+  relativePath: z.string().min(1),
+});
+projectRoutes.post("/projects/:id/files/open", async (c) => {
+  const project = getProject(c.req.param("id"));
+  if (!project) return c.json({ error: "Not found" }, 404);
+
+  let body: unknown;
+  try { body = await c.req.json(); } catch { return c.json({ error: "Invalid JSON" }, 400); }
+  const parsed = openFileSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: "Invalid request", details: parsed.error.flatten() }, 400);
+
+  const absPath = resolve(project.cwd, parsed.data.relativePath);
+  const relPath = relative(project.cwd, absPath);
+  if (relPath.startsWith("..")) return c.json({ error: "Path escapes project cwd" }, 400);
+  if (!existsSync(absPath)) return c.json({ error: "File does not exist on disk" }, 404);
+
+  const language = extToLanguage(extname(absPath)) ?? null;
+
+  // Track if not already tracked.
+  let file = getProjectFileByPath(project.id, absPath);
+  if (!file) {
+    const added = addFileToProject(project.id, {
+      path: absPath,
+      relativePath: relPath,
+      language: language ?? undefined,
+      sourceTool: "manual",
+    });
+    if (!added) return c.json({ error: "Could not register file" }, 500);
+    file = added;
+  }
+
+  // Read content and upsert the script row keyed on relativePath.
+  const content = await readProjectFileContent(absPath);
+  if (content === null) return c.json({ error: "File not readable" }, 500);
+
+  let scriptId: string;
+  try {
+    const script = upsertProjectScript(project.id, {
+      name: relPath,
+      content,
+      language: language ?? "text",
+    });
+    scriptId = script.id;
+  } catch {
+    // upsert can throw on concurrent writes; fall back to a name lookup.
+    const fallback = getProjectScriptByName(project.id, relPath);
+    if (!fallback) return c.json({ error: "Could not prepare script" }, 500);
+    scriptId = fallback.id;
+  }
+
+  return c.json({ scriptId, fileId: file.id });
 });
 
 // GET /api/projects/:id/files/:fileId/content

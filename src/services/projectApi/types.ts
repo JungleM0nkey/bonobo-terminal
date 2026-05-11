@@ -75,3 +75,18 @@ export interface DirListResult {
   path: string;
   dirs: string[];
 }
+
+/** Single entry returned by /list-all-files — file on disk + tracking status. */
+export interface ProjectFileEntry {
+  relativePath: string;
+  language: string | null;
+  sizeBytes: number;
+  tracked: boolean;
+  fileId: string | null;
+  sourceTool: ProjectFileWithStatus["sourceTool"] | null;
+}
+
+export interface ProjectFileListing {
+  entries: ProjectFileEntry[];
+  truncated: boolean;
+}

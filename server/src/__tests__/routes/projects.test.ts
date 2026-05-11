@@ -259,3 +259,92 @@ describe("POST /api/projects/:id/sync", () => {
     expect(body.scriptsAdded).toBe(0);
   });
 });
+
+describe("POST /api/projects/:id/move-cwd", () => {
+  it("returns 404 for an unknown project", async () => {
+    const res = await app.request("/api/projects/missing/move-cwd", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ cwd: "/tmp/somewhere" }),
+    });
+    expect(res.status).toBe(404);
+  });
+
+  it("rejects non-absolute paths", async () => {
+    const proj = createProject({ name: "p", cwd: "/home/u/p" });
+    const res = await app.request(`/api/projects/${proj.id}/move-cwd`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ cwd: "relative/path" }),
+    });
+    expect(res.status).toBe(400);
+  });
+
+  it("re-anchors and auto-creates the target when moveDirectory is false", async () => {
+    const { mkdtempSync: mk } = await import("fs");
+    const sourceDir = mk(join(tmpRoot, "move-src-"));
+    const proj = createProject({ name: "moveable", cwd: sourceDir });
+
+    const target = join(tmpRoot, "move-dest-fresh-1");
+    const res = await app.request(`/api/projects/${proj.id}/move-cwd`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ cwd: target, moveDirectory: false }),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as { cwd: string };
+    expect(body.cwd).toBe(target);
+
+    const { existsSync } = await import("fs");
+    expect(existsSync(target)).toBe(true);
+    expect(existsSync(sourceDir)).toBe(true); // source untouched when not moving
+  });
+
+  it("mv's the directory when moveDirectory is true", async () => {
+    const { mkdtempSync: mk, writeFileSync, existsSync, readFileSync } = await import("fs");
+    const sourceDir = mk(join(tmpRoot, "move-src-"));
+    writeFileSync(join(sourceDir, "hello.txt"), "world");
+
+    const proj = createProject({ name: "moveable", cwd: sourceDir });
+    const target = join(tmpRoot, "move-dest-mv-1");
+
+    const res = await app.request(`/api/projects/${proj.id}/move-cwd`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ cwd: target, moveDirectory: true }),
+    });
+    expect(res.status).toBe(200);
+    expect(existsSync(sourceDir)).toBe(false);
+    expect(existsSync(target)).toBe(true);
+    expect(readFileSync(join(target, "hello.txt"), "utf8")).toBe("world");
+  });
+
+  it("rejects moveDirectory when the destination already exists", async () => {
+    const { mkdtempSync: mk } = await import("fs");
+    const sourceDir = mk(join(tmpRoot, "move-src-"));
+    const targetDir = mk(join(tmpRoot, "move-dest-collide-"));
+    const proj = createProject({ name: "p", cwd: sourceDir });
+
+    const res = await app.request(`/api/projects/${proj.id}/move-cwd`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ cwd: targetDir, moveDirectory: true }),
+    });
+    expect(res.status).toBe(409);
+  });
+
+  it("is a no-op when the new cwd equals the current cwd", async () => {
+    const { mkdtempSync: mk } = await import("fs");
+    const sourceDir = mk(join(tmpRoot, "move-noop-"));
+    const proj = createProject({ name: "p", cwd: sourceDir });
+
+    const res = await app.request(`/api/projects/${proj.id}/move-cwd`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ cwd: sourceDir }),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as { cwd: string };
+    expect(body.cwd).toBe(sourceDir);
+  });
+});
