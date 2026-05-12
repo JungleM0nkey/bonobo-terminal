@@ -86,6 +86,15 @@ export default defineConfig(({ command }) => {
         "@bonobo/ui": { singleton: true },
         "@tabler/icons-react": { singleton: true },
       },
+      // Disable the entire dts subsystem (fork-dev-worker + :16322 broker +
+      // dynamic-remote-type-hints client). With `remotes: {}` static-empty
+      // and dynamic remotes loaded at runtime via remoteLoader.ts, there are
+      // no types for the plugin to fetch anyway. Leaving it on caused the
+      // browser to spam `WebSocket connection to 'ws://127.0.0.1:16322/'
+      // failed` + `[ dynamic-remote-type-hints-plugin ] err: [object Event]`
+      // on every reconnect attempt — each allocates a WebSocket + console
+      // entry, contributing to the cumulative tab freeze.
+      dts: false,
     }),
   ],
   resolve: { alias: [...liveAlias, ...xtermHeadlessAlias] },

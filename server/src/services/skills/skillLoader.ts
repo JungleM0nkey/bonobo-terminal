@@ -38,7 +38,21 @@ export async function scanAllSources(opts: ScanOptions = {}): Promise<Discovered
     await scanFlatDir(dir, origin, discovered, seenRealPaths);
   }
   await scanPluginCache(pluginCacheRoot, discovered, seenRealPaths);
-  return discovered;
+
+  // Plugin marketplaces leave old version dirs cached alongside new ones
+  // (e.g., `claude-plugins-official/sentry/1.0.0/` plus `…/sentry/<git-sha>/`).
+  // realpath-based dedup catches symlinked physical duplicates but misses
+  // these — different version paths → different realpath → both leak through
+  // even though their (origin, namespace, name) triplet hashes to the same
+  // skill id. Without this final pass the UI renders SkillsList with
+  // duplicate React keys ("two children with the same key, …" warning) and
+  // shows the same skill twice. Keep the newest on-disk version.
+  const byId = new Map<string, DiscoveredSkill>();
+  for (const s of discovered) {
+    const cur = byId.get(s.id);
+    if (!cur || s.fileMtimeMs > cur.fileMtimeMs) byId.set(s.id, s);
+  }
+  return [...byId.values()];
 }
 
 async function scanFlatDir(

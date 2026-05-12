@@ -69,6 +69,25 @@ describe("skillLoader.scanAllSources", () => {
     expect(skills).toEqual([]);
   });
 
+  it("deduplicates skills cached under multiple plugin-version dirs (same id wins by newest mtime)", async () => {
+    // Real-world repro: the plugin marketplace cache leaves old version
+    // subdirs behind on update (e.g., `sentry/1.0.0/` plus a SHA-named dir).
+    // realpath-based dedup misses these because the version path differs,
+    // but the (origin, namespace, name) triplet — and therefore the hashed
+    // skill id — is identical. Without an id-level pass, React renders the
+    // skill list with duplicate keys.
+    const skills = await scanAllSources({
+      personalDir: "/nonexistent",
+      bonoboNativeDir: "/nonexistent",
+      pluginCacheRoot: join(FIXTURES, "plugin-cache"),
+    });
+    const matches = skills.filter((s) => s.name === "plugin-skill" && s.pluginNamespace === "some-plugin");
+    expect(matches).toHaveLength(1);
+    // Keep the newest version on disk — fixture's `1.0.1/` is created after
+    // `1.0.0/` and so should win on `fileMtimeMs`.
+    expect(matches[0]!.dir).toContain("/1.0.1/");
+  });
+
   it("each discovered skill has a stable sha1 id", async () => {
     const s1 = await scanAllSources({ personalDir: join(FIXTURES, "personal"), bonoboNativeDir: "/nonexistent", pluginCacheRoot: "/nonexistent" });
     const s2 = await scanAllSources({ personalDir: join(FIXTURES, "personal"), bonoboNativeDir: "/nonexistent", pluginCacheRoot: "/nonexistent" });

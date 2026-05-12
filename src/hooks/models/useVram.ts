@@ -50,6 +50,23 @@ function subscribe(cb: Subscriber): () => void {
   };
 }
 
+// HMR cleanup: when Vite replaces this module after a save, the OLD module's
+// `intervalId` would otherwise keep firing fetches forever (closure pins
+// subscribers/lastStats, so memory grows linearly with saves and the request
+// rate compounds — the leak that surfaces as "buttons stop working after a
+// while" mid-session). Without this dispose, a 30-save session can leave
+// ~30 orphan intervals all polling /api/system/vram at 5s each.
+if (import.meta.hot) {
+  import.meta.hot.dispose(() => {
+    if (intervalId !== null) {
+      clearInterval(intervalId);
+      intervalId = null;
+    }
+    subscribers.clear();
+    lastStats = null;
+  });
+}
+
 /** Poll GPU VRAM + system RAM usage (singleton — shared across all consumers). */
 export function useVram(): ResourceStats | null {
   const [stats, setStats] = useState<ResourceStats | null>(lastStats);
