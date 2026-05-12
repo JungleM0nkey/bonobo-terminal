@@ -49,6 +49,16 @@ describe("network-audit task pattern", () => {
     expect(body!).toMatch(/ip\s+route|ip\s+neigh/);
   });
 
+  it("emits Mermaid syntax rules so the model doesn't crash the parser with empty labels", async () => {
+    invalidatePatternCache();
+    const m = await getMatchedPatterns("create a network map of my lan", []);
+    const body = m.prompts.find((p) => p.includes("Network Audit"));
+    expect(body).toBeTruthy();
+    // Must explicitly forbid the empty-label pattern that crashed v11.x.
+    expect(body!).toMatch(/id\["{2}\]|empty.{0,15}label/i);
+    expect(body!).toMatch(/subgraph/i);
+  });
+
   it("Phase 0 instructs the model to ask for scope when ambiguous", async () => {
     invalidatePatternCache();
     const m = await getMatchedPatterns("create a network map", []);
