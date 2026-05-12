@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useSettingsStore } from "../../stores/settingsStore.js";
 import { useUIStore } from "../../stores/uiStore.js";
 import { useModelsStore } from "../../stores/modelsStore.js";
+import { readSSE } from "../../services/sse/readSSE.js";
 
 /**
  * Long-lived subscription to `/api/models/events` — the global model-portal
@@ -43,15 +44,26 @@ export function useModelPortalEvents(): void {
             continue;
           }
           backoffMs = 1000; // healthy connection — reset
-          await consumeStream(res.body, {
-            onMatched: () => { void loadInstalled(); },
-            onBatchComplete: (n) => {
-              showToast(
-                `Matched ${n} model${n === 1 ? "" : "s"} to HuggingFace`,
-              );
-              void loadInstalled();
+          await readSSE(
+            res,
+            (eventName, data) => {
+              if (eventName === "orphan.matched") {
+                void loadInstalled();
+              } else if (eventName === "orphan.batch-complete") {
+                try {
+                  const parsed = JSON.parse(data) as { promoted?: number };
+                  if (typeof parsed.promoted === "number" && parsed.promoted > 0) {
+                    showToast(
+                      `Matched ${parsed.promoted} model${parsed.promoted === 1 ? "" : "s"} to HuggingFace`,
+                    );
+                    void loadInstalled();
+                  }
+                } catch { /* malformed payload — ignore */ }
+              }
+              // heartbeat / unknown events: silently consumed
             },
-          });
+            { signal: controller.signal },
+          );
         } catch (err) {
           if (cancelled || (err as { name?: string })?.name === "AbortError") return;
           await sleep(backoffMs);
@@ -66,58 +78,6 @@ export function useModelPortalEvents(): void {
       controller.abort();
     };
   }, [authToken, loadInstalled, showToast]);
-}
-
-interface StreamCallbacks {
-  onMatched: () => void;
-  onBatchComplete: (promoted: number) => void;
-}
-
-async function consumeStream(
-  body: ReadableStream<Uint8Array>,
-  cb: StreamCallbacks,
-): Promise<void> {
-  const reader = body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  let currentEvent = "";
-
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) return;
-    buffer += decoder.decode(value, { stream: true });
-
-    // SSE frames end on a blank line. Split on \n and dispatch each
-    // event-block as we go.
-    const lines = buffer.split("\n");
-    buffer = lines.pop() ?? "";
-
-    for (const line of lines) {
-      if (line.startsWith("event: ")) {
-        currentEvent = line.slice(7).trim();
-        continue;
-      }
-      if (line.startsWith("data: ")) {
-        const data = line.slice(6);
-        if (currentEvent === "orphan.matched") {
-          cb.onMatched();
-        } else if (currentEvent === "orphan.batch-complete") {
-          try {
-            const parsed = JSON.parse(data) as { promoted?: number };
-            if (typeof parsed.promoted === "number" && parsed.promoted > 0) {
-              cb.onBatchComplete(parsed.promoted);
-            }
-          } catch { /* malformed payload — ignore */ }
-        }
-        // heartbeat / unknown events: silently consumed
-        continue;
-      }
-      if (line.trim() === "") {
-        // End of frame — reset current event for the next one.
-        currentEvent = "";
-      }
-    }
-  }
 }
 
 function sleep(ms: number): Promise<void> {

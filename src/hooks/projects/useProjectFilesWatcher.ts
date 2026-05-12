@@ -2,12 +2,13 @@
  * Subscribes to /api/projects/:id/files/watch (SSE) and invokes `onPulse`
  * on every debounced filesystem change. Reconnects with exponential backoff
  * on disconnect. EventSource isn't used because it can't carry the
- * Authorization header — we read the raw SSE stream via fetch + TextDecoder,
- * mirroring useKnowledgeMapStream.
+ * Authorization header — we read the raw SSE stream via fetch + the
+ * canonical `readSSE` helper, mirroring useKnowledgeMapStream.
  */
 
 import { useEffect, useRef } from "react";
 import { getAuthToken } from "../../services/api";
+import { readSSE } from "../../services/sse/readSSE.js";
 
 const RECONNECT_BASE_MS = 1_000;
 const RECONNECT_MAX_MS = 30_000;
@@ -45,31 +46,15 @@ export function useProjectFilesWatcher(
 
         backoffMs = RECONNECT_BASE_MS;
 
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = "";
-        let currentEvent = "message";
-
-        while (!cancelled) {
-          const { done, value } = await reader.read();
-          if (done) break;
-
-          buffer += decoder.decode(value, { stream: true });
-          const blocks = buffer.split("\n\n");
-          buffer = blocks.pop() ?? "";
-
-          for (const block of blocks) {
-            currentEvent = "message";
-            for (const line of block.split("\n")) {
-              if (line.startsWith(":")) continue;
-              if (line.startsWith("event:")) currentEvent = line.slice(6).trim();
-              // We don't need the data payload — `pulse` is the entire signal.
-            }
-            if (currentEvent === "pulse") {
-              onPulseRef.current();
-            }
-          }
-        }
+        await readSSE(
+          res,
+          (eventName) => {
+            // We don't need the data payload — `pulse` is the entire signal.
+            if (cancelled) return;
+            if (eventName === "pulse") onPulseRef.current();
+          },
+          { signal: controller.signal },
+        );
       } catch (err) {
         if (cancelled) return;
         if ((err as { name?: string }).name === "AbortError") return;

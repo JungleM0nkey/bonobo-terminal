@@ -3,6 +3,7 @@ import {
   type DownloadProgress,
 } from "@bonobo/shared-schemas";
 import { getAuthToken } from "../api.js";
+import { readSSE } from "../sse/readSSE.js";
 
 export interface ProgressCallbacks {
   onProgress: (progress: DownloadProgress) => void;
@@ -47,8 +48,9 @@ function parseFrame(raw: string): DownloadProgress | null {
 /**
  * Opens an SSE stream for a bundle's download progress.
  * Returns an AbortController — call `.abort()` to close the stream.
- * Uses ReadableStream + TextDecoder (no EventSource) to match the pattern
- * established by downloadService.ts.
+ * Uses the canonical `readSSE` helper so the underlying reader is always
+ * cancelled + released on every exit path (including mid-stream terminal
+ * frames that short-circuit via `controller.abort()`).
  */
 export function apiStreamProgress(
   bundleId: string,
@@ -76,33 +78,16 @@ export function apiStreamProgress(
         return;
       }
 
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-      let currentEvent = "";
+      await readSSE(
+        res,
+        (eventName, data) => {
+          if (!data) return;
+          const progress = parseFrame(data);
+          if (!progress) return;
 
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop() ?? "";
-
-        for (const line of lines) {
-          if (line.startsWith("event: ")) {
-            currentEvent = line.slice(7).trim();
-            continue;
-          }
-          if (!line.startsWith("data: ")) continue;
-
-          const raw = line.slice(6).trim();
-          if (!raw) continue;
-
-          const progress = parseFrame(raw);
-          if (!progress) continue;
-
-          const evt = currentEvent || progress.status;
+          const evt = eventName && eventName !== "message"
+            ? eventName
+            : progress.status;
 
           if (evt === "complete" || progress.status === "complete") {
             callbacks.onComplete(progress);
@@ -119,9 +104,9 @@ export function apiStreamProgress(
           } else {
             callbacks.onProgress(progress);
           }
-          currentEvent = "";
-        }
-      }
+        },
+        { signal: controller.signal },
+      );
     })
     .catch((err: unknown) => {
       // Previously the AbortError short-circuit returned WITHOUT firing any
