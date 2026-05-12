@@ -5,6 +5,7 @@ import { storageService } from "../../services/storageService.js";
 import { apiFetch } from "../../services/api.js";
 import type { Conversation } from "../../types/chat.js";
 import { abortStream, abortAllStreams } from "./useChat.js";
+import { seedBody } from "../../services/conversationBodies.js";
 
 export function useConversations() {
   const conversations = useConversationStore((s) => s.conversations);
@@ -17,7 +18,9 @@ export function useConversations() {
   const clearAll = useConversationStore((s) => s.clearAllConversations);
   const reorderConvs = useConversationStore((s) => s.reorderConversations);
 
-  // Load conversations from IndexedDB on mount
+  // Load conversation METADATA from IndexedDB on mount.
+  // Phase D2: bodies are loaded on demand via the body cache — boot no longer
+  // pulls every conversation's full message array into RAM.
   useEffect(() => {
     let cancelled = false;
     const loadStart = performance.now();
@@ -25,57 +28,46 @@ export function useConversations() {
     // remount after clearAllConversations doesn't briefly tombstone-flag
     // every linked conversation while the new Map is being repopulated.
     useConversationStore.getState().resetConversationsLoaded();
-    storageService.listConversations().catch(() => [] as Awaited<ReturnType<typeof storageService.listConversations>>).then(async (stored) => {
-      console.debug(`[useConversations] loading ${stored.length} conversations from IndexedDB`);
-      const convs = [];
-      for (const conv of stored) {
+    storageService.listConversationsWithCounts()
+      .catch(() => [] as Awaited<ReturnType<typeof storageService.listConversationsWithCounts>>)
+      .then((stored) => {
         if (cancelled) return;
-        try {
-          const msgStart = performance.now();
-          const messages = await storageService.getMessages(conv.id);
-          const msgMs = Math.round(performance.now() - msgStart);
-          if (msgMs > 100) {
-            console.warn(`[useConversations] slow load: ${conv.id} (${messages.length} msgs, ${msgMs}ms)`);
-          }
-          if (cancelled) return;
-          convs.push({
-            id: conv.id,
-            title: conv.title,
-            model: conv.model,
-            cwd: conv.cwd,
-            messages,
-            createdAt: conv.createdAt,
-            updatedAt: conv.updatedAt,
-            sortOrder: conv.sortOrder ?? 0,
-            projectId: conv.projectId,
-            planMode: conv.planMode,
-          });
-        } catch (err) {
-          console.warn(`Failed to load messages for conversation ${conv.id}:`, err);
-        }
-      }
-      console.debug(`[useConversations] loaded ${convs.length} conversations in ${Math.round(performance.now() - loadStart)}ms`);
-      if (!cancelled) {
+        console.debug(`[useConversations] loading ${stored.length} conversation metadata entries from IndexedDB`);
+        const convs: Conversation[] = stored.map((conv) => ({
+          id: conv.id,
+          title: conv.title,
+          model: conv.model,
+          cwd: conv.cwd,
+          messageCount: conv.messageCount,
+          createdAt: conv.createdAt,
+          updatedAt: conv.updatedAt,
+          sortOrder: conv.sortOrder ?? 0,
+          projectId: conv.projectId,
+          planMode: conv.planMode,
+          maxRoundsOverride: conv.maxRoundsOverride,
+        }));
+        console.debug(`[useConversations] hydrated ${convs.length} metadata entries in ${Math.round(performance.now() - loadStart)}ms`);
         bulkAddConversations(convs);
-        // Validate persisted activeConversationId — fall back to most recent
+        // Validate persisted activeConversationId — fall back to most recent.
+        // setActiveConversation triggers the body load for the active conv.
         const currentActive = useConversationStore.getState().activeConversationId;
         const loadedIds = new Set(convs.map((c) => c.id));
         if (currentActive && !loadedIds.has(currentActive)) {
-          // Persisted ID no longer exists — pick most recent
-          const mostRecent = convs.sort((a, b) => b.updatedAt - a.updatedAt)[0];
+          const mostRecent = convs.slice().sort((a, b) => b.updatedAt - a.updatedAt)[0];
           useConversationStore.getState().setActiveConversation(mostRecent?.id ?? null);
         } else if (!currentActive && convs.length > 0) {
-          // No active conversation — pick most recent
-          const mostRecent = convs.sort((a, b) => b.updatedAt - a.updatedAt)[0];
+          const mostRecent = convs.slice().sort((a, b) => b.updatedAt - a.updatedAt)[0];
           useConversationStore.getState().setActiveConversation(mostRecent.id);
+        } else if (currentActive) {
+          // Re-trigger active-conv body load on remount (fresh page reload).
+          useConversationStore.getState().setActiveConversation(currentActive);
         }
         // Mark hydration complete AFTER the Map is populated, so consumers
         // don't observe an empty Map + loaded=true combination during the
         // tick between writes (would falsely flag every conversation as
         // tombstoned in ProjectDetail).
         useConversationStore.getState().markConversationsLoaded();
-      }
-    });
+      });
     return () => { cancelled = true; };
   }, [bulkAddConversations]);
 
@@ -87,12 +79,14 @@ export function useConversations() {
         title,
         model: "",
         cwd: "",
-        messages: [],
+        messageCount: 0,
         createdAt: Date.now(),
         updatedAt: Date.now(),
         sortOrder: Date.now(),
         planMode,
       };
+      // Seed an empty body in the cache so the first addMessage doesn't fault.
+      seedBody(conv.id, []);
       addConversation(conv);
       await storageService.saveConversation({
         id: conv.id,

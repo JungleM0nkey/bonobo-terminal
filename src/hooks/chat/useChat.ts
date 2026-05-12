@@ -9,6 +9,7 @@ import type { ChatMessage, ContentPart } from "../../types/chat";
 import { extractTextContent, fileToDataUrl } from "@bonobo/ui";
 import { createStreamCallbacks } from "../../utils/streamCallbacks";
 import type { StreamState } from "../../utils/streamCallbacks";
+import { getBody, loadBody } from "../../services/conversationBodies.js";
 
 const abortControllers = new Map<string, AbortController>();
 
@@ -72,10 +73,15 @@ export function useChat() {
       const conv = state.conversations.get(conversationId);
       if (!conv) return;
 
+      // Ensure the conversation body is loaded. The active conv is already
+      // loaded via setActiveConversation; this guard handles the rare case of
+      // sendMessage on a non-active conv (e.g., from a floating window).
+      const messages = getBody(conversationId) ?? (await loadBody(conversationId));
+
       // Show the project-picker widget before the first LLM call when the
       // message looks like it will create artifacts (files, scripts, apps, etc.)
-      const isFirstUserMessage = conv.messages.filter((m) => m.role === "user").length === 0;
-      const hasPickerPending = conv.messages.some((m) => m.widget?.type === "project-picker");
+      const isFirstUserMessage = messages.filter((m) => m.role === "user").length === 0;
+      const hasPickerPending = messages.some((m) => m.widget?.type === "project-picker");
       if (isFirstUserMessage && conv.projectId === undefined && !hasPickerPending && hasCreationIntent(message)) {
         if (file) pendingFiles.set(conversationId, file);
         const promptMsg: ChatMessage = {
@@ -158,7 +164,10 @@ export function useChat() {
         abortControllers,
       });
 
-      const historyForWire = [...conv.messages];
+      // Snapshot the current body for the wire — `addMessage` above already
+      // appended user + assistant placeholder via the store action, which
+      // wrote through to the body cache.
+      const historyForWire = [...(getBody(conversationId) ?? [])];
 
       const ctrl = abortControllers.get(conversationId);
       if (!ctrl) return;
@@ -203,13 +212,17 @@ export function useChat() {
     async (conversationId: string) => {
       const state = useConversationStore.getState();
       const conv = state.conversations.get(conversationId);
-      if (!conv || conv.messages.length < 2) return;
+      if (!conv || conv.messageCount < 2) return;
 
-      const lastMsg = conv.messages[conv.messages.length - 1];
+      // Ensure body is loaded for non-active regenerate paths.
+      const messages = getBody(conversationId) ?? (await loadBody(conversationId));
+      if (messages.length < 2) return;
+
+      const lastMsg = messages[messages.length - 1];
       if (lastMsg.role !== "assistant") return;
 
       // Find the user message that preceded this assistant response
-      const userMsg = conv.messages[conv.messages.length - 2];
+      const userMsg = messages[messages.length - 2];
       if (userMsg.role !== "user") return;
 
       const userText = extractTextContent(userMsg.content);

@@ -9,6 +9,7 @@ import { storageService } from "../services/storageService";
 import { extractSources } from "@bonobo/ui";
 import { apiFetch } from "../services/api";
 import { canonicalPath } from "./canonicalPath";
+import { getBody } from "../services/conversationBodies.js";
 
 // ---------------------------------------------------------------------------
 // "Model removed/deprecated" detection — runs against any chat error message
@@ -97,11 +98,14 @@ export function createStreamCallbacks(opts: StreamCallbacksOptions) {
     abortControllers.delete(conversationId);
   }
 
-  /** Read final conversation state and persist the last assistant message. */
+  /** Read final conversation state and persist the last assistant message.
+   *  Phase D2: messages live in the body cache, not on the meta entry.
+   *  `useUIStore.streamingConversations` pins the body for the entire write
+   *  window, so the read always succeeds (assuming the conv wasn't deleted). */
   function persistLastAssistantMessage() {
-    const finalConv = useConversationStore.getState().conversations.get(conversationId);
-    if (finalConv && finalConv.messages.length > 0) {
-      const lastMsg = finalConv.messages[finalConv.messages.length - 1];
+    const finalBody = getBody(conversationId);
+    if (finalBody && finalBody.length > 0) {
+      const lastMsg = finalBody[finalBody.length - 1];
       if (lastMsg.role === "assistant") {
         storageService.saveMessage(conversationId, lastMsg);
       }
@@ -221,6 +225,14 @@ export function createStreamCallbacks(opts: StreamCallbacksOptions) {
         `*Rate limit reached${retryMsg}. ${data.error}*`
       );
     },
+    onMaxRoundsHit: (data: {
+      roundsUsed: number;
+      toolCallsCompleted: number;
+      hadPendingToolCalls: boolean;
+      contentLength: number;
+    }) => {
+      useConversationStore.getState().updateLastMessageMaxRoundsHit(conversationId, data);
+    },
     onFallback: (data: { from: string; reason: string; retryAfter?: number | null }) => {
       const notice = data.reason === "rate_limit"
         ? `Remote model rate limited — falling back to local model`
@@ -262,9 +274,9 @@ export function createStreamCallbacks(opts: StreamCallbacksOptions) {
 
       // Extract source citations from web tool calls
       const convStore = useConversationStore.getState();
-      const conv = convStore.conversations.get(conversationId);
-      if (conv && conv.messages.length > 0) {
-        const lastMsg = conv.messages[conv.messages.length - 1];
+      const body = getBody(conversationId);
+      if (body && body.length > 0) {
+        const lastMsg = body[body.length - 1];
         const sources = extractSources(lastMsg.inlineToolCalls);
         if (sources.length > 0) {
           convStore.updateLastMessageSources(conversationId, sources);
@@ -295,9 +307,9 @@ export function createStreamCallbacks(opts: StreamCallbacksOptions) {
 
       // Mark any in-flight tool calls as errored so they don't stay stuck at "running"
       const convStore = useConversationStore.getState();
-      const conv = convStore.conversations.get(conversationId);
-      if (conv && conv.messages.length > 0) {
-        const lastMsg = conv.messages[conv.messages.length - 1];
+      const body = getBody(conversationId);
+      if (body && body.length > 0) {
+        const lastMsg = body[body.length - 1];
         for (const tc of lastMsg.inlineToolCalls ?? []) {
           if (tc.status === "running") {
             convStore.updateLastMessageToolResult(conversationId, tc.id, "Stream aborted", "error");

@@ -27,6 +27,10 @@ interface StoredConversation {
   projectId?: string;
   /** Plan mode sticky per conversation. undefined treated as false. */
   planMode?: boolean;
+  /** Per-conversation override for the streaming-round budget. When set,
+   *  beats `settingsStore.defaultMaxRounds` for this conversation only.
+   *  Surfaced via the Continue-CTA banner (Phase D) and the rounds slider. */
+  maxRoundsOverride?: number;
 }
 
 interface StoredMessage {
@@ -103,6 +107,24 @@ if (typeof window !== "undefined" && window.location.search.includes("reset-db")
 export const storageService = {
   async listConversations(): Promise<StoredConversation[]> {
     return db.conversations.orderBy("updatedAt").reverse().toArray();
+  },
+
+  /** Phase D2: list metadata + per-conv message counts in one pass.
+   *  Counts come from a grouped scan of the `messages` table's
+   *  `conversationId` index — no per-conv roundtrip. */
+  async listConversationsWithCounts(): Promise<Array<StoredConversation & { messageCount: number }>> {
+    const [convs, counts] = await Promise.all([
+      db.conversations.orderBy("updatedAt").reverse().toArray(),
+      (async () => {
+        const acc = new Map<string, number>();
+        await db.messages.orderBy("conversationId").keys((convId) => {
+          const id = convId as unknown as string;
+          acc.set(id, (acc.get(id) ?? 0) + 1);
+        });
+        return acc;
+      })(),
+    ]);
+    return convs.map((c) => ({ ...c, messageCount: counts.get(c.id) ?? 0 }));
   },
 
   async getConversation(id: string): Promise<StoredConversation | undefined> {

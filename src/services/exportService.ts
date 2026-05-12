@@ -1,5 +1,5 @@
 import { extractTextContent } from "@bonobo/ui";
-import type { Conversation } from "../types/chat";
+import type { Conversation, ChatMessage } from "../types/chat";
 
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
@@ -31,14 +31,14 @@ export function exportMessageAsMarkdown(text: string, role: string, timestamp: n
   downloadBlob(blob, `${label.toLowerCase()}-${dateStr}.md`);
 }
 
-export function exportAsJSON(conv: Conversation) {
+export function exportAsJSON(conv: Conversation, messages: ChatMessage[]) {
   const data = {
     id: conv.id,
     title: conv.title,
     model: conv.model,
     createdAt: new Date(conv.createdAt).toISOString(),
     updatedAt: new Date(conv.updatedAt).toISOString(),
-    messages: conv.messages.map((m) => ({
+    messages: messages.map((m) => ({
       role: m.role,
       content: m.content,
       ...(m.thinking ? { thinking: m.thinking } : {}),
@@ -54,7 +54,7 @@ export function exportAsJSON(conv: Conversation) {
   downloadBlob(blob, `${sanitizeFilename(conv.title)}.json`);
 }
 
-export function exportAsMarkdown(conv: Conversation) {
+export function exportAsMarkdown(conv: Conversation, messages: ChatMessage[]) {
   const lines: string[] = [];
 
   lines.push(`# ${conv.title}`);
@@ -65,7 +65,7 @@ export function exportAsMarkdown(conv: Conversation) {
   lines.push("---");
   lines.push("");
 
-  for (const msg of conv.messages) {
+  for (const msg of messages) {
     const label =
       msg.role === "user"
         ? "**You**"

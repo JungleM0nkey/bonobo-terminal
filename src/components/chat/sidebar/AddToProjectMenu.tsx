@@ -21,7 +21,8 @@ import {
   type ProjectSummary,
 } from "../../../services/projectApi";
 import { CreateProjectModal } from "../../projects/CreateProjectModal";
-import type { Conversation } from "../../../types/chat";
+import type { Conversation, ChatMessage } from "../../../types/chat";
+import { getBody, loadBody } from "../../../services/conversationBodies";
 import classes from "./AddToProjectMenu.module.css";
 
 // ---------------------------------------------------------------------------
@@ -42,13 +43,15 @@ export interface ScriptArtifact {
   checked: boolean;
 }
 
-/** Scan conversation messages for files and scripts referenced by tool calls. */
-function extractArtifacts(conv: Conversation): { files: FileArtifact[]; scripts: ScriptArtifact[] } {
+/** Scan conversation messages for files and scripts referenced by tool calls.
+ *  Phase D2: messages are passed separately since `Conversation` no longer
+ *  carries them; callers load the body via `loadBody(convId)` first. */
+function extractArtifacts(messages: ChatMessage[]): { files: FileArtifact[]; scripts: ScriptArtifact[] } {
   const fileMap = new Map<string, FileArtifact>();
   const scripts: ScriptArtifact[] = [];
   const seenScripts = new Set<string>();
 
-  for (const msg of conv.messages) {
+  for (const msg of messages) {
     if (!msg.inlineToolCalls) continue;
     for (const tc of msg.inlineToolCalls) {
       const args = tc.arguments;
@@ -292,10 +295,35 @@ function ArtifactReviewModal({
   onClose: () => void;
   onDone: (projectId: string) => Promise<void>;
 }) {
-  const initial = useMemo(() => extractArtifacts(conv), [conv]);
+  // Phase D2: messages aren't in `Conversation` anymore — load the body
+  // from cache (or Dexie) before extracting artifacts. Use a sync-cache hit
+  // to seed initial state; fall back to an effect for the cold path.
+  const cachedBody = getBody(conv.id);
+  const initial = useMemo(
+    () => (cachedBody ? extractArtifacts(cachedBody) : { files: [] as FileArtifact[], scripts: [] as ScriptArtifact[] }),
+    // cachedBody is a ref to the cached array; identity may change as the
+    // cache is hydrated. We intentionally include it to re-derive when the
+    // load completes via the effect below.
+    [cachedBody],
+  );
   const [files, setFiles] = useState<FileArtifact[]>(initial.files);
   const [scripts, setScripts] = useState<ScriptArtifact[]>(initial.scripts);
   const [submitting, setSubmitting] = useState(false);
+
+  // Cold-path body load: if not already cached, fetch and re-derive once.
+  useEffect(() => {
+    if (cachedBody) return;
+    let cancelled = false;
+    loadBody(conv.id)
+      .then((body) => {
+        if (cancelled) return;
+        const next = extractArtifacts(body);
+        setFiles(next.files);
+        setScripts(next.scripts);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [conv.id, cachedBody]);
 
   const toggleFile = useCallback((idx: number) => {
     setFiles((prev) => prev.map((f, i) => i === idx ? { ...f, checked: !f.checked } : f));

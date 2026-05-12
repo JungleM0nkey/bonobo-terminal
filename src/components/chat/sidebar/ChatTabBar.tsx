@@ -18,6 +18,7 @@ import {
 import { useConversations } from "../../../hooks/chat/useConversations";
 import { useUIStore } from "../../../stores/uiStore.js";
 import { exportAsJSON, exportAsMarkdown } from "../../../services/exportService";
+import { loadBody } from "../../../services/conversationBodies";
 import { AddToProjectMenu } from "./AddToProjectMenu";
 import type { Conversation } from "../../../types/chat";
 import classes from "./ChatTabBar.module.css";
@@ -55,8 +56,8 @@ function ExportMenu({
 
   return createPortal(
     <div ref={menuRef} className={classes.contextMenu} style={{ top: anchorPos.top, left: anchorPos.left }}>
-      <MenuAction icon={<IconFileText size={13} />} label="Markdown" onClick={() => { exportAsMarkdown(conv); onClose(); }} />
-      <MenuAction icon={<IconDownload size={13} />} label="JSON" onClick={() => { exportAsJSON(conv); onClose(); }} />
+      <MenuAction icon={<IconFileText size={13} />} label="Markdown" onClick={async () => { const messages = await loadBody(conv.id); exportAsMarkdown(conv, messages); onClose(); }} />
+      <MenuAction icon={<IconDownload size={13} />} label="JSON" onClick={async () => { const messages = await loadBody(conv.id); exportAsJSON(conv, messages); onClose(); }} />
     </div>,
     document.body,
   );
@@ -662,7 +663,7 @@ export function ChatTabBar({
               <div key={conv.id} className={classes.modalListRow}>
                 <span className={classes.modalListTitle}>{conv.title || "Untitled"}</span>
                 <span className={classes.modalListMeta}>
-                  {conv.messages.length} msg{conv.messages.length !== 1 ? "s" : ""}
+                  {conv.messageCount} msg{conv.messageCount !== 1 ? "s" : ""}
                 </span>
               </div>
             ))}

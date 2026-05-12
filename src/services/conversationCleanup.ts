@@ -16,6 +16,7 @@
 import { abortStream, deletePendingFile } from "../hooks/chat/useChat.js";
 import { useUIStore } from "../stores/uiStore.js";
 import { useToolStore } from "../stores/toolStore.js";
+import { dropBody } from "./conversationBodies.js";
 
 export function cleanupConversationLocal(id: string): void {
   // Abort the in-flight SSE stream (no-op if nothing is streaming).
@@ -38,4 +39,7 @@ export function cleanupConversationLocal(id: string): void {
 
   // Phase D1: scoped clear — only this conversation's tool results are dropped.
   useToolStore.getState().clearToolResults(id);
+
+  // Phase D2: drop the cached body so the LRU doesn't retain a deleted conv.
+  dropBody(id);
 }

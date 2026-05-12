@@ -58,13 +58,15 @@ function findToolName(messages: ChatMessage[], toolMsgIndex: number): string | n
 export function buildDetailContext(
   node: MemoryGraphNode | null,
   conversation: Conversation | null,
+  // Phase D2: messages are no longer stored on `Conversation`; pass them in
+  // explicitly so the detail panel can still resolve messageIndex → message.
+  messages: ChatMessage[],
   userName: string,
   userAvatarId: string,
 ): DetailPanelExtras {
   if (!node) return {};
-  const messages = conversation?.messages;
   const msg =
-    typeof node.messageIndex === "number" && messages
+    typeof node.messageIndex === "number"
       ? messages[node.messageIndex] ?? null
       : null;
   const baseTime = msg?.timestamp ?? node.timestamp;

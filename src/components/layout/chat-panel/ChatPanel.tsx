@@ -40,11 +40,14 @@ export function ChatPanel() {
     if (activeConversationId) regenerate(activeConversationId);
   }, [activeConversationId, regenerate]);
 
-  const activeConversation = activeConversationId
-    ? conversations.get(activeConversationId)
-    : null;
-
-  const messages = activeConversation?.messages ?? [];
+  // Phase D2: messages for the active conversation are lifted to a top-level
+  // store field for selector granularity (streaming tokens don't churn the
+  // outer Map identity). `conversations` is still subscribed above for the
+  // tab bar; we don't need the active meta entry locally.
+  void conversations;
+  const messages = useConversationStore((s) =>
+    s.activeMessagesConvId === activeConversationId ? s.activeMessages : [],
+  );
 
   // Last 5 user messages for shell-style input history.
   const inputHistory = useMemo(() => {

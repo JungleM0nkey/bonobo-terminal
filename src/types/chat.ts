@@ -39,6 +39,14 @@ export interface ChatMessage {
   generationMs?: number;
   /** Number of tool rounds executed during the turn (0 = no tools). */
   stepCount?: number;
+  /** Phase D: payload of the `max_rounds_hit` SSE event for this turn.
+   *  When present, `<ChatMessage>` renders a Continue-CTA banner. */
+  maxRoundsHit?: {
+    roundsUsed: number;
+    toolCallsCompleted: number;
+    hadPendingToolCalls: boolean;
+    contentLength: number;
+  };
 }
 
 export interface ToolCallInfo {
@@ -94,12 +102,24 @@ export function deserializeContent(content: string | null): string | ContentPart
   return content;
 }
 
+/**
+ * In-memory conversation index entry. Phase D2 replaced the eager
+ * `messages: ChatMessage[]` array with a denormalized `messageCount` so the
+ * sidebar can render without holding every body in RAM. Bodies are loaded
+ * on demand via `services/conversationBodies.ts` (see also `useConversationBody`).
+ *
+ * The active conversation's messages live separately at
+ * `useConversationStore.activeMessages` for selector granularity (streaming
+ * tokens don't churn the index Map's identity).
+ */
 export interface Conversation {
   id: string;
   title: string;
   model: string;
   cwd: string;
-  messages: ChatMessage[];
+  /** Denormalized count, hydrated at boot via storageService.listConversationsWithCounts.
+   *  Maintained by addMessage / removeLastMessage / regenerate paths. */
+  messageCount: number;
   createdAt: number;
   updatedAt: number;
   /** Explicit tab-bar sort order (lower = more left). 0 = unset (fallback to updatedAt). */
@@ -110,6 +130,17 @@ export interface Conversation {
   /** When true, the backend enters plan-mode (generates a TODO before executing).
    *  Sticky per conversation. New conversations inherit settingsStore.defaultPlanMode. */
   planMode?: boolean;
+  /** Per-conversation override for the streaming-round budget. When set, beats
+   *  `settingsStore.defaultMaxRounds` for this conversation only. Set by the
+   *  Continue-CTA banner (Phase D) when the user bumps rounds mid-task. */
+  maxRoundsOverride?: number;
+}
+
+/** Boot/load shape: metadata + body. Used by `listConversationsWithCounts` and
+ *  the `useConversations` hydration path; everywhere else uses `Conversation`
+ *  (the index entry) + a separate body lookup. */
+export interface ConversationWithBody extends Conversation {
+  messages: ChatMessage[];
 }
 
 export interface ConversationMeta {

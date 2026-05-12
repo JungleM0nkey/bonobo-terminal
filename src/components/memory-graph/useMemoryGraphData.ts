@@ -52,10 +52,12 @@ export function useMemoryGraphData(): UseMemoryGraphDataReturn {
   const prevNodeIds = useRef<Set<string>>(new Set());
 
   const activeConversationId = useConversationStore((s) => s.activeConversationId);
-  const messages = useConversationStore((s) => {
-    const conv = s.conversations.get(s.activeConversationId ?? "");
-    return conv?.messages ?? EMPTY_MESSAGES;
-  });
+  // Phase D2: graph follows the active conversation; activeMessages is lifted
+  // to a top-level store field. The fallback handles the brief gap where
+  // activeMessagesConvId still points at the previous conv during a switch.
+  const messages = useConversationStore((s) =>
+    s.activeMessagesConvId === s.activeConversationId ? s.activeMessages : EMPTY_MESSAGES,
+  );
 
   // ── Merge graph data with position preservation ──────────
 

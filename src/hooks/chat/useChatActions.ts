@@ -9,6 +9,7 @@ import { captureScreenshot } from "../../services/screenshotService";
 import { storageService } from "../../services/storageService";
 import { apiFetch } from "../../services/api";
 import type { ChatMessage, WidgetData } from "../../types/chat";
+import { getBody, loadBody } from "../../services/conversationBodies.js";
 
 interface UseChatActionsOptions {
   showToast: (text: string) => void;
@@ -43,7 +44,7 @@ export function useChatActions({
         );
       }
       const conv = useConversationStore.getState().conversations.get(convId);
-      if (!chatContentRef.current || !conv || conv.messages.length === 0) {
+      if (!chatContentRef.current || !conv || conv.messageCount === 0) {
         showToast("No messages to capture");
         return;
       }
@@ -73,10 +74,12 @@ export function useChatActions({
   const handleTabDump = useCallback(
     async (convId: string) => {
       try {
-        const conv = useConversationStore.getState().conversations.get(convId);
+        // Phase D2: load body for non-active conv (the tab menu can fire on
+        // any conv). The active conv is already loaded.
+        const body = getBody(convId) ?? (await loadBody(convId));
         const res = await apiFetch(`/api/chat/${convId}/debug-dump`, {
           method: "POST",
-          body: JSON.stringify({ messages: conv?.messages ?? [] }),
+          body: JSON.stringify({ messages: body }),
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const result = await res.json();
@@ -176,7 +179,7 @@ export function useChatActions({
             title: parsed.command,
             model: "",
             cwd: "",
-            messages: [] as never[],
+            messageCount: 0,
             createdAt: now,
             updatedAt: now,
             sortOrder: now,
@@ -207,7 +210,7 @@ export function useChatActions({
           title: message.slice(0, 50),
           model: "",
           cwd: "",
-          messages: [] as never[],
+          messageCount: 0,
           createdAt: now,
           updatedAt: now,
           sortOrder: now,

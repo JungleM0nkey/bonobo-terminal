@@ -2,10 +2,32 @@ import { create } from "zustand";
 import type { Conversation, ChatMessage, InlineToolCall, TokenStats, SourceCitation } from "../types/chat.js";
 import { storageService } from "../services/storageService.js";
 import { cleanupConversationLocal } from "../services/conversationCleanup.js";
+import {
+  getBody,
+  loadBody,
+  seedBody,
+  mutateBody as mutateBodyCache,
+  dropBody,
+  dropAllBodies,
+  enforceLru,
+  setPinChecker,
+} from "../services/conversationBodies.js";
+import { useUIStore } from "./uiStore.js";
+
+const EMPTY_MESSAGES: ChatMessage[] = [];
 
 export interface ConversationStore {
   activeConversationId: string | null;
   conversations: Map<string, Conversation>;
+  /** Phase D2: messages for the active conversation, lifted out of the
+   *  conversations Map for selector granularity (streaming tokens don't
+   *  churn the Map's identity). The body for the active id is also kept
+   *  in the body cache so floating-window listeners see updates. */
+  activeMessages: ChatMessage[];
+  /** Identity guard — which convId does `activeMessages` belong to?
+   *  May lag `activeConversationId` while the body is loading. */
+  activeMessagesConvId: string | null;
+  activeMessagesLoading: boolean;
   /** Flips true once the Dexie hydration in `useConversations` resolves
    *  (regardless of whether any rows were found). Surfaces whether an empty
    *  `conversations` Map means "not loaded yet" versus "loaded, no rows".
@@ -50,32 +72,78 @@ export interface ConversationStore {
   ) => void;
 }
 
-/* ── Conversation mutation helpers (DRY) ───────────────────────────── */
+/* ── Body-routing helpers ──────────────────────────────────────────── */
 
-function updateConv(
+/** Apply a mutation to the messages array for `conversationId`, routing through
+ *  the active-messages slot (when convId matches) or the body cache. Also
+ *  bumps `messageCount` on the meta entry when `countDelta` is non-zero.
+ *
+ *  Silent no-op when the conv isn't in the meta map (e.g., already deleted).
+ *  Warns when the body isn't cached and isn't the active one — this signals a
+ *  pin invariant violation (a stream wrote to an evicted conversation). */
+function applyMessageMutation(
   state: ConversationStore,
   conversationId: string,
-  updater: (conv: Conversation) => { messages: ChatMessage[] } | null,
+  fn: (msgs: ChatMessage[]) => ChatMessage[] | null,
+  countDelta: number = 0,
 ): Partial<ConversationStore> | typeof state {
-  const conv = state.conversations.get(conversationId);
-  if (!conv) return state;
-  const result = updater(conv);
-  if (!result) return state;
-  const next = new Map(state.conversations);
-  next.set(conversationId, { ...conv, ...result, updatedAt: Date.now() });
-  return { conversations: next };
+  const meta = state.conversations.get(conversationId);
+  if (!meta) return state;
+
+  // Compute new messages once so we can derive new count consistently.
+  let result: { messages: ChatMessage[]; nextCount: number } | null = null;
+
+  if (state.activeMessagesConvId === conversationId) {
+    const next = fn(state.activeMessages);
+    if (next === null) return state;
+    result = {
+      messages: next,
+      nextCount: countDelta === 0 ? meta.messageCount : Math.max(0, meta.messageCount + countDelta),
+    };
+  } else {
+    const current = getBody(conversationId);
+    if (!current) {
+      // Pin invariant violation. Warn but don't crash; bodies for floating /
+      // streaming convs are supposed to be cached for the entire write window.
+      console.warn(
+        `[conversationStore] message mutation for non-cached conv ${conversationId} — pin invariant violated`,
+      );
+      return state;
+    }
+    const next = fn(current);
+    if (next === null) return state;
+    mutateBodyCache(conversationId, () => next);
+    result = {
+      messages: next,
+      nextCount: countDelta === 0 ? meta.messageCount : Math.max(0, meta.messageCount + countDelta),
+    };
+  }
+
+  // Bump updatedAt + messageCount on the meta entry.
+  const nextConversations = new Map(state.conversations);
+  nextConversations.set(conversationId, {
+    ...meta,
+    updatedAt: Date.now(),
+    messageCount: result.nextCount,
+  });
+
+  if (state.activeMessagesConvId === conversationId) {
+    return { conversations: nextConversations, activeMessages: result.messages };
+  }
+  return { conversations: nextConversations };
 }
 
-function updateLastMsg(
+/** Last-message helper. Returns null from `fn` to leave state unchanged. */
+function applyLastMsgMutation(
   state: ConversationStore,
   conversationId: string,
-  updater: (msg: ChatMessage) => ChatMessage,
+  fn: (msg: ChatMessage) => ChatMessage,
 ): Partial<ConversationStore> | typeof state {
-  return updateConv(state, conversationId, (conv) => {
-    if (conv.messages.length === 0) return null;
-    const messages = [...conv.messages];
-    messages[messages.length - 1] = updater(messages[messages.length - 1]);
-    return { messages };
+  return applyMessageMutation(state, conversationId, (msgs) => {
+    if (msgs.length === 0) return null;
+    const next = [...msgs];
+    next[next.length - 1] = fn(next[next.length - 1]);
+    return next;
   });
 }
 
@@ -83,22 +151,54 @@ export const useConversationStore = create<ConversationStore>()(
   (set) => ({
     activeConversationId: null,
     conversations: new Map(),
+    activeMessages: EMPTY_MESSAGES,
+    activeMessagesConvId: null,
+    activeMessagesLoading: false,
     conversationsLoaded: false,
     markConversationsLoaded: () => set({ conversationsLoaded: true }),
     resetConversationsLoaded: () => set({ conversationsLoaded: false }),
-    setActiveConversation: (id) => set({ activeConversationId: id }),
+    setActiveConversation: (id) => {
+      // Snapshot previous active id so we can release its hot slot to the LRU.
+      const prev = useConversationStore.getState().activeMessagesConvId;
+      set({ activeConversationId: id });
+      if (id === null) {
+        set({ activeMessages: EMPTY_MESSAGES, activeMessagesConvId: null, activeMessagesLoading: false });
+        if (prev) enforceLru();
+        return;
+      }
+      const cached = getBody(id);
+      if (cached) {
+        set({ activeMessages: cached, activeMessagesConvId: id, activeMessagesLoading: false });
+        if (prev && prev !== id) enforceLru();
+        return;
+      }
+      // Cache miss — load from Dexie. Show empty + loading until resolved.
+      set({ activeMessages: EMPTY_MESSAGES, activeMessagesConvId: id, activeMessagesLoading: true });
+      loadBody(id)
+        .then((msgs) => {
+          // Bail if the user switched away while we were loading.
+          if (useConversationStore.getState().activeConversationId !== id) return;
+          set({ activeMessages: msgs, activeMessagesConvId: id, activeMessagesLoading: false });
+        })
+        .catch(() => {
+          if (useConversationStore.getState().activeConversationId !== id) return;
+          set({ activeMessages: EMPTY_MESSAGES, activeMessagesConvId: id, activeMessagesLoading: false });
+        });
+      if (prev && prev !== id) enforceLru();
+    },
     addConversation: (conv) =>
       set((state) => {
         const next = new Map(state.conversations);
         next.set(conv.id, conv);
+        // New convs start with an empty body — seed the cache so the first
+        // addMessage doesn't fault.
+        if (getBody(conv.id) === undefined) seedBody(conv.id, []);
         return { conversations: next };
       }),
     bulkAddConversations: (convs) =>
       set((state) => {
         const next = new Map(state.conversations);
-        for (const conv of convs) {
-          next.set(conv.id, conv);
-        }
+        for (const conv of convs) next.set(conv.id, conv);
         return { conversations: next };
       }),
     removeConversation: (id) =>
@@ -107,12 +207,16 @@ export const useConversationStore = create<ConversationStore>()(
         // entry from the Map, so `abortStream` and friends see the live
         // conversation while they tear down their state.
         cleanupConversationLocal(id);
+        dropBody(id);
         const next = new Map(state.conversations);
         next.delete(id);
+        const isActive = state.activeConversationId === id;
         return {
           conversations: next,
-          activeConversationId:
-            state.activeConversationId === id ? null : state.activeConversationId,
+          activeConversationId: isActive ? null : state.activeConversationId,
+          activeMessages: isActive ? EMPTY_MESSAGES : state.activeMessages,
+          activeMessagesConvId: isActive ? null : state.activeMessagesConvId,
+          activeMessagesLoading: isActive ? false : state.activeMessagesLoading,
         };
       }),
     renameConversation: (id, title) =>
@@ -123,8 +227,16 @@ export const useConversationStore = create<ConversationStore>()(
         next.set(id, { ...conv, title, updatedAt: Date.now() });
         return { conversations: next };
       }),
-    clearAllConversations: () =>
-      set({ conversations: new Map(), activeConversationId: null }),
+    clearAllConversations: () => {
+      dropAllBodies();
+      set({
+        conversations: new Map(),
+        activeConversationId: null,
+        activeMessages: EMPTY_MESSAGES,
+        activeMessagesConvId: null,
+        activeMessagesLoading: false,
+      });
+    },
     reorderConversations: (orderedIds) =>
       set((state) => {
         const next = new Map(state.conversations);
@@ -163,93 +275,117 @@ export const useConversationStore = create<ConversationStore>()(
         return { conversations: next };
       }),
     addMessage: (conversationId, message) =>
-      set((s) => updateConv(s, conversationId, (conv) => ({ messages: [...conv.messages, message] }))),
+      set((s) => applyMessageMutation(s, conversationId, (msgs) => [...msgs, message], +1)),
     updateLastMessage: (conversationId, content) =>
-      set((s) => updateLastMsg(s, conversationId, (m) => ({ ...m, content }))),
+      set((s) => applyLastMsgMutation(s, conversationId, (m) => ({ ...m, content }))),
     updateLastMessageThinking: (conversationId, thinking) =>
-      set((s) => updateLastMsg(s, conversationId, (m) => ({ ...m, thinking }))),
+      set((s) => applyLastMsgMutation(s, conversationId, (m) => ({ ...m, thinking }))),
     removeLastMessage: (conversationId) =>
-      set((s) => updateConv(s, conversationId, (conv) =>
-        conv.messages.length === 0 ? null : { messages: conv.messages.slice(0, -1) }
-      )),
+      set((s) =>
+        applyMessageMutation(
+          s,
+          conversationId,
+          (msgs) => (msgs.length === 0 ? null : msgs.slice(0, -1)),
+          -1,
+        ),
+      ),
     addLastMessageToolCalls: (conversationId, toolCalls) =>
-      set((s) => updateLastMsg(s, conversationId, (m) => {
-        // Merge with any eager placeholders created by tool_call_delta events:
-        // when a tool call already exists with the same id, replace it but
-        // preserve its `streamingArgs` so the live preview survives until the
-        // tool result arrives.
-        const existing = m.inlineToolCalls ?? [];
-        const merged = [...existing];
-        for (const newCall of toolCalls) {
-          const idx = merged.findIndex((tc) => tc.id === newCall.id);
-          if (idx >= 0) {
-            merged[idx] = { ...newCall, streamingArgs: existing[idx].streamingArgs };
-          } else {
-            merged.push(newCall);
+      set((s) =>
+        applyLastMsgMutation(s, conversationId, (m) => {
+          // Merge with any eager placeholders created by tool_call_delta events:
+          // when a tool call already exists with the same id, replace it but
+          // preserve its `streamingArgs` so the live preview survives until the
+          // tool result arrives.
+          const existing = m.inlineToolCalls ?? [];
+          const merged = [...existing];
+          for (const newCall of toolCalls) {
+            const idx = merged.findIndex((tc) => tc.id === newCall.id);
+            if (idx >= 0) {
+              merged[idx] = { ...newCall, streamingArgs: existing[idx].streamingArgs };
+            } else {
+              merged.push(newCall);
+            }
           }
-        }
-        return { ...m, inlineToolCalls: merged };
-      })),
+          return { ...m, inlineToolCalls: merged };
+        }),
+      ),
     updateLastMessageToolResult: (conversationId, toolCallId, result, status) =>
-      set((s) => updateLastMsg(s, conversationId, (m) => ({
-        ...m,
-        inlineToolCalls: (m.inlineToolCalls ?? []).map((tc) =>
-          tc.id === toolCallId
-            ? {
-                ...tc,
-                status,
-                streamingArgs: undefined,
-                ...(status === "error" ? { error: result } : { result }),
-              }
-            : tc
-        ),
-      }))),
-    updateToolCallProgress: (conversationId, toolCallId, progress) =>
-      set((s) => updateLastMsg(s, conversationId, (m) => ({
-        ...m,
-        inlineToolCalls: (m.inlineToolCalls ?? []).map((tc) =>
-          tc.id === toolCallId ? { ...tc, progress } : tc
-        ),
-      }))),
-    updateToolCallStreamingArg: (conversationId, toolCallId, name, argName, partial) =>
-      set((s) => updateLastMsg(s, conversationId, (m) => {
-        const calls = m.inlineToolCalls ?? [];
-        const idx = calls.findIndex((tc) => tc.id === toolCallId);
-        if (idx >= 0) {
-          const next = [...calls];
-          next[idx] = {
-            ...next[idx],
-            streamingArgs: { ...(next[idx].streamingArgs ?? {}), [argName]: partial },
-          };
-          return { ...m, inlineToolCalls: next };
-        }
-        // Eager placeholder so the live preview renders before tool_calls SSE.
-        // addLastMessageToolCalls (later) merges by id and preserves streamingArgs.
-        return {
+      set((s) =>
+        applyLastMsgMutation(s, conversationId, (m) => ({
           ...m,
-          inlineToolCalls: [
-            ...calls,
-            {
-              id: toolCallId,
-              name,
-              arguments: {},
-              status: "running" as const,
-              streamingArgs: { [argName]: partial },
-            },
-          ],
-        };
-      })),
+          inlineToolCalls: (m.inlineToolCalls ?? []).map((tc) =>
+            tc.id === toolCallId
+              ? {
+                  ...tc,
+                  status,
+                  streamingArgs: undefined,
+                  ...(status === "error" ? { error: result } : { result }),
+                }
+              : tc,
+          ),
+        })),
+      ),
+    updateToolCallProgress: (conversationId, toolCallId, progress) =>
+      set((s) =>
+        applyLastMsgMutation(s, conversationId, (m) => ({
+          ...m,
+          inlineToolCalls: (m.inlineToolCalls ?? []).map((tc) =>
+            tc.id === toolCallId ? { ...tc, progress } : tc,
+          ),
+        })),
+      ),
+    updateToolCallStreamingArg: (conversationId, toolCallId, name, argName, partial) =>
+      set((s) =>
+        applyLastMsgMutation(s, conversationId, (m) => {
+          const calls = m.inlineToolCalls ?? [];
+          const idx = calls.findIndex((tc) => tc.id === toolCallId);
+          if (idx >= 0) {
+            const next = [...calls];
+            next[idx] = {
+              ...next[idx],
+              streamingArgs: { ...(next[idx].streamingArgs ?? {}), [argName]: partial },
+            };
+            return { ...m, inlineToolCalls: next };
+          }
+          // Eager placeholder so the live preview renders before tool_calls SSE.
+          // addLastMessageToolCalls (later) merges by id and preserves streamingArgs.
+          return {
+            ...m,
+            inlineToolCalls: [
+              ...calls,
+              {
+                id: toolCallId,
+                name,
+                arguments: {},
+                status: "running" as const,
+                streamingArgs: { [argName]: partial },
+              },
+            ],
+          };
+        }),
+      ),
     updateLastMessageTokenStats: (conversationId, stats) =>
-      set((s) => updateLastMsg(s, conversationId, (m) => ({ ...m, tokenStats: stats }))),
+      set((s) => applyLastMsgMutation(s, conversationId, (m) => ({ ...m, tokenStats: stats }))),
     updateLastMessageSources: (conversationId, sources) =>
-      set((s) => updateLastMsg(s, conversationId, (m) => ({ ...m, sources }))),
+      set((s) => applyLastMsgMutation(s, conversationId, (m) => ({ ...m, sources }))),
     updateLastMessageTiming: (conversationId, timing) =>
       set((s) =>
-        updateLastMsg(s, conversationId, (m) => ({
+        applyLastMsgMutation(s, conversationId, (m) => ({
           ...m,
           generationMs: timing.generationMs,
           stepCount: timing.stepCount,
-        }))
+        })),
       ),
-  })
+  }),
 );
+
+// Wire the pin predicate. Bodies stay loaded for active / floating / streaming
+// conversations; the LRU only evicts unpinned entries.
+setPinChecker((convId: string): boolean => {
+  const cs = useConversationStore.getState();
+  if (cs.activeConversationId === convId) return true;
+  const ui = useUIStore.getState();
+  if (ui.floatingChatWindows.has(convId)) return true;
+  if (ui.streamingConversations.has(convId)) return true;
+  return false;
+});

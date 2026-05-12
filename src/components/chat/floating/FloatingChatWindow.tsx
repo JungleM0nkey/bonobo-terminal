@@ -17,6 +17,7 @@ import { useUIStore } from "../../../stores/uiStore.js";
 import { useDownloadStore } from "../../../stores/downloadStore.js";
 import { useSettingsStore } from "../../../stores/settingsStore.js";
 import { useConversations } from "../../../hooks/chat/useConversations.js";
+import { useConversationBody } from "../../../hooks/chat/useConversationBody.js";
 import { captureScreenshot } from "../../../services/screenshotService.js";
 import { exportAsJSON, exportAsMarkdown } from "../../../services/exportService.js";
 import { apiFetch } from "../../../services/api.js";
@@ -37,6 +38,9 @@ export function FloatingChatWindow({
   initialPos: { left: number; top: number };
 }) {
   const conv = useConversationStore((s) => s.conversations.get(convId));
+  // Phase D2: load the body for this convId. The floating window pins the
+  // conv (via uiStore.floatingChatWindows) so the body cache never evicts it.
+  const { messages: bodyMessages } = useConversationBody(convId);
   const isStreaming = useUIStore((s) => s.streamingConversations.has(convId));
   const closeFloatingChat = useUIStore((s) => s.closeFloatingChat);
   const setDockGhost = useUIStore((s) => s.setDockGhost);
@@ -186,7 +190,7 @@ export function FloatingChatWindow({
   // ── Header action handlers ──────────────────────────────────
 
   const handleScreenshot = useCallback(async () => {
-    if (!chatRef.current || !conv || conv.messages.length === 0) {
+    if (!chatRef.current || !conv || conv.messageCount === 0) {
       showToast("No messages to capture");
       return;
     }
@@ -211,9 +215,12 @@ export function FloatingChatWindow({
 
   const handleDump = useCallback(async () => {
     try {
+      // Phase D2: read messages from the body cache. The floating window
+      // pins the conv, so the body is always loaded.
+      const dumpBody = bodyMessages;
       const res = await apiFetch(`/api/chat/${convId}/debug-dump`, {
         method: "POST",
-        body: JSON.stringify({ messages: conv?.messages ?? [] }),
+        body: JSON.stringify({ messages: dumpBody }),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const result = await res.json();
@@ -269,7 +276,7 @@ export function FloatingChatWindow({
 
   if (!conv) return null;
 
-  const messages = conv.messages;
+  const messages = bodyMessages;
   const streamingMessageId =
     isStreaming && messages.length > 0 ? messages[messages.length - 1].id : null;
 
@@ -383,11 +390,11 @@ export function FloatingChatWindow({
           className={classes.exportMenu}
           style={{ top: exportMenuPos.top, left: exportMenuPos.left }}
         >
-          <button type="button" className={classes.exportMenuItem} onClick={() => { exportAsMarkdown(conv); setExportMenuPos(null); }}>
+          <button type="button" className={classes.exportMenuItem} onClick={() => { exportAsMarkdown(conv, bodyMessages); setExportMenuPos(null); }}>
             <IconFileText size={12} />
             <span>Markdown</span>
           </button>
-          <button type="button" className={classes.exportMenuItem} onClick={() => { exportAsJSON(conv); setExportMenuPos(null); }}>
+          <button type="button" className={classes.exportMenuItem} onClick={() => { exportAsJSON(conv, bodyMessages); setExportMenuPos(null); }}>
             <IconDownload size={12} />
             <span>JSON</span>
           </button>

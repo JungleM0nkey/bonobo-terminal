@@ -14,10 +14,12 @@ export function ErrorBlock({ message }: ErrorBlockProps) {
 
   const handleDump = useCallback(async () => {
     if (!activeConversationId) return;
-    const conv = useConversationStore.getState().conversations.get(activeConversationId);
+    // Phase D2: messages live on activeMessages (top-level store field), not
+    // on the conv meta entry.
+    const messages = useConversationStore.getState().activeMessages;
     const res = await apiFetch(`/api/chat/${activeConversationId}/debug-dump`, {
       method: "POST",
-      body: JSON.stringify({ messages: conv?.messages ?? [] }),
+      body: JSON.stringify({ messages }),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const result = await res.json();

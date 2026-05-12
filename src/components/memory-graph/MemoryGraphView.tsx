@@ -18,6 +18,9 @@ import { useMemoryGraphCamera } from "./useMemoryGraphCamera";
 import { buildDetailContext } from "./memoryDetailContext";
 import { useConversationStore } from "../../stores/conversationStore.js";
 import { useSettingsStore } from "../../stores/settingsStore.js";
+import type { ChatMessage } from "../../types/chat.js";
+
+const EMPTY_DETAIL_MESSAGES: ChatMessage[] = [];
 import { MemoryLegend } from "./MemoryLegend";
 import { ConversationSummaryPanel } from "./ConversationSummaryPanel";
 import { MemoryDetailPanel } from "./MemoryDetailPanel";
@@ -151,11 +154,15 @@ function MemoryGraphInner() {
   const activeConversation = useConversationStore((s) =>
     s.activeConversationId ? s.conversations.get(s.activeConversationId) ?? null : null,
   );
+  // Phase D2: messages live on a separate top-level store field.
+  const activeMessages = useConversationStore((s) =>
+    s.activeMessagesConvId === s.activeConversationId ? s.activeMessages : EMPTY_DETAIL_MESSAGES,
+  );
   const userName = useSettingsStore((s) => s.username);
   const userAvatarId = useSettingsStore((s) => s.userAvatarId);
   const detailExtras = useMemo(
-    () => buildDetailContext(selectedNode, activeConversation, userName, userAvatarId),
-    [selectedNode, activeConversation, userName, userAvatarId],
+    () => buildDetailContext(selectedNode, activeConversation, activeMessages, userName, userAvatarId),
+    [selectedNode, activeConversation, activeMessages, userName, userAvatarId],
   );
 
   // ── GPU resource lifecycle ───────────────────────────────
