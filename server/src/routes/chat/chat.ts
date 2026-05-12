@@ -87,6 +87,20 @@ chatRoutes.post("/chat", async (c) => {
   try {
     return streamSSE(c, async (stream) => {
       const releaseLock = await acquireConversationLock(conversationId);
+      // Phase C2: request-scoped abort signal — fires on client disconnect so
+      // the orchestrator can cancel in-flight LLM fetches and break the round
+      // loop within an event tick (vs. waiting for the next writeSSE to throw).
+      const clientAbortCtrl = new AbortController();
+      let lockReleased = false;
+      const releaseLockOnce = () => {
+        if (lockReleased) return;
+        lockReleased = true;
+        try { releaseLock(); } catch { /* best effort */ }
+      };
+      stream.onAbort(() => {
+        clientAbortCtrl.abort(new Error("Client disconnected"));
+        releaseLockOnce();
+      });
       try {
         await orchestrateChat({
           inputs: {
@@ -115,10 +129,11 @@ chatRoutes.post("/chat", async (c) => {
             toolSelectionMeta,
             cliToolContextLength,
             patternsInjected,
+            clientAbortSignal: clientAbortCtrl.signal,
           },
         });
       } finally {
-        releaseLock();
+        releaseLockOnce();
       }
     });
   } catch (err) {
@@ -227,6 +242,18 @@ chatRoutes.post("/chat/upload", async (c) => {
   try {
     return streamSSE(c, async (stream) => {
       const releaseLock = await acquireConversationLock(conversationId);
+      // Phase C2: request-scoped abort signal — see /chat handler above.
+      const clientAbortCtrl = new AbortController();
+      let lockReleased = false;
+      const releaseLockOnce = () => {
+        if (lockReleased) return;
+        lockReleased = true;
+        try { releaseLock(); } catch { /* best effort */ }
+      };
+      stream.onAbort(() => {
+        clientAbortCtrl.abort(new Error("Client disconnected"));
+        releaseLockOnce();
+      });
       try {
         await orchestrateChat({
           inputs: {
@@ -256,10 +283,11 @@ chatRoutes.post("/chat/upload", async (c) => {
             toolSelectionMeta,
             cliToolContextLength,
             patternsInjected,
+            clientAbortSignal: clientAbortCtrl.signal,
           },
         });
       } finally {
-        releaseLock();
+        releaseLockOnce();
       }
     });
   } catch (err) {

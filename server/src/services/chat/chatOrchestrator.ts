@@ -102,6 +102,12 @@ export interface OrchestrationMeta {
   cliToolContextLength?: number;
   /** Task pattern IDs injected into the system prompt (for telemetry). */
   patternsInjected?: string[];
+  /** Optional request-scoped abort signal. When the SSE stream's `onAbort`
+   *  fires (client disconnected), this signal is aborted; the orchestrator
+   *  forwards it to every per-round `AbortController` so in-flight LLM
+   *  fetches are cancelled within one event tick instead of waiting for
+   *  the next `writeSSE` to throw. */
+  clientAbortSignal?: AbortSignal;
 }
 
 /** Everything the orchestrator needs from the route handler, grouped by concern. */
@@ -150,6 +156,7 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
     toolSelectionMeta,
     cliToolContextLength,
     patternsInjected,
+    clientAbortSignal,
   } = meta;
 
   // Clear any turn-scoped "approve all" flag from the previous turn. The
@@ -168,6 +175,24 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
 
   // Shared mutable state for the round executor
   const roundState = new RoundStateStore(initialMessages);
+
+  // Phase C2: when the client disconnects mid-stream, mark the round state
+  // closed so the loop's stream-closed gate trips on the next iteration. The
+  // signal itself is also forwarded to per-round abort controllers so any
+  // in-flight LLM fetch is cancelled within an event tick.
+  if (clientAbortSignal) {
+    if (clientAbortSignal.aborted) {
+      roundState.markStreamClosed();
+    } else {
+      clientAbortSignal.addEventListener(
+        "abort",
+        () => {
+          roundState.markStreamClosed();
+        },
+        { once: true },
+      );
+    }
+  }
 
   // --- Telemetry ---
   const reqTelemetry = startRequest(conversationId, {
@@ -238,6 +263,7 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
       writeSSE,
       softBudget,
       isLocalRequest,
+      clientAbortSignal,
     };
     const outcome = await runRoundLoop(loopDeps);
 

@@ -28,6 +28,15 @@ import { ProgressThrottler } from "./progressThrottler.js";
 import type { TransportHandle } from "./transport/easydl.js";
 
 /**
+ * Cap on the number of terminal-state (`complete` / `error`) entries retained
+ * in the store. When a new entry enters a terminal state and the cap would be
+ * exceeded, the oldest terminal entry (FIFO order of terminal-transition) is
+ * evicted. Active (`downloading` / `verifying`) entries never count against
+ * the cap. Phase C4 — prevents `downloads.json` from growing unbounded.
+ */
+export const MAX_TERMINAL_ENTRIES = 100;
+
+/**
  * Side-channel for the coordinator to receive store events. We inject this
  * instead of having the store extend EventEmitter directly so the coordinator
  * stays the sole public emitter — subscribers only ever attach to one object.
@@ -63,6 +72,13 @@ export class DownloadStore {
   private throttlers = new Map<string, ProgressThrottler>();
   private extraHeaders = new Map<string, Record<string, string>>();
   private maxBytesOverrides = new Map<string, number>();
+  /**
+   * Insertion-ordered set of ids that are currently in a terminal state. LRU
+   * eviction in {@link enforceTerminalCap} pops from the front. We keep this
+   * as a separate Set rather than scanning `downloads` so eviction is O(1)
+   * amortized even with thousands of historical entries.
+   */
+  private terminalOrder = new Set<string>();
 
   constructor(private readonly opts: DownloadStoreOptions) {}
 
@@ -115,6 +131,10 @@ export class DownloadStore {
     if (opts.maxBytes !== undefined) {
       this.maxBytesOverrides.set(entry.id, opts.maxBytes);
     }
+    if (entry.status === "complete" || entry.status === "error") {
+      this.terminalOrder.add(entry.id);
+      this.enforceTerminalCap();
+    }
     this.persist();
   }
 
@@ -125,6 +145,26 @@ export class DownloadStore {
    */
   insertFromDisk(entry: DownloadEntry): void {
     this.downloads.set(entry.id, entry);
+    if (entry.status === "complete" || entry.status === "error") {
+      // Boot-time terminal entries enter the LRU at insertion order; the
+      // cap is enforced once persistence boot is done. We do NOT call
+      // enforceTerminalCap here because the boot loader will call it via
+      // {@link applyTerminalCapAfterBoot} after all entries are loaded.
+      this.terminalOrder.add(entry.id);
+    }
+  }
+
+  /**
+   * Phase C4 — public hook for the boot lifecycle to enforce the terminal
+   * cap after all `insertFromDisk` calls. Caller is responsible for calling
+   * this once, AFTER persistence is loaded. Returns the number of entries
+   * evicted (for telemetry / log lines).
+   */
+  applyTerminalCapAfterBoot(): number {
+    const before = this.terminalOrder.size;
+    this.enforceTerminalCap();
+    const after = this.terminalOrder.size;
+    return Math.max(0, before - after);
   }
 
   /**
@@ -141,7 +181,23 @@ export class DownloadStore {
   ): DownloadEntry | null {
     const entry = this.downloads.get(id);
     if (!entry) return null;
+    const prevStatus = entry.status;
     Object.assign(entry, patch);
+    const nowTerminal = entry.status === "complete" || entry.status === "error";
+    const wasTerminal = prevStatus === "complete" || prevStatus === "error";
+    if (nowTerminal && !wasTerminal) {
+      // Fresh transition into terminal state — track for LRU eviction.
+      this.terminalOrder.add(id);
+      this.enforceTerminalCap();
+    } else if (!nowTerminal && wasTerminal) {
+      // Resume / re-open path — drop from the LRU set.
+      this.terminalOrder.delete(id);
+    } else if (nowTerminal) {
+      // Re-touch existing terminal entry: bump to most-recently-used by
+      // re-adding so it sits at the end of the insertion order.
+      this.terminalOrder.delete(id);
+      this.terminalOrder.add(id);
+    }
     if (opts.persist !== false) this.persist();
     if (opts.emit !== false) this.opts.notify.emitUpdate(id, entry);
     return entry;
@@ -218,6 +274,7 @@ export class DownloadStore {
     this.downloads.delete(id);
     this.extraHeaders.delete(id);
     this.maxBytesOverrides.delete(id);
+    this.terminalOrder.delete(id);
     this.persist();
     this.opts.notify.emitRemoved(id);
     return entry;
@@ -238,6 +295,7 @@ export class DownloadStore {
       this.maxBytesOverrides.delete(id);
       this.opts.notify.emitRemoved(id);
     }
+    this.terminalOrder.clear();
     this.persist();
     return ids;
   }
@@ -260,6 +318,7 @@ export class DownloadStore {
     this.extraHeaders.clear();
     this.maxBytesOverrides.clear();
     this.downloads.clear();
+    this.terminalOrder.clear();
   }
 
   // -------------------------------------------------------------------------
@@ -278,5 +337,26 @@ export class DownloadStore {
       speed: 0,
     }));
     this.opts.persist(entries);
+  }
+
+  /**
+   * Phase C4 — drop the oldest terminal entries until the count is at or
+   * below {@link MAX_TERMINAL_ENTRIES}. Called from {@link transition} after
+   * a fresh terminal transition. Eviction emits "removed" for each dropped
+   * id and tears down side tables but does NOT persist per drop — the
+   * caller's `transition()` will persist exactly once after this returns.
+   */
+  private enforceTerminalCap(): void {
+    while (this.terminalOrder.size > MAX_TERMINAL_ENTRIES) {
+      const oldest = this.terminalOrder.values().next().value as string | undefined;
+      if (!oldest) break;
+      this.terminalOrder.delete(oldest);
+      const e = this.downloads.get(oldest);
+      if (!e) continue;
+      this.downloads.delete(oldest);
+      this.extraHeaders.delete(oldest);
+      this.maxBytesOverrides.delete(oldest);
+      this.opts.notify.emitRemoved(oldest);
+    }
   }
 }

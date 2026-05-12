@@ -62,48 +62,52 @@ downloadRoutes.get("/downloads/:id/progress", (c) => {
       return;
     }
 
-    const onUpdate = async (_updatedId: string, updated: DownloadEntry) => {
-      if (_updatedId !== id) return;
-      try {
-        await stream.writeSSE({ data: JSON.stringify(toProgressEvent(updated)) });
-      } catch {
-        // Client disconnected
-        cleanup();
-      }
-    };
-
-    const onRemoved = async (removedId: string) => {
-      if (removedId !== id) return;
-      cleanup();
-    };
-
-    function cleanup() {
-      downloadCoordinator.removeListener("update", onUpdate);
-      downloadCoordinator.removeListener("removed", onRemoved);
-    }
-
-    downloadCoordinator.on("update", onUpdate);
-    downloadCoordinator.on("removed", onRemoved);
-
-    // Wait until stream is closed by client or download finishes
+    // Phase C3: register all three listeners together and tear them down
+    // through a single cleanup() guarded by a `cleaned` flag. Previously
+    // `checkDone` was removed in 2 paths while `onUpdate`/`onRemoved` were
+    // removed in 1 — re-entrant removals under refresh-mashing left
+    // listeners attached to the coordinator's EventEmitter.
     await new Promise<void>((resolve) => {
+      let cleaned = false;
+
+      const onUpdate = async (_updatedId: string, updated: DownloadEntry) => {
+        if (_updatedId !== id) return;
+        try {
+          await stream.writeSSE({ data: JSON.stringify(toProgressEvent(updated)) });
+        } catch {
+          // Client disconnected mid-write
+          cleanup();
+        }
+      };
+
+      const onRemoved = (removedId: string) => {
+        if (removedId !== id) return;
+        cleanup();
+      };
+
       const checkDone = (_updatedId: string, updated: DownloadEntry) => {
         if (_updatedId !== id) return;
         if (updated.status === "complete" || updated.status === "error") {
-          downloadCoordinator.removeListener("update", checkDone);
-          resolve();
+          cleanup();
         }
       };
-      downloadCoordinator.on("update", checkDone);
 
-      // Also resolve if client disconnects
-      stream.onAbort(() => {
+      function cleanup() {
+        if (cleaned) return;
+        cleaned = true;
+        downloadCoordinator.removeListener("update", onUpdate);
+        downloadCoordinator.removeListener("removed", onRemoved);
         downloadCoordinator.removeListener("update", checkDone);
         resolve();
-      });
-    });
+      }
 
-    cleanup();
+      downloadCoordinator.on("update", onUpdate);
+      downloadCoordinator.on("removed", onRemoved);
+      downloadCoordinator.on("update", checkDone);
+
+      // Client disconnect path
+      stream.onAbort(() => cleanup());
+    });
   });
 });
 

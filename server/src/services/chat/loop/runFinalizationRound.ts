@@ -127,7 +127,7 @@ export async function runFinalizationRound(deps: RoundLoopDeps): Promise<Finaliz
   // is intentionally discarded.
   const streamConfig = getStreamConfig(remoteConfig, /* isFollowUpRound */ false);
   const { controller: roundAbortCtrl, clearTimer } =
-    createRoundAbortController(streamConfig.roundTimeoutMs);
+    createRoundAbortController(streamConfig.roundTimeoutMs, deps.clientAbortSignal);
 
   // --- Fire the LLM request with tools: [] ---
   const llmResult = await attemptLLMRequest(

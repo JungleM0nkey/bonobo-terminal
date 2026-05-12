@@ -36,9 +36,13 @@ export function getStreamConfig(
 
 /** Create an AbortController with an automatic round timeout.
  *  `resetTimer()` restarts the countdown — call it when a long-running tool
- *  sends a progress heartbeat to prove it's still alive. */
+ *  sends a progress heartbeat to prove it's still alive.
+ *  When an `externalSignal` is provided, its abort event also aborts the
+ *  round (used by the SSE `onAbort` hook to cancel in-flight LLM fetches
+ *  when the client disconnects mid-tool-execution). */
 export function createRoundAbortController(
   roundTimeoutMs: number,
+  externalSignal?: AbortSignal,
 ): { controller: AbortController; clearTimer: () => void; resetTimer: () => void } {
   const controller = new AbortController();
   let timer = setTimeout(
@@ -48,6 +52,31 @@ export function createRoundAbortController(
   controller.signal.addEventListener("abort", () => clearTimeout(timer), {
     once: true,
   });
+
+  // Wire the external (client-disconnect) signal to abort this round. If
+  // the external signal has already aborted by the time we attach, mirror
+  // it immediately. The listener is one-shot — once the round controller
+  // aborts, the timer clear listener above tears itself down.
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort(externalSignal.reason ?? new Error("Client disconnected"));
+    } else {
+      const onExternalAbort = () => {
+        if (!controller.signal.aborted) {
+          controller.abort(externalSignal.reason ?? new Error("Client disconnected"));
+        }
+      };
+      externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+      // Detach the external listener once this round ends naturally so we
+      // don't leak listeners on the request-scoped signal across rounds.
+      controller.signal.addEventListener(
+        "abort",
+        () => externalSignal.removeEventListener("abort", onExternalAbort),
+        { once: true },
+      );
+    }
+  }
+
   return {
     controller,
     clearTimer: () => clearTimeout(timer),

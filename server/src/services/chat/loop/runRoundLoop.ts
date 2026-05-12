@@ -70,6 +70,10 @@ export interface RoundLoopDeps {
   // Misc
   softBudget: number;
   isLocalRequest: boolean;
+  /** Request-scoped abort signal — fires when the SSE client disconnects.
+   *  Forwarded into each round's AbortController so in-flight LLM fetches
+   *  are cancelled within an event tick. */
+  clientAbortSignal?: AbortSignal;
 }
 
 /**
@@ -132,6 +136,7 @@ export async function runRoundLoop(deps: RoundLoopDeps): Promise<LoopOutcome> {
     writeSSE,
     softBudget,
     isLocalRequest,
+    clientAbortSignal,
   } = deps;
 
   let isFollowUpRound = false;
@@ -184,7 +189,7 @@ export async function runRoundLoop(deps: RoundLoopDeps): Promise<LoopOutcome> {
 
         // --- AbortController for this round ---
         const { controller: roundAbortCtrl, clearTimer: clearRoundTimer, resetTimer: resetRoundTimer } =
-          createRoundAbortController(streamConfig.roundTimeoutMs);
+          createRoundAbortController(streamConfig.roundTimeoutMs, clientAbortSignal);
 
         // --- Attempt LLM request (with fallback/retry) ---
         const llmResult = await attemptLLMRequest(

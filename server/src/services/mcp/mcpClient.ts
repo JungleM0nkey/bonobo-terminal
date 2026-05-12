@@ -13,6 +13,7 @@ import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { getErrorMessage } from "../../utils/errorMessage.js";
 import { createLogger } from "../../utils/logger.js";
+import { withTimeout } from "../../utils/withTimeout.js";
 import type { ToolAnnotations } from "../../types/index.js";
 import { McpConnectionManager } from "./mcpConnectionManager.js";
 import { emitKnowledgeMapChanged } from "../knowledgeMapEvents.js";
@@ -259,18 +260,14 @@ export class McpClientService {
     const entry = this.getEntry(serverName);
 
     try {
-      const result = await Promise.race([
+      const result = await withTimeout(
         entry.client.callTool({
           name: toolName,
           arguments: args,
         }),
-        new Promise<never>((_, reject) =>
-          setTimeout(
-            () => reject(new Error(`MCP tool call timed out after ${McpClientService.TOOL_CALL_TIMEOUT_MS / 1000}s`)),
-            McpClientService.TOOL_CALL_TIMEOUT_MS,
-          ),
-        ),
-      ]);
+        McpClientService.TOOL_CALL_TIMEOUT_MS,
+        `MCP tool call "${serverName}.${toolName}"`,
+      );
 
       // Normalize the SDK's union return type into our simplified shape.
       if ("content" in result && Array.isArray(result.content)) {
@@ -376,15 +373,11 @@ export class McpClientService {
   ): Promise<McpToolInfo[]> {
     let response: Awaited<ReturnType<Client["listTools"]>>;
     try {
-      response = await Promise.race([
+      response = await withTimeout(
         client.listTools(),
-        new Promise<never>((_, reject) =>
-          setTimeout(
-            () => reject(new Error(`fetchTools timed out after ${McpClientService.FETCH_TOOLS_TIMEOUT_MS / 1000}s`)),
-            McpClientService.FETCH_TOOLS_TIMEOUT_MS,
-          ),
-        ),
-      ]);
+        McpClientService.FETCH_TOOLS_TIMEOUT_MS,
+        `fetchTools for "${serverName}"`,
+      );
     } catch (err) {
       log.warn(`fetchTools for "${serverName}" failed: ${getErrorMessage(err)} -- returning empty tool list`);
       return [];

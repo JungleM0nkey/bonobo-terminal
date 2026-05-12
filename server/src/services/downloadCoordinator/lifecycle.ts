@@ -72,6 +72,13 @@ export class LifecycleManager {
    */
   boot(store: DownloadStore): void {
     this._loadFromDisk(store);
+    // Phase C4: enforce the terminal-entry LRU cap after boot so a long-
+    // running deployment that accumulated thousands of complete/error
+    // entries before the cap was introduced still trims down on next start.
+    const evicted = store.applyTerminalCapAfterBoot();
+    if (evicted > 0) {
+      log.info(`Trimmed ${evicted} terminal download entries to enforce cap`);
+    }
 
     if (this.opts.skipOrphanCleanup) return;
 
