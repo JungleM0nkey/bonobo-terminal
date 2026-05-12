@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { Conversation, ChatMessage, InlineToolCall, TokenStats, SourceCitation } from "../types/chat.js";
 import { storageService } from "../services/storageService.js";
+import { cleanupConversationLocal } from "../services/conversationCleanup.js";
 
 export interface ConversationStore {
   activeConversationId: string | null;
@@ -102,6 +103,10 @@ export const useConversationStore = create<ConversationStore>()(
       }),
     removeConversation: (id) =>
       set((state) => {
+        // Fan out the per-conversation in-memory cleanup BEFORE we drop the
+        // entry from the Map, so `abortStream` and friends see the live
+        // conversation while they tear down their state.
+        cleanupConversationLocal(id);
         const next = new Map(state.conversations);
         next.delete(id);
         return {

@@ -167,6 +167,15 @@ export function handleApprovalClose(
           pendingSudoRequests.delete(id);
         }
       }
+      // Last WS disconnect ≠ DELETE — abandoned sessions never hit
+      // `DELETE /api/conversations/:id`, so fan out the rest of the
+      // per-conversation cleanup here too. Lazy `import()` dodges the
+      // module cycle (`conversationCleanup` → `approvalHandler`).
+      import("../services/conversationCleanup.js")
+        .then(({ cleanupConversation }) => cleanupConversation(convId))
+        .catch((err) => {
+          log.warn(`cleanupConversation on approval close failed: ${err}`);
+        });
     }
   }
 }

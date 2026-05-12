@@ -5,8 +5,7 @@ import { resolve } from "path";
 import type { ConversationMeta } from "../../types/index.js";
 import { archiveConversation } from "../../services/conversationArchiver.js";
 import { trackedTask } from "../../utils/trackedTask.js";
-import { destroySessionState } from "../../services/sessionState.js";
-import { ptyManager } from "../../services/ptyManager.js";
+import { cleanupConversation } from "../../services/conversationCleanup.js";
 import {
   getConversation,
   setConversation,
@@ -87,10 +86,10 @@ conversationRoutes.delete("/conversations/:id", async (c) => {
     deleteConversation(id);
   }
 
-  // Always clean up associated resources (PTY, session state) regardless
-  // of whether the conversation was in the server-side store
-  ptyManager.destroySession(id);
-  destroySessionState(id);
+  // Always tear down every per-conversation in-memory registry (PTY, session
+  // state, telemetry, approve-all-turn flag) regardless of whether the
+  // conversation was in the server-side store.
+  cleanupConversation(id);
   return c.body(null, 204);
 });
 

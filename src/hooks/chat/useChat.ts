@@ -42,6 +42,12 @@ export function consumePendingFile(convId: string): File | undefined {
   return file;
 }
 
+/** Drop a held pending file without consuming it (for cleanup on conversation
+ *  delete). No-op when there's no entry for `convId`. */
+export function deletePendingFile(convId: string): void {
+  pendingFiles.delete(convId);
+}
+
 /** Abort an in-flight stream for a specific conversation. Safe to call if no stream is active. */
 export function abortStream(conversationId: string): void {
   abortControllers.get(conversationId)?.abort();
