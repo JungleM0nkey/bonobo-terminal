@@ -92,7 +92,10 @@ export function buildToolBindings(
           state.workerRef?.terminate();
           throw new ApprovalRejectedError(name);
         }
-        if (decision === "approve-all-remaining") {
+        if (decision === "approve-all-remaining" || decision === "approve-all-turn") {
+          // `approve-all-turn` already latched the convId-scoped flag in
+          // approvalHandler, but ALSO mark the chain's own state so the
+          // chain doesn't re-enter the approval gate inside this same body.
           state.approveAllRemaining = true;
         }
       }
@@ -145,7 +148,10 @@ export function buildToolBindings(
           state.workerRef?.terminate();
           throw new ApprovalRejectedError(fnName);
         }
-        if (decision === "approve-all-remaining") {
+        if (decision === "approve-all-remaining" || decision === "approve-all-turn") {
+          // `approve-all-turn` already latched the convId-scoped flag in
+          // approvalHandler, but ALSO mark the chain's own state so the
+          // chain doesn't re-enter the approval gate inside this same body.
           state.approveAllRemaining = true;
         }
       }

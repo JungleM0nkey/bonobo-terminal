@@ -48,4 +48,18 @@ describe("network-audit task pattern", () => {
     expect(body!).toContain("exec_command");
     expect(body!).toMatch(/ip\s+route|ip\s+neigh/);
   });
+
+  it("Phase 0 instructs the model to ask for scope when ambiguous", async () => {
+    invalidatePatternCache();
+    const m = await getMatchedPatterns("create a network map", []);
+    const body = m.prompts.find((p) => p.includes("Network Audit"));
+    expect(body).toBeTruthy();
+    // Must explicitly tell the model to wait before running anything.
+    expect(body!).toMatch(/Phase 0/i);
+    expect(body!).toMatch(/(ASK|wait).*(reply|scope)/i);
+    // Must enumerate the three concrete options (local / LAN / specific subnet).
+    expect(body!).toMatch(/local system/i);
+    expect(body!).toMatch(/local LAN|parallel \/24/i);
+    expect(body!).toMatch(/specific subnet|CIDR/i);
+  });
 });

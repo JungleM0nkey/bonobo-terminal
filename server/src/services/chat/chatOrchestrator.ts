@@ -30,6 +30,7 @@ import {
 import { RetryBudget } from "./shared/retryBudget.js";
 import { runRoundLoop } from "./roundLoop.js";
 import { runFinalizationRound } from "./loop/runFinalizationRound.js";
+import { clearApproveAllForTurn } from "../../ws/approvalHandler.js";
 
 const log = createLogger("orchestrator");
 
@@ -150,6 +151,11 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
     cliToolContextLength,
     patternsInjected,
   } = meta;
+
+  // Clear any turn-scoped "approve all" flag from the previous turn. The
+  // flag is intentionally scoped to a single user turn so a session-wide
+  // bypass requires deliberate re-confirmation on each new prompt.
+  clearApproveAllForTurn(conversationId);
 
   const softBudget = (preset && !preset.remote)
     ? (preset.softContextBudget ?? Math.floor(preset.contextSize / 2))

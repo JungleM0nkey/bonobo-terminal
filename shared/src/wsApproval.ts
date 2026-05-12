@@ -17,6 +17,9 @@
  *   - `tool:approve`               : approve this single call
  *   - `tool:approve-all-remaining` : approve this + all remaining calls
  *                                    in the same chain/batch
+ *   - `tool:approve-all-turn`      : approve this + every non-destructive
+ *                                    tool call until the next user message
+ *                                    (turn-scoped auto-approve)
  *   - `tool:deny`                  : reject this call
  *   - `sudo:response`              : reply to a sudo prompt (password=null = cancel)
  *
@@ -85,6 +88,10 @@ export const ToolRequestMessageSchema = z
     chainContext: ChainContextSchema.optional(),
     /** When true, frontend should offer the "approve all remaining" affordance. */
     allowApproveAllRemaining: z.boolean().optional(),
+    /** When true, frontend should offer the "Approve all (this turn)" affordance.
+     *  Always sent for non-destructive tiers; explicitly omitted for destructive
+     *  so the UI never even renders the bypass button for high-risk calls. */
+    allowApproveAllTurn: z.boolean().optional(),
   })
   .passthrough();
 export type ToolRequestMessage = z.infer<typeof ToolRequestMessageSchema>;
@@ -150,6 +157,20 @@ export type ToolApproveAllRemainingMessage = z.infer<
   typeof ToolApproveAllRemainingMessageSchema
 >;
 
+/** Approve this call AND every subsequent non-destructive tool call until
+ *  the user sends their next message. The flag is cleared at the start of
+ *  every new `/api/chat` request. Destructive-tier calls always re-prompt
+ *  regardless of this flag. */
+export const ToolApproveAllTurnMessageSchema = z
+  .object({
+    type: z.literal("tool:approve-all-turn"),
+    toolCallId: z.string(),
+  })
+  .passthrough();
+export type ToolApproveAllTurnMessage = z.infer<
+  typeof ToolApproveAllTurnMessageSchema
+>;
+
 export const ToolDenyMessageSchema = z
   .object({
     type: z.literal("tool:deny"),
@@ -172,6 +193,7 @@ export const ApprovalClientMessageSchema = z.discriminatedUnion("type", [
   AuthMessageSchema,
   ToolApproveMessageSchema,
   ToolApproveAllRemainingMessageSchema,
+  ToolApproveAllTurnMessageSchema,
   ToolDenyMessageSchema,
   SudoResponseMessageSchema,
 ]);
@@ -183,4 +205,5 @@ export type ApprovalClientMessageType = ApprovalClientMessage["type"];
 export type ApprovalDecisionType =
   | "tool:approve"
   | "tool:approve-all-remaining"
+  | "tool:approve-all-turn"
   | "tool:deny";

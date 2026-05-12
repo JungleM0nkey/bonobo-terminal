@@ -14,6 +14,7 @@ interface PendingApprovalEntry {
   onApprove: (id: string) => void;
   onDeny: (id: string) => void;
   onApproveAllRemaining?: (id: string) => void;
+  onApproveAllTurn?: (id: string) => void;
 }
 
 interface ChatMessagesProps {

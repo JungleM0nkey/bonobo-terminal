@@ -10,7 +10,11 @@ export interface ApprovalWSData {
   convId: string;
 }
 
-export type ApprovalDecision = "approve" | "approve-all-remaining" | "reject";
+export type ApprovalDecision =
+  | "approve"
+  | "approve-all-remaining"
+  | "approve-all-turn"
+  | "reject";
 
 export interface RequestApprovalOptions {
   chainContext?: { chainId: string; kind: "inner" };
@@ -28,8 +32,36 @@ export function parseApprovalDecision(
   if (!data || typeof data.type !== "string") return null;
   if (data.type === "tool:approve") return "approve";
   if (data.type === "tool:approve-all-remaining") return "approve-all-remaining";
+  if (data.type === "tool:approve-all-turn") return "approve-all-turn";
   if (data.type === "tool:deny") return "reject";
   return null;
+}
+
+// ---------------------------------------------------------------------------
+// Turn-scoped approve-all flag
+// ---------------------------------------------------------------------------
+//
+// When the user clicks "Approve all (this turn)" on a pending approval, we
+// short-circuit every subsequent non-destructive `requestApproval` call for
+// the same convId until the next `/api/chat` POST clears the flag (see
+// `chatOrchestrator.orchestrateChat`). Destructive-tier calls always
+// re-prompt regardless of this flag — that floor is enforced at the gate in
+// `requestApproval()` below, not at the UI, so the safety property holds
+// even if a buggy/forged client emits `approve-all-turn` for a destructive
+// tool.
+
+const approveAllForTurn = new Set<string>();
+
+export function setApproveAllForTurn(convId: string): void {
+  approveAllForTurn.add(convId);
+}
+
+export function clearApproveAllForTurn(convId: string): void {
+  approveAllForTurn.delete(convId);
+}
+
+export function isApproveAllForTurn(convId: string): boolean {
+  return approveAllForTurn.has(convId);
 }
 
 // Pending approval requests — resolved when user approves/denies
@@ -85,6 +117,13 @@ export function handleApprovalMessage(
     if (decision && typeof data.toolCallId === "string") {
       const pending = pendingApprovals.get(data.toolCallId);
       if (pending) {
+        // Latch the turn-scoped flag BEFORE resolving so any sibling
+        // approval already queued (or one that arrives before the chat
+        // orchestrator processes the next round) auto-resolves through the
+        // gate in `requestApproval()`.
+        if (decision === "approve-all-turn") {
+          setApproveAllForTurn(pending.convId);
+        }
         pending.resolve(decision);
         pendingApprovals.delete(data.toolCallId);
       }
@@ -150,6 +189,16 @@ export async function requestApproval(
     return "reject";
   }
 
+  // Turn-scoped auto-approve gate. Destructive calls always re-prompt — the
+  // safety floor lives here, not in the UI, so a forged client message can't
+  // bypass it. See `setApproveAllForTurn` block above for the lifecycle.
+  if (riskTier !== "destructive" && isApproveAllForTurn(convId)) {
+    log.info(
+      `auto-approve via approve-all-turn convId=${convId} tool=${toolCall.name} tier=${riskTier}`,
+    );
+    return "approve";
+  }
+
   // Redact sensitive fields before sending to frontend
   const sanitizedArgs: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(toolCall.arguments)) {
@@ -182,6 +231,10 @@ export async function requestApproval(
     ...(dynamicWarning !== undefined && { dynamicWarning: typeof dynamicWarning === "string" ? dynamicWarning : undefined }),
     ...(options?.chainContext && { chainContext: options.chainContext }),
     ...(options?.allowApproveAllRemaining && { allowApproveAllRemaining: true }),
+    // Turn-scoped approve-all is offered for everything except destructive.
+    // The actual gate ALSO lives server-side in requestApproval, so the UI
+    // hint is only about what to render — not about the safety boundary.
+    ...(riskTier !== "destructive" && { allowApproveAllTurn: true }),
   };
 
   broadcastApprovalMessage(connections, message);

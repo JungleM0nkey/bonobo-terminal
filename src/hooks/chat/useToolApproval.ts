@@ -81,6 +81,7 @@ export function useToolApproval(conversationId: string | null) {
           dynamicWarning: data.dynamicWarning,
           chainContext: data.chainContext,
           allowApproveAllRemaining: data.allowApproveAllRemaining,
+          allowApproveAllTurn: data.allowApproveAllTurn,
           // Human-friendly label from backend catalog (Task 6)
           displayName: data.toolCall.displayName,
         };
@@ -156,5 +157,13 @@ export function useToolApproval(conversationId: string | null) {
     []
   );
 
-  return { approve, deny, approveAllRemaining };
+  const approveAllTurn = useCallback(
+    (toolCallId: string) => {
+      const pending = useToolStore.getState().pendingApprovals.get(toolCallId);
+      pending?.resolve("tool:approve-all-turn");
+    },
+    []
+  );
+
+  return { approve, deny, approveAllRemaining, approveAllTurn };
 }

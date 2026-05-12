@@ -11,6 +11,7 @@ import { ThinkingBlock } from "../blocks/ThinkingBlock";
 import { ToolCallInline } from "../blocks/ToolCallInline";
 import { ToolCallGroup } from "../blocks/ToolCallGroup";
 import { SourcesBlock } from "../blocks/SourcesBlock";
+import { ContinueTaskBanner } from "./ContinueTaskBanner";
 import { ErrorBlock } from "../blocks/ErrorBlock";
 import { AuthErrorBlock } from "../blocks/AuthErrorBlock";
 import { McpServerPicker } from "../blocks/McpServerPicker";
@@ -84,6 +85,10 @@ interface PendingApprovalInfo {
   onApprove: (id: string) => void;
   onDeny: (id: string) => void;
   onApproveAllRemaining?: (id: string) => void;
+  /** Approve this call + every non-destructive subsequent call until the
+   *  user types again. The backend gate also enforces the destructive
+   *  carve-out, so this is purely a UX accelerator. */
+  onApproveAllTurn?: (id: string) => void;
 }
 
 interface ChatMessageProps {
@@ -218,12 +223,12 @@ export const ChatMessage = memo(function ChatMessage({ message, isStreaming = fa
     <Paper className={classes.root} data-role={message.role} radius={0} p={0} pos="relative">
       <Group gap={6} className={classes.header} wrap="nowrap" align="center">
         {isUser ? (
-          <UserAvatar avatarId={userAvatarId} size={20} onClick={openUserAvatarPicker} />
+          <UserAvatar avatarId={userAvatarId} size={32} onClick={openUserAvatarPicker} />
         ) : (
           <ModelAvatar
             avatarAuthor={effectiveAvatarAuthor}
             presetLabel={effectiveModel}
-            size={20}
+            size={32}
           />
         )}
         <Stack gap={0} className={classes.headerNameBlock}>
@@ -262,6 +267,7 @@ export const ChatMessage = memo(function ChatMessage({ message, isStreaming = fa
         {!isUser && message.tokenStats && (
           <Text size="xs" c="dimmed" style={{ marginLeft: "auto" }}>
             {message.tokenStats.totalTokens} tok · {message.tokenStats.tokensPerSecond} t/s
+            {typeof message.stepCount === "number" && message.stepCount > 0 ? ` · ${message.stepCount} steps` : ""}
           </Text>
         )}
       </Group>
@@ -299,10 +305,14 @@ export const ChatMessage = memo(function ChatMessage({ message, isStreaming = fa
                 });
               })()}
               {pendingApprovals?.map((pa) => {
-                // For inner-call approvals with "approve all remaining", we
-                // render our own 3-button bar and suppress the library's built-in
-                // approve/deny buttons by omitting those props.
-                const suppressBuiltinButtons = !!pa.toolCall.allowApproveAllRemaining;
+                // When the backend hints that the user can bulk-approve
+                // (chain inner-call OR turn-scoped), we render our own
+                // button bar and suppress the library's built-in
+                // approve/deny buttons so they aren't duplicated.
+                const showApproveAllRemaining = !!pa.toolCall.allowApproveAllRemaining;
+                const showApproveAllTurn =
+                  !!pa.toolCall.allowApproveAllTurn && !!pa.onApproveAllTurn;
+                const suppressBuiltinButtons = showApproveAllRemaining || showApproveAllTurn;
                 return (
                   <Box key={pa.toolCall.id}>
                     {pa.toolCall.chainContext?.kind === "inner" && (
@@ -341,18 +351,30 @@ export const ChatMessage = memo(function ChatMessage({ message, isStreaming = fa
                         dynamicWarning={pa.toolCall.dynamicWarning}
                       />
                     )}
-                    {suppressBuiltinButtons && pa.onApproveAllRemaining && (
+                    {suppressBuiltinButtons && (
                       <Group gap={4} style={{ marginTop: 8 }}>
                         <Button size="xs" onClick={() => pa.onApprove(pa.toolCall.id)}>
                           Approve
                         </Button>
-                        <Button
-                          size="xs"
-                          variant="light"
-                          onClick={() => pa.onApproveAllRemaining?.(pa.toolCall.id)}
-                        >
-                          Approve all remaining
-                        </Button>
+                        {showApproveAllRemaining && pa.onApproveAllRemaining && (
+                          <Button
+                            size="xs"
+                            variant="light"
+                            onClick={() => pa.onApproveAllRemaining?.(pa.toolCall.id)}
+                          >
+                            Approve all remaining
+                          </Button>
+                        )}
+                        {showApproveAllTurn && (
+                          <Button
+                            size="xs"
+                            variant="light"
+                            onClick={() => pa.onApproveAllTurn?.(pa.toolCall.id)}
+                            title="Auto-approve every non-destructive tool call until your next message"
+                          >
+                            Approve all (this turn)
+                          </Button>
+                        )}
                         <Button
                           size="xs"
                           color="red"
@@ -402,6 +424,12 @@ export const ChatMessage = memo(function ChatMessage({ message, isStreaming = fa
           {errorMsg && <ErrorBlock message={errorMsg} />}
           {!isUser && message.sources && message.sources.length > 0 && (
             <SourcesBlock sources={message.sources} />
+          )}
+          {!isUser && !isStreaming && message.maxRoundsHit && conversationId && (
+            <ContinueTaskBanner
+              conversationId={conversationId}
+              payload={message.maxRoundsHit}
+            />
           )}
       </Box>
       {isStreaming && !isUser && <div className={classes.streamingBar} />}

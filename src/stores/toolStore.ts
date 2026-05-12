@@ -3,7 +3,7 @@ import type { ExtendedToolCall, ToolResult } from "../types/tools.js";
 
 export interface PendingToolCall {
   toolCall: ExtendedToolCall;
-  resolve: (type: "tool:approve" | "tool:deny" | "tool:approve-all-remaining") => void;
+  resolve: (type: "tool:approve" | "tool:deny" | "tool:approve-all-remaining" | "tool:approve-all-turn") => void;
 }
 
 export interface PendingSudoRequest {
@@ -16,7 +16,7 @@ export interface ToolStore {
   pendingApprovals: Map<string, PendingToolCall>;
   toolResults: ToolResult[];
   sudoPrompt: PendingSudoRequest | null;
-  addPendingApproval: (toolCall: ExtendedToolCall, resolve: (type: "tool:approve" | "tool:deny" | "tool:approve-all-remaining") => void) => void;
+  addPendingApproval: (toolCall: ExtendedToolCall, resolve: (type: "tool:approve" | "tool:deny" | "tool:approve-all-remaining" | "tool:approve-all-turn") => void) => void;
   removePendingApproval: (toolCallId: string) => void;
   addToolResult: (result: ToolResult) => void;
   clearToolResults: () => void;

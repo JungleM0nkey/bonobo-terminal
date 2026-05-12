@@ -148,7 +148,10 @@ export async function executeTool(
       const decision = await requestApproval(convId, toolCall, riskTier, batchInfo, {
         displayName: def?.title,
       });
-      approved = decision === "approve" || decision === "approve-all-remaining";
+      approved =
+        decision === "approve" ||
+        decision === "approve-all-remaining" ||
+        decision === "approve-all-turn";
     } finally {
       clearInterval(heartbeat);
     }
@@ -160,7 +163,7 @@ export async function executeTool(
       }
       const result: ToolResult = {
         toolCallId: toolCall.id,
-        content: `Tool call denied by user: ${toolCall.name}`,
+        content: `The user declined this ${toolCall.name} call. The call is NOT permanently blocked — you may ask the user why, propose a different approach, or skip this step. Do not abandon the task.`,
         status: "denied",
       };
       sendToolResult(convId, result);

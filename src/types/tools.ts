@@ -28,6 +28,10 @@ export interface ChainApprovalFields {
   chainContext?: { chainId: string; kind: "inner" };
   /** When true, the approval UI shows an "Approve all remaining" button. */
   allowApproveAllRemaining?: boolean;
+  /** When true, the approval UI shows an "Approve all (this turn)" button.
+   *  Sent for all non-destructive tier requests. The matching client message
+   *  is `tool:approve-all-turn`. */
+  allowApproveAllTurn?: boolean;
   /**
    * Human-friendly label from the backend approval payload. Populated when the
    * tool has a JSON catalog `title`. Frontend falls back to tool.name via displayLabel().

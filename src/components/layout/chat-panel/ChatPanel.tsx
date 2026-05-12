@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { ChatErrorBoundary } from "../../chat/ChatErrorBoundary";
 import { ChatInput } from "../../chat/input/ChatInput";
 import type { ChatInputHandle } from "../../chat/input/ChatInput";
@@ -73,7 +73,7 @@ export function ChatPanel() {
   }, [lastAssistantMessage]);
 
   const pendingApprovals = useToolStore((s) => s.pendingApprovals);
-  const { approve, deny, approveAllRemaining } = useToolApproval(activeConversationId);
+  const { approve, deny, approveAllRemaining, approveAllTurn } = useToolApproval(activeConversationId);
 
   // Convert pending approvals to inline format for ChatMessages.
   const inlineApprovals = useMemo(() => {
@@ -92,6 +92,7 @@ export function ChatPanel() {
         dynamicWarning: toolCall.dynamicWarning,
         chainContext: toolCall.chainContext,
         allowApproveAllRemaining: toolCall.allowApproveAllRemaining,
+        allowApproveAllTurn: toolCall.allowApproveAllTurn,
         // Human-friendly tool label from JSON catalog (P2 §4.7.1) — drives
         // displayLabel() in ChatMessage's approval card. Without this passthrough
         // the entire title-rendering feature is silently dead at runtime.
@@ -100,8 +101,9 @@ export function ChatPanel() {
       onApprove: approve,
       onDeny: deny,
       onApproveAllRemaining: approveAllRemaining,
+      onApproveAllTurn: approveAllTurn,
     }));
-  }, [pendingApprovals, approve, deny, approveAllRemaining]);
+  }, [pendingApprovals, approve, deny, approveAllRemaining, approveAllTurn]);
 
   const { toast, visible: toastVisible, showToast } = useChatToast();
 
@@ -114,16 +116,6 @@ export function ChatPanel() {
     chatContentRef,
     setFlashKey,
   });
-
-  // Listen for global screenshot shortcut (Ctrl+Shift+S / Cmd+Shift+S).
-  useEffect(() => {
-    function handleGlobalScreenshot() {
-      const convId = useConversationStore.getState().activeConversationId;
-      if (convId) void handleTabScreenshot(convId);
-    }
-    window.addEventListener("bonobo:screenshot", handleGlobalScreenshot);
-    return () => window.removeEventListener("bonobo:screenshot", handleGlobalScreenshot);
-  }, [handleTabScreenshot]);
 
   const chatInputRef = useRef<ChatInputHandle>(null);
   const onFileDrop = useCallback(
