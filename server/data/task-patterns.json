@@ -55,5 +55,21 @@
     "keywords": "\\b(run code|execute code|python script|data processing|transform data|calculate|parse file|convert|csv|json.*process|file.*transform)\\b",
     "prompt": "## Sandboxed Code Execution Guide\n\n- Read files from `/input/<filename>` — list needed host paths in the `inputs` array.\n- Write output to `/output/<filename>` — files are copied to the working directory after execution.\n- Default timeout: 60s. Set `timeout_s` up to 300 for long tasks.\n- Prefer over chaining 3+ exec_command calls.",
     "enabled": true
+  },
+  {
+    "id": "project-scaffold",
+    "name": "Project Scaffold Workflow",
+    "triggers": [],
+    "keywords": "\\b(scaffold|bootstrap|init project|create (a |the )?(new )?project|generate (the )?boilerplate|set up (a |the )?(new )?project|refactor.+ into (modules|files))\\b",
+    "prompt": "## Project Scaffold Workflow\n\nFor any task creating 3+ files in a new project:\n1. Sketch the plan in chat (don't write a TODO.md file yet).\n2. After the user approves, write ALL files via `write_files` (single approval). If a flow needs shell side-effects (mkdir, chmod), use `exec_script`.\n3. Call `update_progress` after each batch with `done` + `remaining`.\n4. Close with a one-paragraph summary listing created files.\n\nAvoid: `exec_command cat > file` per file. That costs one approval per file and burns rounds.",
+    "enabled": true
+  },
+  {
+    "id": "network-audit",
+    "name": "Network Audit & Topology Mapping",
+    "triggers": [],
+    "keywords": "\\b(network[\\s-]*(map|topology|audit|discovery|inventory)|(audit|map|scan|discover|enumerate)\\b[\\s\\w]{1,40}\\b(network|subnet|hosts?|lan|topology)|subnet[\\s-]*(scan|sweep)|ping[\\s-]*sweep|host[\\s-]*discovery)\\b",
+    "prompt": "## Network Audit & Topology Mapping\n\nFor \"audit network / create network map / discover hosts\" requests, do **one batched** `exec_script` instead of 20+ `exec_command` probes (each is a separate approval + LLM round).\n\n### Phase 1 — single-script discovery (one approval)\n\n```bash\nset -euo pipefail\nIF=$(ip -o route show default | awk '{print $5; exit}')\nSUBNET=$(ip -o -f inet addr show \"$IF\" | awk '{print $4; exit}')\nPREFIX=$(echo \"$SUBNET\" | sed 's|\\.[0-9]*/[0-9]*$||')\necho \"## Iface: $IF ($SUBNET)\"\necho \"## Routes:\"; ip -4 route\necho \"## Neighbors:\"; ip neigh show\necho \"## Listening:\"; ss -tlnp 2>/dev/null || ss -tln\necho \"## Alive hosts:\"\nseq 1 254 | xargs -P 32 -I{} sh -c \"ping -c1 -W1 ${PREFIX}.{} >/dev/null && echo ${PREFIX}.{}\" | sort -V\ndocker network ls 2>/dev/null || true\ndocker ps --format 'table {{.Names}}\\t{{.Status}}\\t{{.Ports}}' 2>/dev/null || true\nmount | grep -E '(nfs|cifs|sshfs)' || true\n```\n\n### Phase 2 — targeted follow-up (only what the script revealed)\n\nUse `exec_command` for one-off probes the script surfaced (HTTP banner on an unknown host, single-port probe). Keep it surgical — one approval each.\n\n### Output\n\nRender the final topology as a Mermaid `graph` diagram in your reply.\n\nWARNING: Do NOT chain 20+ `exec_command` probes — one `exec_script` covers it in ~5s with one approval.\nWARNING: Don't assume `nmap` is installed. Use coreutils + `ping`/`ss`/`ip`/`xargs`/`curl`.\nWARNING: Derive the subnet from `ip route`; never hardcode `192.168.1.0/24`.",
+    "enabled": true
   }
 ]
