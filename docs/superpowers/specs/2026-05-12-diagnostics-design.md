@@ -112,6 +112,37 @@ The system is designed for the upcoming **OSS launch on GitHub**, so privacy pos
 - **W3C-shaped trace IDs**: frontend mints 32-char hex IDs that the backend uses as the OTel parent span context when forwarding to OTLP. Cross-stack correlation works without the heavy SDK on the browser.
 - **No mothership**: no embedded default OTLP endpoint, no anonymous-usage beacons. Stranger's machine = stranger's machine.
 
+### 3.1 Subsystem failure isolation
+
+The diagnostics subsystem MUST NOT crash the host process. Every `emit()` call wraps the full pipeline (redactor → store → state → exporter) in a try-catch. On failure:
+
+- The caller observes no exception — `emit()` returns void.
+- The failure is reported once via `logger.warn("diagnostics", …)` to stdout (the normal log channel — never back through `emit()`, which would be circular).
+- A global counter `diagnostics.dropped` is incremented and exposed at `GET /v1/health` (§9).
+- A per-error-class throttle (`Map<errorClass, lastLoggedTs>`, 1-minute window) ensures repeated failures don't spam stdout.
+
+**Acceptance:** an integration test injects a poisoned SQLite handle into the emitter and asserts that the parent route still returns 200 and that `diagnostics.dropped` increments.
+
+### 3.2 Pipeline contract
+
+`emit(event)` is **synchronous up to and including the SQLite row insert**. When the call returns, the event is durable. State updates (`liveTailRing`, `dedupWindow`, `fingerprintIndex`) and the optional OTLP dispatch run via `queueMicrotask` *after* the return.
+
+Consequences:
+
+- Hot-path callers (chat orchestrator, route handlers) pay only the SQLite-insert cost (~tens of μs).
+- Live-tail SSE subscribers and OTLP receivers may see an event up to one microtask after persistence — acceptable for human-debug latency.
+- Callers needing synchronous in-flight state (e.g., `inFlightRegistry` for the *"tool running 12 s"* indicator) write to the registry **before** calling `emit()`, not via the emit pipeline.
+- If a state-tier update throws after the SQLite write succeeds, the event remains durable; the failure is handled per §3.1 and does not roll back the row.
+
+### 3.3 Delivery semantics
+
+| Channel | Semantics | Rationale |
+|---|---|---|
+| Frontend → backend `/v1/ingest` (in-tab) | At-least-once (apiFetch retries on 5xx) | Frontend buffer is small; duplicate ULIDs are idempotent on insert |
+| Frontend → backend on `pagehide` (sendBeacon) | At-most-once | Browser may drop the beacon; accepted because long-lived errors get re-emitted on next session |
+| Backend → SQLite | Exactly-once | Single writer, ULID PK |
+| Backend → OTLP exporter | At-least-once (retry queue) | Receiver (HyperDX/OpenObserve) dedups via span ID |
+
 ## 4. Event taxonomy (v1)
 
 Every event shares an envelope. `kind` is the discriminator; `attrs` is kind-specific.
@@ -163,6 +194,62 @@ interface DiagnosticEvent {
 | `frontend.user-action`      | frontend | info          | kind ("chat-send"\|"tool-approve"\|"tool-deny"\|"download-start"\|…) |
 
 New kinds are added by registering them in a single `kinds.ts` registry — schema doesn't change.
+
+### 4.1 Worked examples (Given/When/Then)
+
+**Dedup window coalescing**
+
+```text
+Given: dedupWindow holds { fingerprint: "llama.crash|exit-134", count: 5, lastTs: 1000 }
+       and the corresponding row in `events` has repeat_count=5, last_ts=1000
+When:  emit({ kind: "llama.crash", attrs: { exitCode: 134, signal: null, uptimeMs: 8200 } })
+       fires at ts=1300
+Then:  NO new row is inserted; the existing row is UPDATEd to repeat_count=6, last_ts=1300
+       dedup map entry becomes { count: 6, lastTs: 1300 }
+       liveTailRing receives the updated record (the ring de-duplicates by id, not by ts)
+```
+
+**Filtered query**
+
+```text
+Given: GET /v1/events?since=10m&kinds[]=tool.call&level=error&limit=50
+       and the events table holds 30 matching rows older than 10m and 4 newer
+When:  the route handler runs
+Then:  response = { events: [4 redacted events ordered by ts DESC], next: null }
+       (no cursor because count < limit)
+```
+
+**Redaction**
+
+```text
+Given: redaction.json has stripPatterns: ["Authorization:\\s*Bearer\\s+\\S+", "sk-[A-Za-z0-9]{20,}"]
+       and stripKeys: ["apiKey"]
+When:  emit({
+         kind:  "request.http",
+         attrs: {
+           headers: "Authorization: Bearer sk-test12345678901234567890",
+           apiKey:  "sk-test12345678901234567890",
+           path:    "/api/foo"
+         }
+       })
+Then:  attrs_json stored = {
+         "headers": "Authorization: [REDACTED]",   // pattern match
+         "apiKey":  "[REDACTED]",                  // key match (wins regardless of value)
+         "path":    "/api/foo"                     // untouched
+       }
+       and POST /v1/bundle output contains no occurrence of "sk-test12345"
+```
+
+### 4.2 Capture mapping per `diagnosticsLevel`
+
+| Kind | `off` | `errors` | `info` | `debug` |
+|---|---|---|---|---|
+| `process.uncaught`, `*.crash`, `frontend.error-boundary`, `frontend.uncaught` | ✗ | ✓ | ✓ | ✓ |
+| `frontend.api-error`, `frontend.ws-drop`, `ws.drop`, `sse.error`, `*.disconnect`, anything emitted at `level: "warn"` | ✗ | ✗ | ✓ | ✓ |
+| `chat.round`, `tool.call`, `llama.spawn`, `download.state`, `install-run.phase`, anything at `level: "info"` | ✗ | ✗ | ✓ | ✓ |
+| `request.http`, ambient spans, `frontend.user-action`, anything at `level: "debug"` | ✗ | ✗ | ✗ | ✓ |
+
+Rule: when `level: "info"` is configured (default), all events at `level: "warn" | "error" | "info"` are captured; `debug` is dropped.
 
 ## 5. SQLite schema
 
@@ -266,6 +353,21 @@ One new dependency: **`mnemonist`** (MIT, ~30 KB, 2.4k★, last release Apr 2026
 
 **Explicitly avoided**: external KV daemons (Redis/Valkey/KeyDB/Dragonfly), `lru-cache`, `keyv`, `node-cache`, `level`, `better-sqlite3`. Justification: single-user single-process scale doesn't warrant any of them; SigNoz / OpenObserve / HyperDX / Pino-Hono stacks all converge on the same pattern (columnar persistence + in-process `Map`s for hot state). See research log in this commit.
 
+### 6.1 Tuning constants
+
+All defaults are read once at boot (no hot reload in v1); every value is env-overridable for OSS users on smaller / larger hardware.
+
+| Constant | Default | Rationale | Env override |
+|---|---|---|---|
+| Live-tail ring capacity | 1 000 | ~200 KB at ~200 B/event; covers SSE subscriber connect-after-burst race | `BONOBO_DIAG_RING_SIZE` |
+| Dedup window | 1 000 ms | Collapses crash storms (sub-second) without coalescing genuine periodic events | `BONOBO_DIAG_DEDUP_MS` |
+| Fingerprint flush interval | 30 000 ms | Persists rollups often enough that a crash within the window loses <30s of grouping context | `BONOBO_DIAG_FP_FLUSH_MS` |
+| Tool-stats window size | 100 samples | p95 sample error ~5% at n=100; ~5 μs compute | `BONOBO_DIAG_STATS_N` |
+| Rate-limit per source | 50 events/s, burst 200 | Page reload may legitimately emit ~10; 50/s gives 5× headroom while capping runaway loops | `BONOBO_DIAG_RATE_LIMIT` |
+| Global queue cap | 5 000 queued events | Above this, drop oldest non-error events; increments `diagnostics.dropped_backpressure` | `BONOBO_DIAG_QUEUE_MAX` |
+| Retention sweep batch | 1 000 rows / 10 ms gap | Single batch holds the write lock <50 ms; full 100k sweep < 60 s end-to-end | `BONOBO_DIAG_SWEEP_BATCH` |
+| Retention sweep interval | 300 s | Cheap; the table is small at our scale | `BONOBO_DIAG_SWEEP_MS` |
+
 ## 7. Redaction policy (public API)
 
 `server/data/diagnostics-redaction.json` ships with sensible defaults; users can extend without recompiling.
@@ -308,7 +410,8 @@ src/services/diagnostics/
 
 ```
 server/src/services/diagnostics/
-├── index.ts                — public barrel: emit(), query(), liveTail()
+├── producer.ts             — public barrel for emitters: emit(), instrumentation/*
+├── consumer.ts             — public barrel for readers: query(), liveTail(), fingerprints(), inFlight(), health()
 ├── emitter.ts              — single entry: redactor → store → state → exporter
 ├── redactor.ts             — loads diagnostics-redaction.json
 ├── store.ts                — bun:sqlite write + retention sweep
@@ -344,6 +447,7 @@ server/src/services/diagnostics/
 | `PUT /config` | Updates config |
 | `POST /bundle` | Generates redacted bug-report JSON, registers in Downloads |
 | `POST /purge` | Manual sweep; `purgeAll=true` is destructive, asks WS approval |
+| `GET /health` | Subsystem self-health — `{ events_last_60s, dropped, dropped_backpressure, sqlite_size_bytes, exporter_status, pending_export_depth, schema_version }`. Surfaced in the Diagnostics tab footer; not auth-bypassed. |
 
 ### Integration with existing pieces
 
@@ -383,6 +487,63 @@ Returns events **post-redaction** (same path as the UI) — the LLM never sees r
 System-prompt blurb (one sentence, appended only when `diagnosticsLevel != "off"`):
 
 > *"You can call `query_diagnostics` to inspect recent app events — crashes, tool failures, slow rounds, install-run progress, and frontend errors. Useful when the user asks 'why did X fail' or 'what happened just now'."*
+
+### 10.1 Sample interaction
+
+User prompt: *"Why did my last install fail?"*
+
+The LLM calls:
+
+```json
+{
+  "name": "query_diagnostics",
+  "arguments": {
+    "since": "30m",
+    "kinds": ["install-run.phase", "llama.crash", "download.state"],
+    "level": "error"
+  }
+}
+```
+
+Receives:
+
+```json
+{
+  "events": [
+    {
+      "id": "01JX2H8Z3Q4MZ8XK9PVJZWXTQK",
+      "ts": 1715501230000,
+      "kind": "install-run.phase",
+      "level": "error",
+      "attrs": {
+        "runId": "ir_abc",
+        "phase": "bench",
+        "status": "failed",
+        "errorPreview": "tg128 timeout after 120s"
+      }
+    },
+    {
+      "id": "01JX2H8YS7CK9P5QXVJZ8TWXTQ",
+      "ts": 1715501228500,
+      "kind": "llama.crash",
+      "level": "error",
+      "attrs": {
+        "preset": "qwen3-32b",
+        "exitCode": 134,
+        "signal": null,
+        "uptimeMs": 8200
+      }
+    }
+  ],
+  "next": null
+}
+```
+
+The LLM then synthesizes: *"Your qwen3-32b install failed at the bench phase because llama-server crashed (SIGABRT, exit 134) 8.2 s after spawning. ik_llama.cpp aborts on this combination when spec-decoding is enabled alongside `--jinja` — check `nativeToolCalling` on the preset."*
+
+### 10.2 Rate-limit on tool
+
+The orchestrator's existing redundant-tool-nudge mechanism applies — three consecutive `query_diagnostics` calls in one round with identical arguments triggers the nudge. No tool-specific cap in v1.
 
 ## 11. Diagnostics tab UI
 
@@ -442,6 +603,10 @@ We do **not** bundle any of them. No embedded default URL.
 | `retention_max_rows` | `100 000` (~20 MB) |
 | `otlp_exporter_enabled` | `false` |
 | `otlp_exporter_url` | `null` (must be set explicitly; no embedded default) |
+| OTLP connect timeout | 2 000 ms (AbortSignal.timeout) |
+| OTLP request timeout | 5 000 ms |
+| OTLP retry backoff | 1 s → 5 s → 30 s, then to `pending_export` |
+| OTLP `pending_export` retry interval | 60 s, exponential to 1 hour, gives up after 24 h with `level: warn` event |
 | Frontend payload weight | ~3 KB |
 | Anonymous usage telemetry | **never; this code path does not exist** |
 
@@ -463,6 +628,33 @@ We do **not** bundle any of them. No embedded default URL.
 - **Route**: `__tests__/routes/diagnostics.test.ts` — auth, schema validation, pagination, retention boundary, `purgeAll` approval flow.
 - **Frontend**: emitter batching + sendBeacon fallback; React Testing Library smoke for `DiagnosticsPanel`.
 - **No `*.live.ts` tests** — the optional OTLP exporter is mocked at the transport layer.
+
+### 16.1 Performance budget
+
+| Path | Target | Validated by |
+|---|---|---|
+| `emit()` synchronous portion (redactor + SQLite insert) | p99 < 200 μs | `__tests__/services/diagnostics/emitter.bench.ts` |
+| `GET /v1/events` over a 100 k-row, 7-day window | p99 < 50 ms | `__tests__/routes/diagnostics.bench.ts` |
+| Retention sweep, 100 k-row table | end-to-end < 60 s; per-batch write-lock hold < 50 ms | `store.test.ts` deterministic sweep harness |
+| Live-tail SSE backfill | < 5 ms for 1 000 events | `liveTailRing.test.ts` |
+
+Regressions on these budgets fail CI.
+
+### 16.2 Critical negative-redaction test
+
+`__tests__/services/diagnostics/bundle.test.ts` MUST seed an event whose `attrs` contains each of:
+
+- `"Bearer sk-test123abcdef0123456789"`
+- `"hf_aBcDeFgHiJkLmNoPqRsTuVwXyZ0123"` (HuggingFace token shape)
+- `"ghp_AbCdEfGhIjKlMnOpQrStUvWxYz012345"` (GitHub PAT shape)
+- `"/home/user/.ssh/id_rsa"` (path fragment)
+- `"-----BEGIN RSA PRIVATE KEY-----"` (literal that downstream tools may add)
+
+After `POST /v1/bundle`, the test reads the produced JSON file and asserts the literal strings appear **zero** times in its content. This is the user-facing safety net for the OSS bug-report flow. CI flags any change to `diagnostics-redaction.json` that breaks it.
+
+### 16.3 Malformed redaction-config handling
+
+If `diagnostics-redaction.json` contains an invalid regex, the redactor logs a warn on boot, ignores the offending pattern, and continues. Test: `redactor.test.ts` seeds `"stripPatterns": ["[invalid"]` and asserts (a) startup completes, (b) a single warn line is emitted, (c) other patterns still apply.
 
 ## 17. Phasing
 
