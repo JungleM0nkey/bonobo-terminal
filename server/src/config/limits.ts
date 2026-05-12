@@ -42,6 +42,8 @@ interface LimitsDefaults {
   updateCheckDebounceMs?: number;
   /** "auto" (default) | "smolvm" | "bwrap". Env var SANDBOX_BACKEND overrides. */
   sandboxBackend?: string;
+  /** Idle reaper window for PTY sessions, in ms. Env: BONOBO_PTY_IDLE_MS. */
+  ptyIdleTimeoutMs?: number;
 }
 
 let defaults: LimitsDefaults;
@@ -122,6 +124,10 @@ export const LIMITS = {
   // Sandbox backend selector for run_code (auto | smolvm | bwrap).
   // SANDBOX_BACKEND env var beats limits.json beats "auto".
   sandboxBackend: defaults.sandboxBackend ?? "auto",
+
+  // PTY idle reaper window. Default 30min (was previously a hardcoded 2h in
+  // ptyManager). BONOBO_PTY_IDLE_MS env beats limits.json.
+  ptyIdleTimeoutMs: envNum("BONOBO_PTY_IDLE_MS", defaults.ptyIdleTimeoutMs ?? 30 * 60 * 1000),
 } as const;
 
 /** Maximum wall-clock time for a single exec_tool_chain run.

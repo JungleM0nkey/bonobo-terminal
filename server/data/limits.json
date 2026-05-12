@@ -26,5 +26,6 @@
   "screenshotsMaxCount": 100,
   "screenshotsCleanupIntervalHours": 6,
   "screenshotsFilenamePattern": "screenshot-{date}-{time}",
-  "sandboxBackend": "auto"
+  "sandboxBackend": "auto",
+  "ptyIdleTimeoutMs": 1800000
 }

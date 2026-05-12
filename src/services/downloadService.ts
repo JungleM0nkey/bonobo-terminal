@@ -1,5 +1,6 @@
 import type { DownloadItem } from "../types/downloads";
 import { apiFetch, fetchJsonValidated, getAuthToken } from "./api";
+import { readSSE } from "./sse/readSSE";
 import { DownloadListSchema } from "@bonobo/shared-schemas";
 
 /** Start a new download on the backend. Returns the initial item. */
@@ -80,24 +81,10 @@ export function streamProgress(
   })
     .then(async (res) => {
       if (!res.ok || !res.body) return;
-
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop() ?? "";
-
-        for (const line of lines) {
-          if (!line.startsWith("data: ")) continue;
-          const data = line.slice(6).trim();
-          if (!data) continue;
-
+      await readSSE(
+        res,
+        (_eventName, data) => {
+          if (!data) return;
           try {
             const parsed = JSON.parse(data);
             if (parsed.type === "complete") {
@@ -119,9 +106,12 @@ export function streamProgress(
                 status: parsed.status,
               });
             }
-          } catch (e) { console.debug("[downloadService] malformed SSE:", e); }
-        }
-      }
+          } catch (e) {
+            console.debug("[downloadService] malformed SSE:", e);
+          }
+        },
+        { signal: controller.signal },
+      );
     })
     .catch(() => { /* aborted or network error */ });
 

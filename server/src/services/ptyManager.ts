@@ -4,6 +4,7 @@ import { dirname, resolve } from "node:path";
 import { archiveConversation } from "./conversationArchiver.js";
 import { createLogger } from "../utils/logger.js";
 import { Osc633Parser, type Osc633Frame } from "../utils/osc633.js";
+import { LIMITS } from "../config/limits.js";
 
 const log = createLogger("pty");
 
@@ -222,7 +223,9 @@ class PtyManagerImpl {
     });
 
     this.sessions.set(convId, session);
-    session.idleTimer = setTimeout(() => this.destroySession(convId), 2 * 60 * 60 * 1000);
+    // Idle reaper: default 30min, configurable via limits.json / BONOBO_PTY_IDLE_MS.
+    // Scrollback persists to disk so a stale conversation re-hydrates on reconnect.
+    session.idleTimer = setTimeout(() => this.destroySession(convId), LIMITS.ptyIdleTimeoutMs);
 
     return session;
   }

@@ -9,6 +9,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { getAuthToken } from "../../services/api";
+import { readSSE } from "../../services/sse/readSSE";
 import {
   KnowledgeMapResponseSchema,
   type KnowledgeMapResponse,
@@ -119,42 +120,19 @@ export function useKnowledgeMapStream(): UseKnowledgeMapStreamResult {
         backoffMs = RECONNECT_BASE_MS; // reset on successful connect
         stopPolling();
 
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = "";
-        let currentEvent = "message";
-
-        while (!cancelled) {
-          const { done, value } = await reader.read();
-          if (done) break;
-
-          buffer += decoder.decode(value, { stream: true });
-          // SSE events are separated by blank lines; within an event, each
-          // line is either `event: X`, `data: Y`, or a `:` comment.
-          const eventBlocks = buffer.split("\n\n");
-          buffer = eventBlocks.pop() ?? "";
-
-          for (const block of eventBlocks) {
-            currentEvent = "message";
-            const dataLines: string[] = [];
-            for (const line of block.split("\n")) {
-              if (line.startsWith(":")) continue; // comment
-              if (line.startsWith("event:")) {
-                currentEvent = line.slice(6).trim();
-              } else if (line.startsWith("data:")) {
-                dataLines.push(line.slice(5).trim());
-              }
-            }
-            if (dataLines.length === 0) continue;
-            if (currentEvent === "heartbeat") continue;
+        await readSSE(
+          res,
+          (eventName, data) => {
+            if (cancelled) return;
+            if (eventName === "heartbeat") return;
             try {
-              const raw = JSON.parse(dataLines.join("\n"));
-              handleRawPayload(raw);
+              handleRawPayload(JSON.parse(data));
             } catch (e) {
               console.debug("[knowledge-map] malformed SSE JSON:", e);
             }
-          }
-        }
+          },
+          { signal: ctrl.signal },
+        );
       } catch (err) {
         if (cancelled) return;
         if ((err as { name?: string }).name === "AbortError") return;

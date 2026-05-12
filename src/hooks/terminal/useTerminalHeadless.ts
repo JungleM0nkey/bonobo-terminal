@@ -489,7 +489,7 @@ export function useTerminalHeadless({ conversationId }: UseTerminalHeadlessOptio
     // because `imeInput.focus()` blurs the canvas, which `canvas` listeners
     // would otherwise loop on.
     let imeForwarding = false;
-    canvas.addEventListener("focusin", () => {
+    const onFocusIn = () => {
       if (imeForwarding) return;
       imeForwarding = true;
       try {
@@ -497,7 +497,8 @@ export function useTerminalHeadless({ conversationId }: UseTerminalHeadlessOptio
       } finally {
         imeForwarding = false;
       }
-    });
+    };
+    canvas.addEventListener("focusin", onFocusIn);
 
     // Keystrokes / paste / copy attach to the IME input (which is the actual
     // focused element after focusin forwarding), so OS composition events can
@@ -564,6 +565,7 @@ export function useTerminalHeadless({ conversationId }: UseTerminalHeadlessOptio
         window.removeEventListener("mousemove", onMouseMove);
         window.removeEventListener("mouseup", wrappedOnMouseUp);
       }
+      canvas.removeEventListener("focusin", onFocusIn);
       canvas.removeEventListener("wheel", onWheel);
       canvas.removeEventListener("contextmenu", onContextMenu);
       imeInput.removeEventListener("compositionstart", onCompositionStart);

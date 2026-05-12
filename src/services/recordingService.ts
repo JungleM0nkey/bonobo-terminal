@@ -14,6 +14,11 @@ let mediaRecorder: MediaRecorder | null = null;
 let recordedChunks: Blob[] = [];
 let mediaStream: MediaStream | null = null;
 let cropCleanup: (() => void) | null = null;
+/** Source-track `ended` handler. Kept as a module-level ref so `cleanup()` can
+ *  pair it with `removeEventListener` — otherwise the listener (and its closure
+ *  over the now-stopped track) outlives the recording session. */
+let sourceTrackEndedHandler: (() => void) | null = null;
+let sourceVideoTrack: MediaStreamTrack | null = null;
 /** Invoked exactly once after MediaRecorder.onstop runs cleanup. Used by
  *  callers (e.g. RecordingHud) to clear store state regardless of whether
  *  the stop was triggered by the HUD or by the browser's "Stop sharing"
@@ -124,7 +129,10 @@ export async function startRecording(opts?: StartRecordingOptions): Promise<void
         a.href = url;
         a.download = filename;
         a.click();
-        setTimeout(() => URL.revokeObjectURL(url), 30_000);
+        // The browser only needs the blob URL valid through the synchronous
+        // download-trigger microtask. 200ms is a generous cushion; previously
+        // 30s held the WebM ArrayBuffer in memory needlessly.
+        setTimeout(() => URL.revokeObjectURL(url), 200);
 
         const cb = onStopCallback;
         cleanup();
@@ -139,10 +147,13 @@ export async function startRecording(opts?: StartRecordingOptions): Promise<void
     };
 
     // User clicking the browser's "Stop sharing" button ends the source track.
-    mediaStream.getVideoTracks()[0]?.addEventListener("ended", () => {
+    // Stash the handler + track refs so cleanup() can pair removeEventListener.
+    sourceVideoTrack = mediaStream.getVideoTracks()[0] ?? null;
+    sourceTrackEndedHandler = () => {
       if (isStopping) return;
       stopRecording().catch(() => {});
-    });
+    };
+    sourceVideoTrack?.addEventListener("ended", sourceTrackEndedHandler);
 
     mediaRecorder.start(1000);
   } catch (err) {
@@ -184,6 +195,16 @@ function cleanup() {
     }
     cropCleanup = null;
   }
+  // Pair the source-track `ended` listener registered in startRecording.
+  if (sourceVideoTrack && sourceTrackEndedHandler) {
+    try {
+      sourceVideoTrack.removeEventListener("ended", sourceTrackEndedHandler);
+    } catch {
+      /* swallow */
+    }
+  }
+  sourceVideoTrack = null;
+  sourceTrackEndedHandler = null;
   if (mediaStream) {
     mediaStream.getTracks().forEach((t) => t.stop());
     mediaStream = null;
