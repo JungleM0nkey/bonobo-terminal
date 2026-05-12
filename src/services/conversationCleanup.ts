@@ -36,6 +36,6 @@ export function cleanupConversationLocal(id: string): void {
     ui.closeFloatingChat(id);
   }
 
-  // TODO(phase-d): scope by convId
-  useToolStore.getState().clearToolResults();
+  // Phase D1: scoped clear — only this conversation's tool results are dropped.
+  useToolStore.getState().clearToolResults(id);
 }
