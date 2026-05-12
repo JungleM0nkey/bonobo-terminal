@@ -198,9 +198,12 @@ export function FloatingChatWindow({
         failed: "Screenshot saved (clipboard copy failed)",
       };
       showToast(toastByStatus[result.clipboard]);
+      const ui = useUIStore.getState();
       if (useSettingsStore.getState().isTabVisible("screenshots")) {
-        useUIStore.getState().setActiveRightTab("screenshots");
+        ui.setActiveRightTab("screenshots");
       }
+      ui.signalScreenshotsRefresh();
+      ui.highlightScreenshot(result.entry.id);
     } catch {
       showToast("Failed to capture screenshot");
     }

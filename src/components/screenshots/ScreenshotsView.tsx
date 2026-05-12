@@ -24,11 +24,15 @@ interface Props {
 export function ScreenshotsView({ onRefreshRef, onHandleRef, onCountChange }: Props) {
   const { screenshots, thumbUrls, refresh, remove, removeAll, totalSize } = useScreenshots();
   const openScreenshotViewer = useUIStore((s) => s.openScreenshotViewer);
+  const highlightScreenshotId = useUIStore((s) => s.highlightScreenshotId);
+  const clearHighlightScreenshot = useUIStore((s) => s.clearHighlightScreenshot);
+  const screenshotsRefreshSeq = useUIStore((s) => s.screenshotsRefreshSeq);
   const [toast, setToast] = useState<string | null>(null);
   const [toastVisible, setToastVisible] = useState(false);
   const [deletingSet, setDeletingSet] = useState<Set<string>>(new Set());
   const [exportProgress, setExportProgress] = useState<{ current: number; total: number } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const rowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
 
   const showToast = useCallback((text: string) => {
     clearTimeout(toastTimer.current);
@@ -51,6 +55,38 @@ export function ScreenshotsView({ onRefreshRef, onHandleRef, onCountChange }: Pr
   useEffect(() => {
     onCountChange?.(screenshots.length);
   }, [screenshots.length, onCountChange]);
+
+  // Refetch when a new screenshot lands while this tab is already mounted
+  // (the activeTab-change refresh in RightPanel doesn't fire in that case).
+  useEffect(() => {
+    if (screenshotsRefreshSeq === 0) return;
+    refresh();
+  }, [screenshotsRefreshSeq, refresh]);
+
+  // Scroll + clear the highlight signal once the new entry shows up in
+  // the list. The fetch is async, so the entry may not exist at the
+  // moment highlightScreenshot(id) is called — re-check whenever the
+  // screenshots array updates. Mirrors the /dump → Downloads pattern in
+  // DownloadsView.
+  useEffect(() => {
+    if (!highlightScreenshotId) return;
+    const present = screenshots.some((s) => s.id === highlightScreenshotId);
+    if (!present) return;
+    const node = rowRefs.current.get(highlightScreenshotId);
+    if (node) {
+      node.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+    const t = setTimeout(() => clearHighlightScreenshot(), 1500);
+    return () => clearTimeout(t);
+  }, [highlightScreenshotId, screenshots, clearHighlightScreenshot]);
+
+  const registerRowRef = useCallback(
+    (id: string) => (node: HTMLDivElement | null) => {
+      if (node) rowRefs.current.set(id, node);
+      else rowRefs.current.delete(id);
+    },
+    [],
+  );
 
   useEffect(() => {
     return () => {
@@ -135,20 +171,26 @@ export function ScreenshotsView({ onRefreshRef, onHandleRef, onCountChange }: Pr
           <div className={classes.empty}>
             <IconCamera size={32} color="var(--bonobo-color-dimmed)" />
             <Text size="sm" c="dimmed">No screenshots</Text>
-            <Text size="xs" c="dimmed">Use /screenshot to capture the chat</Text>
+            <Text size="xs" c="dimmed">Use /capture to take a screenshot</Text>
           </div>
         ) : (
           screenshots.map((entry) => (
-            <ScreenshotItemRow
+            <div
               key={entry.id}
-              entry={entry}
-              thumbUrl={thumbUrls[entry.id] ?? ""}
-              onCopyPath={handleCopyPath}
-              onDelete={handleAnimatedDelete}
-              onOpen={handleOpen}
-              deleting={deletingSet.has(entry.id)}
-              onAnimationEnd={() => handleDeleteAnimationDone(entry.id)}
-            />
+              ref={registerRowRef(entry.id)}
+              className={classes.rowWrap}
+              data-highlighted={highlightScreenshotId === entry.id ? "" : undefined}
+            >
+              <ScreenshotItemRow
+                entry={entry}
+                thumbUrl={thumbUrls[entry.id] ?? ""}
+                onCopyPath={handleCopyPath}
+                onDelete={handleAnimatedDelete}
+                onOpen={handleOpen}
+                deleting={deletingSet.has(entry.id)}
+                onAnimationEnd={() => handleDeleteAnimationDone(entry.id)}
+              />
+            </div>
           ))
         )}
       </Scrollbar>

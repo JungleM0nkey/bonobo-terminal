@@ -28,6 +28,36 @@
   to { opacity: 1; transform: translateY(0); }
 }
 
+/* ── New-entry highlight (driven by uiStore.highlightScreenshotId) ── */
+
+.rowWrap {
+  position: relative;
+  border-radius: 6px;
+  transition: background var(--duration-base, 80ms) var(--ease-default, ease);
+}
+
+/* One-shot pulse when a newly-captured screenshot lands — mirrors the
+   /dump → DownloadRow highlight pattern. Duration must match the
+   1500ms clearHighlightScreenshot timer in ScreenshotsView.tsx. */
+.rowWrap[data-highlighted] {
+  animation: screenshotHighlightPulse 1500ms ease-out;
+}
+
+@keyframes screenshotHighlightPulse {
+  0% {
+    background: var(--bonobo-color-primary, #4dabf7);
+    box-shadow: 0 0 0 2px var(--bonobo-color-primary, #4dabf7);
+  }
+  30% {
+    background: color-mix(in srgb, var(--bonobo-color-primary, #4dabf7) 28%, transparent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--bonobo-color-primary, #4dabf7) 50%, transparent);
+  }
+  100% {
+    background: transparent;
+    box-shadow: 0 0 0 2px transparent;
+  }
+}
+
 @keyframes rowDeleteOut {
   0% {
     opacity: 1;

@@ -129,6 +129,18 @@ export interface UIStore {
    */
   highlightDownloadId: string | null;
   /**
+   * Transient signal: when set, the Screenshots tab should scroll the
+   * matching entry into view and play a one-shot highlight pulse.
+   * Cleared via clearHighlightScreenshot after the animation duration.
+   * Mirrors `highlightDownloadId` for the /dump → Downloads flow.
+   */
+  highlightScreenshotId: string | null;
+  /** Counter bumped whenever a new screenshot is taken — consumed by
+   *  useScreenshots to trigger an immediate refresh even when the user
+   *  is already on the Screenshots tab (the tab's activeTab-change
+   *  refresh wouldn't fire in that case). */
+  screenshotsRefreshSeq: number;
+  /**
    * Transient signal: when non-null, ModelsPage should switch to the Remote
    * tab and RemoteTab should pre-filter to this provider + scroll its section
    * into view. Consumed by clearModelsRemoteFocus once applied. Set by
@@ -208,6 +220,9 @@ export interface UIStore {
   setSkillNewCount: (n: number) => void;
   highlightDownload: (id: string) => void;
   clearHighlightDownload: () => void;
+  highlightScreenshot: (id: string) => void;
+  clearHighlightScreenshot: () => void;
+  signalScreenshotsRefresh: () => void;
   /** Close the Settings drawer, switch the right panel to Models > Remote,
    *  and stash the provider id so RemoteTab can scroll/focus it. */
   openModelsRemoteForProvider: (providerId: string) => void;
@@ -268,6 +283,8 @@ export const useUIStore = create<UIStore>()(
     scrollToBottomSeq: 0,
     skillNewCount: 0,
     highlightDownloadId: null,
+    highlightScreenshotId: null,
+    screenshotsRefreshSeq: 0,
     modelsRemoteFocusProvider: null,
 
     setPresetSynced: (synced) => set({ presetSynced: synced }),
@@ -372,6 +389,9 @@ export const useUIStore = create<UIStore>()(
     setSkillNewCount: (n) => set({ skillNewCount: n }),
     highlightDownload: (id) => set({ highlightDownloadId: id }),
     clearHighlightDownload: () => set({ highlightDownloadId: null }),
+    highlightScreenshot: (id) => set({ highlightScreenshotId: id }),
+    clearHighlightScreenshot: () => set({ highlightScreenshotId: null }),
+    signalScreenshotsRefresh: () => set((s) => ({ screenshotsRefreshSeq: s.screenshotsRefreshSeq + 1 })),
     openModelsRemoteForProvider: (providerId) =>
       set({
         settingsOpen: false,

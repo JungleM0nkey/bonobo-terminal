@@ -114,9 +114,12 @@ export function CaptureOverlay() {
           failed: `${target.label} saved (clipboard copy failed)`,
         };
         showToast(toastByStatus[result.clipboard]);
+        const ui = useUIStore.getState();
         if (useSettingsStore.getState().isTabVisible("screenshots")) {
           setActiveRightTab("screenshots");
         }
+        ui.signalScreenshotsRefresh();
+        ui.highlightScreenshot(result.entry.id);
         // Close after the flash animation completes (350ms).
         window.setTimeout(() => closeOverlay(), 380);
       } catch {
