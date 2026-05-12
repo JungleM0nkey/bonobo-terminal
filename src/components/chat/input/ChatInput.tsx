@@ -187,7 +187,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       const hasSpace = selected.includes(" ");
       setValue(selected + (hasSpace ? "" : " "));
       // If it's a complete command with no args needed, or has args already, auto-send
-      const noArgCommands = ["/models", "/clear", "/help", "/screenshot", "/resources", "/dump", "/record", "/stop-record"];
+      const noArgCommands = ["/models", "/clear", "/help", "/capture", "/resources", "/dump"];
       if (noArgCommands.includes(selected) || hasSpace) {
         // Defer to next tick so state updates first
         setTimeout(() => {

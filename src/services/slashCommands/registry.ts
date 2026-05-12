@@ -9,7 +9,6 @@ import { handleHelpCommand } from "./systemCommands";
 import { handleDownloadCommand } from "./downloadCommands";
 import { handleApiAddCommand, handleMcpAddCommand } from "./toolCommands";
 import { handleSaveKnowledgeCommand } from "./knowledgeCommands";
-import { handleRecordCommand, handleStopRecordCommand } from "./recordCommands";
 
 // ---------------------------------------------------------------------------
 // Command definitions
@@ -43,9 +42,9 @@ export const SLASH_COMMANDS: SlashCommand[] = [
     usage: "/download <url>",
   },
   {
-    name: "/screenshot",
-    description: "Copy chat as image to clipboard",
-    usage: "/screenshot [save]",
+    name: "/capture",
+    description: "Open capture overlay (screenshot or screen recording)",
+    usage: "/capture",
   },
   {
     name: "/resources",
@@ -71,16 +70,6 @@ export const SLASH_COMMANDS: SlashCommand[] = [
     name: "/save-knowledge",
     description: "Save conversation to knowledge base",
     usage: "/save-knowledge [last N]",
-  },
-  {
-    name: "/record",
-    description: "Start recording the browser tab",
-    usage: "/record",
-  },
-  {
-    name: "/stop-record",
-    description: "Stop recording and save video",
-    usage: "/stop-record",
   },
 ];
 
@@ -126,19 +115,15 @@ export async function executeSlashCommand(
       return handleHelpCommand(SLASH_COMMANDS);
     case "/download":
       return handleDownloadCommand(args);
-    case "/screenshot":
-      // Handled by ChatPanel (needs DOM access) — this is a fallback
-      return { systemMessage: "Screenshot captured.", toast: true };
+    case "/capture":
+      // Handled by useChatActions (opens overlay) — this is a fallback.
+      return { systemMessage: "Capture overlay opened.", toast: true };
     case "/api-add":
       return handleApiAddCommand();
     case "/mcp-add":
       return handleMcpAddCommand();
     case "/save-knowledge":
       return handleSaveKnowledgeCommand(args, conversationId);
-    case "/record":
-      return handleRecordCommand();
-    case "/stop-record":
-      return handleStopRecordCommand();
     default:
       return { systemMessage: `Unknown command: \`${command}\`\n\nType \`/help\` for available commands.` };
   }

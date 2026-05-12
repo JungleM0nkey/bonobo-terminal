@@ -37,6 +37,14 @@ const ModelDetailWindow = lazy(() =>
   })),
 );
 
+const CaptureOverlay = lazy(() =>
+  import("../../capture/CaptureOverlay").then((m) => ({ default: m.CaptureOverlay })),
+);
+
+const RecordingHud = lazy(() =>
+  import("../../capture/RecordingHud").then((m) => ({ default: m.RecordingHud })),
+);
+
 // Hosts every floating-window surface plus the dim overlay that sits behind
 // them. Click on the overlay closes every open, non-minimized window.
 // Visibility of the overlay itself is controlled in CSS via :has() — it only
@@ -49,6 +57,8 @@ export function FloatingWindowsHost() {
   const projectEditorOpen = useUIStore((s) => s.projectEditorTarget !== null);
   const liveWritePreemptOpen = useUIStore((s) => s.liveWritePreemptRequest !== null);
   const modelDetailOpen = useModelsStore((s) => s.detailRepoId !== null);
+  const captureOverlayOpen = useUIStore((s) => s.captureOverlayOpen);
+  const recording = useUIStore((s) => s.recording);
 
   // Read live store state inside the handler so guards aren't snapshot at
   // render time — a window opened/closed between renders would otherwise be
@@ -102,6 +112,16 @@ export function FloatingWindowsHost() {
       {modelDetailOpen && (
         <Suspense fallback={null}>
           <ModelDetailWindow />
+        </Suspense>
+      )}
+      {captureOverlayOpen && (
+        <Suspense fallback={null}>
+          <CaptureOverlay />
+        </Suspense>
+      )}
+      {recording && (
+        <Suspense fallback={null}>
+          <RecordingHud />
         </Suspense>
       )}
     </>

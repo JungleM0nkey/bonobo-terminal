@@ -12,7 +12,7 @@ import {
 } from "@tabler/icons-react";
 import { useUIStore } from "../../../stores/uiStore.js";
 import { useVpnGateway } from "../../../hooks/system/useVpnGateway";
-import { startRecording, stopRecording } from "../../../services/recordingService";
+import { stopRecording } from "../../../services/recordingService";
 import animClasses from "../../../styles/animations.module.css";
 import utilClasses from "../../../styles/utilities.module.css";
 import classes from "./StatusBar.module.css";
@@ -44,21 +44,22 @@ export function StatusBarActions() {
     return () => clearInterval(interval);
   }, [recording]);
 
+  // Stop is wired directly (one click should stop, not open the overlay).
+  // Start always goes through the /capture overlay so the user picks a
+  // target (Left / Right / Full) and the recording state is initialised
+  // consistently with the slash-command flow.
   const handleToggleRecording = useCallback(async () => {
     if (recording) {
       try {
         await stopRecording();
       } catch {
-        useUIStore.getState().setRecording(false);
+        const ui = useUIStore.getState();
+        ui.setRecording(false);
+        ui.setRecordingStartTime(null);
       }
       return;
     }
-    try {
-      await startRecording();
-      useUIStore.getState().setRecording(true);
-    } catch {
-      useUIStore.getState().setRecording(false);
-    }
+    useUIStore.getState().openCaptureOverlay();
   }, [recording]);
 
   const openVpnSettings = useCallback(() => {

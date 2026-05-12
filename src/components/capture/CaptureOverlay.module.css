@@ -1,0 +1,178 @@
+/* The /capture overlay docks to the bottom-center of the viewport. The
+   backdrop is mostly transparent and unblurred so users can clearly see
+   the panels they're about to capture (especially the hover-preview
+   outline on Left/Right). Backdrop is interactive on the card-padding
+   margin only — clicking it dismisses; the card itself stops bubbling. */
+.root {
+  position: fixed;
+  inset: 0;
+  z-index: 700;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 56px;
+  background: rgba(0, 0, 0, 0.15);
+  pointer-events: none;
+}
+
+.card {
+  background: var(--bonobo-color-body, #1a1b1e);
+  border: 1px solid var(--bonobo-color-default-border, rgba(255, 255, 255, 0.08));
+  border-radius: 12px;
+  padding: 14px 16px;
+  min-width: 360px;
+  max-width: 520px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  pointer-events: auto;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.title {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--bonobo-color-text);
+  margin: 0;
+  line-height: 1.2;
+}
+
+.subtitle {
+  font-size: 0.72rem;
+  color: var(--bonobo-color-dimmed);
+  margin: 2px 0 0 0;
+  line-height: 1.2;
+}
+
+.close {
+  background: transparent;
+  border: none;
+  color: var(--bonobo-color-dimmed);
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 6px;
+  line-height: 0;
+}
+.close:hover {
+  background: var(--bonobo-surface-active);
+  color: var(--bonobo-color-text);
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.tilesThree {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 8px;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 12px 10px;
+  background: var(--bonobo-surface-elevated, rgba(255, 255, 255, 0.03));
+  border: 1px solid var(--bonobo-color-default-border, rgba(255, 255, 255, 0.06));
+  border-radius: 8px;
+  color: var(--bonobo-color-text);
+  cursor: pointer;
+  transition:
+    background var(--duration-base, 80ms) var(--ease-default, ease),
+    border-color var(--duration-base, 80ms) var(--ease-default, ease),
+    transform var(--duration-base, 80ms) var(--ease-default, ease);
+  font: inherit;
+}
+.tile:hover {
+  background: var(--bonobo-surface-active, rgba(255, 255, 255, 0.06));
+  border-color: var(--bonobo-color-primary, #4dabf7);
+  transform: translateY(-1px);
+}
+.tile:active {
+  transform: translateY(0);
+}
+.tile:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.tileIcon {
+  color: var(--bonobo-color-primary, #4dabf7);
+  line-height: 0;
+}
+.tileLabel {
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+.tileHint {
+  font-size: 0.68rem;
+  color: var(--bonobo-color-dimmed);
+}
+
+.back {
+  background: transparent;
+  border: none;
+  color: var(--bonobo-color-dimmed);
+  cursor: pointer;
+  font-size: 0.75rem;
+  padding: 2px 6px;
+  margin-right: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.back:hover {
+  color: var(--bonobo-color-text);
+}
+
+.busy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 18px;
+  color: var(--bonobo-color-dimmed);
+  font-size: 0.9rem;
+}
+
+/* Hover-preview: a "spotlight" effect that highlights the panel under the
+   cursor — a glowing outline at the panel's rect, plus an outward
+   box-shadow so the rest of the viewport gets a soft dim. Driven by
+   inline style (top/left/width/height) set from the JS bounding-rect read. */
+.previewOutline {
+  position: fixed;
+  z-index: 699;
+  pointer-events: none;
+  border: 2px solid var(--bonobo-color-primary, #4dabf7);
+  border-radius: 6px;
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.35);
+}
+
+/* Flash that briefly covers the captured region right before the
+   overlay closes — gives the user a clear "snap" confirmation. */
+.flash {
+  position: fixed;
+  z-index: 701;
+  pointer-events: none;
+  background: white;
+  opacity: 0;
+  animation: cameraFlash 350ms ease-out forwards;
+}
+
+@keyframes cameraFlash {
+  0%   { opacity: 0; }
+  8%   { opacity: 0.7; }
+  100% { opacity: 0; }
+}

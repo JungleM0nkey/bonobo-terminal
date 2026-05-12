@@ -6,7 +6,6 @@ import { useDownloadStore } from "../../stores/downloadStore.js";
 import { useChat } from "./useChat";
 import { parseSlashCommand, executeSlashCommand } from "../../services/slashCommands";
 import { captureScreenshot } from "../../services/screenshotService";
-import { startRecording, stopRecording, isRecording } from "../../services/recordingService";
 import { storageService } from "../../services/storageService";
 import { apiFetch } from "../../services/api";
 import type { ChatMessage, WidgetData } from "../../types/chat";
@@ -29,15 +28,16 @@ export function useChatActions({
 }: UseChatActionsOptions) {
   const { sendMessage } = useChat();
 
-  // --- Tab context menu: screenshot ---
+  // --- Tab context menu: screenshot the chat panel for a specific conversation ---
+  // (Distinct from the /capture overlay flow, which targets the visible app
+  // surface — this one switches to a conversation first, then captures its
+  // chat messages area.)
   const handleTabScreenshot = useCallback(
     async (convId: string) => {
       const convState = useConversationStore.getState();
       const needsSwitch = convState.activeConversationId !== convId;
-      // Switch to the target tab first so it renders
       if (needsSwitch) {
         convState.setActiveConversation(convId);
-        // Wait two frames for React to render the new conversation
         await new Promise((r) =>
           requestAnimationFrame(() => requestAnimationFrame(r)),
         );
@@ -48,21 +48,19 @@ export function useChatActions({
         return;
       }
       try {
-        await captureScreenshot(chatContentRef.current, conv.title);
+        const result = await captureScreenshot(chatContentRef.current, conv.title);
         setFlashKey((k) => k + 1);
-        showToast("Screenshot saved and copied to clipboard");
-        // Auto-open screenshots tab so user sees the new capture (skip if hidden)
+        const toastByStatus: Record<typeof result.clipboard, string> = {
+          copied: "Screenshot saved and copied to clipboard",
+          skipped: "Screenshot saved",
+          failed: "Screenshot saved (clipboard copy failed)",
+        };
+        showToast(toastByStatus[result.clipboard]);
         if (useSettingsStore.getState().isTabVisible("screenshots")) {
           useUIStore.getState().setActiveRightTab("screenshots");
         }
-      } catch (err) {
-        // Clipboard may fail on Firefox after tab switch (user activation expired),
-        // but the server-side save in captureScreenshot may have still worked.
-        const msg =
-          err instanceof Error && err.message.includes("clipboard")
-            ? "Screenshot saved (clipboard copy failed)"
-            : "Failed to capture screenshot";
-        showToast(msg);
+      } catch {
+        showToast("Failed to capture screenshot");
       }
     },
     [showToast, chatContentRef, setFlashKey],
@@ -127,57 +125,17 @@ export function useChatActions({
       // --- Slash command interception ---
       const parsed = parseSlashCommand(message);
       if (parsed) {
-        // /screenshot needs DOM access — handle before executeSlashCommand
-        // to avoid an unnecessary async gap (Clipboard API needs user activation)
-        if (parsed.command === "/screenshot") {
-          const convId = convState.activeConversationId;
-          if (!convId) {
-            showToast("No messages to capture");
-            return;
-          }
-          await handleTabScreenshot(convId);
+        // /capture opens the screenshot/record overlay. The overlay itself
+        // runs the capture/recording so the clipboard write happens inside
+        // a fresh user-activation (tile click) — keeping the gesture chain
+        // intact even though we route through an intermediate UI.
+        if (parsed.command === "/capture") {
+          useUIStore.getState().openCaptureOverlay();
           return;
         }
 
         if (parsed.command === "/resources") {
           useUIStore.getState().toggleResources();
-          return;
-        }
-
-        if (parsed.command === "/record") {
-          if (isRecording()) {
-            showToast("Already recording — use /stop-record to stop");
-            return;
-          }
-          try {
-            await startRecording();
-            useUIStore.getState().setRecording(true);
-            showToast("Recording started");
-          } catch (err) {
-            useUIStore.getState().setRecording(false);
-            if (err instanceof DOMException && err.name === "NotAllowedError") {
-              showToast("Screen recording permission was denied.");
-            } else {
-              const msg = err instanceof Error ? err.message : "Failed to start";
-              showToast(`Recording failed: ${msg}`);
-            }
-          }
-          return;
-        }
-
-        if (parsed.command === "/stop-record") {
-          if (!isRecording()) {
-            showToast("Not recording — use /record to start");
-            return;
-          }
-          try {
-            const filename = await stopRecording();
-            showToast(`Recording saved: ${filename}`);
-          } catch (err) {
-            useUIStore.getState().setRecording(false);
-            const msg = err instanceof Error ? err.message : "Failed to stop";
-            showToast(`Stop failed: ${msg}`);
-          }
           return;
         }
 
@@ -267,7 +225,6 @@ export function useChatActions({
     [
       sendMessage,
       addSystemMessage,
-      handleTabScreenshot,
       handleTabDump,
       showToast,
     ],

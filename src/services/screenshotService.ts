@@ -1,6 +1,18 @@
 /**
- * Screenshot service — captures the chat messages area as a PNG image.
- * Always saves server-side and copies to clipboard.
+ * Screenshot service — captures any DOM element as a PNG, saves it
+ * server-side, and (best-effort) copies it to the user's clipboard.
+ *
+ * Tuned for speed: passes `pixelRatio: 1` (skips Retina upscaling) and
+ * `skipFonts: true` (skips the @font-face inlining step in html-to-image,
+ * which is the single biggest pre-render cost). The captured image uses
+ * system fallback fonts inside the PNG — visually acceptable for chat
+ * captures and PR attachments.
+ *
+ * Clipboard behaviour is reported via the returned `clipboard` field
+ * rather than via throws — insecure-context dev URLs and stricter browser
+ * permission models can degrade the clipboard step independently of the
+ * server save. The function only throws when the screenshot itself
+ * failed (toBlob threw or the server POST returned non-2xx).
  */
 import { toBlob } from "html-to-image";
 import { apiFetch, fetchJsonValidated } from "./api";
@@ -8,6 +20,13 @@ import { ScreenshotListSchema, DeleteAllScreenshotsSchema } from "@bonobo/shared
 import type { ScreenshotEntry } from "@bonobo/ui";
 
 export type { ScreenshotEntry } from "@bonobo/ui";
+
+export type ClipboardStatus = "copied" | "skipped" | "failed";
+
+export interface CaptureResult {
+  entry: ScreenshotEntry;
+  clipboard: ClipboardStatus;
+}
 
 function getScreenshotOptions() {
   const computedStyle = getComputedStyle(document.documentElement);
@@ -19,15 +38,32 @@ function getScreenshotOptions() {
     return true;
   };
 
-  return { backgroundColor, filter };
+  return {
+    backgroundColor,
+    filter,
+    // Speed tuning — see file header.
+    pixelRatio: 1,
+    skipFonts: true,
+  };
 }
 
-/** Capture the element as PNG, save to server, and copy to clipboard. */
+/** Capture the element as PNG, save to server, and (best-effort) copy
+ *  to clipboard. The screenshot itself failing throws; clipboard issues
+ *  surface via the returned `clipboard` field. */
 export async function captureScreenshot(
   element: HTMLElement,
   convTitle?: string,
-): Promise<ScreenshotEntry> {
+): Promise<CaptureResult> {
   const opts = getScreenshotOptions();
+
+  // Async Clipboard API only exists on secure contexts (HTTPS / localhost).
+  // On http://<lan-ip> dev URLs `navigator.clipboard` is undefined.
+  const clipboardAvailable =
+    typeof window !== "undefined" &&
+    window.isSecureContext &&
+    typeof navigator !== "undefined" &&
+    typeof navigator.clipboard?.write === "function" &&
+    typeof ClipboardItem !== "undefined";
 
   // Pass the toBlob promise directly to ClipboardItem to preserve the user
   // gesture activation — if we await toBlob first, Chromium will reject the
@@ -37,12 +73,12 @@ export async function captureScreenshot(
     return blob;
   });
 
-  // Start clipboard write immediately to preserve user activation
-  const clipboardPromise = navigator.clipboard.write([
-    new ClipboardItem({ "image/png": blobPromise }),
-  ]);
+  // Start clipboard write immediately (when available) to preserve user activation.
+  const clipboardPromise = clipboardAvailable
+    ? navigator.clipboard.write([new ClipboardItem({ "image/png": blobPromise })])
+    : null;
 
-  // Also await the blob to upload to server
+  // Always await the blob and upload to server — the durable side effect.
   const blob = await blobPromise;
 
   const formData = new FormData();
@@ -59,10 +95,21 @@ export async function captureScreenshot(
     throw new Error("Failed to save screenshot");
   }
 
-  // Wait for clipboard write to finish
-  await clipboardPromise;
+  const entry = (await res.json()) as ScreenshotEntry;
 
-  return (await res.json()) as ScreenshotEntry;
+  // Resolve clipboard status. Never throws — callers decide UX wording
+  // from the returned status.
+  let clipboardStatus: ClipboardStatus = "skipped";
+  if (clipboardPromise) {
+    try {
+      await clipboardPromise;
+      clipboardStatus = "copied";
+    } catch {
+      clipboardStatus = "failed";
+    }
+  }
+
+  return { entry, clipboard: clipboardStatus };
 }
 
 /** List all saved screenshots. */

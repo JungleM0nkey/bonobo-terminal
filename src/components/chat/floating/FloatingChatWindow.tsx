@@ -191,17 +191,18 @@ export function FloatingChatWindow({
       return;
     }
     try {
-      await captureScreenshot(chatRef.current);
-      showToast("Screenshot saved and copied to clipboard");
+      const result = await captureScreenshot(chatRef.current);
+      const toastByStatus: Record<typeof result.clipboard, string> = {
+        copied: "Screenshot saved and copied to clipboard",
+        skipped: "Screenshot saved",
+        failed: "Screenshot saved (clipboard copy failed)",
+      };
+      showToast(toastByStatus[result.clipboard]);
       if (useSettingsStore.getState().isTabVisible("screenshots")) {
         useUIStore.getState().setActiveRightTab("screenshots");
       }
-    } catch (err) {
-      const msg =
-        err instanceof Error && err.message.includes("clipboard")
-          ? "Screenshot saved (clipboard copy failed)"
-          : "Failed to capture screenshot";
-      showToast(msg);
+    } catch {
+      showToast("Failed to capture screenshot");
     }
   }, [conv, showToast]);
 

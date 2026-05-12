@@ -2,12 +2,20 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { ScreenshotEntry } from "@bonobo/ui";
 
-export type SettingsTab = "local" | "remote" | "toolbox" | "agents" | "kb" | "general";
+export type SettingsTab =
+  | "local"
+  | "remote"
+  | "toolbox"
+  | "network"
+  | "agents"
+  | "kb"
+  | "general";
 
 const SETTINGS_TAB_VALUES: readonly SettingsTab[] = [
   "local",
   "remote",
   "toolbox",
+  "network",
   "agents",
   "kb",
   "general",
@@ -39,6 +47,9 @@ export interface UIStore {
   resourcesOpen: boolean;
   recording: boolean;
   recordingStartTime: number | null;
+  /** True when the /capture overlay is open. The overlay is the single
+   *  entry point for both screenshot and screen-recording flows. */
+  captureOverlayOpen: boolean;
   activeRightTab: string;
   /** Current llama-server status (from SSE stream). */
   llamaStatus: "stopped" | "starting" | "running" | "stopping" | "error";
@@ -117,6 +128,14 @@ export interface UIStore {
    * clearHighlightDownload after the animation duration.
    */
   highlightDownloadId: string | null;
+  /**
+   * Transient signal: when non-null, ModelsPage should switch to the Remote
+   * tab and RemoteTab should pre-filter to this provider + scroll its section
+   * into view. Consumed by clearModelsRemoteFocus once applied. Set by
+   * openModelsRemoteForProvider (e.g. from the Settings drawer "Configure"
+   * affordance on a no-key provider).
+   */
+  modelsRemoteFocusProvider: string | null;
 
   // Actions
   setPresetSynced: (synced: boolean) => void;
@@ -151,6 +170,8 @@ export interface UIStore {
   setSyntheticQuota: (quota: { limit: number; requests: number; renewsAt: string } | null) => void;
   setRecording: (active: boolean) => void;
   setRecordingStartTime: (time: number | null) => void;
+  openCaptureOverlay: () => void;
+  closeCaptureOverlay: () => void;
   showToast: (message: string) => void;
   clearToast: () => void;
   openDiagramPanel: (svg: string) => void;
@@ -187,6 +208,10 @@ export interface UIStore {
   setSkillNewCount: (n: number) => void;
   highlightDownload: (id: string) => void;
   clearHighlightDownload: () => void;
+  /** Close the Settings drawer, switch the right panel to Models > Remote,
+   *  and stash the provider id so RemoteTab can scroll/focus it. */
+  openModelsRemoteForProvider: (providerId: string) => void;
+  clearModelsRemoteFocus: () => void;
 }
 
 export const useUIStore = create<UIStore>()(
@@ -209,6 +234,7 @@ export const useUIStore = create<UIStore>()(
     resourcesOpen: false,
     recording: false,
     recordingStartTime: null,
+    captureOverlayOpen: false,
     activeRightTab: "terminal",
     llamaStatus: "stopped",
     llamaError: null,
@@ -242,6 +268,7 @@ export const useUIStore = create<UIStore>()(
     scrollToBottomSeq: 0,
     skillNewCount: 0,
     highlightDownloadId: null,
+    modelsRemoteFocusProvider: null,
 
     setPresetSynced: (synced) => set({ presetSynced: synced }),
     toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
@@ -291,6 +318,8 @@ export const useUIStore = create<UIStore>()(
     setSyntheticQuota: (quota) => set({ syntheticQuota: quota }),
     setRecording: (active) => set({ recording: active }),
     setRecordingStartTime: (time) => set({ recordingStartTime: time }),
+    openCaptureOverlay: () => set({ captureOverlayOpen: true }),
+    closeCaptureOverlay: () => set({ captureOverlayOpen: false }),
     showToast: (message) => set({ toastMessage: message }),
     clearToast: () => set({ toastMessage: null }),
     openDiagramPanel: (svg) => set({ diagramPanelSvg: svg, activeRightTab: "diagram" }),
@@ -343,6 +372,13 @@ export const useUIStore = create<UIStore>()(
     setSkillNewCount: (n) => set({ skillNewCount: n }),
     highlightDownload: (id) => set({ highlightDownloadId: id }),
     clearHighlightDownload: () => set({ highlightDownloadId: null }),
+    openModelsRemoteForProvider: (providerId) =>
+      set({
+        settingsOpen: false,
+        activeRightTab: "models",
+        modelsRemoteFocusProvider: providerId,
+      }),
+    clearModelsRemoteFocus: () => set({ modelsRemoteFocusProvider: null }),
   }),
     {
       name: "bonobo.ui.v1",

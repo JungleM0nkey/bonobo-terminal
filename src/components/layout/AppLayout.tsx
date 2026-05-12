@@ -28,11 +28,15 @@ export function AppLayout() {
         <AuthRequiredBanner />
         <PanelGroup direction="horizontal" autoSaveId="main-layout">
           <Panel defaultSize={50} minSize={30}>
-            <ChatPanel />
+            <div data-panel-id="left" style={{ height: "100%" }}>
+              <ChatPanel />
+            </div>
           </Panel>
           <PanelResizeHandle className={classes.resizeHandle} />
           <Panel defaultSize={50} minSize={20}>
-            <RightPanel />
+            <div data-panel-id="right" style={{ height: "100%" }}>
+              <RightPanel />
+            </div>
           </Panel>
         </PanelGroup>
       </AppShell.Main>
