@@ -1,23 +1,7 @@
 /**
- * Conversation body cache (Phase D2 of memory-leak cleanup).
- *
- * The conversationStore now holds only metadata (id, title, messageCount, …).
- * Full message arrays live here, loaded on demand from Dexie. Mirrors the
- * `useMemoryBody` pattern: module-scoped Map cache + inflight de-dup +
- * stale-response guard.
- *
- * Three classes of conversation must always have their body in this cache:
- *   1. The active conversation
- *   2. Every conversation pinned in a floating window
- *   3. Every conversation with an in-flight stream
- *
- * On top of that, an LRU of 3 recently-viewed bodies stays loaded for snappy
- * tab switching. Eviction respects the pin predicate — pinned bodies are
- * never dropped even when LRU overflows.
- *
- * Body cache notifications: components reading non-active bodies (floating
- * windows, future export tool) subscribe via `subscribeBody(convId, fn)` so
- * streaming writes propagate without going through Zustand.
+ * Lazy-loaded conversation message bodies. Pin predicate keeps active /
+ * floating / streaming bodies resident; LRU(3) evicts the rest.
+ * See docs/roadmaps/2026-05-12-memory-leak-cleanup.md (Phase D2).
  */
 
 import type { ChatMessage } from "../types/chat.js";
@@ -30,7 +14,10 @@ const inflight = new Map<string, Promise<ChatMessage[]>>();
 /** Recency list — head is most recently used. Used for LRU eviction. */
 const lru: string[] = [];
 
-type BodyListener = (msgs: ChatMessage[]) => void;
+/** Zero-arity by design — subscribers pull the latest body via `getBody`
+ *  in their getSnapshot. Keeps the listener signature compatible with
+ *  `useSyncExternalStore`'s notify callback. */
+type BodyListener = () => void;
 const listeners = new Map<string, Set<BodyListener>>();
 
 /** Pin predicate. Must be wired from the caller side (via setPinChecker) to
@@ -49,9 +36,7 @@ function bump(convId: string): void {
 function notify(convId: string): void {
   const set = listeners.get(convId);
   if (!set) return;
-  const body = bodies.get(convId);
-  if (!body) return;
-  for (const fn of set) fn(body);
+  for (const fn of set) fn();
 }
 
 /** Synchronous read. Returns undefined if not cached. */
@@ -112,6 +97,7 @@ export function mutateBody(convId: string, fn: (msgs: ChatMessage[]) => ChatMess
 export function dropBody(convId: string): void {
   bodies.delete(convId);
   inflight.delete(convId);
+  listeners.delete(convId);
   const idx = lru.indexOf(convId);
   if (idx >= 0) lru.splice(idx, 1);
 }

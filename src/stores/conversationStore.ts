@@ -7,7 +7,6 @@ import {
   loadBody,
   seedBody,
   mutateBody as mutateBodyCache,
-  dropBody,
   dropAllBodies,
   enforceLru,
   setPinChecker,
@@ -69,6 +68,12 @@ export interface ConversationStore {
   updateLastMessageTiming: (
     conversationId: string,
     timing: { generationMs: number; stepCount: number }
+  ) => void;
+  /** Stash the `max_rounds_hit` SSE payload on the last assistant message so
+   *  `<ChatMessage>` can render the Continue-CTA banner. */
+  updateLastMessageMaxRoundsHit: (
+    conversationId: string,
+    data: ChatMessage["maxRoundsHit"],
   ) => void;
 }
 
@@ -203,11 +208,9 @@ export const useConversationStore = create<ConversationStore>()(
       }),
     removeConversation: (id) =>
       set((state) => {
-        // Fan out the per-conversation in-memory cleanup BEFORE we drop the
-        // entry from the Map, so `abortStream` and friends see the live
-        // conversation while they tear down their state.
+        // `cleanupConversationLocal` is the single fan-out point — it owns
+        // dropping the body cache entry, aborting streams, and the rest.
         cleanupConversationLocal(id);
-        dropBody(id);
         const next = new Map(state.conversations);
         next.delete(id);
         const isActive = state.activeConversationId === id;
@@ -376,6 +379,8 @@ export const useConversationStore = create<ConversationStore>()(
           stepCount: timing.stepCount,
         })),
       ),
+    updateLastMessageMaxRoundsHit: (conversationId, data) =>
+      set((s) => applyLastMsgMutation(s, conversationId, (m) => ({ ...m, maxRoundsHit: data }))),
   }),
 );
 

@@ -1,4 +1,4 @@
-import { useEffect, useCallback } from "react";
+import { useEffect, useCallback, useMemo } from "react";
 import { useConversationStore } from "../../stores/conversationStore.js";
 import { useSettingsStore } from "../../stores/settingsStore.js";
 import { storageService } from "../../services/storageService.js";
@@ -153,15 +153,20 @@ export function useConversations() {
     await storageService.clearAllConversations();
   }, [conversations, clearAll]);
 
-  const sortedConversations = Array.from(conversations.values()).sort((a, b) => {
-    // If both have explicit sortOrder > 0, sort by that (ascending)
-    if (a.sortOrder > 0 && b.sortOrder > 0) return a.sortOrder - b.sortOrder;
-    // If one has sortOrder and the other doesn't, explicit order wins
-    if (a.sortOrder > 0) return -1;
-    if (b.sortOrder > 0) return 1;
-    // Fall back to updatedAt descending for un-migrated conversations
-    return b.updatedAt - a.updatedAt;
-  });
+  // Memoize — without this the array rebuilds on every streaming token
+  // because `addMessage` returns a new `conversations` Map identity,
+  // forcing every consumer (ChatTabBar, ChatSidebar, FloatingChatWindow,
+  // LinkOrStartChatModal) to re-render at token rate.
+  const sortedConversations = useMemo(
+    () =>
+      Array.from(conversations.values()).sort((a, b) => {
+        if (a.sortOrder > 0 && b.sortOrder > 0) return a.sortOrder - b.sortOrder;
+        if (a.sortOrder > 0) return -1;
+        if (b.sortOrder > 0) return 1;
+        return b.updatedAt - a.updatedAt;
+      }),
+    [conversations],
+  );
 
   const reorderConversations = useCallback(
     (orderedIds: string[]) => {

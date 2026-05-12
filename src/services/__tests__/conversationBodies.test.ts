@@ -53,14 +53,12 @@ describe("conversationBodies", () => {
   it("subscribeBody fires on mutation", () => {
     seedBody("a", [msg("m1", "initial")]);
     let calls = 0;
-    let lastLength = 0;
-    const unsub = subscribeBody("a", (msgs) => {
+    const unsub = subscribeBody("a", () => {
       calls++;
-      lastLength = msgs.length;
     });
     mutateBody("a", (msgs) => [...msgs, msg("m2", "added")]);
     expect(calls).toBe(1);
-    expect(lastLength).toBe(2);
+    expect(getBody("a")?.length).toBe(2);
     unsub();
     mutateBody("a", (msgs) => msgs.slice(0, 1));
     expect(calls).toBe(1); // unsubscribed

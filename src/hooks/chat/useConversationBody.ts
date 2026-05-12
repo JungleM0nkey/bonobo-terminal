@@ -1,14 +1,5 @@
-/**
- * useConversationBody — subscribe to a conversation's message body when
- * `convId` is not the active conversation. The active conversation's
- * messages are served by `useConversationStore(s => s.activeMessages)` for
- * selector granularity; this hook exists for floating windows and the
- * non-active full-message consumers landed in D2b.
- *
- * Returns `{ messages, loading }`. Mutations to the cached body (e.g., a
- * streaming write) propagate via the `subscribeBody` pub-sub so consumers
- * re-render without going through Zustand.
- */
+/** Body access for non-active conversations (floating windows). The active
+ *  conv reads `activeMessages` from the store directly for selector granularity. */
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { ChatMessage } from "../../types/chat.js";
@@ -31,7 +22,6 @@ export function useConversationBody(convId: string | null | undefined): UseConve
     return getBody(convId) === undefined;
   });
 
-  // Kick a load + subscribe.
   useEffect(() => {
     if (!convId) {
       setLoading(false);
@@ -56,16 +46,9 @@ export function useConversationBody(convId: string | null | undefined): UseConve
     };
   }, [convId]);
 
-  // Subscribe via useSyncExternalStore so streaming writes re-render.
   const messages = useSyncExternalStore(
-    (notify) => {
-      if (!convId) return () => {};
-      return subscribeBody(convId, notify);
-    },
-    () => {
-      if (!convId) return EMPTY;
-      return getBody(convId) ?? EMPTY;
-    },
+    (notify) => (convId ? subscribeBody(convId, notify) : () => {}),
+    () => (convId ? getBody(convId) ?? EMPTY : EMPTY),
     () => EMPTY,
   );
 
