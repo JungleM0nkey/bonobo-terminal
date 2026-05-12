@@ -156,6 +156,9 @@ export class CanvasRenderer {
     this.destroyed = true;
     if (this.rafId) cancelAnimationFrame(this.rafId);
     if (this.blinkInterval) clearInterval(this.blinkInterval);
+    // Release the glyph atlas's two backing canvases — ~50KB per terminal
+    // instance that otherwise lingers until GC.
+    this.atlas.dispose();
   }
 
   private paint(): void {

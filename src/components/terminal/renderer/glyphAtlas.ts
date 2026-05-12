@@ -179,4 +179,17 @@ export class GlyphAtlas {
     // frees the oldest (lowest-index) slot first under normal flow.
     this.nextSlotIndex = Math.min(this.nextSlotIndex, slot.index);
   }
+
+  /** Release the backing canvases. Setting width to 0 frees the underlying
+   *  bitmap allocation immediately rather than waiting for GC — important
+   *  because two canvases at terminal-strip dimensions (≈ cellWidth × 1024
+   *  cells × DPR) hold ~50KB of texture memory per terminal instance. */
+  dispose(): void {
+    this.map.clear();
+    this.nextSlotIndex = 0;
+    this.atlas.width = 0;
+    this.atlas.height = 0;
+    this.workspace.width = 0;
+    this.workspace.height = 0;
+  }
 }

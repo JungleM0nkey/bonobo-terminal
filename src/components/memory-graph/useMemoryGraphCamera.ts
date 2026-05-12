@@ -193,11 +193,14 @@ export function useMemoryGraphCamera(
     const snap = initialSnapshotRef.current;
     if (!snap) return;
     let cancelled = false;
+    // Latest pending retry handle. Cleared on cleanup so a queued callback
+    // can't fire post-unmount and reach into a disposed ForceGraph3D instance.
+    let retryHandle: ReturnType<typeof setTimeout> | null = null;
     const attempt = (tries: number) => {
       if (cancelled) return;
       const fg = graphRef.current as ForceGraphInstance | null;
       if (!fg) {
-        if (tries < 40) setTimeout(() => attempt(tries + 1), 100);
+        if (tries < 40) retryHandle = setTimeout(() => attempt(tries + 1), 100);
         return;
       }
       try {
@@ -211,6 +214,10 @@ export function useMemoryGraphCamera(
     attempt(0);
     return () => {
       cancelled = true;
+      if (retryHandle != null) {
+        clearTimeout(retryHandle);
+        retryHandle = null;
+      }
     };
   }, [graphRef]);
 

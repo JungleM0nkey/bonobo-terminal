@@ -183,20 +183,28 @@ function MemoryGraphInner() {
   // on the next retry (which would duplicate every grid mesh).
   const gridAdded = useRef(false);
   const forcesApplied = useRef(false);
+  // Track the six GridHelpers + the scene they were added to so unmount can
+  // remove them and dispose their geometry/material. GridHelper is a `LineSegments`,
+  // so its `material` is a single `LineBasicMaterial` (not an array).
+  const gridHelpersRef = useRef<GridHelper[]>([]);
+  const gridSceneRef = useRef<{ remove: (o: object) => void } | null>(null);
   useEffect(() => {
     if (gridAdded.current && forcesApplied.current) return;
     if (dimensions.width === 0 || dimensions.height === 0) return;
     let cancelled = false;
+    // Latest pending retry handle. Cleared on cleanup so a queued callback
+    // can't fire post-unmount against a disposed graph.
+    let retryHandle: ReturnType<typeof setTimeout> | null = null;
     const attempt = (tries: number) => {
       if (cancelled || (gridAdded.current && forcesApplied.current)) return;
       const fg = graphRef.current;
       if (!fg) {
-        if (tries < 40) setTimeout(() => attempt(tries + 1), 100);
+        if (tries < 40) retryHandle = setTimeout(() => attempt(tries + 1), 100);
         return;
       }
       runSetup(fg);
       if (!forcesApplied.current && tries < 40) {
-        setTimeout(() => attempt(tries + 1), 100);
+        retryHandle = setTimeout(() => attempt(tries + 1), 100);
       }
     };
     const runSetup = (fg: NonNullable<typeof graphRef.current>) => {
@@ -240,6 +248,8 @@ function MemoryGraphInner() {
           right.rotation.z = Math.PI / 2;
           right.position.x = H;
           addToScene(right);
+          gridHelpersRef.current = [floor, ceil, back, front, left, right];
+          gridSceneRef.current = scene as unknown as { remove: (o: object) => void };
           gridAdded.current = true;
         }
       }
@@ -300,6 +310,21 @@ function MemoryGraphInner() {
     attempt(0);
     return () => {
       cancelled = true;
+      if (retryHandle != null) {
+        clearTimeout(retryHandle);
+        retryHandle = null;
+      }
+      // Dispose the six GridHelpers' GPU resources. GridHelper extends
+      // LineSegments — geometry + (single) material own GPU memory that
+      // doesn't get freed when the scene is detached. `GridHelper.dispose()`
+      // (since three r166) frees both in one call.
+      const scene = gridSceneRef.current;
+      for (const helper of gridHelpersRef.current) {
+        if (scene) scene.remove(helper);
+        (helper as unknown as { dispose: () => void }).dispose();
+      }
+      gridHelpersRef.current = [];
+      gridSceneRef.current = null;
     };
   }, [graphRef, dimensions.width, dimensions.height]);
 
