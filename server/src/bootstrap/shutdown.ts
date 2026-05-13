@@ -6,6 +6,11 @@
 import type { Server } from "bun";
 import type { createLogger } from "../utils/logger.js";
 
+import {
+  getEmitter,
+  shutdown as shutdownDiagnostics,
+} from "../services/diagnostics/index.js";
+
 import { downloadCoordinator } from "../services/downloadCoordinator/index.js";
 import { closeKnowledgeIndex } from "../services/knowledge/knowledgeIndex.js";
 import { shutdownKnowledge } from "../services/knowledge/lifecycle.js";
@@ -44,6 +49,27 @@ export function createShutdownHandler(
       process.exit(1);
     }, 5000);
     deadline.unref();
+
+    // Record the shutdown reason in the diagnostics store before tearing
+    // the subsystem down. Failure is non-fatal — getEmitter may throw if
+    // initDiagnostics never ran (e.g. boot failure shutdown path).
+    try {
+      getEmitter()({
+        kind: "app.shutdown",
+        level: "info",
+        attrs: {
+          reason: "signal",
+          uptimeMs: Math.round(process.uptime() * 1000),
+        },
+      });
+    } catch {
+      /* diagnostics not initialised — ignore */
+    }
+    try {
+      shutdownDiagnostics();
+    } catch (err) {
+      log.warn(`diagnostics shutdown failed: ${(err as Error).message}`);
+    }
 
     try {
       // Stop accepting new connections immediately.

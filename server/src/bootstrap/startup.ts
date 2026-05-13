@@ -8,6 +8,9 @@ import { createLogger } from "../utils/logger.js";
 
 type Log = ReturnType<typeof createLogger>;
 
+import { initDiagnostics, getEmitter } from "../services/diagnostics/index.js";
+import { registerProcessHooks } from "../services/diagnostics/instrumentation/processHooks.js";
+
 import { LIMITS } from "../config/limits.js";
 import { MCP_SERVERS } from "../config/mcpServers.js";
 import { assertNoToolTierDrift } from "../config/toolDefs/driftAssertion.js";
@@ -28,6 +31,41 @@ import { init as initCliToolLayer } from "../services/tools/cliToolLayer.js";
 import { initSshHostTriggers } from "../services/tools/toolRouter.js";
 import { initKnowledge } from "../services/knowledge/lifecycle.js";
 import { reconcilePendingMoves } from "../services/stores/cwdMoveMarker.js";
+
+/**
+ * Initialise the diagnostics subsystem and register the top-level error
+ * hooks. Must run AFTER `installConsoleCapture()` (so console writes have
+ * already been intercepted by the log ring) and BEFORE any other subsystem
+ * init that might emit (`initEarlySubsystems`, `startBackgroundTasks`).
+ *
+ * Failure here is non-fatal — the subsystem reports init errors through
+ * its own logger; downstream `getEmitter()` calls will throw
+ * `"diagnostics not initialised"` if the lazy singleton wasn't set up,
+ * which is the desired fail-loud behaviour.
+ */
+export async function initDiagnosticsSubsystem(log: Log): Promise<void> {
+  try {
+    await initDiagnostics();
+    registerProcessHooks();
+    try {
+      getEmitter()({
+        kind: "app.startup",
+        level: "info",
+        attrs: {
+          bunVersion: Bun.version,
+          repoSha: process.env.BONOBO_REPO_SHA ?? null,
+        },
+      });
+    } catch (err) {
+      log.debug(`diagnostics app.startup emit failed: ${(err as Error).message}`);
+    }
+  } catch (err) {
+    log.warn(
+      `Diagnostics subsystem init failed: ${(err as Error).message}. ` +
+        `Process error hooks will not record events.`,
+    );
+  }
+}
 
 /**
  * Synchronous, fast subsystem init that must complete before HTTP starts.

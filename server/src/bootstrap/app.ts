@@ -32,6 +32,7 @@ import { screenshotRoutes } from "../routes/system/screenshots.js";
 import { benchmarkRoutes } from "../routes/system/benchmarks.js";
 import { vpnGatewayRoutes } from "../routes/system/vpnGateway.js";
 import { bonoboUiRoutes } from "../routes/system/bonoboUi.js";
+import { buildDiagnosticsRoutes } from "../routes/system/diagnostics.js";
 import { projectRoutes } from "../routes/projects/projects.js";
 import { profilesRoutes } from "../routes/projects/profiles.js";
 import { sshRoutes } from "../routes/infra/ssh.js";
@@ -112,6 +113,7 @@ export function buildApp(): Hono {
   app.route("/api", profilesRoutes);
   app.route("/api", toolboxRoutes);
   app.route("/api", skillsRoutes);
+  app.route("/api/diagnostics", buildDiagnosticsRoutes());
 
   // Production: Docker build copies frontend dist → server/public
   app.use("/*", serveStatic({ root: "./public" }));
