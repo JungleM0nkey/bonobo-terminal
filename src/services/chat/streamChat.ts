@@ -45,6 +45,7 @@ export async function streamChat(
   signal?: AbortSignal,
   projectId?: string,
   planMode?: boolean,
+  maxRounds?: number,
 ): Promise<void> {
   const token = getAuthToken();
   const response = await fetch("/api/chat", {
@@ -60,6 +61,7 @@ export async function streamChat(
       history: serializeHistory(history),
       ...(projectId ? { projectId } : {}),
       ...(planMode ? { planMode: true } : {}),
+      ...(typeof maxRounds === "number" ? { maxRounds } : {}),
     }),
     signal,
   });
@@ -80,6 +82,7 @@ export async function streamChatWithFile(
   callbacks: SSECallbacks,
   signal?: AbortSignal,
   planMode?: boolean,
+  maxRounds?: number,
 ): Promise<void> {
   const token = getAuthToken();
   const formData = new FormData();
@@ -89,6 +92,7 @@ export async function streamChatWithFile(
   if (model) formData.append("model", model);
   formData.append("history", JSON.stringify(serializeHistory(history)));
   if (planMode) formData.append("planMode", "true");
+  if (typeof maxRounds === "number") formData.append("maxRounds", String(maxRounds));
 
   const response = await fetch("/api/chat/upload", {
     method: "POST",

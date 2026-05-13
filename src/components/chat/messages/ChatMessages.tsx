@@ -224,6 +224,7 @@ export function ChatMessages({ messages, streamingMessageId, model, modelIsRemot
                   modelIsRemote={modelIsRemote}
                   modelRepoId={modelRepoId}
                   pendingApprovals={msg.id === lastAssistantId ? pendingApprovals : undefined}
+                  isLastAssistantMessage={msg.id === lastAssistantId}
                   conversationId={conversationId}
                 />
               </div>

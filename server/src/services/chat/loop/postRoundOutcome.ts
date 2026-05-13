@@ -15,6 +15,7 @@ import { decideTruncationContinue } from "../postRound/decideTruncationContinue.
 import { observeInlineDump } from "../postRound/inlineDumpObserver.js";
 import { decideAbandonedIntentNudge } from "../postRound/decideAbandonedIntentNudge.js";
 import { decideRedundantToolNudge } from "../postRound/decideRedundantToolNudge.js";
+import { decideReadLoopNudge } from "../postRound/decideReadLoopNudge.js";
 import { decideEmptyFollowupNudge } from "../postRound/decideEmptyFollowupNudge.js";
 import { decideThinkingRescue } from "../postRound/decideThinkingRescue.js";
 import { decideFinalizeOrContinue } from "../postRound/decideFinalizeOrContinue.js";
@@ -88,6 +89,11 @@ export async function handlePostRoundOutcome(params: PostRoundOutcomeParams): Pr
   // budget so only one will ever land per request.
   const redundant = decideRedundantToolNudge(ctx);
   if (redundant) return { action: toAction(redundant) };
+
+  // Phase D2: read-loop pressure (multiple paths, repeated). Runs after
+  // redundant-tool because exact repetition is the cleaner signal.
+  const readLoop = decideReadLoopNudge(ctx);
+  if (readLoop) return { action: toAction(readLoop) };
 
   const abandoned = decideAbandonedIntentNudge(ctx);
   if (abandoned) return { action: toAction(abandoned) };

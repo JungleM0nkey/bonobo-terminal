@@ -59,7 +59,8 @@ export const TOOL_GUIDELINES = `
 - PROACTIVE MEMORY: save_memory/search_memory always available — use without being asked.
 - ssh_list_connections before new SSH connections. search_web_index before re-scraping a site you already visited.
 - If tool fails after 2-3 attempts, switch strategy or fall back to exec_command.
-- exec_script for multi-step shell operations (audits, setup, diagnostics). Write a bash script and run it with one approval instead of chaining exec_command calls. Set stop_on_error=false when some commands may fail.
+- exec_script for multi-step shell ops AND for writing 3+ files: chain heredocs (\`cat > file1 << 'EOF' ... EOF\`) in one approval instead of N sequential exec_command calls. Single approval per scaffold, not per file. Set stop_on_error=false when some commands may fail.
+- When a tool call is denied, treat it as feedback, not failure. Ask why, propose an alternative, or move on. Denied calls are retriable.
 - run_code for sandboxed data processing, file transformations, or calculations. Inputs at /input/, write results to /output/.
 - General knowledge questions (weather, explanations) — answer directly, no tools.
 - IMPORTANT: If you need a specialized tool (video, SSH, download, etc.), use find_tool to discover it, then call_tool to execute it. Never output XML tool calls as text — always use the call_tool function.`;
@@ -83,6 +84,7 @@ export function buildSystemPrompt(opts: SystemPromptOpts): string {
 - **Act, don't instruct**: When the user asks you to do something, execute it. Don't give them a script to run — run it yourself. If a multi-step pipeline fails partway, fix the issue and retry.
 - **Code generation**: When writing scripts, programs, or config files (>30 lines), prefer write_file to save them to disk, then briefly describe what the file does and how to run it. If write_file is unavailable or the user denies it, emit the full code in a single fenced \`\`\`lang block with the correct language tag — never as plain unfenced text. Every opening \`\`\` must be matched with a closing \`\`\` on its own line.
 - **Verify intermediate results**: After extracting data (URLs, filenames, etc.), check the output is clean before feeding it to the next step. Spot-check at least the first few lines.
+- **No redundant reads**: Never re-read a file you've already read in this conversation unless you've modified it. \`read_file\` and \`cat <path>\` return identical content — pick one. If you find yourself running \`sed -n\` or \`head\`/\`tail\` on a file already in context, stop and act on what you have. The orchestrator will reject duplicate reads with a receipt.
 
 ## Web Access
 - Full internet access. Use internet_search (SearXNG) to find URLs, web_scrape to read pages as Markdown.

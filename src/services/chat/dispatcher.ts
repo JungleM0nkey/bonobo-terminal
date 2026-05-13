@@ -78,6 +78,14 @@ export function dispatchSseEvent(event: ChatSseEvent, callbacks: SSECallbacks): 
     case "error":
       callbacks.onError(new Error(event.error || "Unknown LLM error"));
       return true;
+    case "max_rounds_hit":
+      callbacks.onMaxRoundsHit?.({
+        roundsUsed: event.roundsUsed,
+        toolCallsCompleted: event.toolCallsCompleted,
+        hadPendingToolCalls: event.hadPendingToolCalls,
+        contentLength: event.contentLength,
+      });
+      return false;
     default: {
       // Exhaustiveness guard — adding a new variant in shared/chatStream.ts
       // makes this branch a TS error until handled above.

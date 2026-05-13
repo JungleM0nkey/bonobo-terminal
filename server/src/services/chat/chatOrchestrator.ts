@@ -17,20 +17,22 @@ import { emitChatEvent } from "./sseEmitter.js";
 import { llamaManager } from "../llama/index.js";
 import type { ModelPreset } from "../../config/modelPresets.js";
 import type { ChatMessage, ToolDefinition } from "../../types/index.js";
-import { startRequest, endRequest, recordMaxRoundsHit } from "../telemetryCollector.js";
+import { startRequest, endRequest, recordMaxRoundsHit, recordFinishRate } from "../telemetryCollector.js";
 import {
   finalizeStream,
   type SamplingParams,
 } from "./orchestrationPrep.js";
 import { RoundStateStore } from "./roundExecutor.js";
 import {
-  MAX_ROUNDS,
   SYSTEM_PROMPT_HEAD_LIMIT,
+  resolveMaxRounds,
 } from "./shared/orchestratorConstants.js";
 import { RetryBudget } from "./shared/retryBudget.js";
 import { runRoundLoop } from "./roundLoop.js";
 import { runFinalizationRound } from "./loop/runFinalizationRound.js";
+import { EMPTY_SYNTHESIS_BANNER } from "./shared/orchestratorMessages.js";
 import { clearApproveAllForTurn } from "../../ws/approvalHandler.js";
+import { matchesScaffold } from "../../config/taskPatterns.js";
 
 const log = createLogger("orchestrator");
 
@@ -70,6 +72,10 @@ export interface RequestInputs {
   planMode?: boolean;
   /** Path to a user-uploaded image file on disk (from /chat/upload). Tools can use this instead of extracting base64. */
   uploadedImagePath?: string;
+  /** Per-request override for the streaming-round budget. Resolved against
+   *  `MAX_ROUNDS` default + `BONOBO_MAX_ROUNDS_CEILING` clamp. Phase B
+   *  of the multi-step finish-rate roadmap. */
+  maxRounds?: number;
 }
 
 /** Session-shaped context (cwd, repomap, SSH/terminal/memory). */
@@ -140,7 +146,17 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
     remoteConfig,
     planMode,
     uploadedImagePath,
+    maxRounds: requestedMaxRounds,
   } = inputs;
+
+  const { effective: effectiveMaxRounds, clamped: maxRoundsClamped } =
+    resolveMaxRounds(requestedMaxRounds);
+  if (requestedMaxRounds !== undefined && requestedMaxRounds !== effectiveMaxRounds) {
+    log.warn(
+      `${meta.logTag} maxRounds requested=${requestedMaxRounds} clamped=${maxRoundsClamped} effective=${effectiveMaxRounds}`,
+      meta.conversationId,
+    );
+  }
   const {
     cwd,
     sessionState,
@@ -212,6 +228,21 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
     toolCap: toolSelectionMeta?.toolCap ?? 16,
   });
 
+  // Pair-event for the finish-rate `finish-rate` log emitted in the finally
+  // block. Lets operators correlate a start with its outcome by requestId
+  // when chasing a hung request that never emitted finish.
+  log.debug(
+    `${logTag} ${JSON.stringify({
+      event: "finish-rate-start",
+      requestId: reqTelemetry.requestId,
+      effectiveMaxRounds,
+      maxRoundsClamped,
+      preset: reqTelemetry.presetId,
+      remote: !!remoteConfig,
+    })}`,
+    conversationId,
+  );
+
   const writeSSE = async (data: string) => {
     if (roundState.isStreamClosed()) return;
     try {
@@ -237,6 +268,13 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
 
   // Track in-flight requests for frozen process detection (local models only)
   if (isLocalRequest) llamaManager.markRequestStart();
+
+  // Phase H3 rollup state — populated as we proceed and recorded once in
+  // the finally block so every exit path (clean, max_rounds, errored,
+  // aborted, thrown) lands in /api/system/finish-rate-stats.
+  let outcomeKind: "finalized" | "errored" | "aborted" | "max_rounds" | "thrown" = "thrown";
+  let synthesisProduced = false;
+
   try {
     const loopDeps = {
       roundState,
@@ -263,11 +301,21 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
       writeSSE,
       softBudget,
       isLocalRequest,
+      effectiveMaxRounds,
       clientAbortSignal,
     };
     const outcome = await runRoundLoop(loopDeps);
+    outcomeKind = outcome.kind;
 
     if (outcome.kind === "errored") {
+      endRequest(reqTelemetry);
+      return;
+    }
+
+    if (outcome.kind === "aborted") {
+      // Client disconnected mid-stream. The round loop already broke out;
+      // skip finalization and the terminal frame (stream is closed anyway).
+      log.debug(`${logTag} Round loop aborted by client disconnect`, conversationId);
       endRequest(reqTelemetry);
       return;
     }
@@ -277,13 +325,14 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
     // the user sees something other than `content: ""`. Telemetry (Phase A2)
     // records the outcome on the request object.
     if (outcome.kind === "max_rounds") {
-      log.warn(`${logTag} Max rounds (${MAX_ROUNDS}) exceeded — attempting forced finalization`, conversationId);
+      log.warn(`${logTag} Max rounds (${effectiveMaxRounds}) exceeded — attempting forced finalization`, conversationId);
       const fin = await runFinalizationRound(loopDeps);
+      synthesisProduced = fin.contentLength > 0;
       recordMaxRoundsHit(reqTelemetry, {
         synthesisAttempted: fin.attempted,
         synthesisDurationMs: fin.durationMs,
         synthesisCompletionTokens: Math.ceil(fin.contentLength / 4),
-        synthesisProducedContent: fin.contentLength > 0,
+        synthesisProducedContent: synthesisProduced,
         errorMessage: fin.errored ? fin.errorMessage : undefined,
       });
       if (fin.errored) {
@@ -291,6 +340,35 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
       } else if (!fin.contentLength) {
         log.warn(`${logTag} max_rounds_synthesis produced empty content`, conversationId);
       }
+
+      // Phase C2: emit the empty-synthesis banner so the user is never left
+      // staring at a blank assistant bubble when synthesis fails or returns
+      // zero content. Banner is appended to the assistant content so it's
+      // visible in the chat AND persisted by `finalAssistantContent`.
+      if (!fin.contentLength) {
+        roundState.appendContent(EMPTY_SYNTHESIS_BANNER);
+        await emitChatEvent(writeSSE, { type: "content", content: EMPTY_SYNTHESIS_BANNER });
+      }
+
+      // Phase D1: emit a structured `max_rounds_hit` event so the frontend can
+      // render a "Continue this task" CTA. We surface this BEFORE finalizeStream
+      // so the client has the metadata attached to the message in flight.
+      const toolMessages = roundState.getMessages().filter((m) => m.role === "tool");
+      const lastAssistant = [...roundState.getMessages()].reverse()
+        .find((m) => m.role === "assistant");
+      const hadPendingToolCalls = !!(lastAssistant
+        && Array.isArray((lastAssistant as { tool_calls?: unknown[] }).tool_calls)
+        && ((lastAssistant as { tool_calls?: unknown[] }).tool_calls?.length ?? 0) > 0);
+      await emitChatEvent(writeSSE, {
+        type: "max_rounds_hit",
+        roundsUsed: reqTelemetry.rounds.length,
+        toolCallsCompleted: toolMessages.length,
+        hadPendingToolCalls,
+        contentLength: fin.contentLength,
+      });
+    } else {
+      // outcome.kind === "finalized" — the model produced a real reply.
+      synthesisProduced = roundState.getFinalAssistantContent().length > 0;
     }
 
     // Both "finalized" and "max_rounds" emit the final stream events.
@@ -321,6 +399,56 @@ export async function orchestrateChat(params: ChatOrchestrationParams): Promise<
     }
     endRequest(reqTelemetry);
   } finally {
+    // Phase H3: roll up the multi-step finish-rate fields onto telemetry so
+    // /api/system/finish-rate-stats + dump payloads carry them. Runs on
+    // every exit path (clean, max_rounds, errored, aborted, thrown) so the
+    // sample isn't biased toward only-successful turns.
+    const scaffoldHit = matchesScaffold(userMessage ?? "");
+    recordFinishRate(reqTelemetry, {
+      roundsUsed: reqTelemetry.rounds.length,
+      maxRoundsHit: outcomeKind === "max_rounds",
+      synthesisProducedContent: synthesisProduced,
+      // F3: measure what the regex saw, not what was injected. Patterns can
+      // be dropped by budget exhaustion or by a competing trigger — without
+      // this, scaffold turns under budget pressure would be under-reported.
+      scaffoldHeuristic: scaffoldHit,
+    });
+
+    // Phase B/C (2026-05-13): flush read-cache + within-batch dedup counters
+    // onto the request telemetry so /dump payloads carry them. Set only when
+    // non-zero to keep historical payloads diff-clean.
+    const readHits = roundState.getReadCacheHits();
+    const readReceipts = roundState.getReadCacheReceipts();
+    const batchDups = roundState.getParallelBatchDuplicatesPrevented();
+    if (readHits > 0) reqTelemetry.readCacheHits = readHits;
+    if (readReceipts > 0) reqTelemetry.readCacheReceiptsReturned = readReceipts;
+    if (batchDups > 0) reqTelemetry.parallelBatchDuplicatesPrevented = batchDups;
+
+    // Structured finish-rate log — emitted on every exit path so operators
+    // can grep `"event":"finish-rate"` instead of curl'ing the stats
+    // endpoint. Severity escalates with the outcome:
+    //   - error: outcome=thrown or errored (transport/stream failure)
+    //   - warn:  maxRoundsHit (budget exhausted) or empty synthesis on max_rounds
+    //   - info:  clean exit (the common case — set LOG_LEVEL=warn to hide)
+    const finishEvent = JSON.stringify({
+      event: "finish-rate",
+      requestId: reqTelemetry.requestId,
+      outcome: outcomeKind,
+      roundsUsed: reqTelemetry.rounds.length,
+      maxRoundsHit: outcomeKind === "max_rounds",
+      synthesisProducedContent: synthesisProduced,
+      scaffoldHeuristic: scaffoldHit,
+      totalDurationMs: reqTelemetry.totalDurationMs,
+      preset: reqTelemetry.presetId,
+    });
+    if (outcomeKind === "thrown" || outcomeKind === "errored") {
+      log.error(`${logTag} ${finishEvent}`, conversationId);
+    } else if (outcomeKind === "max_rounds") {
+      log.warn(`${logTag} ${finishEvent}`, conversationId);
+    } else {
+      log.info(`${logTag} ${finishEvent}`, conversationId);
+    }
+
     if (isLocalRequest) llamaManager.markRequestEnd();
   }
 }

@@ -192,6 +192,28 @@ export const ErrorEventSchema = z
   .passthrough();
 export type ErrorEvent = z.infer<typeof ErrorEventSchema>;
 
+/** Round-budget exhaustion notice. Emitted after the forced-finalization
+ *  round (or its absence) when the orchestrator's `runRoundLoop` returned
+ *  `kind: "max_rounds"`. The frontend renders a "Continue this task" CTA
+ *  next to the assistant bubble.
+ *
+ *  Phase D of docs/roadmaps/2026-05-11-orchestrator-multi-step-finish-rate.md.
+ */
+export const MaxRoundsHitEventSchema = z
+  .object({
+    type: z.literal("max_rounds_hit"),
+    /** Tool-round budget the orchestrator was running against. */
+    roundsUsed: z.number().int().nonnegative(),
+    /** Successful + denied + errored tool-call count across all rounds. */
+    toolCallsCompleted: z.number().int().nonnegative(),
+    /** Whether the last assistant message ended with pending tool_calls. */
+    hadPendingToolCalls: z.boolean(),
+    /** Char length of the synthesis round's content output (0 = empty). */
+    contentLength: z.number().int().nonnegative(),
+  })
+  .passthrough();
+export type MaxRoundsHitEvent = z.infer<typeof MaxRoundsHitEventSchema>;
+
 // ---------------------------------------------------------------------------
 // Discriminated union
 // ---------------------------------------------------------------------------
@@ -216,6 +238,7 @@ export const ChatSseEventSchema = z.discriminatedUnion("type", [
   RateLimitEventSchema,
   AuthErrorEventSchema,
   ErrorEventSchema,
+  MaxRoundsHitEventSchema,
 ]);
 export type ChatSseEvent = z.infer<typeof ChatSseEventSchema>;
 

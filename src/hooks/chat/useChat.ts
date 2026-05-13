@@ -175,6 +175,10 @@ export function useChat() {
       // Pass explicit projectId so the backend routes artifacts to the right project
       const activeProjectId = conv.projectId && conv.projectId !== "none" ? conv.projectId : undefined;
       const planMode = conv.planMode ?? false;
+      // Phase B: per-conversation override beats the user's default budget.
+      // Server clamps against `BONOBO_MAX_ROUNDS_CEILING` (default 30).
+      const maxRounds =
+        conv.maxRoundsOverride ?? useSettingsStore.getState().defaultMaxRounds;
 
       try {
         if (file) {
@@ -186,7 +190,8 @@ export function useChat() {
             file,
             callbacks,
             ctrl.signal,
-            planMode || undefined
+            planMode || undefined,
+            maxRounds
           );
         } else {
           await streamChat(
@@ -197,7 +202,8 @@ export function useChat() {
             callbacks,
             ctrl.signal,
             activeProjectId,
-            planMode || undefined
+            planMode || undefined,
+            maxRounds
           );
         }
       } catch (err) {

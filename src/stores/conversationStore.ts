@@ -12,6 +12,7 @@ import {
   setPinChecker,
 } from "../services/conversationBodies.js";
 import { useUIStore } from "./uiStore.js";
+import { getMaxRoundsCeiling } from "./serverConfigStore.js";
 
 const EMPTY_MESSAGES: ChatMessage[] = [];
 
@@ -51,6 +52,11 @@ export interface ConversationStore {
   setConversationProject: (id: string, projectId: string) => void;
   /** Toggle plan mode for a conversation. Persists to Dexie. */
   setPlanMode: (id: string, enabled: boolean) => void;
+  /** Override the per-turn streaming-round budget for a single conversation.
+   *  Pass `null` (or `undefined`) to clear the override and fall back to
+   *  `settingsStore.defaultMaxRounds`. Set by the Continue-CTA banner (Phase D)
+   *  and auto-cleared after the continuation turn dispatches. Persists to Dexie. */
+  setMaxRoundsOverride: (id: string, rounds: number | null) => void;
   addMessage: (conversationId: string, message: ChatMessage) => void;
   updateLastMessage: (conversationId: string, content: string) => void;
   updateLastMessageThinking: (conversationId: string, thinking: string) => void;
@@ -274,6 +280,32 @@ export const useConversationStore = create<ConversationStore>()(
           sortOrder: conv.sortOrder,
           projectId: conv.projectId,
           planMode: enabled,
+          maxRoundsOverride: conv.maxRoundsOverride,
+        });
+        return { conversations: next };
+      }),
+    setMaxRoundsOverride: (id, rounds) =>
+      set((state) => {
+        const conv = state.conversations.get(id);
+        if (!conv) return state;
+        const clamped =
+          rounds === null || rounds === undefined
+            ? undefined
+            : Math.max(1, Math.min(getMaxRoundsCeiling(), Math.floor(rounds)));
+        const next = new Map(state.conversations);
+        next.set(id, { ...conv, maxRoundsOverride: clamped });
+        // Persist to Dexie — fire-and-forget
+        void storageService.saveConversation({
+          id: conv.id,
+          title: conv.title,
+          model: conv.model,
+          cwd: conv.cwd,
+          createdAt: conv.createdAt,
+          updatedAt: conv.updatedAt,
+          sortOrder: conv.sortOrder,
+          projectId: conv.projectId,
+          planMode: conv.planMode,
+          maxRoundsOverride: clamped,
         });
         return { conversations: next };
       }),
@@ -379,8 +411,22 @@ export const useConversationStore = create<ConversationStore>()(
           stepCount: timing.stepCount,
         })),
       ),
-    updateLastMessageMaxRoundsHit: (conversationId, data) =>
-      set((s) => applyLastMsgMutation(s, conversationId, (m) => ({ ...m, maxRoundsHit: data }))),
+    updateLastMessageMaxRoundsHit: (conversationId, data) => {
+      set((s) => applyLastMsgMutation(s, conversationId, (m) => ({ ...m, maxRoundsHit: data })));
+      // F6: when the banner is dismissed (`data === undefined`) persist the
+      // change so the next reload doesn't resurrect it. Other call sites
+      // (streamCallbacks finalize) persist via `saveMessage` from their own
+      // pipeline; this branch backfills the case the dismiss UI introduces.
+      if (data === undefined) {
+        const state = useConversationStore.getState();
+        const msgs =
+          state.activeMessagesConvId === conversationId
+            ? state.activeMessages
+            : getBody(conversationId) ?? [];
+        const last = msgs[msgs.length - 1];
+        if (last) void storageService.saveMessage(conversationId, last);
+      }
+    },
   }),
 );
 

@@ -32,6 +32,15 @@ export interface SSECallbacks {
   onContentRollback?: (chars: number) => void;
   onRateLimit?: (data: { error: string; retryAfter?: number | null }) => void;
   onAuthError?: (data: { error: string; status: number }) => void;
+  /** Phase D: the orchestrator's round loop hit the budget. Frontend should
+   *  attach the payload to the active assistant message so a "Continue this
+   *  task" CTA can render once the stream ends. */
+  onMaxRoundsHit?: (data: {
+    roundsUsed: number;
+    toolCallsCompleted: number;
+    hadPendingToolCalls: boolean;
+    contentLength: number;
+  }) => void;
   onDone: () => void;
   onError: (error: Error) => void;
 }

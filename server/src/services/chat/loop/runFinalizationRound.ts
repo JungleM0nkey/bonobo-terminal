@@ -38,6 +38,7 @@ import {
   MAX_ROUNDS_SYNTHESIS_NUDGE,
   MAX_ROUNDS_SYNTHESIS_PLAN_ADDENDUM,
 } from "../shared/orchestratorMessages.js";
+import { getProgress, formatProgressBlock } from "../progressStore.js";
 import type { ChatMessage } from "../../../types/index.js";
 import type { RoundLoopDeps } from "./runRoundLoop.js";
 
@@ -68,11 +69,133 @@ export function stripXmlToolsBlock(systemPrompt: string): string {
   return systemPrompt.replace(XML_TOOL_BLOCK_RE, "\n");
 }
 
-/** Build the synthesis nudge with optional plan-mode addendum. */
-export function buildSynthesisNudge(planMode: boolean): string {
-  return planMode
+/** Auto-manifest of recent tool activity. Phase C1 of
+ *  docs/roadmaps/2026-05-11-orchestrator-multi-step-finish-rate.md. */
+export interface ToolManifest {
+  /** Up to 5 most-recent tool calls (name + truncated arg summary, newest last). */
+  recent: Array<{ name: string; summary: string }>;
+  successCount: number;
+  deniedCount: number;
+  errorCount: number;
+  /** Optional `update_progress` snapshot — populated by Phase F when wired in. */
+  progressNote?: string;
+}
+
+const MANIFEST_RECENT_CAP = 5;
+const MANIFEST_ARG_SUMMARY_CHARS = 80;
+
+function summarizeArgs(args: Record<string, unknown> | undefined): string {
+  if (!args) return "";
+  // Pick a single "headline" key when present (path/url/command/query),
+  // otherwise stringify and truncate. Keeps the manifest readable for the
+  // model without flooding it with full payloads.
+  const headlineKeys = ["path", "url", "command", "query", "name", "files"];
+  for (const k of headlineKeys) {
+    const v = args[k];
+    if (typeof v === "string" && v.trim()) {
+      return `${k}=${v.length > MANIFEST_ARG_SUMMARY_CHARS ? v.slice(0, MANIFEST_ARG_SUMMARY_CHARS) + "…" : v}`;
+    }
+    if (Array.isArray(v) && v.length > 0) {
+      return `${k}=${v.length} item(s)`;
+    }
+  }
+  try {
+    const json = JSON.stringify(args);
+    if (json.length <= MANIFEST_ARG_SUMMARY_CHARS) return json;
+    return json.slice(0, MANIFEST_ARG_SUMMARY_CHARS) + "…";
+  } catch {
+    return "[unserialisable args]";
+  }
+}
+
+function classifyResultStatus(content: string): "success" | "denied" | "error" {
+  if (/^The user declined this/.test(content) || /^Tool call denied by user/.test(content)) {
+    return "denied";
+  }
+  if (/^Error executing |^Error: |^Unknown tool: |^Tool call blocked by skill policy/.test(content)) {
+    return "error";
+  }
+  return "success";
+}
+
+/**
+ * Walk the round-state message history and produce a compact manifest of
+ * tool activity. Last 5 calls + status counts.
+ */
+export function buildToolManifest(messages: ChatMessage[]): ToolManifest {
+  const allCalls: Array<{ name: string; summary: string }> = [];
+  const callNameById = new Map<string, string>();
+  let successCount = 0;
+  let deniedCount = 0;
+  let errorCount = 0;
+
+  for (const m of messages) {
+    if (m.role === "assistant" && Array.isArray(m.tool_calls)) {
+      for (const tc of m.tool_calls) {
+        // Backend ChatMessage tool_calls hold the inline shape (id/name/arguments)
+        // but the OpenAI-style envelope (function.{name, arguments}) is also valid.
+        const name = (tc as { name?: string }).name
+          ?? (tc as { function?: { name?: string } }).function?.name
+          ?? "unknown";
+        const rawArgs = (tc as { arguments?: Record<string, unknown> }).arguments;
+        const args = typeof rawArgs === "object" && rawArgs ? rawArgs : undefined;
+        const id = (tc as { id?: string }).id;
+        if (id) callNameById.set(id, name);
+        allCalls.push({ name, summary: summarizeArgs(args) });
+      }
+      continue;
+    }
+    if (m.role === "tool" && typeof m.content === "string") {
+      const status = classifyResultStatus(m.content);
+      if (status === "success") successCount++;
+      else if (status === "denied") deniedCount++;
+      else errorCount++;
+    }
+  }
+
+  return {
+    recent: allCalls.slice(-MANIFEST_RECENT_CAP),
+    successCount,
+    deniedCount,
+    errorCount,
+  };
+}
+
+/** Format the manifest as a markdown block injected before the synthesis nudge. */
+export function formatManifestBlock(manifest: ToolManifest): string {
+  if (
+    manifest.recent.length === 0 &&
+    manifest.successCount === 0 &&
+    manifest.deniedCount === 0 &&
+    manifest.errorCount === 0
+  ) {
+    return "";
+  }
+  const lines: string[] = ["## Completed so far"];
+  const totals: string[] = [];
+  if (manifest.successCount) totals.push(`${manifest.successCount} succeeded`);
+  if (manifest.deniedCount) totals.push(`${manifest.deniedCount} denied`);
+  if (manifest.errorCount) totals.push(`${manifest.errorCount} errored`);
+  if (totals.length) lines.push(`Tool calls: ${totals.join(", ")}.`);
+  if (manifest.recent.length) {
+    lines.push("Recent (oldest → newest):");
+    for (const r of manifest.recent) {
+      lines.push(`- ${r.name}${r.summary ? ` (${r.summary})` : ""}`);
+    }
+  }
+  if (manifest.progressNote) {
+    lines.push("", manifest.progressNote);
+  }
+  return lines.join("\n");
+}
+
+/** Build the synthesis nudge with optional plan-mode addendum and manifest block. */
+export function buildSynthesisNudge(planMode: boolean, manifest?: ToolManifest): string {
+  const manifestBlock = manifest ? formatManifestBlock(manifest) : "";
+  const base = planMode
     ? MAX_ROUNDS_SYNTHESIS_NUDGE + MAX_ROUNDS_SYNTHESIS_PLAN_ADDENDUM
     : MAX_ROUNDS_SYNTHESIS_NUDGE;
+  return manifestBlock ? `${manifestBlock}\n\n${base}` : base;
 }
 
 /**
@@ -117,7 +240,12 @@ export async function runFinalizationRound(deps: RoundLoopDeps): Promise<Finaliz
     }
     return m;
   });
-  synthesisMessages.push({ role: "user", content: buildSynthesisNudge(!!planMode) });
+  const manifest = buildToolManifest(baseMessages);
+  // Phase C3 + F: pull the model's most recent update_progress note into the
+  // manifest so the synthesis round sees its own running plan.
+  const progressNote = formatProgressBlock(getProgress(conversationId));
+  if (progressNote) manifest.progressNote = progressNote;
+  synthesisMessages.push({ role: "user", content: buildSynthesisNudge(!!planMode, manifest) });
 
   // --- Stream + abort configuration. Use a non-follow-up config so the
   // model gets the full completion budget; the nudge prompt forbids tools
@@ -184,8 +312,9 @@ export async function runFinalizationRound(deps: RoundLoopDeps): Promise<Finaliz
   let errored = false;
   let errorMessage: string | undefined;
 
-  // Synthesis round is round MAX_ROUNDS+1 — tracked only for log lines.
-  const synthesisRoundLabel = `${MAX_ROUNDS + 1}/synthesis`;
+  // Synthesis round is round (effectiveMaxRounds ?? MAX_ROUNDS)+1 —
+  // tracked only for log lines so it lines up with the request's actual cap.
+  const synthesisRoundLabel = `${(deps.effectiveMaxRounds ?? MAX_ROUNDS) + 1}/synthesis`;
 
   try {
     const body = llmResult.response.body;

@@ -30,6 +30,9 @@ const chatRequestSchema = z.object({
   projectId: z.string().optional(),
   /** Enable Plan-First Workflow: inject planning instructions into the system prompt. */
   planMode: z.boolean().optional(),
+  /** Per-request override for the streaming-round budget. Clamped against
+   *  `BONOBO_MAX_ROUNDS_CEILING` in `resolveMaxRounds` (server-side). */
+  maxRounds: z.number().int().min(1).max(30).optional(),
   // Optional sampling parameters
   temperature: z.number().min(0).max(2).optional(),
   top_p: z.number().min(0).max(1).optional(),
@@ -58,7 +61,7 @@ chatRoutes.post("/chat", async (c) => {
   }
 
   const {
-    message, conversationId, model, history, projectId, planMode,
+    message, conversationId, model, history, projectId, planMode, maxRounds,
     temperature, top_p, min_p, repeat_penalty, seed,
     top_k, presence_penalty,
   } = parsed.data;
@@ -113,6 +116,7 @@ chatRoutes.post("/chat", async (c) => {
             preset,
             remoteConfig,
             planMode: planMode ?? false,
+            maxRounds,
           },
           session: {
             cwd: session.cwd,
@@ -159,6 +163,12 @@ chatRoutes.post("/chat/upload", async (c) => {
   const file = formData.get("file");
   const planModeRaw = formData.get("planMode");
   const planMode = planModeRaw === "true";
+  const maxRoundsRaw = formData.get("maxRounds");
+  let maxRounds: number | undefined;
+  if (typeof maxRoundsRaw === "string" && maxRoundsRaw.trim()) {
+    const n = parseInt(maxRoundsRaw, 10);
+    if (Number.isFinite(n) && n >= 1 && n <= 30) maxRounds = n;
+  }
 
   // Clamp sampling params from FormData (same ranges as the JSON route's Zod schema)
   const samplingParams = clampSamplingParams(formData);
@@ -267,6 +277,7 @@ chatRoutes.post("/chat/upload", async (c) => {
             remoteConfig,
             planMode,
             uploadedImagePath,
+            maxRounds,
           },
           session: {
             cwd: session.cwd,

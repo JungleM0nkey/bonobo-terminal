@@ -1,5 +1,5 @@
 import React, { memo, useMemo } from "react";
-import { Paper, Group, Text, Box, Image, Stack, Badge, Button, Alert } from "@bonobo/ui";
+import { Paper, Group, Text, Box, Image, Stack, Badge, Button } from "@bonobo/ui";
 import { IconCpu, IconCloud } from "@tabler/icons-react";
 import { ModelAvatar } from "../../shared/ModelAvatar.js";
 import { UserAvatar } from "../../shared/userAvatars/userAvatars.js";
@@ -101,6 +101,10 @@ interface ChatMessageProps {
    *  clickable link that opens `<ModelDetailWindow>` for this repo. */
   modelRepoId?: string;
   pendingApprovals?: PendingApprovalInfo[];
+  /** F5: true only for the latest assistant message in the list. Gates
+   *  the Continue-CTA banner so it doesn't stack on every prior
+   *  budget-hit turn — only the most recent banner is actionable. */
+  isLastAssistantMessage?: boolean;
   /** Passed to widgets that need to reference the owning conversation. */
   conversationId?: string;
 }
@@ -168,7 +172,7 @@ function ProseBlock({ text, isUser, isStreaming }: ProseBlockProps) {
   );
 }
 
-export const ChatMessage = memo(function ChatMessage({ message, isStreaming = false, model, modelIsRemote, modelRepoId, pendingApprovals, conversationId }: ChatMessageProps) {
+export const ChatMessage = memo(function ChatMessage({ message, isStreaming = false, model, modelIsRemote, modelRepoId, pendingApprovals, isLastAssistantMessage = false, conversationId }: ChatMessageProps) {
   const isUser = message.role === "user";
   const username = useSettingsStore((s) => s.username);
   const userAvatarId = useSettingsStore((s) => s.userAvatarId);
@@ -330,11 +334,6 @@ export const ChatMessage = memo(function ChatMessage({ message, isStreaming = fa
                         </span>
                       </Group>
                     )}
-                    {pa.toolCall.riskTier === "destructive" && (
-                      <Alert color="red" variant="light" className={classes.destructiveWarning}>
-                        This tool reports itself as <strong>destructive</strong> — it may permanently delete or overwrite data. Review the arguments carefully before approving.
-                      </Alert>
-                    )}
                     <ToolCallInline
                       toolCall={pa.toolCall}
                       riskTier={pa.toolCall.riskTier}
@@ -425,7 +424,7 @@ export const ChatMessage = memo(function ChatMessage({ message, isStreaming = fa
           {!isUser && message.sources && message.sources.length > 0 && (
             <SourcesBlock sources={message.sources} />
           )}
-          {!isUser && !isStreaming && message.maxRoundsHit && conversationId && (
+          {!isUser && !isStreaming && message.maxRoundsHit && conversationId && isLastAssistantMessage && (
             <ContinueTaskBanner
               conversationId={conversationId}
               payload={message.maxRoundsHit}

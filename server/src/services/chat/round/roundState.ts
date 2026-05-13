@@ -6,6 +6,7 @@
 
 import { LIMITS } from "../../../config/limits.js";
 import { StuckDetector } from "../stuckDetector.js";
+import { ReadCache } from "./readCache.js";
 import type { ChatMessage } from "../../../types/index.js";
 
 // ---------------------------------------------------------------------------
@@ -76,10 +77,27 @@ export class RoundStateStore {
   private readonly _toolCallFingerprints = new Map<string, number[]>();
   /** Tracks whether the redundant-tool nudge has already fired this request. */
   private _redundantNudgeFired = false;
+  /** Tracks whether the read-loop nudge (D2) has already fired this request. */
+  private _readLoopNudgeFired = false;
+  /** Per-request file-read cache (Phase B1). Resets per user prompt because
+   *  RoundStateStore is request-scoped. */
+  private readonly _readCache: ReadCache;
+  /** Successful write fingerprints by (canonicalPath → round) (Phase C2). */
+  private readonly _writeFingerprints = new Map<string, { round: number; fingerprint: string }>();
+  /** Read-loop pressure tracking (Phase D2): per-round successful read counts
+   *  and the set of unique canonical paths read. The orchestrator pushes a new
+   *  empty bucket each round via {@link startReadRoundBucket}. */
+  private readonly _readRoundBuckets: Array<{ count: number; paths: Set<string> }> = [];
+  /** Telemetry counters for Phase B/C (mirrored into RequestTelemetry at
+   *  request end). */
+  private _readCacheHits = 0;
+  private _readCacheReceiptsReturned = 0;
+  private _parallelBatchDuplicatesPrevented = 0;
 
   constructor(initialMessages: ChatMessage[]) {
     this._messages = initialMessages;
     this._stuckDetector = new StuckDetector();
+    this._readCache = new ReadCache();
   }
 
   // --- messages ---
@@ -158,4 +176,51 @@ export class RoundStateStore {
   }
   isRedundantNudgeFired(): boolean { return this._redundantNudgeFired; }
   markRedundantNudgeFired(): void { this._redundantNudgeFired = true; }
+
+  // --- read-loop nudge (Phase D2) ---
+  isReadLoopNudgeFired(): boolean { return this._readLoopNudgeFired; }
+  markReadLoopNudgeFired(): void { this._readLoopNudgeFired = true; }
+
+  // --- read cache (Phase B1) ---
+  getReadCache(): ReadCache { return this._readCache; }
+
+  // --- write fingerprints (Phase C2) ---
+  recordWriteFingerprint(canonicalPath: string, fingerprint: string, round: number): void {
+    this._writeFingerprints.set(canonicalPath, { round, fingerprint });
+  }
+  getRecentWriteFingerprint(canonicalPath: string): { round: number; fingerprint: string } | undefined {
+    return this._writeFingerprints.get(canonicalPath);
+  }
+
+  // --- read-loop bucketing (Phase D2) ---
+  startReadRoundBucket(): void {
+    this._readRoundBuckets.push({ count: 0, paths: new Set() });
+    // Keep at most 4 buckets (rolling window) so memory stays bounded.
+    while (this._readRoundBuckets.length > 4) this._readRoundBuckets.shift();
+  }
+  recordReadInCurrentRound(canonicalPath: string): void {
+    const bucket = this._readRoundBuckets[this._readRoundBuckets.length - 1];
+    if (!bucket) return;
+    bucket.count++;
+    bucket.paths.add(canonicalPath);
+  }
+  /** Returns (totalReads, uniquePaths) across the last `n` rounds. */
+  getReadLoopWindow(n: number): { totalReads: number; uniquePaths: number } {
+    const window = this._readRoundBuckets.slice(-n);
+    let totalReads = 0;
+    const paths = new Set<string>();
+    for (const b of window) {
+      totalReads += b.count;
+      for (const p of b.paths) paths.add(p);
+    }
+    return { totalReads, uniquePaths: paths.size };
+  }
+
+  // --- telemetry counters (Phase B/C) ---
+  incrementReadCacheHits(): void { this._readCacheHits++; }
+  getReadCacheHits(): number { return this._readCacheHits; }
+  incrementReadCacheReceipts(): void { this._readCacheReceiptsReturned++; }
+  getReadCacheReceipts(): number { return this._readCacheReceiptsReturned; }
+  incrementParallelBatchDuplicatesPrevented(): void { this._parallelBatchDuplicatesPrevented++; }
+  getParallelBatchDuplicatesPrevented(): number { return this._parallelBatchDuplicatesPrevented; }
 }

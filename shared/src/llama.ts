@@ -92,8 +92,19 @@ export const ModelPresetSchema = z.object({
   // Avatar (added 2026-04-24).
   avatarAuthor: z.string().optional(),
 
+  // Phase E1/E2 (2026-05-13): per-preset coder-failure-mode overrides.
+  forceXmlTools: z.boolean().optional(),
+  qualityFlags: z.array(z.string()).optional(),
+
   // Enriched by GET /api/llama/presets (file size for local presets).
   modelFileSize: z.number().optional(),
+
+  // User-driven preferences enriched by GET /api/llama/presets:
+  //   `hidden`     — preset is filtered from Settings → Providers → Local
+  //   `isDefault`  — preset overrides the JSON `defaultPresetId` at boot
+  // Both default to false when unset; mutated via PATCH /api/llama/presets/:id.
+  hidden: z.boolean().optional(),
+  isDefault: z.boolean().optional(),
 });
 /** Inferred type lives under a distinct name (`ModelPresetEgress`) to avoid
  *  colliding with `@bonobo/ui`'s `ModelPreset` interface — that's the type

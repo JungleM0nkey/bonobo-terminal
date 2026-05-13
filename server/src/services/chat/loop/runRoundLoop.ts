@@ -25,14 +25,48 @@ import { executeRound } from "../round/executeRound.js";
 import type { RoundContext } from "../round/types.js";
 import { RoundStateStore } from "../round/roundState.js";
 import { MAX_ROUNDS } from "../shared/orchestratorConstants.js";
+
+// `MAX_ROUNDS` is now only the *default*. The orchestrator resolves an
+// `effectiveMaxRounds` per-request (Phase B of the multi-step finish-rate
+// roadmap) and threads it through `RoundLoopDeps.effectiveMaxRounds`.
+// `MAX_ROUNDS` is kept as the fallback when callers omit the override.
 import { RetryBudget } from "../shared/retryBudget.js";
 import { compressAndTrimContext } from "./compressAndTrimContext.js";
 import { handlePostRoundOutcome } from "./postRoundOutcome.js";
+import { getProgress, formatProgressBlock } from "../progressStore.js";
+
+/**
+ * Splice the latest `update_progress` block into the system prompt for this
+ * round. Phase F3 of the multi-step finish-rate roadmap. We strip any
+ * previous progress block (idempotent) before inserting the new one so the
+ * prompt doesn't accumulate stale entries.
+ */
+// Matches a previously-injected progress block PLUS the blank line that
+// precedes it. The look-ahead requires the next section to start on its own
+// blank line so re-injecting the fresh block (also prefixed with "\n\n")
+// leaves the same shape — strip is a true inverse of inject.
+const PROGRESS_MARKER_RE = /\n\n## Current Progress \(you wrote this earlier in this turn\)[\s\S]*?(?=\n\n## |\n*$)/;
+
+function injectProgressBlock(messages: ReadonlyArray<{ role: string; content: unknown }>, conversationId: string): typeof messages {
+  if (messages.length === 0) return messages;
+  const head = messages[0];
+  if (head.role !== "system" || typeof head.content !== "string") return messages;
+  const entry = getProgress(conversationId);
+  const block = formatProgressBlock(entry);
+  // Strip any pre-existing block so we don't double-inject across rounds.
+  const stripped = head.content.replace(PROGRESS_MARKER_RE, "");
+  const nextContent = block ? `${stripped}\n\n${block}` : stripped;
+  if (nextContent === head.content) return messages;
+  const cloned = messages.slice();
+  cloned[0] = { ...head, content: nextContent };
+  return cloned;
+}
 
 /** Why the round loop terminated. */
 export type LoopOutcome =
   | { kind: "finalized" }   // post-round decided to finalize
   | { kind: "errored" }     // attemptLLMRequest failed (already SSE'd) — caller should endRequest and bail
+  | { kind: "aborted" }     // client disconnected mid-stream — skip finalization
   | { kind: "max_rounds" }; // for-loop exhausted MAX_ROUNDS
 
 export interface RoundLoopDeps {
@@ -70,6 +104,9 @@ export interface RoundLoopDeps {
   // Misc
   softBudget: number;
   isLocalRequest: boolean;
+  /** Effective per-request rounds budget (resolved by `resolveMaxRounds` from
+   *  the optional `maxRounds` request param, defaulting to `MAX_ROUNDS`). */
+  effectiveMaxRounds?: number;
   /** Request-scoped abort signal — fires when the SSE client disconnects.
    *  Forwarded into each round's AbortController so in-flight LLM fetches
    *  are cancelled within an event tick. */
@@ -136,18 +173,24 @@ export async function runRoundLoop(deps: RoundLoopDeps): Promise<LoopOutcome> {
     writeSSE,
     softBudget,
     isLocalRequest,
+    effectiveMaxRounds,
     clientAbortSignal,
   } = deps;
+
+  const roundCap = effectiveMaxRounds ?? MAX_ROUNDS;
 
   let isFollowUpRound = false;
   let currentMessages = roundState.getMessages();
 
-  for (let roundNumber = 1; roundNumber <= MAX_ROUNDS; roundNumber++) {
-    if (roundState.isStreamClosed()) break;
+  for (let roundNumber = 1; roundNumber <= roundCap; roundNumber++) {
+    if (roundState.isStreamClosed()) return { kind: "aborted" };
 
     roundState.setRoundNumber(roundNumber);
     roundState.setMessages(currentMessages);
     roundState.setFollowUpRound(isFollowUpRound);
+    // Phase D2: open a new bucket for read-loop pressure tracking. Buckets
+    // are pruned to the last 4 rounds inside the store.
+    roundState.startReadRoundBucket();
 
     type RoundBodyValue =
       | { kind: "early_errored" }
@@ -190,6 +233,11 @@ export async function runRoundLoop(deps: RoundLoopDeps): Promise<LoopOutcome> {
         // --- AbortController for this round ---
         const { controller: roundAbortCtrl, clearTimer: clearRoundTimer, resetTimer: resetRoundTimer } =
           createRoundAbortController(streamConfig.roundTimeoutMs, clientAbortSignal);
+
+        // --- Phase F3: refresh the per-round progress block in messages[0]
+        //     so the model sees its own latest update_progress note without
+        //     scrolling back through tool results.
+        currentMessages = injectProgressBlock(currentMessages, conversationId) as typeof currentMessages;
 
         // --- Attempt LLM request (with fallback/retry) ---
         const llmResult = await attemptLLMRequest(
@@ -297,7 +345,7 @@ export async function runRoundLoop(deps: RoundLoopDeps): Promise<LoopOutcome> {
       isFollowUpRound,
       isLocalRequest,
       remoteConfig,
-      maxRoundsRemaining: MAX_ROUNDS - roundNumber,
+      maxRoundsRemaining: roundCap - roundNumber,
       retryBudget,
       roundNumber,
       conversationId,
