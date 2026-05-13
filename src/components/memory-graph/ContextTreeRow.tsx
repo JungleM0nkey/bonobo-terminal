@@ -61,6 +61,7 @@ function formatRelative(ms: number | undefined): string {
 
 export function ContextTreeRow({ row, expanded, onSelect, allNodes, allLinks }: ContextTreeRowProps) {
   const { node, unlinked, trimmed } = row;
+  const bodyId = `context-tree-row-${node.id}-body`;
   const headerRef = useRef<HTMLButtonElement>(null);
 
   // Lazy memory body (only fetched when the row is expanded AND it's a memory).
@@ -73,8 +74,12 @@ export function ContextTreeRow({ row, expanded, onSelect, allNodes, allLinks }: 
   useEffect(() => {
     if (!expanded) return;
     const el = headerRef.current;
-    if (!el) return;
-    el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    if (!el || typeof el.scrollIntoView !== "function") return;
+    const reducedMotion =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollIntoView({ block: "nearest", behavior: reducedMotion ? "auto" : "smooth" });
   }, [expanded]);
 
   const rowClass = [
@@ -95,8 +100,10 @@ export function ContextTreeRow({ row, expanded, onSelect, allNodes, allLinks }: 
         type="button"
         className={classes.header}
         onClick={() => onSelect(node)}
+        aria-expanded={expanded}
+        aria-controls={bodyId}
       >
-        <span className={classes.chevron} data-open={expanded || undefined}>
+        <span className={classes.chevron} data-open={expanded || undefined} aria-hidden="true">
           <IconChevronRight size={11} />
         </span>
         <span className={classes.icon}>{typeIcon(node.type)}</span>
@@ -118,7 +125,7 @@ export function ContextTreeRow({ row, expanded, onSelect, allNodes, allLinks }: 
       </button>
 
       {expanded && (
-        <div className={classes.body} data-expanded-body>
+        <div className={classes.body} data-expanded-body id={bodyId}>
           {renderBody(node, memBody)}
           {renderMetaFooter(node)}
           <ContextTreeConnections
