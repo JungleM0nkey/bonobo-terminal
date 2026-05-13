@@ -21,10 +21,25 @@ import {
   PROJECT_MANAGEMENT_TOOLS,
 } from "../../config/toolDefinitions.js";
 
+/**
+ * Members of CORE_TOOL_DEFINITIONS that are NOT injected by default and
+ * only land in the per-request surface when a specific trigger fires.
+ *
+ * `write_files`: small/weak coders (notably Qwen3-Coder-480B) confuse it
+ * with `write_file` and emit a `write_files`-shaped `[{path, content}, …]`
+ * payload inside `write_file`'s `content: string` field, silently
+ * corrupting the file. Gating behind a multi-file intent regex keeps the
+ * single-file path uncontested. `find_tool`/`call_tool` still expose
+ * `write_files` because they read CORE_TOOL_DEFINITIONS directly.
+ */
+const TRIGGER_GATED_CORE_TOOLS = new Set<string>(["write_files"]);
+
+const WRITE_FILES_TOOLS = CORE_TOOL_DEFINITIONS.filter((t) => t.name === "write_files");
+
 // Memory tools are always available (not gated behind keywords).
 // The system prompt instructs the model when to use them proactively.
 const ALWAYS_ON_TOOLS: ToolDefinition[] = [
-  ...CORE_TOOL_DEFINITIONS,
+  ...CORE_TOOL_DEFINITIONS.filter((t) => !TRIGGER_GATED_CORE_TOOLS.has(t.name)),
   ...MEMORY_TOOLS.filter((t) => t.name === "save_memory" || t.name === "search_memory"),
   ...RUN_CODE_TOOLS,
   ...META_TOOLS,
@@ -139,6 +154,16 @@ export const TOOL_TRIGGERS: Array<{
     tools: MODEL_INSTALL_TOOLS,
   },
   {
+    // Multi-file intent — surfaces `write_files` (the batch writer). Keep
+    // the pattern narrow: only fire on phrases that clearly mean ≥2 files
+    // simultaneously, so single-file edits don't trip it and reintroduce
+    // the write_file/write_files confusion in weak coders.
+    label: "multi-file",
+    pattern:
+      /\b(?:multiple|several|each)\s+files?\b|\bmulti[-_\s]?file\b|\bscaffold\b|\bproject\s+(?:scaffold|template|skeleton)\b|\b(?:rewrite|create|generate|write)\s+(?:all\s+)?(?:these|the)\s+files?\b|\b(?:rewrite|create|generate|write)\s+\d+\s+files?\b|\bbatch\s+(?:write|create|edit)\b/i,
+    tools: WRITE_FILES_TOOLS,
+  },
+  {
     // Project management — fires whenever the user mentions project, scripts,
     // tracked files, cwd, renaming, or syncing. The system prompt's "## Linked
     // Project" block lists all 11 tools by name so the model can also reach
@@ -244,7 +269,11 @@ export function selectToolsWithMeta(message: string, opts?: SelectToolsOptions):
   });
 
   // Remote models have large contexts — raise cap to 24.
-  const MAX_TOOLS = isRemote ? 24 : 16;
+  // Local cap bumped 16 → 18 on 2026-05-11 to preserve the previous
+  // keyword-routing headroom after `write_files` joined CORE (Phase E of the
+  // multi-step finish-rate roadmap). Adjust this and the test expectations
+  // together if you tune again.
+  const MAX_TOOLS = isRemote ? 24 : 18;
   if (filteredTools.length > MAX_TOOLS) {
     filteredTools.length = MAX_TOOLS;
   }

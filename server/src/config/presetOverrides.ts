@@ -250,6 +250,69 @@ export function setActivePresetId(presetId: string): void {
 }
 
 // ---------------------------------------------------------------------------
+// Hidden-from-provider-selection list
+//
+// User-driven visibility filter for the Settings → Providers → Local panel.
+// Presets in this list still load (their tunings + active-preset state remain
+// usable); they're just filtered out of the chat model picker. Stored as a
+// flat array of preset IDs under the `_hiddenPresets` reserved key, mirroring
+// the `_activePreset` pattern above.
+// ---------------------------------------------------------------------------
+
+const HIDDEN_PRESETS_KEY = "_hiddenPresets";
+
+/** Returns the set of preset IDs the user has hidden from provider selection. */
+export function getHiddenPresets(): string[] {
+  const all = loadOverrides();
+  const val = (all as Record<string, unknown>)[HIDDEN_PRESETS_KEY];
+  return Array.isArray(val) ? val.filter((v): v is string => typeof v === "string") : [];
+}
+
+/** Is this preset currently hidden from provider selection? */
+export function isPresetHidden(presetId: string): boolean {
+  return getHiddenPresets().includes(presetId);
+}
+
+/** Add or remove a preset from the hidden-list. Persists to disk. */
+export function setPresetHidden(presetId: string, hidden: boolean): void {
+  const all = { ...loadOverrides() };
+  const current = getHiddenPresets();
+  const next = hidden
+    ? Array.from(new Set([...current, presetId]))
+    : current.filter((id) => id !== presetId);
+  (all as Record<string, unknown>)[HIDDEN_PRESETS_KEY] = next;
+  saveOverrides(all);
+}
+
+// ---------------------------------------------------------------------------
+// Default-startup-preset override
+//
+// Optional override for the JSON config's `defaultPresetId`. When set, this
+// wins on first boot (before any `_activePreset` is recorded). Falls back to
+// the JSON `defaultPresetId` constant when unset.
+// ---------------------------------------------------------------------------
+
+const DEFAULT_PRESET_OVERRIDE_KEY = "_defaultPresetId";
+
+/** Returns the user-set default startup preset id, or null when unset. */
+export function getDefaultPresetIdOverride(): string | null {
+  const all = loadOverrides();
+  const val = (all as Record<string, unknown>)[DEFAULT_PRESET_OVERRIDE_KEY];
+  return typeof val === "string" && val.length > 0 ? val : null;
+}
+
+/** Persist the user's chosen default startup preset. Pass `null` to clear. */
+export function setDefaultPresetIdOverride(presetId: string | null): void {
+  const all = { ...loadOverrides() };
+  if (presetId == null) {
+    delete (all as Record<string, unknown>)[DEFAULT_PRESET_OVERRIDE_KEY];
+  } else {
+    (all as Record<string, unknown>)[DEFAULT_PRESET_OVERRIDE_KEY] = presetId;
+  }
+  saveOverrides(all);
+}
+
+// ---------------------------------------------------------------------------
 // Auto-tune rollback snapshots
 // ---------------------------------------------------------------------------
 

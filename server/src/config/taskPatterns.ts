@@ -106,6 +106,20 @@ export function invalidatePatternCache(): void {
   compiledKeywords = new Map();
 }
 
+/** F3 — does `text` match the `project-scaffold` pattern's keyword regex?
+ *  Used by telemetry's `scaffoldHeuristic` to record what the regex saw,
+ *  independent of whether the pattern was actually injected (which can be
+ *  suppressed by budget exhaustion or by a competing trigger).
+ *
+ *  Returns `false` when patterns aren't loaded, when `project-scaffold` has
+ *  no keywords entry, or when its regex failed to compile.
+ */
+export function matchesScaffold(text: string): boolean {
+  loadPatterns(); // ensures `compiledKeywords` is populated
+  const re = compiledKeywords.get("project-scaffold");
+  return re ? re.test(text) : false;
+}
+
 // ---------------------------------------------------------------------------
 // SSH hosts context (cached, built lazily from ~/.ssh/config)
 // ---------------------------------------------------------------------------

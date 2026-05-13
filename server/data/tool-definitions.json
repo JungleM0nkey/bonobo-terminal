@@ -616,15 +616,17 @@
       "name": "write_file",
       "title": "Write File",
       "category": "file_io",
-      "description": "Write content to a file.",
+      "description": "Write the literal text content of a SINGLE file at `path`. Use this for every single-file edit. For multi-file scaffolds use write_files (separate tool). The `content` argument MUST be the raw file text as a plain string — pass the actual source code verbatim. Do NOT wrap it in a JSON array, dict, object, or any structured representation. Do NOT embed a `[{...}, {...}]` list of {path: content} pairs (that is write_files territory).",
       "parameters": {
         "type": "object",
         "properties": {
           "path": {
-            "type": "string"
+            "type": "string",
+            "description": "File path, resolved relative to cwd."
           },
           "content": {
-            "type": "string"
+            "type": "string",
+            "description": "Raw file text. NOT JSON-encoded. NOT a dict or array. If you find yourself emitting `[{` here, you are confusing this tool with write_files — stop and call write_files instead."
           }
         },
         "required": [
@@ -637,6 +639,46 @@
         "readOnlyHint": false,
         "destructiveHint": false,
         "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "write_files",
+      "title": "Write Files (batch)",
+      "category": "file_io",
+      "description": "Write MULTIPLE files (≥2) in a single approval. Use for project scaffolds and multi-file refactors instead of running write_file in a loop. The `files` argument is an array of {path, content} objects — each `content` is the raw text of that one file (not nested structures). For single-file writes, use write_file instead — this tool is for batches. Best-effort: per-file results report path, ok, bytes/error. Cap: 20 files, total 2 MB content.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "files": {
+            "type": "array",
+            "description": "Array of { path, content } pairs. Paths are resolved relative to cwd.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "path",
+                "content"
+              ]
+            }
+          }
+        },
+        "required": [
+          "files"
+        ]
+      },
+      "riskTier": "write",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
         "openWorldHint": false
       }
     },
@@ -1028,6 +1070,37 @@
         "required": [
           "query"
         ]
+      },
+      "riskTier": "read",
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "update_progress",
+      "title": "Update Progress",
+      "category": "meta",
+      "description": "Record a scratchpad of completed and remaining steps for this turn. Call this after each batch of tool calls so future rounds (and the final summary) can see your running plan. Auto-approved.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "done": {
+            "type": "array",
+            "description": "Items you have completed so far (short phrases, e.g. 'wrote src/config.js').",
+            "items": { "type": "string" }
+          },
+          "remaining": {
+            "type": "array",
+            "description": "Items still pending.",
+            "items": { "type": "string" }
+          },
+          "note": {
+            "type": "string",
+            "description": "Optional free-form note (blocker / next-step hint)."
+          }
+        }
       },
       "riskTier": "read",
       "annotations": {

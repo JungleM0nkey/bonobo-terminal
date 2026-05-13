@@ -7,7 +7,11 @@ import "./core/execScript.js";
 import "./core/readTerminal.js";
 import "./core/readFile.js";
 import "./core/writeFile.js";
+import "./core/writeFiles.js";
 import "./core/runCode.js";
+
+// Meta: scratchpad / discovery
+import "./meta/updateProgress.js";
 
 // Code search: grep, find, structural, symbols
 import "./codeSearch/searchCode.js";

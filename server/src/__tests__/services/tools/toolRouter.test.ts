@@ -21,7 +21,25 @@ describe("selectTools", () => {
     expect(names).toContain("run_code");
     expect(names).toContain("find_tool");
     expect(names).toContain("call_tool");
-    expect(tools.length).toBe(14); // 8 core + 2 memory + 1 run_code + 3 meta
+    expect(names).toContain("update_progress");
+    // 2026-05-13: write_files moved out of always-on into a "multi-file"
+    // trigger so weak coders stop confusing it with write_file and
+    // emitting [{path, content}, …] payloads inside write_file.content.
+    // find_tool/call_tool still expose it.
+    expect(names).not.toContain("write_files");
+    expect(tools.length).toBe(15); // 8 always-on core + 2 memory + 1 run_code + 4 meta
+  });
+
+  it("surfaces write_files when multi-file intent fires", () => {
+    const tools = selectTools("scaffold a project with these files");
+    const names = tools.map((t) => t.name);
+    expect(names).toContain("write_files");
+  });
+
+  it("does not surface write_files for single-file edits", () => {
+    const tools = selectTools("edit the config file");
+    const names = tools.map((t) => t.name);
+    expect(names).not.toContain("write_files");
   });
 
   it("loads code search tools for search-related messages", () => {
@@ -29,9 +47,8 @@ describe("selectTools", () => {
     const names = tools.map((t) => t.name);
     expect(names).toContain("search_code");
     expect(names).toContain("find_files");
-    // capped at 16-tool limit (14 always-on + 2 of 4 code search = 16);
-    // search_code_structural / list_symbols are reachable via find_tool/call_tool.
-    expect(tools.length).toBe(16); // capped at 16
+    // 14 always-on + 4 code search = 18 (the local cap).
+    expect(tools.length).toBe(18); // capped at 18 (local; remote=24)
   });
 
   it("loads code search tools for grep keyword", () => {
@@ -67,12 +84,15 @@ describe("selectTools", () => {
     expect(names).toContain("discover_tools");
   });
 
-  it("loads web_crawl for research intent", () => {
+  it("loads web/research tools for research intent", () => {
     const tools = selectTools("research quantum computing");
     const names = tools.map((t) => t.name);
-    expect(names).toContain("web_crawl");
-    // discover_tools and internet_search may be capped out at 16 tools
-    expect(tools.length).toBeLessThanOrEqual(16);
+    // Research intent loads web_crawl + internet_search + search_web_index +
+    // delegate_research. The local 18-tool cap drops one of them (varies with
+    // bucket order) — verify at least the dominant `internet_search` shows up;
+    // the rest are reachable via find_tool/call_tool when capped out.
+    expect(names).toContain("internet_search");
+    expect(tools.length).toBeLessThanOrEqual(18);
   });
 
   it("loads internet_search for 'search the web' queries", () => {
@@ -256,7 +276,7 @@ describe("selectToolsWithMeta (remote)", () => {
 
   it("raises tool cap to 24 for remote models", () => {
     expect(selectToolsWithMeta("hello", { remote: true }).toolCap).toBe(24);
-    expect(selectToolsWithMeta("hello", { remote: false }).toolCap).toBe(16);
+    expect(selectToolsWithMeta("hello", { remote: false }).toolCap).toBe(18);
   });
 
   it("remote models get meta-tools (discoverable tools are filtered)", () => {

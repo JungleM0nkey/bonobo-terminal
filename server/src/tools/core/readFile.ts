@@ -32,15 +32,25 @@ registerTool(
 
       const text = await file.text();
       const lines = text.split("\n");
+      const totalBytes = text.length;
+      const totalLines = lines.length;
 
-      if (lines.length > maxLines) {
+      if (totalLines > maxLines) {
+        // Phase D3 (2026-05-13): explicit truncation trailer so the model
+        // knows exactly how much remains and how to fetch it without
+        // re-paginating in fresh sed batches.
+        const shown = lines.slice(0, maxLines).join("\n");
+        const shownBytes = shown.length;
+        const continueRange = `sed -n '${maxLines + 1},${totalLines}p'`;
         return (
-          lines.slice(0, maxLines).join("\n") +
-          `\n\n... (truncated, ${lines.length - maxLines} more lines)`
+          shown +
+          `\n\n[read truncated: ${shownBytes} bytes / ${maxLines} of ${totalLines} lines shown. Use ${continueRange} to continue.]`
         );
       }
 
-      return text;
+      // Phase D3: end-of-file sentinel kills the "did I get the whole thing?"
+      // uncertainty that drives sed-paging loops.
+      return `${text}\n[read complete: ${totalBytes} bytes / ${totalLines} lines, end of file]`;
     } catch (err) {
       return `Error reading file: ${getErrorMessage(err)}`;
     }

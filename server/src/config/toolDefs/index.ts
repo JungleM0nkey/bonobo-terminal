@@ -37,12 +37,12 @@ const byName = (...names: string[]) => {
 // existing toolRouter tests assert on the legacy bucket contents — preserving
 // those names here is the back-compat contract.
 export const CORE_TOOL_DEFINITIONS = byName(
-  "exec_command", "read_terminal", "read_file", "write_file",
+  "exec_command", "read_terminal", "read_file", "write_file", "write_files",
   "web_scrape", "query_url", "exec_script", "add_script_to_project",
 );
 export const MEMORY_TOOLS         = byCategory("memory");
 export const RUN_CODE_TOOLS       = byName("run_code");
-export const META_TOOLS           = byName("find_tool", "call_tool", "exec_tool_chain");
+export const META_TOOLS           = byName("find_tool", "call_tool", "exec_tool_chain", "update_progress");
 // CODE_SEARCH_TOOLS uses explicit byName(...) to preserve the legacy
 // data.codeSearch ordering ([search_code, find_files, ...]). The 16-tool router
 // cap drops the tail when triggers fire, and toolRouter tests assert that
