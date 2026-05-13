@@ -18,6 +18,7 @@ import {
   RemoteEnabledModelListSchema,
   RemoteEnableResponseSchema,
   RemoteModelSchema,
+  RemoteModelDetailSchema,
 } from "@bonobo/shared-schemas";
 import {
   listProvidersWithKeyState,
@@ -73,7 +74,7 @@ remoteModelsRoutes.get(
     if (!modelId) throw new HttpError(400, "Missing modelId");
     const detail = await getModelWithDetail(providerId.data, modelId);
     if (!detail) throw new HttpError(404, "Unknown model");
-    return jsonValidated(c, RemoteModelSchema, detail);
+    return jsonValidated(c, RemoteModelDetailSchema, detail);
   },
 );
 

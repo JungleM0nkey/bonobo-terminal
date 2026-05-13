@@ -115,6 +115,10 @@ export function getStrategy(providerId: ProviderId): ProviderCatalogStrategy {
           "static-catalogs",
           `${reg.providerId}.json`,
         ),
+        // MiniMax retired several models; keep them in the JSON snapshot
+        // for audit purposes but don't surface them in the catalog. Other
+        // static providers (none today) opt in explicitly.
+        dropDeprecated: reg.providerId === "minimax",
       });
       break;
   }

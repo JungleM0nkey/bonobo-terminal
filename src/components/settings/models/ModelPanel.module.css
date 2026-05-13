@@ -72,20 +72,18 @@
 .presetList {
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  background: var(--bonobo-color-border);
-  border: var(--border-default);
+  gap: 8px;
+  padding: 8px;
 }
 
-/* Blend ResourceBar into the .presetList card stack: drop the per-section
-   bg/border so the row reads as a continuation of the active LocalModelCard
-   above. The 1px parent gap still draws a seam between rows. The extra 8px
-   right padding aligns trailing icons (play / chevron) with the active
-   card's trash icon, which carries its own 8px scrollbar-clearance.
-
-   ResourceBar lives in @bonobo/ui (matched via :global). */
-.presetList :global([class*="resourceBar"]) {
-  background: light-dark(var(--bonobo-color-white), var(--bonobo-color-dark-8));
+/* ResourceBar sits directly under the active LocalModelCard, separated by
+   the `.presetList` `gap: 8px`. The wrapper `.resourceRow` owns the
+   row-level look (rounded border via `.staticRow` + dimmer surface tone);
+   this rule strips the per-section bg/border from @bonobo/ui's ResourceBar
+   so the row tone shows through. The 6px right padding aligns trailing
+   icons with the active card's trash icon. */
+.resourceRow :global([class*="resourceBar"]) {
+  background: transparent;
   border-top: none;
   padding-right: 6px;
 }
@@ -99,20 +97,40 @@
   box-sizing: border-box;
 }
 
-/* Slim collapse-toggle row — sits between the active card and the
-   inactive-cards stack. Replaces the old `.groupStatus` row that used to
-   carry the llama-server pulse + port (now relocated to the profiles
-   footer). */
+/* Slim collapse-toggle row — sits between the active card (+ ResourceBar)
+   and the inactive-cards stack. Transparent so it reads as a plain inline
+   control on the panel surface rather than as another card-shaped tile in
+   the gap between the bordered card tiles above and below. */
 .collapseRow {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  padding: 4px 10px;
-  border-bottom: 1px solid var(--bonobo-color-border);
-  background: light-dark(
+  padding: 2px 4px;
+  background: transparent;
+}
+
+/* Stacked avatars rendered to the left of the "N more" count when
+   collapsed. Uses negative margin to overlap circles; a ring matching the
+   row background separates each avatar from its neighbour. Capped at 4
+   in JSX — the count handles the remainder. */
+.avatarStack {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 6px;
+}
+
+.avatarStack > * {
+  border: 1px solid light-dark(
     var(--bonobo-color-dark-0),
     var(--bonobo-color-dark-8)
   );
+  border-radius: 50%;
+  margin-left: -5px;
+  flex: 0 0 auto;
+}
+
+.avatarStack > *:first-child {
+  margin-left: 0;
 }
 
 /* ── Collapse toggle ─────────────────────────────────────────── */
@@ -160,8 +178,7 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  background: var(--bonobo-color-border);
+  gap: 8px;
 }
 
 /* Inactive (not-running) cards fade back so the active card + ResourceBar
@@ -194,15 +211,114 @@
 
 /* ── Remote-mode stack ───────────────────────────────────────── */
 
-/* Wrapping each ProviderGroup in `.dragRow` breaks the
-   `.providerSection + .providerSection` adjacent-sibling margin from
-   @bonobo/ui (siblings are now `.dragRow`, not `.providerSection`).
-   Restore the same 8px between sections via a column gap. */
+/* Remote-mode provider sections stack vertically flush — each
+   `<RemoteProviderGroup>` carries its own border and dark header strip,
+   so adjacent sections read as one continuous block (matches the
+   `<SettingSection>` rhythm used by other settings tabs). */
 .providerStack {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 0;
 }
+
+/* Per-provider model card list. Cards float as individual rounded-bordered
+   tiles inside the provider section — gap separates them, the list's own
+   padding insets them from the section frame. No background gridlines here
+   (local-mode list keeps its own flush stacking via `.dragRow` defaults). */
+.remoteCardList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  /* Padding-left widened to 26px to open a tree-view gutter to the LEFT
+     of every `.dragRow`. The trunk + branches paint inside this gutter
+     (not under the opaque card backgrounds), mirroring how
+     `RemoteCatalogPanel.module.css` carves a 32px padding-left gutter
+     for its own ├── connector. The 26px gives a 9px branch stub from
+     trunk → card edge (17px trunk x → 26px card left). */
+  padding: 8px 8px 8px 26px;
+  position: relative;
+}
+
+/* Tree trunk — bridges the list's top padding (8px) between the
+   `.groupLabel::after` / `.usageRow::before` segments and the first
+   `.treeRow::before` slice, so the line out of the provider avatar
+   reads as continuous all the way to the rows. */
+.remoteCardList::before {
+  content: "";
+  position: absolute;
+  left: 17px;
+  top: 0;
+  height: 8px;
+  width: 1px;
+  background: color-mix(in srgb, var(--bonobo-color-text) 22%, transparent);
+  pointer-events: none;
+}
+
+/* ── Tree-view connector (├── / └── descending from provider avatar) ──
+   Mirrors the full-page Models > Remote treeview from
+   `RemoteCatalogPanel.module.css`. Wraps each draggable row so the
+   pseudo-elements can paint the trunk slice + branch stub WITHOUT
+   conflicting with `.dragRow`'s reserved `::before`/`::after`
+   (drop-indicator bars during reorder).
+
+   The trunk sits at x=17px from the `.remoteCardList` left edge — that
+   aligns with the provider header's 14px avatar center (10px header
+   padding-left + 7px = avatar center at x=17 from `.groupLabel` content
+   edge, which equals the list's content edge since header + list share
+   the section's content area).
+
+   Because `.remoteCardList` now opens a 26px padding-left gutter, the
+   trunk paints AT `left: -9px` relative to each `.treeRow` — that's 9px
+   to the LEFT of the row's content edge (26 - 9 = 17 from list left).
+   The trunk lives outside the opaque `.dragRow` backgrounds so it's
+   actually visible. The branch is a 9px horizontal stub reaching from
+   the trunk to the row's left edge at vertical mid-line.
+
+   Trunk slices extend ±4px past each row to fill the 8px row-gap so
+   adjacent slices abut into a continuous line. `:last-of-type::before`
+   caps the trunk at the branch mid-line so the connector resolves to
+   `└──` for the last row. */
+.treeRow {
+  position: relative;
+}
+
+.treeRow::before {
+  content: "";
+  position: absolute;
+  left: -9px;
+  top: -4px;
+  bottom: -4px;
+  width: 1px;
+  background: color-mix(in srgb, var(--bonobo-color-text) 22%, transparent);
+  pointer-events: none;
+}
+
+.treeRow::after {
+  content: "";
+  position: absolute;
+  left: -9px;
+  top: 50%;
+  width: 9px;
+  height: 1px;
+  background: color-mix(in srgb, var(--bonobo-color-text) 22%, transparent);
+  pointer-events: none;
+}
+
+.treeRow:last-of-type::before {
+  bottom: 50%;
+}
+
+/* First row: pin trunk start to the row's top edge so it doesn't extend
+   upward into the area already painted by `.remoteCardList::before`
+   (the 8px padding-top bridge). Without this, the 4px overlap region
+   gets two layers of 22%-alpha hairline → visibly brighter band. */
+.treeRow:first-of-type::before {
+  top: 0;
+}
+
+/* Card rows are now rounded-bordered tiles in both modes — see the global
+   `.dragRow, .staticRow` rule below. `.remoteCardList` only owns the
+   list-level inset (gap + padding). */
 
 /* ── Card row layout (drag + static) ─────────────────────────── */
 
@@ -214,9 +330,9 @@
    at rest, on hover, and during drag.
 
    The row background matches the card surface (light-dark white / dark-8)
-   so the gutter visually fuses with the adjacent card. The 1px gap
-   between rows is painted by the parent `.presetList` background
-   (`--bonobo-color-border`) bleeding through. */
+   so the gutter visually fuses with the adjacent card. Rows are
+   rounded-bordered tiles separated by an 8px gap from their parent list
+   (`.presetList` / `.inactiveGroupInner` / `.remoteCardList`). */
 .dragRow,
 .staticRow {
   display: flex;
@@ -225,10 +341,66 @@
     var(--bonobo-color-white),
     var(--bonobo-color-dark-8)
   );
+  border: var(--border-default);
+  border-radius: 6px;
+  /* No `overflow: hidden` here — the drop-indicator pseudo-elements live
+     at `top: -5px` / `bottom: -5px` (in the gap between rows) and would
+     get clipped, breaking the visual signal during drag-to-reorder. The
+     active-edge stripe + loading bar live on the inner card wrapper which
+     sits flush with the row's right/left edges away from the rounded
+     corners, so leaving them unclipped is safe. */
+}
+
+/* ResourceBar fuses into the active LocalModelCard as its footer section
+   rather than floating as a separate tile. The 8px `.presetList` gap above
+   is consumed by `margin-top: -8px`, the top border + corners are dropped,
+   and only the dimmer surface tone delineates the section seam. The
+   preceding `.staticRow` loses its bottom-radius via `:has()` so the two
+   share one continuous rounded outline. */
+.resourceRow {
+  position: relative;
+  margin-top: -8px;
+  background: light-dark(
+    var(--bonobo-color-dark-0),
+    var(--bonobo-color-dark-7)
+  );
+  border-top: none;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+.staticRow:has(+ .resourceRow) {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
 }
 
 .dragRow {
   position: relative;
+  /* Anchor the scale on the grip column so the handle stays put under the
+     cursor when the card shrinks on pickup — center-origin scaling would
+     drift the handle inward by ~1-2px and break the pointer's hover on the
+     handle before the drag-activation threshold (4px) is crossed. */
+  transform-origin: 9px center;
+  /* Transitions fire when `[data-dragging]` is removed on release — the
+     `easeOutBack` bezier briefly overshoots scale 1 so the card visibly
+     "plops" into its new slot rather than snapping. Box-shadow + opacity
+     ease in a hair faster so the lift dissipates first. */
+  transition:
+    transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 160ms ease,
+    opacity 140ms ease;
+}
+
+/* Grabbed state — the row fades to a placeholder hint while a floating
+   `<DragGhost>` pill follows the cursor (rendered via `DragGhostPortal`).
+   The slot stays in place so the list doesn't reflow until drop. */
+.dragRow[data-dragging] {
+  opacity: 0.3;
+  cursor: grabbing;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dragRow { transition: opacity 80ms ease; }
 }
 
 /* The card (any non-gutter child) takes the rest of the row. min-width:0
@@ -253,8 +425,10 @@
   pointer-events: none;
 }
 
-.dragRow[data-drop-top]::before { top: -1px; }
-.dragRow[data-drop-bottom]::after { bottom: -1px; }
+/* Drop indicator sits in the 8px row gap rather than overlapping the
+   card's rounded border. */
+.dragRow[data-drop-top]::before { top: -5px; }
+.dragRow[data-drop-bottom]::after { bottom: -5px; }
 
 /* Shared 18px column. Both the active gutter (.staticGutter) and the drag
    handle (.dragHandle) inherit this width so all rows land on the same
@@ -268,26 +442,10 @@
   justify-content: center;
 }
 
-/* Active accent — a 2px tall rule in the gutter that signals which row is
-   the running model. Sits in the same column as the grip dots on inactive
-   cards, so the active marker and the affordance for reordering occupy
-   the same visual real estate. The accent uses the existing green-6 token
-   shared with the status pulse in the profiles footer. */
-.staticGutter::after {
-  content: "";
-  display: block;
-  width: 2px;
-  height: 14px;
-  background: var(--bonobo-color-green-6);
-  box-shadow: 0 0 6px color-mix(in srgb, var(--bonobo-color-green-6) 70%, transparent);
-  border-radius: 1px;
-  opacity: 0;
-  transition: opacity 120ms ease;
-}
-
-.staticGutter[data-active]::after {
-  opacity: 1;
-}
+/* The active-row gutter is intentionally empty — the active state is
+   signaled by the card's position at the top of the list and the ACTIVE
+   badge in its title. The 18px column reservation above keeps the avatar
+   on the same x-axis as the inactive cards' grip column. */
 
 /* Grip handle — visible only on row hover/focus/drag. The column itself
    always reserves 18px so cards never reflow when the icon appears.
@@ -320,8 +478,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dragHandle,
-  .staticGutter::after { transition: none; }
+  .dragHandle { transition: none; }
 }
 
 /* ── Reduced motion ──────────────────────────────────────────── */

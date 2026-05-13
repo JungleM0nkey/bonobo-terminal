@@ -16,9 +16,13 @@ import {
   getRollbackSnapshot,
   restoreRollbackSnapshot,
   clearRollbackSnapshot,
+  getHiddenPresets,
+  setPresetHidden,
+  getDefaultPresetIdOverride,
+  setDefaultPresetIdOverride,
   type OverridableFields,
 } from "../../../config/presetOverrides.js";
-import { findPreset, ALL_PRESETS } from "../../../config/modelPresets.js";
+import { findPreset, ALL_PRESETS, DEFAULT_PRESET_ID } from "../../../config/modelPresets.js";
 import { runAutoTune, AutoTuneError } from "../../../services/llama/index.js";
 import { insertAutoTuneSession, getAutoTuneSessions } from "../../../services/llama/index.js";
 import { getSpeedTests, getLatestSpeeds, deleteSpeedTest } from "../../../services/stores/speedTestDb.js";
@@ -85,19 +89,69 @@ llamaRoutes.get("/llama/config", (c) => {
 // GET /api/llama/presets — list available model presets
 llamaRoutes.get("/llama/presets", async (c) => {
   const presets = llamaManager.getPresets();
+  const hidden = new Set(getHiddenPresets());
+  const defaultId = getDefaultPresetIdOverride() ?? DEFAULT_PRESET_ID;
   const enriched = await Promise.all(
     presets.map(async (p) => {
-      if (p.remote || !p.modelPath) return p;
+      // `hidden` + `isDefault` are user-controlled prefs persisted in
+      // preset-overrides.json. Enriched per-request so the floating
+      // ModelDetailWindow can render the toggle state without a second
+      // fetch.
+      const prefs = {
+        hidden: hidden.has(p.id),
+        isDefault: p.id === defaultId,
+      };
+      if (p.remote || !p.modelPath) return { ...p, ...prefs };
       try {
         const stat = Bun.file(p.modelPath);
         const size = await stat.size;
-        return { ...p, modelFileSize: size };
+        return { ...p, ...prefs, modelFileSize: size };
       } catch {
-        return p;
+        return { ...p, ...prefs };
       }
     }),
   );
   return jsonValidated(c, ModelPresetListSchema, enriched);
+});
+
+// PATCH /api/llama/presets/:id — mutate per-preset user prefs.
+// Body: { hidden?: boolean, isDefault?: boolean }. `isDefault: true` writes
+// the new override (replaces any previous default); `isDefault: false` only
+// clears the override when the current default IS this preset.
+llamaRoutes.patch("/llama/presets/:id", async (c) => {
+  const id = c.req.param("id");
+  const preset = findPreset(id);
+  if (!preset) return c.json({ error: `Unknown preset: ${id}` }, 404);
+  if (preset.remote) {
+    return c.json(
+      { error: "Remote presets don't support the visible/default toggles" },
+      400,
+    );
+  }
+  let body: { hidden?: unknown; isDefault?: unknown };
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "Body must be JSON" }, 400);
+  }
+  if (typeof body.hidden === "boolean") {
+    setPresetHidden(id, body.hidden);
+  }
+  if (typeof body.isDefault === "boolean") {
+    if (body.isDefault) {
+      setDefaultPresetIdOverride(id);
+    } else {
+      const current = getDefaultPresetIdOverride();
+      if (current === id) setDefaultPresetIdOverride(null);
+    }
+  }
+  const hidden = getHiddenPresets().includes(id);
+  const defaultId = getDefaultPresetIdOverride() ?? DEFAULT_PRESET_ID;
+  return c.json({
+    id,
+    hidden,
+    isDefault: id === defaultId,
+  });
 });
 
 // POST /api/llama/start

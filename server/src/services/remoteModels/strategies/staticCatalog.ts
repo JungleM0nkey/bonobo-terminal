@@ -77,6 +77,15 @@ export interface StaticCatalogStrategyOptions {
    */
   probeUrl?: string;
   probeMethod?: "GET" | "POST";
+  /**
+   * Skip entries flagged `deprecated: true` in the file. The JSON stays
+   * the canonical doc-audit snapshot (so we still know which model ids
+   * the provider has retired), but the catalog returned to the frontend
+   * contains only currently-supported models. Used for MiniMax where
+   * deprecated entries are noise rather than something a user might
+   * still be running.
+   */
+  dropDeprecated?: boolean;
 }
 
 export class StaticCatalogStrategy implements ProviderCatalogStrategy {
@@ -84,6 +93,7 @@ export class StaticCatalogStrategy implements ProviderCatalogStrategy {
   readonly #catalogPath: string;
   readonly #probeUrl: string | null;
   readonly #probeMethod: "GET" | "POST";
+  readonly #dropDeprecated: boolean;
   readonly #file: StaticCatalogFile;
 
   constructor(opts: StaticCatalogStrategyOptions) {
@@ -91,6 +101,7 @@ export class StaticCatalogStrategy implements ProviderCatalogStrategy {
     this.#catalogPath = opts.catalogPath;
     this.#probeUrl = opts.probeUrl ?? null;
     this.#probeMethod = opts.probeMethod ?? "GET";
+    this.#dropDeprecated = opts.dropDeprecated ?? false;
 
     let raw: string;
     try {
@@ -130,7 +141,10 @@ export class StaticCatalogStrategy implements ProviderCatalogStrategy {
 
   async fetchCatalog(_apiKey: string | null): Promise<CatalogResult> {
     const now = Date.now();
-    const models: RemoteModel[] = this.#file.models.map((entry) =>
+    const entries = this.#dropDeprecated
+      ? this.#file.models.filter((e) => !e.deprecated)
+      : this.#file.models;
+    const models: RemoteModel[] = entries.map((entry) =>
       this.#toRemoteModel(entry, now),
     );
 

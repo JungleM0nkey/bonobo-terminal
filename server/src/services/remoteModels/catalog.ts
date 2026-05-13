@@ -44,6 +44,7 @@ import { remotePresetIdFor } from "./presetIds.js";
 import type {
   ProviderId,
   RemoteModel,
+  RemoteModelDetail,
   RemoteProvider,
   RemoteCatalogResponse,
 } from "@bonobo/shared-schemas";
@@ -283,17 +284,19 @@ export async function refreshCatalog(
 export async function getModelWithDetail(
   providerId: ProviderId,
   modelId: string,
-): Promise<RemoteModel | null> {
+): Promise<RemoteModelDetail | null> {
   const cached = getModel(providerId, modelId);
   if (!cached) return null;
 
   const strategy = getStrategy(providerId);
-  if (!strategy.fetchModelDetail) return cached;
+  // Providers without a per-model detail endpoint just echo the cached row
+  // with `enrichment: null` so the wire shape stays consistent.
+  if (!strategy.fetchModelDetail) return { ...cached, enrichment: null };
 
   const apiKey = envKey(getProvider(providerId)?.apiKeyEnv ?? "");
   try {
     const detail = await strategy.fetchModelDetail(apiKey, modelId);
-    if (!detail) return cached;
+    if (!detail) return { ...cached, enrichment: null };
     const merged = mergeCapabilities(
       providerId,
       modelId,
@@ -308,9 +311,9 @@ export async function getModelWithDetail(
       lastSeenAt: Date.now(),
     };
     upsertModel(updated);
-    return updated;
+    return { ...updated, enrichment: detail.enrichment ?? null };
   } catch {
-    return cached;
+    return { ...cached, enrichment: null };
   }
 }
 

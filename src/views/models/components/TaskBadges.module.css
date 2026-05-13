@@ -1,0 +1,62 @@
+/* Stacked task selectors. Styling AND layout mirror the SortChips
+ * `.chipStacked` variant: same 3px radius, 12px font, dimmed-text idle /
+ * dark-5 active fill, AND each badge claims the full sidebar row so the
+ * hover/active background extends edge-to-edge. The two adjacent facet
+ * sections (Sort, Tasks) now read as a single typography stack. */
+.row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.badge {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  border: 1px solid transparent;
+  background: transparent;
+  color: color-mix(in srgb, var(--bonobo-color-text) 80%, transparent);
+  padding: 4px 6px;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.2;
+  text-align: left;
+  border-radius: 3px;
+  cursor: pointer;
+  transition:
+    background var(--duration-fast, 40ms) var(--ease-default, ease),
+    color var(--duration-fast, 40ms) var(--ease-default, ease),
+    border-color var(--duration-fast, 40ms) var(--ease-default, ease);
+}
+
+.badge svg {
+  flex-shrink: 0;
+  opacity: 0.75;
+  transition: opacity var(--duration-fast, 40ms) var(--ease-default, ease);
+}
+
+.badge:hover {
+  color: var(--bonobo-color-text);
+  background: color-mix(in srgb, var(--bonobo-color-text) 6%, transparent);
+}
+
+.badge:hover svg {
+  opacity: 1;
+}
+
+.badgeActive {
+  color: var(--bonobo-color-text);
+  background: var(--bonobo-color-dark-5);
+  border-color: var(--bonobo-color-dark-4);
+}
+
+.badgeActive svg {
+  opacity: 1;
+}
+
+.badge:focus-visible {
+  outline: 1px solid var(--bonobo-color-blue-6, var(--bonobo-color-text));
+  outline-offset: 1px;
+}

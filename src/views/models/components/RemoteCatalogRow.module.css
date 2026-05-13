@@ -2,6 +2,70 @@
   /* Match LocalModelCard / ModelResultCard outer spacing so the three surfaces
    * line up visually inside the Models tab. */
   margin-bottom: 6px;
+  position: relative;
+  min-width: 0;
+}
+
+.wrapper[role="button"] {
+  cursor: pointer;
+}
+
+.wrapper[data-disabled] {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transition: opacity var(--duration-base, 80ms) var(--ease-default, ease);
+}
+
+/* Faded (disabled — no key / offline provider) rows still need to be
+ * legible on hover so the user can read the model name + capabilities
+ * before deciding whether to configure the provider. Mirrors the
+ * always-full-opacity hover treatment LocalModelCard uses. */
+.wrapper[data-disabled]:hover,
+.wrapper[data-disabled]:focus-within {
+  opacity: 1;
+}
+
+.wrapper:focus-visible {
+  outline: 2px solid var(--bonobo-color-blue-6);
+  outline-offset: -2px;
+}
+
+/* Active (current preset) — thin green leading edge, matches the way
+ * `RemoteModelCard`/`LocalModelCard` mark the in-use preset. */
+.wrapper[data-active]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--bonobo-color-green-6);
+  z-index: 1;
+  pointer-events: none;
+}
+
+/* Slideout-style tightening. Library card padding is already 8px 10px, so
+ * compact only trims the outer row-to-row gap to keep more rows in view. */
+.wrapper[data-compact] {
+  margin-bottom: 4px;
+}
+
+/* Slideout: drop the boxed outline + padding on each capability chip so
+ * the icons read as a clean inline cluster (no nested rectangles around
+ * each one). Two boxes need to be neutralised — the outer wrapper
+ * (`.capChip`) AND the inner tinted-border swatch rendered by
+ * `<CapabilityIcon>` (the `.icon` span in capabilityBadge.module.css).
+ * That inner span is hashed across CSS modules, so we target it via the
+ * `data-tone` attribute it stamps on itself. Width/height stay so the
+ * naked icons keep the same vertical box as neighbouring bordered chips
+ * (ContextBadge / pricing / tier) and align cleanly on the baseline. */
+.wrapper[data-compact] .capChip {
+  border-color: transparent;
+  padding: 0;
+}
+
+.wrapper[data-compact] .capChip [data-tone] {
+  border: none;
 }
 
 .wrapperEnabled {
@@ -12,6 +76,30 @@
 
 .wrapperDeprecated .label {
   opacity: 0.7;
+}
+
+/* ── Loading bar (preset swap in flight) ──────────────────────── */
+
+.loadingBar {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  width: 30%;
+  background: var(--bonobo-color-blue-6);
+  animation: remoteCatalogRowLoadingSlide 1.4s ease-in-out infinite;
+  pointer-events: none;
+  z-index: 1;
+}
+
+@keyframes remoteCatalogRowLoadingSlide {
+  0%   { left: -30%; width: 30%; }
+  50%  { left: 50%;  width: 40%; }
+  100% { left: 100%; width: 30%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loadingBar { animation: none; opacity: 0.6; }
 }
 
 .label {
@@ -61,6 +149,33 @@
   background: transparent;
   line-height: 1;
 }
+
+/* Tinted capability chip — wraps <CapabilityIcon> so each tag picks up
+ * the canonical hue from `TAG_TONE` (vision=teal, coding=green, etc).
+ * `CapabilityIcon` already renders the tinted icon; this chip adds the
+ * matching outline so the badge feels first-class next to context /
+ * pricing / tier chips. The `--bonobo-color-{tone}-*` tokens come from
+ * the `data-tone` attribute the icon stamps on its inner span — we read
+ * it back via `:has` so the chip border inherits the same hue. */
+.capChip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 4px;
+  border: 1px solid var(--bonobo-color-border);
+  border-radius: 2px;
+  background: transparent;
+  line-height: 1;
+}
+
+.capChip:has([data-tone="violet"]) { border-color: color-mix(in srgb, var(--bonobo-color-violet-5) 45%, transparent); }
+.capChip:has([data-tone="green"])  { border-color: color-mix(in srgb, var(--bonobo-color-green-6) 45%, transparent); }
+.capChip:has([data-tone="orange"]) { border-color: color-mix(in srgb, var(--bonobo-color-orange-5) 45%, transparent); }
+.capChip:has([data-tone="cyan"])   { border-color: color-mix(in srgb, var(--bonobo-color-cyan-5) 45%, transparent); }
+.capChip:has([data-tone="pink"])   { border-color: color-mix(in srgb, var(--bonobo-color-pink-5) 45%, transparent); }
+.capChip:has([data-tone="red"])    { border-color: color-mix(in srgb, var(--bonobo-color-red-5) 45%, transparent); }
+.capChip:has([data-tone="yellow"]) { border-color: color-mix(in srgb, var(--bonobo-color-yellow-5) 45%, transparent); }
+.capChip:has([data-tone="teal"])   { border-color: color-mix(in srgb, var(--bonobo-color-teal-5) 45%, transparent); }
 
 .metaChip {
   display: inline-flex;

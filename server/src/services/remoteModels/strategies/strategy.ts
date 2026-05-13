@@ -14,6 +14,7 @@
 import type {
   ProviderId,
   RemoteModelCapabilities,
+  RemoteModelEnrichment,
 } from "@bonobo/shared-schemas";
 import type { CatalogResult, ProbeResult } from "../types.js";
 
@@ -46,6 +47,10 @@ export interface ProviderCatalogStrategy {
     capabilities: Partial<RemoteModelCapabilities>;
     deprecated?: boolean;
     replacedBy?: string | null;
+    /** Provider-specific extras the catalog list doesn't surface (version,
+     *  quantization, mmlu score, schema keys, cover image, featured flag).
+     *  Returned `null` when the provider has no richer per-model metadata. */
+    enrichment?: RemoteModelEnrichment | null;
   } | null>;
 
   /**

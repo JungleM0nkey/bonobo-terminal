@@ -4,11 +4,13 @@ import {
   RemoteCatalogResponseSchema,
   RemoteEnableResponseSchema,
   RemoteEnabledModelListSchema,
+  RemoteModelDetailSchema,
   RemoteModelSchema,
   RemoteProviderListSchema,
   RemoteProviderSchema,
   type ProviderId,
   type RemoteModel,
+  type RemoteModelDetail,
   type RemoteProvider,
 } from "@bonobo/shared-schemas";
 import { z } from "zod";
@@ -105,6 +107,16 @@ function errorMessage(err: unknown): string {
 // Store
 // ---------------------------------------------------------------------------
 
+/**
+ * Identifies a model whose detail window is currently open. `null` when no
+ * window is open; `FloatingWindowsHost` reads this to decide whether to
+ * mount `<RemoteModelDetailWindow>`.
+ */
+export type RemoteModelDetailKey = {
+  providerId: ProviderId;
+  modelId: string;
+};
+
 export interface RemoteModelsState {
   providers: RemoteProvider[];
   catalogs: ProviderCatalogMap;
@@ -117,6 +129,9 @@ export interface RemoteModelsState {
    */
   providersLoading: boolean;
   enabledLoading: boolean;
+
+  /** Set non-null when the model-info floating window should be open. */
+  detailRemoteKey: RemoteModelDetailKey | null;
 
   loadProviders: () => Promise<void>;
   loadCatalog: (
@@ -134,6 +149,20 @@ export interface RemoteModelsState {
    * refresh will overwrite this with the authoritative `replacedBy` field.
    */
   markDeprecated: (providerId: ProviderId, modelId: string) => void;
+  /** Open the info window for a specific model. */
+  openModelDetail: (providerId: ProviderId, modelId: string) => void;
+  /** Close the info window. */
+  closeModelDetail: () => void;
+  /**
+   * One-shot fetch of enriched per-model detail. Hits
+   * `GET /api/remote-models/providers/:p/models/:m`. Does not mutate store
+   * state — the caller (typically `<RemoteModelDetailWindow>`) owns the
+   * resulting `RemoteModelDetail` in local component state.
+   */
+  fetchModelDetail: (
+    providerId: ProviderId,
+    modelId: string,
+  ) => Promise<RemoteModelDetail>;
 }
 
 // ---------------------------------------------------------------------------
@@ -154,6 +183,7 @@ export const useRemoteModelsStore = create<RemoteModelsState>()((set, get) => ({
   errorByProvider: emptyErrorMap(),
   providersLoading: false,
   enabledLoading: false,
+  detailRemoteKey: null,
 
   // -------------------------------------------------------------------------
   loadProviders: async () => {
@@ -389,5 +419,21 @@ export const useRemoteModelsStore = create<RemoteModelsState>()((set, get) => ({
           : s.catalogs,
       };
     });
+  },
+
+  // -------------------------------------------------------------------------
+  openModelDetail: (providerId, modelId) => {
+    set({ detailRemoteKey: { providerId, modelId } });
+  },
+
+  closeModelDetail: () => {
+    set({ detailRemoteKey: null });
+  },
+
+  fetchModelDetail: async (providerId, modelId) => {
+    return fetchValidated(
+      `/api/remote-models/providers/${encodeURIComponent(providerId)}/models/${encodeURIComponent(modelId)}`,
+      RemoteModelDetailSchema,
+    );
   },
 }));

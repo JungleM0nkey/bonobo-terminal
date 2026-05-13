@@ -1,17 +1,21 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActionIcon,
   Button,
   Modal,
   PasswordInput,
-  Scrollbar,
   TextInput,
   Tooltip,
   formatRelativeTime,
 } from "@bonobo/ui";
+import { OverflowPillAffordance } from "../../components/shared/OverflowPillAffordance";
+import { SidebarResizeHandle } from "./components/SidebarResizeHandle.js";
+
+const DEFAULT_SIDEBAR_WIDTH = 220;
 import {
   IconAlertTriangle,
   IconBuildingFactory,
+  IconChevronDown,
   IconDeviceFloppy,
   IconExternalLink,
   IconKey,
@@ -31,6 +35,7 @@ import {
   type RemoteProvider,
 } from "@bonobo/shared-schemas";
 import { useRemoteModelsStore } from "../../stores/remoteModelsStore.js";
+import { useUIStore } from "../../stores/uiStore.js";
 import { RemoteCatalogPanel } from "./components/RemoteCatalogPanel.js";
 import { ProviderAvatar } from "./components/ProviderAvatar.js";
 import { PanelLoading } from "../../components/shared/PanelLoading.js";
@@ -93,6 +98,57 @@ export function RemoteTab() {
 
   const [filters, setFilters] = useState<RemoteFilterState>(emptyFilters);
   const [query, setQuery] = useState("");
+  // Per-provider collapse — persisted in localStorage so a user who closes
+  // DeepInfra (193 rows) on Monday doesn't have to redo it Tuesday. Each
+  // <ProviderSection> reports back through `setCollapsed`.
+  const [collapsedMap, setCollapsedMap] = useState<Record<string, boolean>>(
+    () => loadCollapsedMap(),
+  );
+  useEffect(() => {
+    persistCollapsedMap(collapsedMap);
+  }, [collapsedMap]);
+  const toggleCollapsed = useCallback((providerId: string) => {
+    setCollapsedMap((prev) => ({ ...prev, [providerId]: !prev[providerId] }));
+  }, []);
+  const resultsRef = useRef<HTMLDivElement>(null);
+  const sidebarRef = useRef<HTMLDivElement>(null);
+  const sidebarWidth =
+    useUIStore((s) => s.modelsFilterSidebarWidth.remote) ?? DEFAULT_SIDEBAR_WIDTH;
+  const setSidebarWidth = useUIStore((s) => s.setModelsFilterSidebarWidth);
+
+  // One-shot cross-panel focus signal. When the Settings drawer fires
+  // `openModelsRemoteForProvider`, we filter to just that provider and
+  // scroll its section into view. The effect clears the signal so a later
+  // tab re-mount won't keep re-applying it.
+  const focusProvider = useUIStore((s) => s.modelsRemoteFocusProvider);
+  const clearFocus = useUIStore((s) => s.clearModelsRemoteFocus);
+  useEffect(() => {
+    if (!focusProvider) return;
+    // Constrain the provider filter to the requested provider; preserve
+    // capability/key filters so the user's prior context doesn't surprise
+    // them when they navigate back.
+    setFilters((prev) => ({
+      ...prev,
+      providers: new Set([focusProvider as ProviderId]),
+    }));
+    setQuery("");
+    // Force-expand the focused provider so configure-from-elsewhere never
+    // lands the user on a collapsed section.
+    setCollapsedMap((prev) =>
+      prev[focusProvider] ? { ...prev, [focusProvider]: false } : prev,
+    );
+    // Defer scroll until the next paint so the filtered list is committed
+    // to the DOM. requestAnimationFrame is enough; the filter happens
+    // synchronously inside setFilters → React commit.
+    const raf = requestAnimationFrame(() => {
+      const el = resultsRef.current?.querySelector(
+        `[data-provider-id="${focusProvider}"]`,
+      );
+      el?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    clearFocus();
+    return () => cancelAnimationFrame(raf);
+  }, [focusProvider, clearFocus]);
 
   useEffect(() => {
     if (providers.length === 0 && !providersLoading) {
@@ -162,25 +218,39 @@ export function RemoteTab() {
 
   return (
     <div className={classes.root}>
-      <div className={browseClasses.controlBar}>
-        <span />
-        <TextInput
-          size="sm"
-          leftSection={<IconSearch size={14} />}
-          placeholder="Filter by name or id…"
-          value={query}
-          onChange={(e) => setQuery(e.currentTarget.value)}
-          aria-label="Filter catalogs"
-          style={{ width: 320 }}
-        />
-      </div>
       <div className={browseClasses.layout}>
-        <Scrollbar variant="thin" className={browseClasses.sidebarScroller}>
-          <FacetSidebar
-            sections={remoteFacetSections(filters, setFilters, providers, availableCaps)}
+        <div
+          className={browseClasses.sidebarColumn}
+          style={{ ["--sidebar-width" as string]: `${sidebarWidth}px` }}
+        >
+          <div className={browseClasses.sidebarSearch}>
+            <TextInput
+              size="sm"
+              variant="seamless"
+              leftSection={<IconSearch size={14} />}
+              placeholder="Filter by name or id…"
+              value={query}
+              onChange={(e) => setQuery(e.currentTarget.value)}
+              aria-label="Filter catalogs"
+            />
+          </div>
+          <div ref={sidebarRef} className={browseClasses.sidebarScroller}>
+            <FacetSidebar
+              sections={remoteFacetSections(filters, setFilters, providers, availableCaps)}
+            />
+            <OverflowPillAffordance
+              containerRef={sidebarRef}
+              mode="indicator"
+              pills={false}
+            />
+          </div>
+          <SidebarResizeHandle
+            width={sidebarWidth}
+            onWidthChange={(px) => setSidebarWidth("remote", px)}
+            ariaLabel="Remote filters"
           />
-        </Scrollbar>
-        <Scrollbar variant="thin" overflowX="hidden" className={classes.results}>
+        </div>
+        <div ref={resultsRef} className={classes.results}>
           {filtersActive && (
             <AppliedFiltersBar chips={appliedChips} onClearAll={resetFilters} />
           )}
@@ -192,16 +262,31 @@ export function RemoteTab() {
               </Button>
             </div>
           ) : (
-            visibleProviders.map((p) => (
+            visibleProviders.map((p, i) => (
               <ProviderSection
                 key={p.providerId}
                 provider={p}
                 search={query}
                 capabilityFilter={filters.caps}
+                collapsed={collapsedMap[p.providerId] === true}
+                onToggleCollapsed={() => toggleCollapsed(p.providerId)}
+                isSole={visibleProviders.length === 1}
+                loadIndex={i}
               />
             ))
           )}
-        </Scrollbar>
+          {/* Soft-fade provider sections that fall past the viewport edge so
+              the last visible section reads as truncated rather than hard-cut.
+              `pills={false}` because sections aren't card-equivalent — a
+              "{N} more" count would be misleading. Inner per-provider lists
+              still mount their own affordance (with the pill) inside
+              <RemoteCatalogPanel>. */}
+          <OverflowPillAffordance
+            containerRef={resultsRef}
+            mode="indicator"
+            pills={false}
+          />
+        </div>
       </div>
     </div>
   );
@@ -217,27 +302,9 @@ function remoteFacetSections(
   providers: RemoteProvider[],
   availableCaps: Set<PresetTag>,
 ): FacetSectionDef<SectionKey>[] {
+  // Section order intentionally mirrors Browse/Installed: Capabilities first
+  // (most actively used predicate), then provider/key facets.
   return [
-    {
-      key: "providers",
-      icon: IconBuildingFactory,
-      title: "Provider",
-      hidden: providers.length === 0,
-      render: () =>
-        providers.map((p) => (
-          <FacetRow
-            key={p.providerId}
-            label={p.displayName}
-            checked={filters.providers.has(p.providerId)}
-            onChange={() =>
-              setFilters((prev) => ({
-                ...prev,
-                providers: toggleInSet(prev.providers, p.providerId),
-              }))
-            }
-          />
-        )),
-    },
     {
       key: "caps",
       icon: IconSparkles,
@@ -249,6 +316,27 @@ function remoteFacetSections(
           available: availableCaps,
           setSelected: (next) => setFilters((prev) => ({ ...prev, caps: next })),
         }),
+    },
+    {
+      key: "providers",
+      icon: IconBuildingFactory,
+      title: "Provider",
+      hidden: providers.length === 0,
+      render: () =>
+        providers.map((p) => (
+          <FacetRow
+            key={p.providerId}
+            label={p.displayName}
+            leftIcon={<ProviderAvatar provider={p} size={14} />}
+            checked={filters.providers.has(p.providerId)}
+            onChange={() =>
+              setFilters((prev) => ({
+                ...prev,
+                providers: toggleInSet(prev.providers, p.providerId),
+              }))
+            }
+          />
+        )),
     },
     {
       key: "key",
@@ -334,9 +422,27 @@ interface ProviderSectionProps {
   provider: RemoteProvider;
   search: string;
   capabilityFilter: Set<PresetTag>;
+  collapsed: boolean;
+  onToggleCollapsed: () => void;
+  /** True when this is the only provider visible after filtering. The
+   *  section then expands to fill the `.results` column instead of using
+   *  the bounded `min(60vh, 540px)` list height, so a sole-provider view
+   *  doesn't leave a gap below the last row. */
+  isSole: boolean;
+  /** Position in the visible providers list — drives the stagger
+   *  animation-delay on first mount so sections fade in top→bottom. */
+  loadIndex: number;
 }
 
-function ProviderSection({ provider, search, capabilityFilter }: ProviderSectionProps) {
+function ProviderSection({
+  provider,
+  search,
+  capabilityFilter,
+  collapsed,
+  onToggleCollapsed,
+  isSole,
+  loadIndex,
+}: ProviderSectionProps) {
   const setApiKey = useRemoteModelsStore((s) => s.setApiKey);
   const loadCatalog = useRemoteModelsStore((s) => s.loadCatalog);
   const refreshing = useRemoteModelsStore(
@@ -345,6 +451,7 @@ function ProviderSection({ provider, search, capabilityFilter }: ProviderSection
   const catalog = useRemoteModelsStore(
     (s) => s.catalogs[provider.providerId],
   );
+  const modelCount = catalog?.models.length ?? 0;
   const fetchedAtLabel = catalog
     ? `Updated ${formatRelativeTime(catalog.fetchedAt)}`
     : "Never fetched";
@@ -422,14 +529,45 @@ function ProviderSection({ provider, search, capabilityFilter }: ProviderSection
     ? `Replace API key (${provider.apiKeyEnv})`
     : `Set API key (${provider.apiKeyEnv})`;
 
+  const collapseLabel = collapsed
+    ? `Expand ${provider.displayName}`
+    : `Collapse ${provider.displayName}`;
+
   return (
-    <section className={classes.section}>
+    <section
+      className={classes.section}
+      data-provider-id={provider.providerId}
+      data-collapsed={collapsed || undefined}
+      data-sole={isSole && !collapsed ? "true" : undefined}
+      style={{ ["--load-index" as string]: String(loadIndex) }}
+    >
       <header className={classes.sectionHeader}>
         <ProviderAvatar provider={provider} size={32} />
         <div className={classes.sectionIdentity}>
-          <h2 className={classes.sectionTitle}>{provider.displayName}</h2>
-          <span className={classes.sectionSubtitle} title={fetchedAtLabel}>
-            {fetchedAtLabel}
+          <h2 className={classes.sectionTitle}>
+            <span className={classes.sectionTitleText}>{provider.displayName}</span>
+            {provider.docsUrl && (
+              <Tooltip label={`Open ${provider.displayName} docs`}>
+                <a
+                  className={classes.titleDocsLink}
+                  href={provider.docsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`Open ${provider.displayName} docs`}
+                >
+                  <IconExternalLink size={12} />
+                </a>
+              </Tooltip>
+            )}
+          </h2>
+          <span className={classes.sectionSubtitle}>
+            <span title={fetchedAtLabel}>{fetchedAtLabel}</span>
+            {modelCount > 0 && (
+              <>
+                <span aria-hidden="true" className={classes.subtitleDot}>·</span>
+                <span className={classes.subtitleCount}>{modelCount} models</span>
+              </>
+            )}
           </span>
         </div>
         <div className={classes.sectionActions}>
@@ -458,21 +596,22 @@ function ProviderSection({ provider, search, capabilityFilter }: ProviderSection
               <IconRefresh size={14} />
             </ActionIcon>
           </Tooltip>
-          {provider.docsUrl && (
-            <Tooltip label={`Open ${provider.displayName} docs`}>
-              <ActionIcon
-                variant="subtle"
-                size="sm"
-                component="a"
-                href={provider.docsUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={`Open ${provider.displayName} docs`}
-              >
-                <IconExternalLink size={14} />
-              </ActionIcon>
-            </Tooltip>
-          )}
+          <Tooltip label={collapseLabel}>
+            <ActionIcon
+              variant="subtle"
+              size="sm"
+              onClick={onToggleCollapsed}
+              aria-label={collapseLabel}
+              aria-expanded={!collapsed}
+              aria-controls={`provider-body-${provider.providerId}`}
+            >
+              <IconChevronDown
+                size={14}
+                className={classes.sectionChevron}
+                data-open={!collapsed || undefined}
+              />
+            </ActionIcon>
+          </Tooltip>
         </div>
       </header>
 
@@ -581,11 +720,59 @@ function ProviderSection({ provider, search, capabilityFilter }: ProviderSection
         </Modal.Footer>
       </Modal>
 
-      <RemoteCatalogPanel
-        provider={provider}
-        search={search}
-        capabilityFilter={capabilityFilter}
-      />
+      {/* Body wrapper is ALWAYS mounted so the grid-rows transition has
+          something to animate to/from. CSS toggles `grid-template-rows`
+          between `1fr` (expanded) and `0fr` (collapsed) — the inner
+          `.sectionBodyInner` clips overflow during the lerp so the
+          catalog list reveals/conceals smoothly without measuring. */}
+      <div
+        id={`provider-body-${provider.providerId}`}
+        className={classes.sectionBody}
+        aria-hidden={collapsed || undefined}
+      >
+        <div className={classes.sectionBodyInner}>
+          <RemoteCatalogPanel
+            provider={provider}
+            search={search}
+            capabilityFilter={capabilityFilter}
+            expandToFill={isSole}
+          />
+        </div>
+      </div>
     </section>
   );
+}
+
+// ---------------------------------------------------------------------------
+// Per-provider collapse persistence — localStorage so the user's "I never
+// want to see DeepInfra's 193-row catalog by default" preference survives
+// reloads and tab switches.
+// ---------------------------------------------------------------------------
+
+const COLLAPSED_STORAGE_KEY = "bonobo.remote-tab.collapsed.v1";
+
+function loadCollapsedMap(): Record<string, boolean> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(COLLAPSED_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object") return {};
+    const out: Record<string, boolean> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof v === "boolean") out[k] = v;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function persistCollapsedMap(map: Record<string, boolean>): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(COLLAPSED_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // Best-effort — quota errors are non-fatal.
+  }
 }

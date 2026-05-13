@@ -1,0 +1,257 @@
+/*
+ * Host-owned counterpart to `@bonobo/ui`'s `ProviderGroup`. Header layout
+ * (status pulse + provider name + usage summary + chevron) is copied from
+ * the library; row body is replaced with host `<RemoteModelCard>` siblings
+ * (mirroring LocalModelCard's PresetCard.* skeleton).
+ */
+/*
+ * Provider section. Header (label + status dot + chevron) and an optional
+ * usage subtext sit directly above the model-card list (no separator line
+ * between them — the header + subtext read as one visual block, with the
+ * card list as its body). Section-to-section spacing comes from the parent
+ * `.providerStack`'s flex `gap`, not from a sibling margin here.
+ */
+.providerSection {
+  display: flex;
+  flex-direction: column;
+  /* No border between providers — the per-provider tree connector
+     (descending from the avatar through each model row) already
+     visually groups a provider's models. The elevated header strip
+     keeps the per-section break readable. */
+}
+
+/* ── Header ─────────────────────────────────────────────── */
+
+.groupLabel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--bonobo-color-dimmed);
+  padding: 6px 10px 4px;
+  background: var(--bonobo-surface-elevated);
+  user-select: none;
+  width: 100%;
+  /* Anchor the in-header trunk segment that drops from the avatar's bottom
+     edge down into the model list (see ::after below). */
+  position: relative;
+
+  /* When the usage subtext is visible directly below, drop the bottom
+     pad so header + subtext read as one block. */
+  &[data-has-subtext] {
+    padding-bottom: 0;
+  }
+}
+
+/* Tree trunk — first segment. Descends from the 14px provider avatar's
+   bottom edge (y=20px inside the 24px-tall header: 6px top padding +
+   14px avatar) down to the header's bottom edge. Combined with
+   `.remoteCardList::before` (covers the list's top padding) and the
+   per-row `.treeRow::before` slices, this paints a continuous ├── tree
+   from the avatar through every model row, with the last row capping
+   to `└──`. Anchored to the chevron's collapse state — when collapsed the
+   body and trunk are both hidden. */
+.groupLabel[data-expanded]::after {
+  content: "";
+  position: absolute;
+  left: 17px;
+  top: 20px;
+  bottom: 0;
+  width: 1px;
+  background: color-mix(in srgb, var(--bonobo-color-text) 22%, transparent);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.groupLabelLeft {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  /* Button reset — no-op for the span variant rendered when onConfigure
+     isn't provided. Keeps the same visual line whether interactive or not. */
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+
+/* Affordances apply only when rendered as a <button> (i.e. provider info
+   is reachable). The span variant gets none of these so dead-clicks on
+   unknown providers don't promise an action that can't fire. */
+button.groupLabelLeft {
+  cursor: pointer;
+  transition: color var(--duration-base, 80ms) var(--ease-default, ease);
+}
+
+button.groupLabelLeft:hover {
+  color: var(--bonobo-color-text);
+}
+
+button.groupLabelLeft:focus-visible {
+  outline: 2px solid var(--bonobo-color-blue-6);
+  outline-offset: 2px;
+}
+
+.providerAvatar {
+  flex-shrink: 0;
+}
+
+.providerFallbackIcon {
+  color: var(--bonobo-color-dimmed);
+  flex-shrink: 0;
+}
+
+.providerName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.groupStatus {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.groupChevron {
+  display: flex;
+  align-items: center;
+  transition: transform 80ms ease;
+
+  &[data-open] {
+    transform: rotate(90deg);
+  }
+}
+
+/* ── Status indicator (matches @bonobo/ui ProviderGroup) ── */
+
+.statusPulse {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  transition:
+    box-shadow var(--duration-base, 80ms) var(--ease-default, ease),
+    background var(--duration-base, 80ms) var(--ease-default, ease),
+    opacity var(--duration-base, 80ms) var(--ease-default, ease);
+
+  /* Green states (connected or active) share the same background hue —
+     active just intensifies the glow. The active state replaces the
+     per-row ACTIVE badge that used to live on the model card. */
+  &[data-status="connected"],
+  &[data-status="active"] {
+    background: var(--bonobo-color-green-6);
+  }
+
+  /* `connected` is the standby state — the provider key is valid and the
+     network probe succeeded, but no model in this provider is currently
+     active. Dim the dot + halve the halo so it reads as "ready" rather
+     than competing with the bright `active` state. */
+  &[data-status="connected"] {
+    opacity: 0.7;
+    box-shadow: 0 0 3px color-mix(in srgb, var(--bonobo-color-green-6) 50%, transparent);
+  }
+
+  &[data-status="active"] {
+    box-shadow: 0 0 10px var(--bonobo-color-green-6);
+  }
+
+  /* Active model whose provider is currently offline — same strong glow
+     in amber so the user knows their selection is intact but the transport
+     is unreachable. */
+  &[data-status="active-offline"] {
+    background: var(--bonobo-color-yellow-6);
+    box-shadow: 0 0 10px var(--bonobo-color-yellow-6);
+  }
+
+  &[data-status="offline"] {
+    background: var(--bonobo-color-gray-6);
+  }
+}
+
+/* Chevron-as-button — handles collapse/expand. The header itself is no
+   longer interactive; only the left cluster (avatar + name + status dot)
+   fires `onConfigure` when set. */
+.chevronButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 2px;
+  color: var(--bonobo-color-dimmed);
+  cursor: pointer;
+  transition: color 80ms ease, background 80ms ease;
+
+  &:hover {
+    color: var(--bonobo-color-text);
+    background: color-mix(in srgb, var(--bonobo-color-text) 10%, transparent);
+  }
+}
+
+.quotaText {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--bonobo-color-dimmed);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* ── Usage subtext (below provider title) ─────────────────
+   Aligns with the provider name's text column (10px header left padding +
+   14px avatar + 6px gap = 30px) so the line reads as a caption on the
+   title rather than a separate row. Shares the header's elevated surface
+   so no separator line is needed between them. */
+.usageRow {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--bonobo-color-dimmed);
+  padding: 0 10px 5px 30px;
+  background: var(--bonobo-surface-elevated);
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  position: relative;
+}
+
+/* Tree trunk passing through the usage subtext row so the connector
+   stays continuous from avatar → list when usage info is shown. */
+.usageRow::before {
+  content: "";
+  position: absolute;
+  left: 17px;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: color-mix(in srgb, var(--bonobo-color-text) 22%, transparent);
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ── Error text ─────────────────────────────────────────── */
+
+.errorText {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--bonobo-color-red-6);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .groupChevron { transition: none; }
+  .statusPulse { transition: none; }
+}

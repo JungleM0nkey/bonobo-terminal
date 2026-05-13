@@ -311,10 +311,12 @@ export class OpenAICompatStrategy implements ProviderCatalogStrategy {
     if (typeof rawId !== "string" || rawId.length === 0) {
       return rawId;
     }
-    // Strip a leading `hf:` (case-insensitive) — Synthetic surfaces some
-    // ids as `hf:Qwen/Qwen3.5-397B-A17B`. The provider accepts both forms
-    // in chat completions, but we canonicalize on the bare id so SQLite
-    // keys stay stable when Synthetic flips representation.
+    // Strip a leading `hf:` (case-insensitive) — Synthetic surfaces ids
+    // as `hf:Qwen/Qwen3.5-397B-A17B`. We canonicalize on the bare id so
+    // SQLite keys stay stable when Synthetic flips representation. As of
+    // the May 2026 validation tightening, Synthetic REQUIRES the `hf:`
+    // prefix on outgoing chat completion requests — `presetBridge.ts`
+    // re-attaches it via `toWireModelId()`.
     const match = /^hf:/i.exec(rawId);
     if (match != null) {
       return rawId.slice(match[0].length);

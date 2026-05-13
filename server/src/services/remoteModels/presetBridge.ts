@@ -20,6 +20,46 @@ const PROVIDER_DISPLAY_NAMES: Record<string, string> = {
   minimax: "MiniMax",
 };
 
+/** Phase E1/E2 (2026-05-13): per-model quality overrides. Keyed by the bare
+ *  `Owner/Repo` model id stored in SQLite. Models listed here get
+ *  `forceXmlTools: true` (so native grammar-constrained sampling doesn't
+ *  amplify their malformed-args drift) plus a `qualityFlags` badge so the
+ *  user can see why we picked the slower XML path.
+ *
+ *  Match is **case-insensitive substring** — covers Owner/Repo prefix
+ *  variations (e.g. `Qwen/Qwen3-Coder-480B-A35B-Instruct` and provider
+ *  re-hosted siblings). */
+const KNOWN_BAD_TOOL_USERS: Array<{ match: string; flags: string[] }> = [
+  { match: "qwen3-coder-480b", flags: ["weak-tool-use", "loops-on-reads"] },
+  { match: "qwen3.6-35b-a3b", flags: ["weak-tool-use"] },
+  { match: "qwen3-6-35b-a3b", flags: ["weak-tool-use"] },
+];
+
+function lookupQualityFlags(modelId: string): string[] | null {
+  const lower = modelId.toLowerCase();
+  for (const { match, flags } of KNOWN_BAD_TOOL_USERS) {
+    if (lower.includes(match)) return flags;
+  }
+  return null;
+}
+
+/**
+ * Outgoing wire format for the `model` field in chat completion requests.
+ * Storage stays canonical (bare `Owner/Repo`); we re-prefix here at emit
+ * time so a future provider representation flip won't churn SQLite keys.
+ *
+ * - synthetic: requires `hf:Owner/Repo` (HF-hosted; provider rejects bare
+ *   ids since the May 2026 validation tightening — error reads
+ *   `Your model name should start with an hf: prefix`).
+ * - deepinfra / minimax: accept bare ids; no prefix.
+ */
+function toWireModelId(providerId: string, bareModelId: string): string {
+  if (providerId === "synthetic") {
+    return bareModelId.startsWith("hf:") ? bareModelId : `hf:${bareModelId}`;
+  }
+  return bareModelId;
+}
+
 function remoteModelToPreset(rm: RemoteModel): ModelPreset | null {
   if (!rm.presetId) return null;
   const provider = getProvider(rm.providerId);
@@ -41,7 +81,7 @@ function remoteModelToPreset(rm: RemoteModel): ModelPreset | null {
     remote: true,
     baseUrl: provider.baseUrl,
     apiKeyEnv: provider.apiKeyEnv,
-    remoteModelId: rm.modelId,
+    remoteModelId: toWireModelId(rm.providerId, rm.modelId),
     provider: PROVIDER_DISPLAY_NAMES[rm.providerId] ?? rm.providerId,
     vision: rm.capabilities.supportsVision,
     ...(author ? { avatarAuthor: author } : {}),
@@ -58,6 +98,14 @@ function remoteModelToPreset(rm: RemoteModel): ModelPreset | null {
         outputPerMillion: p.outputPerMillion,
       };
     }
+  }
+
+  // Phase E1/E2 (2026-05-13): inject XML-tool override + quality badge for
+  // known-bad-on-native models.
+  const flags = lookupQualityFlags(rm.modelId);
+  if (flags) {
+    preset.forceXmlTools = true;
+    preset.qualityFlags = flags;
   }
 
   return preset;

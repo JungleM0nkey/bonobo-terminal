@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { Alert, Button, Scrollbar } from "@bonobo/ui";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Alert, Button } from "@bonobo/ui";
 import { IconRefresh } from "@tabler/icons-react";
 import {
   capabilitiesFromRemoteModel,
@@ -11,6 +11,7 @@ import {
 import { useRemoteModelsStore } from "../../../stores/remoteModelsStore.js";
 import { RemoteCatalogRow } from "./RemoteCatalogRow.js";
 import { PanelLoading } from "../../../components/shared/PanelLoading.js";
+import { OverflowPillAffordance } from "../../../components/shared/OverflowPillAffordance.js";
 import classes from "./RemoteCatalogPanel.module.css";
 
 interface RemoteCatalogPanelProps {
@@ -23,6 +24,12 @@ interface RemoteCatalogPanelProps {
    *  every selected tag is among the ones derived from its capabilities +
    *  description. Empty / absent set applies no extra filtering. */
   capabilityFilter?: Set<PresetTag>;
+  /** When true, the list drops its bounded `max-height` and grows with
+   *  flex to fill the parent. Set by `<ProviderSection>` when its
+   *  section is the only visible one (single-provider filter), so the
+   *  rows extend to the bottom of the viewport instead of leaving a
+   *  gap below the bounded cap. */
+  expandToFill?: boolean;
 }
 
 /**
@@ -36,6 +43,7 @@ export function RemoteCatalogPanel({
   provider,
   search,
   capabilityFilter,
+  expandToFill = false,
 }: RemoteCatalogPanelProps) {
   const catalog = useRemoteModelsStore(
     (s) => s.catalogs[provider.providerId],
@@ -51,6 +59,12 @@ export function RemoteCatalogPanel({
   const disableModel = useRemoteModelsStore((s) => s.disableModel);
 
   const [busyModelId, setBusyModelId] = useState<string | null>(null);
+  // Ref for the bounded scroll area that wraps the row list. The
+  // <OverflowPillAffordance> mounted inside it scopes its "{N} more" count
+  // to THIS provider's overflow — previously a single pill at the bottom of
+  // the entire Remote tab counted cards across every provider, which made
+  // a 193-row DeepInfra catalog show "193 more" anchored to the wrong place.
+  const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!catalog) {
@@ -155,33 +169,36 @@ export function RemoteCatalogPanel({
         </div>
       )}
 
-      <Scrollbar
-        variant="hidden"
-        className={classes.scrollBody}
-        style={{ flex: 1, minHeight: 0 }}
-      >
-        {isEmpty && (
-          <EmptyState keySet={provider.keySet} onRefresh={handleRefresh} />
-        )}
+      {isEmpty && (
+        <EmptyState keySet={provider.keySet} onRefresh={handleRefresh} />
+      )}
 
-        {!isEmpty && refreshing && !catalog && (
-          <PanelLoading variant="list" rows={5} rowHeight={56} />
-        )}
+      {!isEmpty && refreshing && !catalog && (
+        <PanelLoading variant="list" rows={5} rowHeight={56} />
+      )}
 
-        {catalog && catalog.models.length > 0 && (
-          <div className={classes.list}>
-            {sortedModels.length === 0 && (
-              <div className={classes.listEmpty}>
-                No matches for the current filter.
-              </div>
-            )}
-            {sortedModels.map((m) => {
-              const replacement = m.deprecated && m.replacedBy
-                ? byModelId.get(m.replacedBy) ?? null
-                : null;
-              return (
+      {catalog && catalog.models.length > 0 && (
+        <div
+          ref={listRef}
+          className={classes.list}
+          data-fill={expandToFill || undefined}
+        >
+          {sortedModels.length === 0 && (
+            <div className={classes.listEmpty}>
+              No matches for the current filter.
+            </div>
+          )}
+          {sortedModels.map((m) => {
+            const replacement = m.deprecated && m.replacedBy
+              ? byModelId.get(m.replacedBy) ?? null
+              : null;
+            return (
+              <div
+                key={m.modelId}
+                data-card-id={m.modelId}
+                className={classes.listItem}
+              >
                 <RemoteCatalogRow
-                  key={m.modelId}
                   model={m}
                   provider={provider}
                   replacement={replacement}
@@ -192,11 +209,12 @@ export function RemoteCatalogPanel({
                     replacement ? busyModelId === replacement.modelId : false
                   }
                 />
-              );
-            })}
-          </div>
-        )}
-      </Scrollbar>
+              </div>
+            );
+          })}
+          <OverflowPillAffordance containerRef={listRef} />
+        </div>
+      )}
     </div>
   );
 }

@@ -1,21 +1,27 @@
-import { createContext, useContext, useMemo, useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import {
   Button,
   Loader,
   Tooltip,
 } from "@bonobo/ui";
 import { IconCopy, IconChevronDown, IconGripVertical } from "@tabler/icons-react";
-import { useModelPanelState } from "../../../hooks/useModelPanelState";
+import { useModelPanelState } from "../../../hooks/models/useModelPanelState";
 import type { ModelPreset } from "./modelPanelTypes";
 import { SpeedTestModal } from "./SpeedTestModal";
 import { ResourceBar } from "./ResourceBar.js";
 import { LlamaErrorAlert } from "./LlamaErrorAlert.js";
-import { ProviderGroup } from "./ProviderGroup.js";
+import { RemoteProviderGroup } from "./RemoteProviderGroup.js";
 import { LocalModelCard } from "../../shared/LocalModelCard.js";
+import { ModelAvatar } from "../../shared/ModelAvatar.js";
+import { DragGhostPill, DragGhostPortal, type DragGhostPointer } from "../../shared/DragGhost.js";
 import { useDeleteModel } from "../../shared/DeleteModelModal.js";
 import { groupInstalledByPreset } from "../../shared/localModelGroups.js";
 import { useModelsStore } from "../../../stores/modelsStore.js";
+import { useRemoteModelsStore } from "../../../stores/remoteModelsStore.js";
 import { useSettingsStore } from "../../../stores/settingsStore.js";
+import { useUIStore } from "../../../stores/uiStore.js";
+import { RemotePresetRow } from "./RemotePresetRow.js";
+import type { RemoteProvider } from "@bonobo/shared-schemas";
 import {
   useVerticalCardDrag,
   mergeOrder,
@@ -33,8 +39,21 @@ export function ModelPanel({ mode }: ModelPanelProps) {
   const openModelDetail = useModelsStore((s) => s.openModelDetail);
   const localPresetOrder = useSettingsStore((s) => s.localPresetOrder);
   const setLocalPresetOrder = useSettingsStore((s) => s.setLocalPresetOrder);
-  const remoteProviderOrder = useSettingsStore((s) => s.remoteProviderOrder);
-  const setRemoteProviderOrder = useSettingsStore((s) => s.setRemoteProviderOrder);
+  const remoteModelOrder = useSettingsStore((s) => s.remoteModelOrder);
+  const setRemoteModelOrder = useSettingsStore((s) => s.setRemoteModelOrder);
+  // Lazy-load the remote provider catalog the first time the user opens the
+  // Providers tab so `<ProviderAvatar>` can resolve a brand favicon for each
+  // section header. Mirrors the pattern in `ModelStatusPill`.
+  const remoteProviders = useRemoteModelsStore((s) => s.providers);
+  const loadRemoteProviders = useRemoteModelsStore((s) => s.loadProviders);
+  const openModelsRemoteForProvider = useUIStore(
+    (s) => s.openModelsRemoteForProvider,
+  );
+  useEffect(() => {
+    if (mode === "remote" && remoteProviders.length === 0) {
+      void loadRemoteProviders();
+    }
+  }, [mode, remoteProviders.length, loadRemoteProviders]);
   const {
     presets,
     activePresetId,
@@ -72,9 +91,15 @@ export function ModelPanel({ mode }: ModelPanelProps) {
 
   // Local-mode preset+file groups. Small lists, hot dependency — recompute
   // each render rather than threading through more memoization wiring.
+  // Hidden presets (user-toggled "Visible in provider selection" → off in
+  // ModelDetailWindow) are filtered out, but the currently-active preset
+  // stays visible so the user can always swap off it.
   const localGroups = useMemo(
-    () => groupInstalledByPreset(presets, installed),
-    [presets, installed],
+    () =>
+      groupInstalledByPreset(presets, installed).filter(
+        (g) => g.preset.hidden !== true || g.preset.id === activePresetId,
+      ),
+    [presets, installed, activePresetId],
   );
 
   /* ── Render ────────────────────────────────────────────────── */
@@ -139,22 +164,6 @@ export function ModelPanel({ mode }: ModelPanelProps) {
         return (
           <>
             <div className={classes.presetList}>
-              {/* Slim collapse toggle row — only renders when there's both an
-                  active card and inactive cards to show/hide. The old
-                  "stopped :8080" pulse moved to the profiles footer. */}
-              {activeGroup && inactiveGroups.length > 0 && (
-                <div className={classes.collapseRow}>
-                  <button
-                    type="button"
-                    className={classes.collapseToggle}
-                    onClick={() => setLocalCollapsed((c) => !c)}
-                  >
-                    {showOthers ? "Hide" : `${inactiveGroups.length} more`}
-                    <IconChevronDown size={10} className={classes.collapseChevron} data-open={showOthers || undefined} />
-                  </button>
-                </div>
-              )}
-
               {/* Active preset — always visible at top, with resource bar
                   attached as a footer row. The static gutter on the left
                   matches the inactive cards' drag column so all rows align
@@ -162,7 +171,7 @@ export function ModelPanel({ mode }: ModelPanelProps) {
                   "active model" without needing chrome elsewhere. */}
               {activeGroup && (
                 <>
-                  <StaticCardRow active={llamaStatus === "running"}>
+                  <StaticCardRow status={llamaStatus}>
                     <LocalModelCard
                       preset={activeGroup.preset}
                       installedFiles={activeGroup.files}
@@ -177,7 +186,7 @@ export function ModelPanel({ mode }: ModelPanelProps) {
                     />
                   </StaticCardRow>
                   {resources && (
-                    <StaticCardRow active={llamaStatus === "running"}>
+                    <StaticCardRow className={classes.resourceRow}>
                       <ResourceBar
                         resources={resources}
                         llamaStatus={llamaStatus}
@@ -187,6 +196,42 @@ export function ModelPanel({ mode }: ModelPanelProps) {
                         onSpeedTest={() => setSpeedModalOpen(true)}
                       />
                     </StaticCardRow>
+                  )}
+                  {/* Slim collapse toggle row — sits below the active card +
+                      ResourceBar, above the inactive-cards stack. Collapsed
+                      state shows up to 4 stacked avatars of the hidden
+                      presets as a visual hint of what's behind the count. */}
+                  {inactiveGroups.length > 0 && (
+                    <div
+                      className={classes.collapseRow}
+                      // Suppresses the drawer-level "N more" pill while THIS
+                      // collapse-row is showing its own "{N} more" toggle —
+                      // avoids two competing overflow indicators stacked on
+                      // top of each other. The affordance picks this up via
+                      // `container.querySelector("[data-pill-suppressor]")`.
+                      data-pill-suppressor={!showOthers || undefined}
+                    >
+                      <button
+                        type="button"
+                        className={classes.collapseToggle}
+                        onClick={() => setLocalCollapsed((c) => !c)}
+                      >
+                        {!showOthers && (
+                          <span className={classes.avatarStack} aria-hidden="true">
+                            {inactiveGroups.slice(0, 4).map(({ preset }) => (
+                              <ModelAvatar
+                                key={preset.id}
+                                preset={preset}
+                                size={14}
+                                className={classes.avatarStackItem}
+                              />
+                            ))}
+                          </span>
+                        )}
+                        {showOthers ? "Hide" : `${inactiveGroups.length} more`}
+                        <IconChevronDown size={10} className={classes.collapseChevron} data-open={showOthers || undefined} />
+                      </button>
+                    </div>
                   )}
                 </>
               )}
@@ -200,7 +245,12 @@ export function ModelPanel({ mode }: ModelPanelProps) {
                     className={classes.inactiveGroupInner}
                   >
                     {inactiveGroups.map(({ preset, files }) => (
-                      <DraggableCardRow key={preset.id} id={preset.id}>
+                      <DraggableCardRow
+                        key={preset.id}
+                        id={preset.id}
+                        ghostLabel={preset.label}
+                        ghostIcon={<ModelAvatar preset={preset} size={14} />}
+                      >
                         <LocalModelCard
                           preset={preset}
                           installedFiles={files}
@@ -248,37 +298,102 @@ export function ModelPanel({ mode }: ModelPanelProps) {
       })()}
 
       {/* ── Remote mode ── */}
-      {mode === "remote" && (() => {
-        const providerNames = providerGroups.map((g) => g.provider);
-        const orderedProviders = mergeOrder(remoteProviderOrder, providerNames);
-        const orderedGroups = orderedProviders
-          .map((name) => providerGroups.find((g) => g.provider === name))
-          .filter((g): g is NonNullable<typeof g> => Boolean(g));
-        return (
-          <DraggableCardList
-            ids={orderedProviders}
-            onReorder={setRemoteProviderOrder}
-            className={classes.providerStack}
-          >
-            {orderedGroups.map(({ provider, presets: groupPresets }) => (
-              <DraggableCardRow key={provider} id={provider}>
-                <ProviderGroup
-                  provider={provider}
-                  presets={groupPresets}
-                  status={providerStatuses[provider]}
-                  usage={providerUsage[provider]}
-                  syntheticQuota={provider === "Synthetic" ? syntheticStatus?.quota ?? null : null}
-                  activePresetId={activePresetId}
-                  swapping={swapping}
-                  collapsed={collapsedProviders[provider] ?? false}
-                  onToggleCollapse={() => setCollapsedProviders((s) => ({ ...s, [provider]: !(s[provider] ?? false) }))}
-                  onSwap={handleSwap}
-                />
-              </DraggableCardRow>
-            ))}
-          </DraggableCardList>
-        );
-      })()}
+      {mode === "remote" && (
+        <div className={classes.providerStack}>
+          {providerGroups.map(({ provider, presets: groupPresets }) => {
+            const status = providerStatuses[provider];
+            const isConnected = status?.connected === true;
+            const collapsed = collapsedProviders[provider] ?? false;
+            // Per-provider model order — persisted in settingsStore as a
+            // provider→ids map. Backend insertion order wins for any preset
+            // the user hasn't touched.
+            const groupIds = groupPresets.map((p) => p.id);
+            const persisted = remoteModelOrder[provider] ?? [];
+            const orderedIds = mergeOrder(persisted, groupIds);
+            const orderedPresets = orderedIds
+              .map((id) => groupPresets.find((p) => p.id === id))
+              .filter((p): p is NonNullable<typeof p> => Boolean(p));
+            const remoteProvider =
+              remoteProviders.find(
+                (rp) => rp.displayName.toLowerCase() === provider.toLowerCase(),
+              ) ?? null;
+            const hasActiveModel = orderedPresets.some(
+              (p) => p.id === activePresetId,
+            );
+            return (
+              <RemoteProviderGroup
+                key={provider}
+                provider={provider}
+                remoteProvider={remoteProvider}
+                status={status}
+                hasActiveModel={hasActiveModel}
+                usage={providerUsage[provider]}
+                syntheticQuota={
+                  provider === "Synthetic" ? syntheticStatus?.quota ?? null : null
+                }
+                collapsed={collapsed}
+                onToggleCollapse={() =>
+                  setCollapsedProviders((s) => ({
+                    ...s,
+                    [provider]: !(s[provider] ?? false),
+                  }))
+                }
+                onConfigure={
+                  remoteProvider
+                    ? () => openModelsRemoteForProvider(remoteProvider.providerId)
+                    : undefined
+                }
+              >
+                <DraggableCardList
+                  ids={orderedIds}
+                  onReorder={(ids) => setRemoteModelOrder(provider, ids)}
+                  className={classes.remoteCardList}
+                >
+                  {orderedPresets.map((p) => {
+                    const isActive = p.id === activePresetId;
+                    const isDisabled = swapping || (!isConnected && !isActive);
+                    const isLoading = isActive && swapping;
+                    // `RemoteCatalogRow` needs a RemoteProvider for its
+                    // brand-favicon avatar. When the catalog hasn't loaded
+                    // yet, fall back to a minimal synthetic provider so the
+                    // row can still render with a neutral cloud glyph.
+                    const rowProvider: RemoteProvider = remoteProvider ?? {
+                      providerId: provider.toLowerCase() as RemoteProvider["providerId"],
+                      displayName: provider,
+                      baseUrl: "https://example.invalid",
+                      catalogUrl: null,
+                      docsUrl: null,
+                      apiKeyEnv: "",
+                      strategy: "openaiCompat",
+                      lastFetchedAt: null,
+                      lastFetchError: null,
+                      keySet: status?.connected === true,
+                    };
+                    return (
+                      <div key={p.id} className={classes.treeRow}>
+                        <DraggableCardRow
+                          id={p.id}
+                          ghostLabel={p.label}
+                          ghostIcon={<ModelAvatar preset={p} size={14} />}
+                        >
+                          <RemotePresetRow
+                            preset={p}
+                            provider={rowProvider}
+                            isActive={isActive}
+                            isLoading={isLoading}
+                            disabled={isDisabled}
+                            onSelect={handleSwap}
+                          />
+                        </DraggableCardRow>
+                      </div>
+                    );
+                  })}
+                </DraggableCardList>
+              </RemoteProviderGroup>
+            );
+          })}
+        </div>
+      )}
       {activePresetId && !activePreset?.remote && (
         <SpeedTestModal
           opened={speedModalOpen}
@@ -309,6 +424,7 @@ interface DragContextValue {
   draggingId: string | null;
   dropTargetId: string | null;
   dropSide: "top" | "bottom" | null;
+  pointer: DragGhostPointer | null;
 }
 
 const DragContext = createContext<DragContextValue | null>(null);
@@ -332,19 +448,46 @@ function DraggableCardList({ ids, onReorder, className, children }: DraggableCar
 
 /** Non-draggable counterpart to `DraggableCardRow`. Renders the same
  *  two-column grid (gutter + content) so static rows align with draggable
- *  rows on the same vertical axis. The gutter optionally shows a small
- *  green accent rule to mark the active model — a quiet status indicator
- *  that lives where the grip handle would otherwise be. */
-function StaticCardRow({ active = false, children }: { active?: boolean; children: ReactNode }) {
+ *  rows on the same vertical axis.
+ *
+ *  When `status` is set, the gutter renders a status pill (grey / green /
+ *  yellow / red, with a vertical flowing-energy animation for live states)
+ *  via the `data-status` attribute. Rows without `status` (e.g. the
+ *  ResourceBar footer row) get a blank gutter. */
+function StaticCardRow({
+  status,
+  className,
+  children,
+}: {
+  /** Mirrors `llamaStatus` in `useUIStore` — keep in sync if either is
+   *  extended. Narrow union ensures the CSS attribute selectors stay the
+   *  source of truth for which states paint the pill. */
+  status?: "stopped" | "starting" | "running" | "stopping" | "error";
+  className?: string;
+  children: ReactNode;
+}) {
   return (
-    <div className={classes.staticRow}>
-      <span className={classes.staticGutter} data-active={active || undefined} aria-hidden="true" />
+    <div className={className ? `${classes.staticRow} ${className}` : classes.staticRow}>
+      <span className={classes.staticGutter} data-status={status} aria-hidden="true" />
       {children}
     </div>
   );
 }
 
-function DraggableCardRow({ id, children }: { id: string; children: ReactNode }) {
+function DraggableCardRow({
+  id,
+  ghostLabel,
+  ghostIcon,
+  children,
+}: {
+  id: string;
+  /** Label rendered in the floating drag-ghost pill while this row is held.
+   *  Usually the preset's display name. */
+  ghostLabel: string;
+  /** Optional leading icon for the drag-ghost (typically a `<ModelAvatar>`). */
+  ghostIcon?: ReactNode;
+  children: ReactNode;
+}) {
   const ctx = useContext(DragContext);
   if (!ctx) return <>{children}</>;
   const isDragging = ctx.draggingId === id;
@@ -367,6 +510,11 @@ function DraggableCardRow({ id, children }: { id: string; children: ReactNode })
         <IconGripVertical size={12} />
       </button>
       {children}
+      {isDragging && ctx.pointer ? (
+        <DragGhostPortal pointer={ctx.pointer}>
+          <DragGhostPill label={ghostLabel} icon={ghostIcon} />
+        </DragGhostPortal>
+      ) : null}
     </div>
   );
 }

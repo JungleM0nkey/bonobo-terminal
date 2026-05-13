@@ -315,7 +315,9 @@ describe("findPreset (remote, via remote_models bridge)", () => {
     expect(preset!.remote).toBe(true);
     // baseUrl + remoteModelId now come from the seeded provider row + SQLite store.
     expect(preset!.baseUrl).toContain("synthetic.new");
-    expect(preset!.remoteModelId).toBe("Qwen/Qwen3.5-397B-A17B");
+    // Synthetic requires the `hf:` prefix on outgoing chat completion
+    // requests. Storage stays canonical (bare); the bridge re-prefixes.
+    expect(preset!.remoteModelId).toBe("hf:Qwen/Qwen3.5-397B-A17B");
   });
 
   it("all remote presets have required fields", () => {
@@ -549,5 +551,44 @@ describe("preset sampling parameters", () => {
       expect(p.temperature).toBeUndefined();
       expect(p.topK).toBeUndefined();
     }
+  });
+});
+
+describe("isNativeToolCalling — Phase E1 forceXmlTools opt-in", () => {
+  it("returns false when forceXmlTools is set, even with nativeToolCalling=true", async () => {
+    const { isNativeToolCalling } = await import("../../config/modelPresets.js");
+    const preset = {
+      id: "test-fx",
+      label: "test",
+      description: "",
+      modelPath: "/tmp/x",
+      contextSize: 4096,
+      flashAttention: false,
+      jinja: false,
+      noContextShift: true,
+      remote: true,
+      nativeToolCalling: true,
+      forceXmlTools: true,
+    };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    expect(isNativeToolCalling(preset as any)).toBe(false);
+  });
+
+  it("returns true when forceXmlTools is absent and nativeToolCalling=true", async () => {
+    const { isNativeToolCalling } = await import("../../config/modelPresets.js");
+    const preset = {
+      id: "test-native",
+      label: "test",
+      description: "",
+      modelPath: "/tmp/x",
+      contextSize: 4096,
+      flashAttention: false,
+      jinja: false,
+      noContextShift: true,
+      remote: true,
+      nativeToolCalling: true,
+    };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    expect(isNativeToolCalling(preset as any)).toBe(true);
   });
 });

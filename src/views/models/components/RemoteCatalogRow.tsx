@@ -1,49 +1,65 @@
-import { Button, PresetCard, SquareToggle, Tooltip } from "@bonobo/ui";
-import { IconAlertTriangle, IconBrain, IconCoin, IconEye, IconTag, IconTool } from "@tabler/icons-react";
-import type { RemoteModel, RemoteProvider } from "@bonobo/shared-schemas";
+import { useState } from "react";
+import { ActionIcon, Button, PresetCard, SquareToggle, Tooltip } from "@bonobo/ui";
+import {
+  IconAlertTriangle,
+  IconCoin,
+  IconInfoCircle,
+  IconTag,
+} from "@tabler/icons-react";
+import {
+  capabilitiesFromRemoteModel,
+  capabilitiesToTags,
+  type RemoteModel,
+  type RemoteProvider,
+} from "@bonobo/shared-schemas";
+import { useRemoteModelsStore } from "../../../stores/remoteModelsStore.js";
 import { AuthorAvatar } from "./AuthorAvatar.js";
 import { ProviderAvatar } from "./ProviderAvatar.js";
+import { CapabilityIcon, TAG_LABEL } from "./capabilityBadge.js";
 import { ContextBadge } from "../../../components/shared/ContextBadge.js";
+import { ActivationConfirm } from "../../../components/shared/ActivationConfirm.js";
+import { extractHfOwner, formatPricing } from "./remoteModelUtils.js";
 import classes from "./RemoteCatalogRow.module.css";
 
-/** HF author identifier syntax (must match server-side validateAuthor). */
-const HF_OWNER_RE = /^[a-zA-Z0-9][a-zA-Z0-9_\-.]{0,99}$/;
-
-/** If the modelId is shaped `owner/repo` and `owner` is a valid HF
- *  identifier, return the owner so we can reuse the HF avatar pipeline.
- *  Otherwise return null and callers fall back to the provider avatar. */
-function extractHfOwner(modelId: string): string | null {
-  const slash = modelId.indexOf("/");
-  if (slash <= 0) return null;
-  const owner = modelId.slice(0, slash);
-  return HF_OWNER_RE.test(owner) ? owner : null;
-}
+/**
+ * Activation mode for the row. Two surfaces consume this:
+ *  - Models > Remote catalog list → `toggle` (enable/disable a model).
+ *  - Settings drawer "Remote mode" → `select` (click row to make this preset
+ *    the active model; show ACTIVE badge + loading bar during swap).
+ */
+export type RemoteCatalogRowActivation =
+  | {
+      kind: "toggle";
+      busy?: boolean;
+      onToggle: (modelId: string, nextEnabled: boolean) => void;
+    }
+  | {
+      kind: "select";
+      isActive: boolean;
+      isLoading: boolean;
+      disabled: boolean;
+      onSelect: (modelId: string) => void;
+    };
 
 interface RemoteCatalogRowProps {
   model: RemoteModel;
   provider: RemoteProvider;
-  onToggle: (modelId: string, nextEnabled: boolean) => void;
   /** Replacement model when this one is deprecated and a replacement exists.
    *  Renders an inline "Use replacement" button. */
   replacement?: RemoteModel | null;
   /** Called when the user clicks "Use replacement". */
   onUseReplacement?: (modelId: string) => void;
-  busy?: boolean;
   replacementBusy?: boolean;
-}
-
-function formatPricing(
-  pricing: RemoteModel["capabilities"]["pricing"],
-): { short: string; full: string } | null {
-  if (!pricing) return null;
-  const inP = pricing.inputPerMillion;
-  const outP = pricing.outputPerMillion;
-  if (inP == null && outP == null) return null;
-  const fmt = (n: number | null): string => (n == null ? "?" : `$${n.toFixed(2)}`);
-  return {
-    short: `${fmt(inP)}/${fmt(outP)}`,
-    full: `${fmt(inP)} per 1M input · ${fmt(outP)} per 1M output`,
-  };
+  /** Row primary action. Defaults to a toggle wired via the legacy
+   *  `onToggle`/`busy` props for back-compat with `RemoteCatalogPanel`.
+   *  Pass `{ kind: "select", ... }` to render the slideout activation UX. */
+  activation?: RemoteCatalogRowActivation;
+  /** Slideout-style tightening (less vertical padding, smaller gap).
+   *  Width is unchanged; only the row's internal whitespace contracts. */
+  compact?: boolean;
+  // ─── Back-compat aliases for the legacy toggle API ─────────────
+  onToggle?: (modelId: string, nextEnabled: boolean) => void;
+  busy?: boolean;
 }
 
 /**
@@ -55,31 +71,101 @@ function formatPricing(
 export function RemoteCatalogRow({
   model,
   provider,
-  onToggle,
   replacement = null,
   onUseReplacement,
-  busy = false,
   replacementBusy = false,
+  activation,
+  compact = false,
+  onToggle,
+  busy = false,
 }: RemoteCatalogRowProps) {
+  // Resolve activation: explicit prop wins; otherwise derive a toggle-mode
+  // activation from the legacy `onToggle`/`busy` props so existing callers
+  // (RemoteCatalogPanel) keep working unchanged.
+  const resolvedActivation: RemoteCatalogRowActivation = activation
+    ?? { kind: "toggle", onToggle: onToggle ?? (() => {}), busy };
+  const isSelectMode = resolvedActivation.kind === "select";
+  const isActive = isSelectMode && resolvedActivation.isActive;
+  const isLoading = isSelectMode && resolvedActivation.isLoading;
+  const isInteractive =
+    isSelectMode
+    && !resolvedActivation.disabled
+    && !resolvedActivation.isActive
+    && !resolvedActivation.isLoading;
+
   const isEnabled = model.enabled;
   const isDeprecated = model.deprecated;
   const isInferred = model.capabilitySource === "fallback";
   const pricing = formatPricing(model.capabilities.pricing);
   const hfOwner = extractHfOwner(model.modelId);
+  // Derive the full 8-tag capability set so the row shows everything the
+  // sidebar facets filter against — earlier the row only rendered the 3
+  // provider-declared booleans (tools/vision/thinking) which left
+  // coding/agentic/moe/reasoning/uncensored invisible even when the
+  // sidebar count showed them.
+  const tags = capabilitiesToTags(
+    capabilitiesFromRemoteModel({
+      modelId: model.modelId,
+      displayLabel: model.displayLabel,
+      description: model.description,
+      supportsVision: model.capabilities.supportsVision,
+      supportsTools: model.capabilities.supportsTools,
+      supportsThinking: model.capabilities.supportsThinking,
+    }),
+  );
 
   const handleToggle = (event: React.ChangeEvent<HTMLInputElement>): void => {
-    onToggle(model.modelId, event.target.checked);
+    if (resolvedActivation.kind !== "toggle") return;
+    resolvedActivation.onToggle(model.modelId, event.target.checked);
   };
 
   const stopClick = (e: React.SyntheticEvent): void => {
     e.stopPropagation();
   };
 
+  // Pending activation confirmation — render `<ActivationConfirm>` over
+  // the row instead of selecting the preset immediately, so a stray click
+  // can't trigger a remote swap.
+  const [pendingActivation, setPendingActivation] = useState(false);
+  const openModelDetail = useRemoteModelsStore((s) => s.openModelDetail);
+
+  const handleWrapperClick = (): void => {
+    if (!isInteractive || resolvedActivation.kind !== "select") return;
+    setPendingActivation(true);
+  };
+  const handleConfirmActivation = (): void => {
+    setPendingActivation(false);
+    if (resolvedActivation.kind === "select") {
+      resolvedActivation.onSelect(model.modelId);
+    }
+  };
+  const handleWrapperKey = (e: React.KeyboardEvent<HTMLDivElement>): void => {
+    if (!isInteractive) return;
+    if (e.key !== "Enter" && e.key !== " ") return;
+    e.preventDefault();
+    handleWrapperClick();
+  };
+
+  const ariaLabel = isSelectMode
+    ? isActive
+      ? `${model.displayLabel} (active)`
+      : `Activate ${model.displayLabel}`
+    : undefined;
+
   return (
     <div
-      className={`${classes.wrapper}${isEnabled ? ` ${classes.wrapperEnabled}` : ""}${
+      className={`${classes.wrapper}${isEnabled && !isSelectMode ? ` ${classes.wrapperEnabled}` : ""}${
         isDeprecated ? ` ${classes.wrapperDeprecated}` : ""
       }`}
+      role={isInteractive ? "button" : undefined}
+      tabIndex={isInteractive ? 0 : undefined}
+      onClick={isInteractive ? handleWrapperClick : undefined}
+      onKeyDown={isInteractive ? handleWrapperKey : undefined}
+      aria-label={ariaLabel}
+      aria-disabled={isSelectMode && resolvedActivation.disabled ? true : undefined}
+      data-active={isActive || undefined}
+      data-disabled={isSelectMode && resolvedActivation.disabled ? true : undefined}
+      data-compact={compact || undefined}
     >
       <PresetCard.Card>
         <PresetCard.Header>
@@ -113,25 +199,31 @@ export function RemoteCatalogRow({
             onClick={stopClick}
             onPointerDown={stopClick}
           >
-            <SquareToggle
-              checked={isEnabled}
-              onChange={handleToggle}
-              disabled={busy}
-              size="sm"
-              aria-label={`${isEnabled ? "Disable" : "Enable"} ${model.displayLabel}`}
-            />
+            <Tooltip label="Model info">
+              <ActionIcon
+                variant="subtle"
+                size="sm"
+                aria-label={`Model info for ${model.displayLabel}`}
+                onClick={() => openModelDetail(model.providerId, model.modelId)}
+              >
+                <IconInfoCircle size={14} />
+              </ActionIcon>
+            </Tooltip>
+            {resolvedActivation.kind === "toggle" ? (
+              <SquareToggle
+                checked={isEnabled}
+                onChange={handleToggle}
+                disabled={resolvedActivation.busy}
+                size="sm"
+                aria-label={`${isEnabled ? "Disable" : "Enable"} ${model.displayLabel}`}
+              />
+            ) : null}
           </div>
         </PresetCard.Header>
 
-        <PresetCard.Description>
-          <span className={classes.modelId}>{model.modelId}</span>
-          {model.description && (
-            <>
-              {" — "}
-              {model.description}
-            </>
-          )}
-        </PresetCard.Description>
+        {model.description && (
+          <PresetCard.Description>{model.description}</PresetCard.Description>
+        )}
 
         <PresetCard.Tags>
           <ContextBadge value={model.capabilities.contextLength} />
@@ -151,28 +243,14 @@ export function RemoteCatalogRow({
               </span>
             </Tooltip>
           )}
-          {model.capabilities.supportsTools && (
-            <Tooltip label="Tool use">
-              <span className={classes.iconChip} aria-label="Tool use">
-                <IconTool size={11} />
+          {tags.map((tag) => (
+            <Tooltip key={tag} label={TAG_LABEL[tag]}>
+              <span className={classes.capChip}>
+                <CapabilityIcon tag={tag} size={11} />
               </span>
             </Tooltip>
-          )}
-          {model.capabilities.supportsVision && (
-            <Tooltip label="Vision input">
-              <span className={classes.iconChip} aria-label="Vision">
-                <IconEye size={11} />
-              </span>
-            </Tooltip>
-          )}
-          {model.capabilities.supportsThinking && (
-            <Tooltip label="Reasoning / thinking">
-              <span className={classes.iconChip} aria-label="Thinking">
-                <IconBrain size={11} />
-              </span>
-            </Tooltip>
-          )}
-          {isInferred && (
+          ))}
+          {isInferred && !compact && (
             <Tooltip label="Capabilities inferred from model name; provider did not declare them">
               <span className={`${classes.metaChip} ${classes.metaChipInferred}`}>
                 inferred
@@ -189,15 +267,30 @@ export function RemoteCatalogRow({
             <Button
               variant="outline"
               size="xs"
-              onClick={() => onUseReplacement(replacement.modelId)}
+              onClick={(e) => {
+                stopClick(e);
+                onUseReplacement(replacement.modelId);
+              }}
               loading={replacementBusy}
-              disabled={busy || replacementBusy}
+              disabled={
+                (resolvedActivation.kind === "toggle" && resolvedActivation.busy)
+                  || replacementBusy
+              }
             >
               Use replacement
             </Button>
           </div>
         )}
+
+        {isLoading && <div className={classes.loadingBar} aria-hidden />}
       </PresetCard.Card>
+      {pendingActivation && (
+        <ActivationConfirm
+          modelLabel={model.displayLabel}
+          onConfirm={handleConfirmActivation}
+          onCancel={() => setPendingActivation(false)}
+        />
+      )}
     </div>
   );
 }

@@ -1,0 +1,49 @@
+/* Thin ew-resize strip anchored to the right edge of the Models filter
+ * sidebar. Sits inside `.sidebarColumn` (position: relative) as the last
+ * child so it stays in flow alongside the search strip + scroller.
+ *
+ * Visual: invisible by default — only the column's right border divider
+ * shows. On hover / active drag, a 1px cyan rail paints to signal the
+ * drag-target. Slight outward overlap (right: -3px) gives the user a
+ * forgiving 6px hit zone that straddles the column boundary.
+ */
+.handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: -3px;
+  width: 6px;
+  z-index: 5;
+  cursor: ew-resize;
+  background: transparent;
+  /* Use ::after for the visible accent so the hit zone stays generous
+   * (6px) while the visual rail can be a single hairline (1px). */
+}
+
+.handle::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  transform: translateX(-50%);
+  background: var(--bonobo-color-cyan-6, #06b6d4);
+  opacity: 0;
+  transition: opacity var(--duration-base, 80ms) var(--ease-default, ease);
+}
+
+.handle:hover::after,
+.handle[data-dragging]::after {
+  opacity: 0.75;
+}
+
+.handle[data-dragging] {
+  /* Cosmetic: a subtle cyan wash on the strip itself reinforces the
+   * active-drag state so the user knows they're holding the column. */
+  background: color-mix(in srgb, var(--bonobo-color-cyan-6, #06b6d4) 8%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .handle::after { transition: none; }
+}

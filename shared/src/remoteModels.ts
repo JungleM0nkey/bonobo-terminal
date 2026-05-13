@@ -130,6 +130,42 @@ export type RemoteModel = z.infer<typeof RemoteModelSchema>;
 // Egress responses
 // ──────────────────────────────────────────────────────────────────
 
+// ──────────────────────────────────────────────────────────────────
+// Per-model enrichment (detail endpoint only)
+// ──────────────────────────────────────────────────────────────────
+
+/**
+ * Extra per-model metadata that only the per-model detail probe surfaces
+ * (today: DeepInfra). All fields nullable so providers without a detail
+ * endpoint (Synthetic, MiniMax) can return `enrichment: null` on the
+ * detail wire shape without breaking consumers.
+ */
+export const RemoteModelEnrichmentSchema = z.object({
+  /** Provider-reported model version string (e.g. "1.0.4"). */
+  version: z.string().nullable(),
+  /** Quantization method (e.g. "fp8", "awq"). */
+  quantization: z.string().nullable(),
+  /** MMLU benchmark score, 0..1. */
+  mmlu: z.number().nullable(),
+  /** API schema keys the model implements (e.g. "openai-chat-completions"). */
+  schemas: z.array(z.string()),
+  /** Provider artwork URL. */
+  coverImageUrl: z.string().nullable(),
+  /** Provider-marked as featured. */
+  featured: z.boolean(),
+});
+export type RemoteModelEnrichment = z.infer<typeof RemoteModelEnrichmentSchema>;
+
+/**
+ * Detail-endpoint shape: catalog row + optional enrichment. Returned by
+ * `GET /api/remote-models/providers/:providerId/models/:modelId`. Catalog
+ * list responses stay on the lighter `RemoteModelSchema`.
+ */
+export const RemoteModelDetailSchema = RemoteModelSchema.extend({
+  enrichment: RemoteModelEnrichmentSchema.nullable(),
+});
+export type RemoteModelDetail = z.infer<typeof RemoteModelDetailSchema>;
+
 /** `GET /api/remote-models/providers` */
 export const RemoteProviderListSchema = z.array(RemoteProviderSchema);
 export type RemoteProviderList = z.infer<typeof RemoteProviderListSchema>;

@@ -313,6 +313,75 @@ describe("DeepInfraStrategy.fetchModelDetail", () => {
     const detail = await strategy.fetchModelDetail(null, "owner/vlm");
     expect(detail!.capabilities.supportsVision).toBe(true);
   });
+
+  it("populates enrichment from version/quantization/mmlu/cover_img/featured + schema keys", async () => {
+    const ctrl = mockFetchOnce([
+      {
+        status: 200,
+        body: {
+          model_name: "owner/model",
+          type: "text-generation",
+          tags: ["chat"],
+          version: "1.2.3",
+          quantization: "fp8",
+          mmlu: 0.812,
+          cover_img_url: "https://example.com/cover.png",
+          featured: true,
+          deprecated: 0,
+          max_tokens: 8192,
+          schemas: [
+            { key: "openai-chat-completions" },
+            { key: "deepinfra-text" },
+            { /* no key */ },
+          ],
+        },
+      },
+    ]);
+    restore = ctrl.restore;
+
+    const strategy = new DeepInfraStrategy();
+    const detail = await strategy.fetchModelDetail("k", "owner/model");
+    expect(detail!.enrichment).not.toBeNull();
+    expect(detail!.enrichment!.version).toBe("1.2.3");
+    expect(detail!.enrichment!.quantization).toBe("fp8");
+    expect(detail!.enrichment!.mmlu).toBe(0.812);
+    expect(detail!.enrichment!.coverImageUrl).toBe(
+      "https://example.com/cover.png",
+    );
+    expect(detail!.enrichment!.featured).toBe(true);
+    // Empty-key schema entry is filtered out.
+    expect(detail!.enrichment!.schemas).toEqual([
+      "openai-chat-completions",
+      "deepinfra-text",
+    ]);
+  });
+
+  it("returns null/empty enrichment fields when provider omits them", async () => {
+    const ctrl = mockFetchOnce([
+      {
+        status: 200,
+        body: {
+          model_name: "owner/bare",
+          type: "text-generation",
+          tags: [],
+          deprecated: 0,
+          max_tokens: 4096,
+          schemas: [],
+        },
+      },
+    ]);
+    restore = ctrl.restore;
+
+    const strategy = new DeepInfraStrategy();
+    const detail = await strategy.fetchModelDetail("k", "owner/bare");
+    expect(detail!.enrichment).not.toBeNull();
+    expect(detail!.enrichment!.version).toBeNull();
+    expect(detail!.enrichment!.quantization).toBeNull();
+    expect(detail!.enrichment!.mmlu).toBeNull();
+    expect(detail!.enrichment!.coverImageUrl).toBeNull();
+    expect(detail!.enrichment!.featured).toBe(false);
+    expect(detail!.enrichment!.schemas).toEqual([]);
+  });
 });
 
 describe("DeepInfraStrategy.probeConnectivity", () => {

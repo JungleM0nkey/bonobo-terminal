@@ -1,8 +1,20 @@
+/* Each provider section owns its own bounded scroll lane (`.list` below).
+ * The outer `.results` column in <RemoteTab> still scrolls between
+ * sections; per-section scroll keeps a single big catalog (e.g. DeepInfra
+ * @ 193 models) from pushing every other section off-screen and lets the
+ * "{N} more" pill scope to the section that actually owns those rows.
+ * Earlier we wrapped the list in `<Scrollbar style={{flex:1, minHeight:0}}>`
+ * to give the section a self-contained scroll lane, but that pattern only
+ * worked when the section had `flex: 1` (single visible provider under
+ * Tabs); we now use a plain bounded div instead. */
 .body {
   display: flex;
   flex-direction: column;
-  flex: 1;
+  /* Inherit fill when the parent section is sole — `<section data-sole>`
+   * + `.sectionBody` are flex:1; this min-height:0 keeps `.list` honest
+   * about its computed height. Harmless when the section is bounded. */
   min-height: 0;
+  flex: 1;
 }
 
 .alertWrap {
@@ -16,21 +28,86 @@
   line-height: 1.5;
 }
 
-.scrollBody {
-  padding: 8px 6px 16px 0;
-}
-
-/* Higher-specificity override so we beat the `bonobo-scrollbar` rule that
- * sets overflow-x: auto. A 169-row list never needs side-scroll — the
- * 20px overshoot was just row padding spilling past the viewport. */
-.scrollBody.scrollBody {
-  overflow-x: hidden;
-}
-
+/* Bounded per-section scroller. `max-height` caps the section so the
+ * outer `.results` scroller stays usable when one provider has hundreds of
+ * models. <OverflowPillAffordance> is mounted as the last child and
+ * stamps `data-overflow-fade` here so the native scrollbar hides in favor
+ * of the sticky "{N} more" pill. `position: relative` so the sticky pill
+ * anchors against THIS element rather than `.results`.
+ *
+ * Tree-view layout: `padding-left` opens a 24px gutter under the provider
+ * avatar where the trunk lives. The trunk + branches are painted on
+ * `.listItem` (per-row pseudo-elements) so the connector survives row
+ * filtering — each visible row owns its own trunk slice + horizontal
+ * stub, and the `:last-child` slice caps the trunk at its mid-line so
+ * the final branch reads as └ instead of ├. */
 .list {
   display: flex;
   flex-direction: column;
   gap: 0;
+  position: relative;
+  max-height: min(60vh, 540px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  /* Avatar in the provider header is 32px and sits flush at the left.
+   * Its centre is at 16px from the section's left edge; the trunk sits
+   * at 16px from `.list`'s left edge so it visually drops out of the
+   * avatar's midpoint. The 32px gutter then leaves room for the 16px
+   * branch stub to reach the row's left edge. */
+  padding-left: 32px;
+}
+
+.listItem {
+  position: relative;
+}
+
+/* Trunk slice — each row paints the 1px vertical hairline that runs
+ * through its own height. Together they form a continuous trunk from
+ * the first row to the last. `pointer-events: none` keeps the line from
+ * intercepting clicks that should land on the row card. */
+.listItem::before {
+  content: "";
+  position: absolute;
+  left: -16px;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: color-mix(in srgb, var(--bonobo-color-text) 22%, transparent);
+  pointer-events: none;
+}
+
+/* Branch stub — horizontal hairline reaching from the trunk into the
+ * row's left edge at the row's vertical mid-line. */
+.listItem::after {
+  content: "";
+  position: absolute;
+  left: -16px;
+  top: 50%;
+  width: 16px;
+  height: 1px;
+  background: color-mix(in srgb, var(--bonobo-color-text) 22%, transparent);
+  pointer-events: none;
+}
+
+/* Last row: cap the trunk slice at the branch mid-line so the connector
+ * resolves to └ rather than ├ visually. Uses `:last-of-type` (not
+ * `:last-child`) because the trailing `<OverflowPillAffordance>` may
+ * render a `<button>` sibling inside `.list`; matching by element type
+ * (`<div>`) skips it correctly. */
+.listItem:last-of-type::before {
+  bottom: 50%;
+}
+
+/* Sole-provider mode (driven from <RemoteTab> → `expandToFill={true}` →
+ * `data-fill` on this element). Drop the bounded max-height so the list
+ * fills the parent (`.section[data-sole]` is flex:1 with the body's
+ * `min-height:0` opening the flex column). The "{N} more" pill still
+ * works — it tracks the scroller's bounds, which now equal the section
+ * card minus the header. */
+.list[data-fill] {
+  max-height: none;
+  flex: 1;
+  min-height: 0;
 }
 
 .listEmpty {

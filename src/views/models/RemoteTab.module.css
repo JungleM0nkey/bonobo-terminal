@@ -27,18 +27,22 @@
   font-size: 13px;
 }
 
-/* Results column — mirrors Browse `.results`. Symmetric, generous
- * horizontal inset; rationale documented in BrowseTab.module.css. Each
- * direct child (`.section`) is a card, so the column gap is more
- * generous than the in-card gap. */
+/* Results column — mirrors Browse `.results` (same padding rationale,
+ * documented in BrowseTab.module.css: matches `.sidebar` so left/right
+ * columns share the same top + horizontal inset). Each direct child
+ * (`.section`) is a card, so the column gap is more generous than the
+ * in-card gap. */
 .results {
   flex: 1;
   min-width: 0;
-  padding: var(--space-2) calc(var(--space-3) + 12px);
+  padding: var(--space-2) var(--space-3);
   scrollbar-gutter: stable;
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
+  overflow-y: auto;
+  overflow-x: hidden;
+  position: relative;
 }
 
 /* ── Provider section ──────────────────────────────────────── */
@@ -46,24 +50,134 @@
 /* Each provider is its own card so the boundary between providers reads
  * as "two separate things" rather than "one long scroll". The 1px border
  * + faint inset background do the visual work; the surrounding `.results`
- * column adds breathing room between cards via its `gap`. */
+ * column adds breathing room between cards via its `gap`.
+ *
+ * DO NOT set `min-height: 0` here. `.results` is a flex column whose
+ * children default to `flex-shrink: 1` + `min-height: auto`; the auto
+ * min-height resolves to each section's min-content size and prevents
+ * the flex algorithm from collapsing the section box below the height
+ * of its rows. Setting `min-height: 0` (as the prior single-section-
+ * with-inner-scroll layout did) lets flex shrink each section to make
+ * the sum fit `.results`, but the row list inside doesn't shrink —
+ * rows visually overflow the collapsed box and bleed onto the next
+ * provider section. Mirrors how Browse/Installed card rows work. */
 .section {
   display: flex;
   flex-direction: column;
-  min-height: 0;
-  padding: var(--space-3) var(--space-3);
-  border: 1px solid color-mix(in srgb, var(--bonobo-color-border) 60%, transparent);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--bonobo-color-text) 3%, transparent);
+  /* Borderless: the provider header + tree-view connector descending into
+   * the model list defines the per-provider group now, so the outer card
+   * outline and inset background were dropped. Padding-bottom keeps a
+   * breathing gap between the last row of one provider and the next
+   * provider's header (the `.results` gap is preserved on top of this). */
+  padding: var(--space-2) 0 var(--space-3);
+  background: transparent;
+  /* The tree trunk lives in the body via absolute positioning — let it
+   * paint into the row gutter without being clipped. */
+  overflow: visible;
+
+  /* Initial-load fade-in. `--load-index` is set inline from React per
+   * visible provider; we stagger 60ms apart so the sections settle in
+   * top→bottom rather than appearing all at once. `backwards` keeps the
+   * pre-animation `opacity: 0` applied during the delay. */
+  animation: sectionLoadIn 280ms var(--ease-out, ease-out) backwards;
+  animation-delay: calc(var(--load-index, 0) * 60ms);
+}
+
+@keyframes sectionLoadIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .section { animation: none; }
 }
 
 .sectionHeader {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 0 0 var(--space-3) 0;
-  margin-bottom: var(--space-2);
-  border-bottom: 1px solid color-mix(in srgb, var(--bonobo-color-border) 40%, transparent);
+  padding: 0 0 var(--space-2) 0;
+  margin-bottom: var(--space-1);
+  /* Header divider removed — the tree-view trunk descending from the
+   * avatar column into the model list is the visual cue now. */
+  transition:
+    padding-bottom 240ms var(--ease-out, ease-out),
+    margin-bottom 240ms var(--ease-out, ease-out);
+}
+
+/* Collapsed sections only show the header — strip the inner padding so
+ * the row reads as a compact header without a phantom gap beneath. The
+ * transition above lerps these in/out alongside the body's grid-rows
+ * animation. */
+.section[data-collapsed] .sectionHeader {
+  padding-bottom: 0;
+  margin-bottom: 0;
+}
+
+/* Sole-provider mode — when the user filters down to a single provider
+ * AND that provider is expanded, the section claims all remaining height
+ * inside `.results` so the row list fills the viewport instead of
+ * stopping at the bounded `min(60vh, 540px)` cap. `data-sole` is stamped
+ * on the <section> from React (`isSole && !collapsed`); `.sectionBody`
+ * does the matching flex-passthrough so the inner `RemoteCatalogPanel`
+ * receives a real height. */
+.section[data-sole] {
+  flex: 1;
+  min-height: 0;
+}
+
+.section[data-sole] .sectionBody,
+.section[data-sole] .sectionBodyInner {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Smooth collapse/expand via CSS-grid-rows animation.
+ *
+ * The wrapper is always mounted (so React doesn't unmount the inner
+ * panel and lose its catalog state) and uses
+ *   `display: grid; grid-template-rows: 1fr;`
+ * Toggling that single track between `1fr` and `0fr` is one of the few
+ * height transitions that interpolates smoothly without JS-measuring
+ * the content's natural height. The inner div is `min-height: 0;
+ * overflow: hidden;` so it clips during the lerp; the outer wrapper
+ * itself stays "always part of the layout" so transitions run on the
+ * grid track rather than `height: auto`. */
+.sectionBody {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 240ms var(--ease-out, ease-out);
+}
+
+.section[data-collapsed] .sectionBody {
+  grid-template-rows: 0fr;
+}
+
+.sectionBodyInner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sectionBody { transition: none; }
+}
+
+/* Chevron rotates -90deg when section is collapsed. Lives inside the
+ * right-side actions group now (between Refresh and the inline docs link
+ * used to live before, now a sibling of the title). `data-open` is
+ * stamped by React; absence = collapsed. The "right-tick" resting pose
+ * (collapsed) reads as a "show more" affordance — once expanded it tips
+ * downward to point at the body. */
+.sectionChevron {
+  color: color-mix(in srgb, var(--bonobo-color-text) 70%, transparent);
+  transform: rotate(-90deg);
+  transition: transform var(--duration-slow, 120ms) var(--ease-default, ease);
+}
+
+.sectionChevron[data-open] {
+  transform: rotate(0deg);
 }
 
 /* Two-line provider identity: title on top, "Updated Xh ago" subtitle
@@ -82,12 +196,66 @@
   font-size: 14px;
   font-weight: 600;
   color: var(--bonobo-color-text);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.sectionTitleText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+/* Inline "open docs" link sitting flush with the title. Replaces the old
+ * external-link ActionIcon that lived in the actions group on the right;
+ * keeping it adjacent to the provider name reads as "this is the docs
+ * link for THIS title" instead of "one of many provider controls". */
+.titleDocsLink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  color: color-mix(in srgb, var(--bonobo-color-text) 55%, transparent);
+  border-radius: 4px;
+  transition:
+    color var(--duration-base, 80ms) var(--ease-default, ease),
+    background var(--duration-base, 80ms) var(--ease-default, ease);
+}
+
+.titleDocsLink:hover {
+  color: var(--bonobo-color-cyan-5);
+  background: color-mix(in srgb, var(--bonobo-color-cyan-5) 14%, transparent);
+}
+
+.titleDocsLink:focus-visible {
+  outline: 2px solid var(--bonobo-color-cyan-6);
+  outline-offset: 1px;
 }
 
 .sectionSubtitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   color: color-mix(in srgb, var(--bonobo-color-text) 55%, transparent);
+}
+
+.subtitleDot {
+  opacity: 0.5;
+}
+
+/* Tabular-nums on the count keeps "5 models" and "193 models" the same
+ * visual width when sections animate between collapsed/expanded. The
+ * cyan accent matches the per-section "{N} more" pill, reinforcing that
+ * both numbers describe the same provider catalog. */
+.subtitleCount {
+  color: color-mix(in srgb, var(--bonobo-color-cyan-5) 90%, var(--bonobo-color-text));
+  font-variant-numeric: tabular-nums;
 }
 
 .sectionActions {

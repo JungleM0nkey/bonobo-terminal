@@ -29,7 +29,7 @@ import {
   getAllPresetsIncludingHF,
   type ModelPreset,
 } from "../../../config/modelPresets.js";
-import { resolvePreset, getActivePresetId, setActivePresetId } from "../../../config/presetOverrides.js";
+import { resolvePreset, getActivePresetId, setActivePresetId, getDefaultPresetIdOverride } from "../../../config/presetOverrides.js";
 import { ensurePortFree, killByPort, findPidsOnPort } from "./portGuard.js";
 import { HealthMonitor } from "./llamaHealthMonitor.js";
 import { CrashTracker, type CrashRecord } from "./llamaCrashTracker.js";
@@ -138,7 +138,9 @@ class LlamaManagerImpl extends EventEmitter {
         routerMode: false,
       };
     } else {
-      const startupPresetId = getActivePresetId() ?? DEFAULT_PRESET_ID;
+      const overrideDefault = getDefaultPresetIdOverride();
+      const startupPresetId =
+        getActivePresetId() ?? overrideDefault ?? DEFAULT_PRESET_ID;
       const startupPreset = resolvePreset(startupPresetId) ?? resolvePreset(DEFAULT_PRESET_ID) ?? findPreset(DEFAULT_PRESET_ID)!;
       const effectiveId = findPreset(startupPresetId) ? startupPresetId : DEFAULT_PRESET_ID;
       this.config = {

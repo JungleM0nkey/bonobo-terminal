@@ -26,6 +26,7 @@ import type {
   ProviderId,
   RemoteModel,
   RemoteModelCapabilities,
+  RemoteModelEnrichment,
   RemoteModelPricing,
 } from "@bonobo/shared-schemas";
 import type { CatalogResult, ProbeResult } from "../types.js";
@@ -75,6 +76,9 @@ interface DeepInfraModelDetail {
   replaced_by?: string | null;
   in_fields?: unknown;
   schemas?: DeepInfraSchemaVariant[];
+  quantization?: string | null;
+  mmlu?: number | null;
+  cover_img_url?: string | null;
 }
 
 /**
@@ -263,6 +267,7 @@ export class DeepInfraStrategy implements ProviderCatalogStrategy {
     capabilities: Partial<RemoteModelCapabilities>;
     deprecated?: boolean;
     replacedBy?: string | null;
+    enrichment?: RemoteModelEnrichment | null;
   } | null> {
     const url = `${BASE_URL}/models/${encodeURIComponent(modelId)}`;
     let response: Response;
@@ -316,6 +321,26 @@ export class DeepInfraStrategy implements ProviderCatalogStrategy {
       tier: null,
     };
 
+    const enrichment: RemoteModelEnrichment = {
+      version:
+        typeof detail.version === "string" && detail.version.length > 0
+          ? detail.version
+          : null,
+      quantization:
+        typeof detail.quantization === "string" && detail.quantization.length > 0
+          ? detail.quantization
+          : null,
+      mmlu: typeof detail.mmlu === "number" ? detail.mmlu : null,
+      schemas: schemas
+        .map((s) => (isObject(s) && typeof s.key === "string" ? s.key : ""))
+        .filter((k): k is string => k.length > 0),
+      coverImageUrl:
+        typeof detail.cover_img_url === "string" && detail.cover_img_url.length > 0
+          ? detail.cover_img_url
+          : null,
+      featured: detail.featured === true,
+    };
+
     return {
       capabilities,
       deprecated: detail.deprecated === 1,
@@ -323,6 +348,7 @@ export class DeepInfraStrategy implements ProviderCatalogStrategy {
         typeof detail.replaced_by === "string" && detail.replaced_by.length > 0
           ? detail.replaced_by
           : null,
+      enrichment,
     };
   }
 

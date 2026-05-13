@@ -53,6 +53,20 @@ export interface ModelPreset {
   ubatchSize?: number;
   nativeToolCalling?: boolean;
   forceNativeToolCalling?: boolean;
+  /** Phase E1 (2026-05-13): force XML-style tool calling on this preset
+   *  regardless of `nativeToolCalling`. Used for models that drift on
+   *  grammar-constrained sampling (e.g. Qwen3-Coder-480B emits malformed
+   *  args in `write_file.content`). Applies to both remote and local
+   *  presets; overrides `nativeToolCalling: true` and is overridden by
+   *  `forceNativeToolCalling: true`. */
+  forceXmlTools?: boolean;
+  /** Phase E2 (2026-05-13): UI hints. Currently rendered by `<ModelPicker>`
+   *  as a subtle badge. Known flags:
+   *    - "weak-tool-use"   — known to misformat tool args
+   *    - "loops-on-reads"  — re-reads files; install Phase B/C and pick
+   *                          better preset if available
+   */
+  qualityFlags?: string[];
   maxTokens?: number;
   softContextBudget?: number;
   thinkInTemplate?: boolean;
@@ -228,8 +242,13 @@ export function findPreset(id: string): ModelPreset | undefined {
  * Remote presets are never affected by the override.
  */
 export function isNativeToolCalling(preset: ModelPreset): boolean {
-  if (preset.remote) return preset.nativeToolCalling ?? false;
+  // Phase E1 (2026-05-13): per-preset forceXmlTools beats every other signal
+  // *except* explicit forceNativeToolCalling (which is a stronger override).
+  // Used to opt known-bad-on-native models (Qwen3-Coder-480B) off native
+  // grammar-constrained sampling on Synthetic.
   if (preset.forceNativeToolCalling) return true;
+  if (preset.forceXmlTools) return false;
+  if (preset.remote) return preset.nativeToolCalling ?? false;
   if (isForceXmlTools() && !preset.remote) return false;
   return preset.nativeToolCalling ?? false;
 }
