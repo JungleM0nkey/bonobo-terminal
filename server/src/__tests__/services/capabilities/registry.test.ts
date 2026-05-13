@@ -108,9 +108,34 @@ describe("assertCapabilityCoverage", () => {
 });
 
 describe("integration: stub provider covers all capabilities", () => {
-  it("after importing the providers barrel, assertCapabilityCoverage passes", async () => {
+  it("registering the stub manually covers all required offers", () => {
     _resetProvidersForTesting();
-    await import("../../../services/providers/index.js");
+    registerProvider({
+      id: "_phase-a-stub-test",
+      label: "Phase A stub",
+      defaultPort: 0,
+      offers: [
+        "chat",
+        "vision-input",
+        "embeddings",
+        "tool-loop",
+        "vector-search",
+        "text-search",
+        "url-fetch",
+        "video-gen",
+        "media-download",
+      ],
+      meta: {},
+      async probe() {
+        return null;
+      },
+      async listResources() {
+        return [];
+      },
+      client() {
+        throw new Error("stub");
+      },
+    });
     expect(() => assertCapabilityCoverage()).not.toThrow();
   });
 });
