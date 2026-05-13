@@ -1,4 +1,5 @@
 import type { AuthSpec } from "../providers/types.js";
+export type { AuthSpec };
 import type { BindingRecord, CapabilityId } from "../capabilities/types.js";
 
 export interface LastProbe {
