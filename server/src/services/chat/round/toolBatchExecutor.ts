@@ -100,6 +100,14 @@ export async function executeToolBatch(
             status,
           }).catch(() => {});
         },
+        // Phase C2 (2026-05-13): structured-event passthrough for tools
+        // like install_model_for_hardware that need to emit a richer
+        // event (install_progress) than the legacy string-only
+        // tool_executing channel.
+        emitSse: (event) => {
+          context.resetRoundTimer?.();
+          emitChatEvent(writeSSE, event).catch(() => {});
+        },
         signal: roundAbortCtrl.signal,
         uploadedImagePath: toolCtx.uploadedImagePath,
       },

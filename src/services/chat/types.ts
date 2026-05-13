@@ -45,6 +45,27 @@ export interface SSECallbacks {
    *  soft warn). Separate from `onStreamWarning`, which arrives over
    *  the stream while the transport is healthy. */
   onClientStallWarning?: (silentMs: number) => void;
+  /** Inline install-pipeline progress (Phase C, 2026-05-13). Bridged
+   *  from `installPipelineEvents` by the `install_model_for_hardware`
+   *  macro tool so the chat can render the run inline instead of
+   *  polling /api/install-runs/:id/sse separately. */
+  onInstallProgress?: (data: {
+    runId: string;
+    phase:
+      | "resolving" | "selecting" | "downloading" | "benching"
+      | "tuning" | "activating" | "done" | "failed" | "cancelled"
+      | "awaiting_clarification";
+    bytesDone: number | null;
+    bytesTotal: number | null;
+    message?: string;
+    candidates?: Array<{
+      repoId: string;
+      trustTier: "official" | "trusted-requanter" | "community";
+      variant: string;
+      paramsB: number | null;
+      fitsAtAll: boolean;
+    }>;
+  }) => void;
   onDone: () => void;
   onError: (error: Error) => void;
 }

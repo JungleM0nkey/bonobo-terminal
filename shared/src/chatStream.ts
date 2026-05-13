@@ -206,6 +206,62 @@ export const StreamWarningEventSchema = z
   .passthrough();
 export type StreamWarningEvent = z.infer<typeof StreamWarningEventSchema>;
 
+/** Lifecycle phases the install pipeline can broadcast. Mirrors
+ *  `TERMINAL_PHASES` + transitional phases in
+ *  `server/src/services/modelPortal/installPipeline/types.ts`. */
+export const INSTALL_PROGRESS_PHASES = [
+  "resolving",
+  "selecting",
+  "downloading",
+  "benching",
+  "tuning",
+  "activating",
+  "done",
+  "failed",
+  "cancelled",
+  "awaiting_clarification",
+] as const;
+
+export const INSTALL_TERMINAL_PHASES = [
+  "done",
+  "failed",
+  "cancelled",
+  "awaiting_clarification",
+] as const;
+export type InstallTerminalPhase = (typeof INSTALL_TERMINAL_PHASES)[number];
+
+/** Install-pipeline phase fanout into the chat SSE stream (Phase C, 2026-05-13).
+ *  Bridged from `installPipelineEvents` by `install_model_for_hardware`
+ *  so the chat UI can render the entire run inline instead of waiting on
+ *  the macro tool's terminal return value. */
+export const InstallProgressEventSchema = z
+  .object({
+    type: z.literal("install_progress"),
+    runId: z.string(),
+    phase: z.enum(INSTALL_PROGRESS_PHASES),
+    bytesDone: z.number().int().nullable().optional(),
+    bytesTotal: z.number().int().nullable().optional(),
+    message: z.string().optional(),
+    /** Only populated when `phase === "awaiting_clarification"`. Mirrors
+     *  the resolver's candidate list so the inline UI can render a
+     *  numbered chooser without an extra HTTP round-trip. */
+    candidates: z
+      .array(
+        z
+          .object({
+            repoId: z.string(),
+            trustTier: z.enum(["official", "trusted-requanter", "community"]),
+            variant: z.string(),
+            paramsB: z.number().nullable(),
+            fitsAtAll: z.boolean(),
+          })
+          .passthrough(),
+      )
+      .optional(),
+  })
+  .passthrough();
+export type InstallProgressEvent = z.infer<typeof InstallProgressEventSchema>;
+
 // ---------------------------------------------------------------------------
 // Discriminated union
 // ---------------------------------------------------------------------------
@@ -231,6 +287,7 @@ export const ChatSseEventSchema = z.discriminatedUnion("type", [
   AuthErrorEventSchema,
   ErrorEventSchema,
   StreamWarningEventSchema,
+  InstallProgressEventSchema,
 ]);
 export type ChatSseEvent = z.infer<typeof ChatSseEventSchema>;
 

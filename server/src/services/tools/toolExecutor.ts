@@ -30,6 +30,11 @@ interface ToolContext {
   toolCallId: string;
   /** Optional callback for long-running tools to report progress via SSE. */
   onProgress?: (status: string) => void;
+  /** Optional SSE event passthrough for tools that need to emit structured
+   *  events (e.g. `install_progress` from `install_model_for_hardware`).
+   *  The caller in toolBatchExecutor wires this to `emitChatEvent(writeSSE, …)`.
+   *  Phase C2 (2026-05-13). */
+  emitSse?: (event: import("@bonobo/shared-schemas").ChatSseEvent) => void;
   /** Optional AbortSignal for cancellation of long-running tools. */
   signal?: AbortSignal;
   /** Path to a user-uploaded image file (from /chat/upload). */
@@ -64,7 +69,13 @@ export async function executeTool(
   convId: string,
   toolCall: ToolCall,
   batchInfo?: { index: number; total: number },
-  options?: { onProgress?: (status: string) => void; signal?: AbortSignal; skipApproval?: boolean; uploadedImagePath?: string },
+  options?: {
+    onProgress?: (status: string) => void;
+    emitSse?: (event: import("@bonobo/shared-schemas").ChatSseEvent) => void;
+    signal?: AbortSignal;
+    skipApproval?: boolean;
+    uploadedImagePath?: string;
+  },
 ): Promise<ToolResult> {
   const handler = toolHandlers.get(toolCall.name);
 
@@ -202,6 +213,7 @@ export async function executeTool(
     cwd: session.cwd,
     toolCallId: toolCall.id,
     onProgress: options?.onProgress,
+    emitSse: options?.emitSse,
     signal: options?.signal,
     uploadedImagePath: options?.uploadedImagePath,
   };

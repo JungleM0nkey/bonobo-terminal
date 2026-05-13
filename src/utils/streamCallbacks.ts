@@ -5,6 +5,8 @@ import { useSettingsStore } from "../stores/settingsStore.js";
 import { useRemoteModelsStore } from "../stores/remoteModelsStore.js";
 import { useLiveWriteStore } from "../stores/liveWriteStore.js";
 import { useProjectScriptsStore } from "../stores/projectScriptsStore.js";
+import { useChatInstallRunsStore } from "../stores/chatInstallRunsStore.js";
+import type { SSECallbacks } from "../services/chat/types.js";
 import { storageService } from "../services/storageService";
 import { extractSources } from "@bonobo/ui";
 import { apiFetch } from "../services/api";
@@ -255,6 +257,11 @@ export function createStreamCallbacks(opts: StreamCallbacksOptions) {
         silentMs,
         transport: true,
       });
+    },
+    onInstallProgress: (data: Parameters<NonNullable<SSECallbacks["onInstallProgress"]>>[0]) => {
+      // Phase C3 (2026-05-13): fold into useChatInstallRunsStore so any
+      // inline progress card mounted in the assistant bubble can render.
+      useChatInstallRunsStore.getState().apply(data);
     },
     onFallback: (data: { from: string; reason: string; retryAfter?: number | null }) => {
       const notice = data.reason === "rate_limit"

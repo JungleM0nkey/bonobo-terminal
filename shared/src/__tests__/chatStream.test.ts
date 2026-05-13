@@ -62,6 +62,29 @@ const fixtures: ChatSseEvent[] = [
     tier: "hard",
     message: "provider unresponsive",
   },
+  {
+    type: "install_progress",
+    runId: "ir_abc",
+    phase: "downloading",
+    bytesDone: 12_000_000,
+    bytesTotal: 50_000_000,
+    message: "fetching shard 2/4",
+  },
+  { type: "install_progress", runId: "ir_abc", phase: "done" },
+  {
+    type: "install_progress",
+    runId: "ir_def",
+    phase: "awaiting_clarification",
+    candidates: [
+      {
+        repoId: "Qwen/Qwen3-8B-Instruct-GGUF",
+        trustTier: "official",
+        variant: "Q4_K_M",
+        paramsB: 8,
+        fitsAtAll: true,
+      },
+    ],
+  },
 ];
 
 describe("ChatSseEventSchema", () => {
