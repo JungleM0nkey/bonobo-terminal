@@ -22,6 +22,7 @@ const REGISTRY: Record<string, { floor: CaptureFloor }> = {
   "chat.round":                { floor: "info" },
   "chat.max-rounds-hit":       { floor: "info" },
   "chat.stuck-detected":       { floor: "info" },
+  "chat.round-stalled":        { floor: "errors" },
   "tool.call":                 { floor: "info" },
   "llama.spawn":               { floor: "info" },
   "llama.adopt":               { floor: "info" },

@@ -10,6 +10,7 @@ type Log = ReturnType<typeof createLogger>;
 
 import { initDiagnostics, getEmitter } from "../services/diagnostics/index.js";
 import { registerProcessHooks } from "../services/diagnostics/instrumentation/processHooks.js";
+import { attachStalledRoundEmitter } from "../services/chat/diagnostics/stalledRoundLog.js";
 
 import { LIMITS } from "../config/limits.js";
 import { MCP_SERVERS } from "../config/mcpServers.js";
@@ -47,6 +48,35 @@ export async function initDiagnosticsSubsystem(log: Log): Promise<void> {
   try {
     await initDiagnostics();
     registerProcessHooks();
+    // Phase E3 (2026-05-13): fan stalled-round NDJSON entries into the
+    // diagnostics events table so live querying can spot bad providers
+    // without grepping a separate log.
+    attachStalledRoundEmitter((entry) => {
+      try {
+        getEmitter()({
+          kind: "chat.round-stalled",
+          level: "warn",
+          conversationId: entry.convId,
+          durationMs: entry.durationMs,
+          attrs: {
+            roundNumber: entry.roundNumber,
+            requestId: entry.requestId,
+            presetId: entry.presetId,
+            remote: entry.remote,
+            finishReason: entry.finishReason,
+            ttftMs: entry.ttftMs,
+            lastChunkMs: entry.lastChunkMs,
+            streamByteCount: entry.streamByteCount,
+            sseEventCount: entry.sseEventCount,
+            stallWarnCount: entry.stallWarnCount,
+            firstStallTier: entry.firstStallTier,
+            gapsMs: entry.gapsMs,
+          },
+        });
+      } catch {
+        // diagnostics ingest must never break the chat loop
+      }
+    });
     try {
       getEmitter()({
         kind: "app.startup",

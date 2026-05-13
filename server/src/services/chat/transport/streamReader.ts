@@ -14,6 +14,7 @@ import {
   SSELineBuffer,
 } from "../streamInterceptor.js";
 import { armStallWatchdog } from "./stallWatchdog.js";
+import { StreamMetricsTracker } from "./streamMetrics.js";
 import { createLogger } from "../../../utils/logger.js";
 
 import type { ToolCall } from "../../../types/index.js";
@@ -118,6 +119,9 @@ export async function readLLMStream(
      *  level abort timer so a slow-but-active stream isn't killed by the
      *  separate round timeout. */
     onChunkActivity?: () => void;
+    /** Stream metrics tracker — populated as bytes + SSE events arrive
+     *  so the caller can fold the final snapshot into round telemetry. */
+    metrics?: StreamMetricsTracker;
   },
 ): Promise<StreamReadResult> {
   const interceptor = new StreamInterceptor(opts?.startInThinking);
@@ -126,6 +130,7 @@ export async function readLLMStream(
   const sseBuffer = new SSELineBuffer();
   const warnTiers = opts?.warnTiers;
   const onChunkActivity = opts?.onChunkActivity;
+  const metrics = opts?.metrics;
 
   let assistantContent = "";
   let hasToolCalls = false;
@@ -155,12 +160,14 @@ export async function readLLMStream(
       }
       if (!done) {
         onChunkActivity?.();
+        metrics?.recordChunk(value?.byteLength ?? 0);
       }
 
       // Get complete SSE data lines (buffering partial lines across chunks)
       const sseDataItems = done
         ? sseBuffer.flush()
         : sseBuffer.feed(decoder.decode(value, { stream: true }));
+      if (sseDataItems.length > 0) metrics?.recordSseEvents(sseDataItems.length);
 
       for (const dataStr of sseDataItems) {
         if (callbacks.isStreamClosed()) {
