@@ -1,0 +1,158 @@
+/* src/components/memory-graph/ContextTreeRow.module.css */
+
+.row {
+  position: relative;
+  /* Trunk + branch geometry — paint outside the row's background. */
+}
+
+.row::before {
+  content: "";
+  position: absolute;
+  left: calc(-1 * var(--tree-branch-stub));
+  top: calc(-1 * var(--tree-segment-overlap));
+  bottom: calc(-1 * var(--tree-segment-overlap));
+  width: 1px;
+  background: var(--tree-line-color);
+  pointer-events: none;
+}
+
+.row::after {
+  content: "";
+  position: absolute;
+  left: calc(-1 * var(--tree-branch-stub));
+  top: var(--tree-branch-anchor-y);
+  width: var(--tree-branch-stub);
+  height: 1px;
+  background: var(--tree-line-color);
+  pointer-events: none;
+}
+
+.row:last-of-type::before {
+  bottom: calc(100% - var(--tree-branch-anchor-y));
+}
+
+.row:first-of-type::before {
+  top: 0;
+}
+
+/* ── Header (collapsed row) ───────────────────────────── */
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: var(--tree-row-header-height);
+  padding: 0 8px;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  color: var(--bonobo-color-gray-3);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--duration-base, 80ms) var(--ease-default, ease);
+}
+
+.header:hover {
+  background: color-mix(in srgb, var(--bonobo-color-text) 6%, transparent);
+}
+
+.row.expanded > .header {
+  background: color-mix(in srgb, var(--bonobo-color-text) 8%, transparent);
+  border-left: 2px solid #06b6d4;
+  padding-left: 6px;
+}
+
+.chevron {
+  display: inline-flex;
+  align-items: center;
+  color: var(--bonobo-color-dimmed);
+  transition: transform var(--duration-base, 80ms) var(--ease-default, ease);
+}
+
+.chevron[data-open] { transform: rotate(90deg); }
+
+.icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--bonobo-color-dimmed);
+  flex-shrink: 0;
+}
+
+.label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+}
+
+.metaChips {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.chip {
+  font-size: 9px;
+  color: var(--bonobo-color-dimmed);
+  padding: 1px 4px;
+  border: 1px solid color-mix(in srgb, var(--bonobo-color-text) 14%, transparent);
+  border-radius: 2px;
+}
+
+.unlinkedChip {
+  font-size: 9px;
+  color: color-mix(in srgb, var(--bonobo-color-text) 50%, transparent);
+  padding: 1px 4px;
+  font-style: italic;
+}
+
+.trimmed > .header {
+  opacity: 0.55;
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--bonobo-color-text) 30%, transparent);
+}
+
+/* ── Expanded body ─────────────────────────────────────── */
+
+.body {
+  padding: 8px 8px 10px 30px; /* aligns with title text column */
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bodyText {
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--bonobo-color-gray-3);
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 10px 12px;
+  background: var(--bonobo-color-dark-6);
+  border-left: 2px solid color-mix(in srgb, #06b6d4 60%, transparent);
+}
+
+.bodyMono {
+  font-family: var(--font-mono);
+}
+
+.bodyDim {
+  color: var(--bonobo-color-dimmed);
+  font-style: italic;
+}
+
+.metaFooter {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--bonobo-color-dimmed);
+  letter-spacing: 0.02em;
+}

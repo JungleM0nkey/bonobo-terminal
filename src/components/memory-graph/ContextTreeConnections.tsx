@@ -7,7 +7,7 @@
 import { useMemo } from "react";
 import { IconArrowUp, IconArrowDown, IconLink } from "@tabler/icons-react";
 import type { MemoryGraphNode, MemoryGraphLink } from "./memoryGraphData";
-import { deriveConnections, type Connection } from "./contextTreeConnections";
+import { deriveConnections, type Connection } from "./contextTreeConnections.js";
 import classes from "./ContextTreeConnections.module.css";
 
 export interface ContextTreeConnectionsProps {
