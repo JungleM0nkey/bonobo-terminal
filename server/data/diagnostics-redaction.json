@@ -1,0 +1,12 @@
+{
+  "stripKeys": ["password", "token", "apikey", "authorization", "secret", "cookie", "auth", "bearer"],
+  "stripPatterns": [
+    "Authorization:\\s*Bearer\\s+\\S+",
+    "sk-[A-Za-z0-9]{20,}",
+    "ghp_[A-Za-z0-9]{36}",
+    "hf_[A-Za-z0-9]{30,}",
+    "-----BEGIN [A-Z ]+ PRIVATE KEY-----"
+  ],
+  "stripPathFragments": ["/.env", "/.auth-token", "/.ssh/id_"],
+  "truncate": { "stringMax": 2000, "stackFramesMax": 50 }
+}

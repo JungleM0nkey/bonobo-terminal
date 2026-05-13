@@ -10,7 +10,7 @@
  */
 
 import { join } from "node:path";
-import { ALL_PRESETS, resolveApiKey } from "../config/modelPresets.js";
+import { getAllPresetsIncludingHF, resolveApiKey } from "../config/modelPresets.js";
 import { SERVER_DATA_DIR } from "../config/paths.js";
 import { createLogger } from "../utils/logger.js";
 import { loadJson, saveJson } from "../utils/jsonFileStore.js";
@@ -107,11 +107,21 @@ loadSavedApiKeys();
 // Provider config resolution
 // ---------------------------------------------------------------------------
 
-/** Find first preset for a provider to derive baseUrl + key. */
+/** Find first preset for a provider to derive baseUrl + key.
+ *
+ *  Searches the full preset list (`getAllPresetsIncludingHF`) rather than the
+ *  static `ALL_PRESETS` because remote provider presets (DeepInfra, MiniMax,
+ *  …) now live in the `remote_models` SQLite store and are surfaced via
+ *  `getEnabledRemotePresets()`. Looking only at `ALL_PRESETS` silently
+ *  returned null for every dynamically-registered provider, causing
+ *  `/api/synthetic/provider-status/:provider` to report `needsKey: true`
+ *  even when the API key was set. */
 export function getProviderConfig(provider: string): { baseUrl: string; apiKey: string } | null {
   const meta = PROVIDERS[provider];
   if (!meta) return null;
-  const preset = ALL_PRESETS.find((p) => p.remote && p.apiKeyEnv === meta.apiKeyEnv);
+  const preset = getAllPresetsIncludingHF().find(
+    (p) => p.remote && p.apiKeyEnv === meta.apiKeyEnv,
+  );
   if (!preset?.baseUrl) return null;
   const apiKey = resolveApiKey(preset);
   if (!apiKey) return null;

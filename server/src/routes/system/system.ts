@@ -11,6 +11,7 @@ import { z } from "zod";
 import { knowledgeMapEvents } from "../../services/knowledgeMapEvents.js";
 import { chatMessageSchema } from "../../schemas/chatMessage.js";
 import { getLocalDistro } from "../../services/distroDetector.js";
+import { getHostNetwork } from "../../services/system/hostNetwork.js";
 import { collectAllMetrics, getVramUsage, getProcessMemory } from "../../services/metrics/resourceCollector.js";
 import {
   isEmbeddingAvailable,
@@ -50,8 +51,19 @@ import {
 import { getPathsStatus, setModelsDir, PathsConfigError } from "../../config/paths.js";
 import { restartModelsWatcher } from "../../services/modelsWatcher.js";
 import { reconcileModels } from "../../services/modelPortal.js";
+import { ensureSelfSignedCert, getTlsStatus } from "../../services/tls/selfSignedCert.js";
 import type { ChatMessage } from "../../types/index.js";
 import { getTrackedTaskStats } from "../../utils/trackedTask.js";
+import * as telemetry from "../../services/telemetryCollector.js";
+import { MAX_ROUNDS, MAX_ROUNDS_CEILING } from "../../services/chat/shared/orchestratorConstants.js";
+import {
+  snapshotLogs,
+  clearLogs,
+  getKnownTags,
+  logRingEvents,
+  type LogEntry,
+  type LogLevel as LogRingLevel,
+} from "../../services/logRing.js";
 
 const log = createLogger("knowledgeMap");
 
@@ -250,6 +262,62 @@ systemRoutes.put("/system/paths/models-dir", async (c) => {
   return c.json(getPathsStatus());
 });
 
+// ── TLS self-provisioned cert ──────────────────────────────────────
+
+/** Current TLS state for the Settings → Network "TLS Cert" card. Read-only;
+ *  pure filesystem + os.networkInterfaces() probe. Safe to poll. */
+systemRoutes.get("/system/tls", async (c) => {
+  return c.json(await getTlsStatus());
+});
+
+const TlsProvisionBody = z.object({
+  /** True = rotate (regenerate unconditionally). False/omitted = ensure
+   *  (regenerate only when missing/expired/SAN-drifted). */
+  rotate: z.boolean().optional(),
+});
+
+/** Provision or rotate the self-signed cert from the UI. Files are written
+ *  atomically by `ensureSelfSignedCert`; restart of vite + Bun.serve is
+ *  required for the change to land in the running listeners (see CLAUDE.md
+ *  TLS section). */
+systemRoutes.post("/system/tls/provision", async (c) => {
+  const parsed = TlsProvisionBody.safeParse(await c.req.json().catch(() => ({})));
+  if (!parsed.success) {
+    return c.json({ error: "Invalid body. Expected { rotate?: boolean }." }, 400);
+  }
+  try {
+    const status = await ensureSelfSignedCert({
+      force: parsed.data.rotate === true,
+      // Route logs into the structured server logger rather than stdout so
+      // they show up in /system/logs alongside other operations.
+      log: (msg) => log.info(msg),
+    });
+    return c.json(status);
+  } catch (err) {
+    log.error(
+      `[tls] provision failed: ${err instanceof Error ? err.message : String(err)}`,
+    );
+    return c.json(
+      {
+        error:
+          err instanceof Error ? err.message : "Failed to provision TLS cert",
+      },
+      500,
+    );
+  }
+});
+
+/** F4 — lightweight server config that the frontend reads once at boot so
+ *  per-conversation overrides clamp to the operator's actual env config
+ *  (`BONOBO_MAX_ROUNDS_CEILING`) instead of a hard-coded 30. Bearer-guarded
+ *  by the global middleware. */
+systemRoutes.get("/system/config", (c) => {
+  return c.json({
+    maxRoundsDefault: MAX_ROUNDS,
+    maxRoundsCeiling: MAX_ROUNDS_CEILING,
+  });
+});
+
 systemRoutes.get("/system/distro", (c) => {
   return c.json({ distro: getLocalDistro() });
 });
@@ -257,6 +325,14 @@ systemRoutes.get("/system/distro", (c) => {
 /** Return the OS username of the server process. */
 systemRoutes.get("/system/whoami", (c) => {
   return c.json({ user: process.env.USER ?? "user" });
+});
+
+/** Host network info — interfaces, default gateway, DNS resolvers. Powers
+ *  the Network tab's Host Network section above SSH Hosts. Cached server-
+ *  side for 5s to absorb tab-switch bursts. */
+systemRoutes.get("/system/host-network", async (c) => {
+  const payload = await getHostNetwork();
+  return c.json(payload);
 });
 
 /** Lightweight health check for optional melmbox services. */
@@ -536,6 +612,165 @@ systemRoutes.get("/system/tracked-tasks", (c) => {
 systemRoutes.get("/system/resources", async (c) => {
   const payload = await collectAllMetrics();
   return c.json(payload);
+});
+
+/**
+ * Phase H3 — multi-step finish-rate stats over the in-memory telemetry ring
+ * buffer. Best-effort: only the last ~100 turns across all conversations.
+ * Useful for ad-hoc "did the rollout move the needle?" checks; not for
+ * long-term analytics. The numbers reset when the server restarts.
+ *
+ * Pass `?conv=<id>` to scope the sample to a single conversation.
+ */
+/** F2 — reset the in-memory telemetry ring so operators can observe a clean
+ *  window after tuning a threshold without a process restart. Bearer-guarded
+ *  by the global middleware. */
+systemRoutes.post("/system/finish-rate-stats/reset", (c) => {
+  const result = telemetry.clearAllTelemetry();
+  return c.json({ ok: true, ...result });
+});
+
+systemRoutes.get("/system/finish-rate-stats", (c) => {
+  const conv = c.req.query("conv");
+  const src = conv ? telemetry.getTelemetry(conv) : telemetry.snapshotAllRequests();
+  const recent = src.slice(-100);
+  const requests = recent.map((r) => ({
+    requestId: r.requestId,
+    timestamp: r.timestamp,
+    roundsUsed: r.roundsUsed,
+    maxRoundsHit: r.maxRoundsHit,
+    synthesisProducedContent: r.synthesisProducedContent,
+    scaffoldHeuristic: r.scaffoldHeuristic,
+  }));
+  // `completedSampleSize` excludes requests that never reached the Phase H3
+  // rollup (in-flight or pre-rollout). Without this, `undefined` would be
+  // counted as "not maxRoundsHit" and skew the denominator.
+  const completed = requests.filter((r) => r.roundsUsed !== undefined);
+  const maxHit = completed.filter((r) => r.maxRoundsHit).length;
+  const empty = completed.filter((r) => r.synthesisProducedContent === false).length;
+  const scaffold = completed.filter((r) => r.scaffoldHeuristic).length;
+  return c.json({
+    sampleSize: requests.length,
+    completedSampleSize: completed.length,
+    maxRoundsHitCount: maxHit,
+    emptySynthesisCount: empty,
+    scaffoldHeuristicCount: scaffold,
+    requests,
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Diagnostics — log ring (stopgap; superseded by the spec'd SQLite-backed
+// diagnostics subsystem when it lands).
+// ---------------------------------------------------------------------------
+
+const VALID_LEVELS: LogRingLevel[] = ["debug", "info", "warn", "error"];
+
+function parseLevels(raw: string | undefined): LogRingLevel[] | undefined {
+  if (!raw) return undefined;
+  const out = raw
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter((s): s is LogRingLevel => (VALID_LEVELS as string[]).includes(s));
+  return out.length > 0 ? out : undefined;
+}
+
+function parseList(raw: string | undefined): string[] | undefined {
+  if (!raw) return undefined;
+  const out = raw.split(",").map((s) => s.trim()).filter(Boolean);
+  return out.length > 0 ? out : undefined;
+}
+
+/** Paginated snapshot of recent log entries (newest first).
+ *  Query params: `level=info,warn,error` `tag=orchestrator,llama` `convId=...`
+ *  `q=substr` `limit=200` `sinceId=12345`. */
+systemRoutes.get("/system/logs", (c) => {
+  const limitRaw = c.req.query("limit");
+  const sinceRaw = c.req.query("sinceId");
+  const parsedLimit = limitRaw ? parseInt(limitRaw, 10) : undefined;
+  const parsedSince = sinceRaw ? parseInt(sinceRaw, 10) : undefined;
+  const entries = snapshotLogs({
+    level: parseLevels(c.req.query("level")),
+    tag: parseList(c.req.query("tag")),
+    convId: c.req.query("convId"),
+    q: c.req.query("q"),
+    limit: Number.isFinite(parsedLimit) ? parsedLimit : undefined,
+    sinceId: Number.isFinite(parsedSince) ? parsedSince : undefined,
+  });
+  return c.json({ entries });
+});
+
+/** Distinct tags seen since boot — drives the Log Viewer's filter dropdown. */
+systemRoutes.get("/system/logs/tags", (c) => {
+  return c.json({ tags: getKnownTags() });
+});
+
+/** Drop every entry from the ring. */
+systemRoutes.post("/system/logs/clear", (c) => {
+  return c.json({ ok: true, ...clearLogs() });
+});
+
+/** SSE live tail. Emits an initial `snapshot` event (last 200 matched
+ *  entries, oldest-first so the UI can append) followed by an `entry` event
+ *  for each new log line that passes the filter. Heartbeat every 25s. */
+systemRoutes.get("/system/logs/stream", (c) => {
+  const filter = {
+    level: parseLevels(c.req.query("level")),
+    tag: parseList(c.req.query("tag")),
+    convId: c.req.query("convId"),
+    q: c.req.query("q"),
+  };
+  const matches = (e: LogEntry): boolean => {
+    if (filter.level && !filter.level.includes(e.level)) return false;
+    if (filter.tag && !filter.tag.includes(e.tag)) return false;
+    if (filter.convId && e.convId !== filter.convId) return false;
+    if (filter.q) {
+      const q = filter.q.toLowerCase();
+      if (!e.msg.toLowerCase().includes(q)) return false;
+    }
+    return true;
+  };
+
+  return streamSSE(c, async (stream) => {
+    const HEARTBEAT_MS = 25_000;
+    let closed = false;
+    let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+
+    const onEntry = (entry: LogEntry) => {
+      if (closed || !matches(entry)) return;
+      void stream
+        .writeSSE({ event: "entry", data: JSON.stringify(entry) })
+        .catch(() => { /* client gone */ });
+    };
+
+    logRingEvents.on("entry", onEntry);
+
+    const cleanup = () => {
+      if (closed) return;
+      closed = true;
+      logRingEvents.off("entry", onEntry);
+      if (heartbeatTimer) clearInterval(heartbeatTimer);
+    };
+
+    // Initial backfill — oldest first so the UI can append in order. We
+    // reverse `snapshotLogs` (which returns newest-first).
+    const backfill = snapshotLogs({ ...filter, limit: 200 }).reverse();
+    await stream.writeSSE({
+      event: "snapshot",
+      data: JSON.stringify({ entries: backfill }),
+    });
+
+    heartbeatTimer = setInterval(() => {
+      if (closed) return;
+      void stream
+        .writeSSE({ data: "", event: "heartbeat" })
+        .catch(() => { /* client gone */ });
+    }, HEARTBEAT_MS);
+
+    await new Promise<void>((resolve) => {
+      stream.onAbort(() => { cleanup(); resolve(); });
+    });
+  });
 });
 
 // ---------------------------------------------------------------------------

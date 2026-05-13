@@ -118,6 +118,29 @@ export interface RequestTelemetry {
 
   /** Populated only when the round loop exits with `max_rounds` (Phase A1+A2). */
   maxRoundsFinalization?: MaxRoundsFinalization;
+
+  // Phase H3 (2026-05-11) — multi-step finish-rate rollup.
+  /** Total streaming rounds the orchestrator ran (excluding synthesis). */
+  roundsUsed?: number;
+  /** True when the round loop exited via `kind: "max_rounds"` for this request. */
+  maxRoundsHit?: boolean;
+  /** True when the assistant's last message ended with non-empty content. */
+  synthesisProducedContent?: boolean;
+  /** True when the user message matched the `project-scaffold` keyword regex.
+   *  Independent of whether the pattern was actually injected — patterns can
+   *  be suppressed by budget exhaustion or by a competing trigger. */
+  scaffoldHeuristic?: boolean;
+
+  // Phase B/C (2026-05-13) — coder failure-mode hardening counters.
+  /** Number of times the per-request ReadCache produced a hit (mtime match
+   *  on a previously-read path), regardless of whether a receipt was returned. */
+  readCacheHits?: number;
+  /** Number of times the cache hit translated into a corrective receipt
+   *  message replacing what would otherwise have been raw file bytes. */
+  readCacheReceiptsReturned?: number;
+  /** Within-batch duplicate calls (same fingerprint) that were short-circuited
+   *  to a synthetic receipt instead of being dispatched (Phase C1). */
+  parallelBatchDuplicatesPrevented?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -126,7 +149,35 @@ export interface RequestTelemetry {
 
 const MAX_REQUESTS_PER_CONVERSATION = 10;
 
+/** F1: cap on how many distinct conversations the outer Map retains.
+ *  JS Map preserves insertion order, so we bump recency by re-inserting
+ *  (delete + set) on every access and evict the oldest key on overflow.
+ *  Override at boot via `BONOBO_TELEMETRY_MAX_CONVS`. */
+const MAX_CONVERSATIONS_TRACKED = (() => {
+  const raw = process.env.BONOBO_TELEMETRY_MAX_CONVS;
+  const n = raw ? parseInt(raw, 10) : NaN;
+  return Number.isFinite(n) && n > 0 ? n : 200;
+})();
+
 const store = new Map<string, RequestTelemetry[]>();
+
+/** Re-insert the ring for `conversationId` so it moves to the end of the
+ *  Map's insertion order (most-recently-used). Caller must already hold
+ *  `list`; this only reorders the key. No-op when the conv isn't tracked. */
+function bumpRecency(conversationId: string, list: RequestTelemetry[]): void {
+  // Maps preserve insertion order; delete + set bumps the key to the tail.
+  store.delete(conversationId);
+  store.set(conversationId, list);
+}
+
+/** Evict the oldest conv's entire ring when we exceed the cap. */
+function evictIfOverflow(): void {
+  while (store.size > MAX_CONVERSATIONS_TRACKED) {
+    const oldest = store.keys().next();
+    if (oldest.done) break;
+    store.delete(oldest.value);
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Public API
@@ -170,13 +221,21 @@ export function startRequest(
   if (!list) {
     list = [];
     store.set(conversationId, list);
+  } else {
+    // F1: bump this conv to the tail of the insertion order so it's the
+    // LAST to be evicted on overflow.
+    bumpRecency(conversationId, list);
   }
   list.push(req);
 
-  // Enforce ring buffer limit
+  // Enforce per-conversation ring buffer limit
   if (list.length > MAX_REQUESTS_PER_CONVERSATION) {
     list.shift();
   }
+
+  // F1: enforce outer-Map cap. Cheap because Map.size + delete are O(1)
+  // and we only evict on actual overflow.
+  evictIfOverflow();
 
   return req;
 }
@@ -272,10 +331,55 @@ export function clearTelemetry(conversationId: string): void {
   store.delete(conversationId);
 }
 
+/** F2: drop every conversation's ring. Wired to
+ *  `POST /api/system/finish-rate-stats/reset` so operators can observe a
+ *  clean window after tuning a threshold without a process restart. */
+export function clearAllTelemetry(): { clearedConversations: number } {
+  const clearedConversations = store.size;
+  store.clear();
+  return { clearedConversations };
+}
+
+/** Test-only: expose the configured outer-Map cap so tests don't have to
+ *  duplicate the env-parsing logic. */
+export function getMaxConversationsTracked(): number {
+  return MAX_CONVERSATIONS_TRACKED;
+}
+
 /** Record the outcome of the forced finalization round on a `max_rounds` exit. */
 export function recordMaxRoundsHit(
   req: RequestTelemetry,
   payload: MaxRoundsFinalization,
 ): void {
   req.maxRoundsFinalization = payload;
+}
+
+/** Phase H3 — flatten the per-conversation ring buffer into a single array
+ *  sorted oldest → newest. Used by `/api/system/finish-rate-stats`.
+ *  Returns shallow-copied entries so the route handler can't observe
+ *  partial state if `recordFinishRate` mutates the same request across an
+ *  `await` boundary mid-snapshot. */
+export function snapshotAllRequests(): RequestTelemetry[] {
+  const flat: RequestTelemetry[] = [];
+  for (const ring of store.values()) {
+    for (const req of ring) flat.push({ ...req });
+  }
+  flat.sort((a, b) => a.timestamp - b.timestamp);
+  return flat;
+}
+
+/** Phase H3 — set the multi-step finish-rate rollup fields in one call. */
+export function recordFinishRate(
+  req: RequestTelemetry,
+  rollup: {
+    roundsUsed: number;
+    maxRoundsHit: boolean;
+    synthesisProducedContent: boolean;
+    scaffoldHeuristic: boolean;
+  },
+): void {
+  req.roundsUsed = rollup.roundsUsed;
+  req.maxRoundsHit = rollup.maxRoundsHit;
+  req.synthesisProducedContent = rollup.synthesisProducedContent;
+  req.scaffoldHeuristic = rollup.scaffoldHeuristic;
 }

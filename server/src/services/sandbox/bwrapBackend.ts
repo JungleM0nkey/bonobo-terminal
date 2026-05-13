@@ -38,8 +38,9 @@ export class BwrapBackend implements SandboxBackend {
       scratchDir: opts.scratchDir,
       inputs: opts.inputs.length > 0 ? opts.inputs : undefined,
       cwd: opts.cwd,
-      memoryLimitMb: opts.memoryLimitMb,
     });
+    // Memory cap is applied by systemd-run on the launcher (next line), not
+    // via bwrap — there is no bwrap flag for cgroup limits.
 
     const systemdPrefix = buildSystemdRunPrefix(opts.memoryLimitMb);
     const fullCmd = [...systemdPrefix, "bwrap", ...bwrapArgs];

@@ -9,9 +9,11 @@ import { mkdirSync, writeFileSync, rmSync } from "fs";
 import { join } from "path";
 import {
   buildExecBwrapArgs,
+  buildSystemdRunPrefix,
   buildSystemdRunPrefixExec,
   EXEC_PROFILE_DEFAULTS,
   EXEC_HOME_ALLOWLIST,
+  getProbeState,
 } from "../../config/sandboxPolicy.js";
 
 const TMP_ROOT = "/tmp/bonobo-exec-profile-tests";
@@ -287,5 +289,48 @@ describe("EXEC_PROFILE_DEFAULTS", () => {
     expect(EXEC_PROFILE_DEFAULTS.memoryHighMb).toBe(1024);
     expect(EXEC_PROFILE_DEFAULTS.cpuQuotaPct).toBe(200);
     expect(EXEC_PROFILE_DEFAULTS.tasksMax).toBe(256);
+  });
+});
+
+describe("buildSystemdRunPrefix (run_code MemoryMax)", () => {
+  it("returns empty array when systemd-run is unavailable", () => {
+    const args = buildSystemdRunPrefix(256);
+    if (args.length === 0) {
+      expect(args).toEqual([]);
+    } else {
+      expect(args[0]).toBe("systemd-run");
+      expect(args).toContain("--scope");
+      expect(args).toContain("--quiet");
+      expect(args).toContain(`MemoryMax=256M`);
+    }
+  });
+
+  it("emits MemoryMax in MiB suffix when systemd-run is available", () => {
+    const args = buildSystemdRunPrefix(512);
+    if (args.length === 0) return; // skip when unavailable
+    expect(args).toContain("MemoryMax=512M");
+    // Must NOT emit exec_profile-specific knobs
+    expect(args.some((a) => a.startsWith("MemoryHigh="))).toBe(false);
+    expect(args.some((a) => a.startsWith("CPUQuota="))).toBe(false);
+    expect(args.some((a) => a.startsWith("TasksMax="))).toBe(false);
+  });
+});
+
+describe("getProbeState", () => {
+  it("returns the bwrap/systemdRun/userMode triple", () => {
+    const state = getProbeState();
+    // After tests have run, probe state may be unset (null) or set —
+    // contract is just the shape, not the values.
+    expect(state).toHaveProperty("bwrap");
+    expect(state).toHaveProperty("systemdRun");
+    expect(state).toHaveProperty("systemdRunUserMode");
+  });
+
+  it("getProbeState().systemdRun being false implies buildSystemdRunPrefix returns []", () => {
+    const state = getProbeState();
+    if (state.systemdRun === false || state.systemdRunUserMode === false) {
+      expect(buildSystemdRunPrefix(128)).toEqual([]);
+      expect(buildSystemdRunPrefixExec()).toEqual([]);
+    }
   });
 });

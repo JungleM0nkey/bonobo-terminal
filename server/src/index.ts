@@ -28,6 +28,9 @@ import {
   websocketHandler,
   type WSData,
 } from "./bootstrap/wsRouter.js";
+import { readFileSync, existsSync } from "node:fs";
+import { join } from "node:path";
+import { homedir } from "node:os";
 
 const log = createLogger("server");
 
@@ -52,16 +55,37 @@ await initKnowledgeSafe(log);
 const app = buildApp();
 const port = Number(process.env.PORT) || 3000;
 
+// Optional HTTPS: when BONOBO_HTTPS=1, read the self-signed cert provisioned
+// by `scripts/ensure-tls.ts` and serve TLS. The cert is shared with vite (the
+// dev script generates it once, both processes mmap the same files). When
+// either file is missing, fall back to HTTP with a warning rather than
+// crashing — keeps the dev loop forgiving if the user forgets to run
+// `dev:https` first.
+const tlsCertPath = join(homedir(), ".bonobo-terminal", "tls", "cert.pem");
+const tlsKeyPath = join(homedir(), ".bonobo-terminal", "tls", "key.pem");
+const wantHttps = process.env.BONOBO_HTTPS === "1";
+const httpsReady = wantHttps && existsSync(tlsCertPath) && existsSync(tlsKeyPath);
+if (wantHttps && !httpsReady) {
+  log.warn(
+    `BONOBO_HTTPS=1 set but cert files missing (${tlsCertPath}). Run 'bun run scripts/ensure-tls.ts' first. Falling back to HTTP.`,
+  );
+}
+const tlsConfig = httpsReady
+  ? { cert: readFileSync(tlsCertPath, "utf8"), key: readFileSync(tlsKeyPath, "utf8") }
+  : undefined;
+
 const server = Bun.serve<WSData>({
   port,
   // Bun's default 10s idle timeout kills SSE streams during slow LLM TTFT.
   idleTimeout: 255,
   fetch: createFetchHandler(app),
   websocket: websocketHandler,
+  ...(tlsConfig ? { tls: tlsConfig } : {}),
 });
 
 const vitePort = process.env.VITE_PORT || 5173;
-console.log(`\n  → http://localhost:${vitePort}\n`);
+const scheme = httpsReady ? "https" : "http";
+console.log(`\n  → ${scheme}://localhost:${vitePort}\n`);
 
 // 7. Graceful shutdown on SIGTERM / SIGINT
 const shutdown = createShutdownHandler(server, log);
