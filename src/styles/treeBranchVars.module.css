@@ -1,0 +1,27 @@
+/* src/styles/treeBranchVars.module.css
+ *
+ * Shared geometry for the application's tree-branch pattern (Settings KB
+ * sections, RemoteProviderGroup, ModelPanel, and the 3D Memory Graph
+ * context sidebar). Import as a CSS module side-effect from any module
+ * that needs the trunk/branch geometry — these :global vars are the single
+ * source of truth.
+ *
+ * Anchors:
+ *   --tree-trunk-x          x-position of the trunk relative to the row container
+ *   --tree-branch-stub      width of the horizontal "├──" branch stub
+ *   --tree-row-gutter       row container's left padding (must equal trunk-x + branch-stub)
+ *   --tree-row-header-height fixed row header height — branch anchor depends on this
+ *   --tree-branch-anchor-y  y-offset from row top to the branch midline (== header-height / 2)
+ *   --tree-segment-overlap  vertical overlap per slice that fuses adjacent trunk segments
+ *   --tree-line-color       opacity-mixed color for trunks + branch stubs
+ */
+
+:global(:root) {
+  --tree-trunk-x: 17px;
+  --tree-branch-stub: 9px;
+  --tree-row-gutter: 26px;
+  --tree-row-header-height: 28px;
+  --tree-branch-anchor-y: 14px;
+  --tree-segment-overlap: 4px;
+  --tree-line-color: color-mix(in srgb, var(--bonobo-color-text) 22%, transparent);
+}

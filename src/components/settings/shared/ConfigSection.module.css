@@ -1,0 +1,232 @@
+/*
+ * Generic elevated-header + tree-trunk shell. Geometry mirrors
+ * `RemoteProviderGroup.module.css` + `ModelPanel.module.css` so KB
+ * sections sit visually flush with the Remote-providers tree:
+ *   - trunk x = 17px (10px header padding-left + 7px = avatar centre)
+ *   - branch stub = 9px (26px row gutter − 17px trunk)
+ *   - row gap = 8px, trunk slices extend ±4px to fuse adjacent segments
+ */
+
+.section {
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── Header ─────────────────────────────────────────────── */
+
+.groupLabel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--bonobo-color-dimmed);
+  padding: 6px 10px 4px;
+  background: var(--bonobo-surface-elevated);
+  user-select: none;
+  width: 100%;
+  position: relative;
+}
+
+.groupLabel[data-has-subtext] {
+  padding-bottom: 0;
+}
+
+/* Trunk segment 1: descends from icon bottom edge to header bottom.
+   y=20: 6px top padding + 14px icon = bottom of icon. */
+.groupLabel[data-expanded]::after {
+  content: "";
+  position: absolute;
+  left: var(--tree-trunk-x);
+  top: 20px;
+  bottom: 0;
+  width: 1px;
+  background: var(--tree-line-color);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.groupLabelLeft {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+
+.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--bonobo-color-dimmed);
+}
+
+.title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.pulseInline {
+  margin-left: 2px;
+}
+
+.groupStatus {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Header action cluster (Refresh / Add buttons before the chevron). Each
+   action is expected to be a small icon-button styled like .chevronButton. */
+.headerActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.chevronButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 2px;
+  color: var(--bonobo-color-dimmed);
+  cursor: pointer;
+  transition:
+    color var(--duration-base, 80ms) var(--ease-default, ease),
+    background var(--duration-base, 80ms) var(--ease-default, ease);
+}
+
+.chevronButton:hover {
+  color: var(--bonobo-color-text);
+  background: color-mix(in srgb, var(--bonobo-color-text) 10%, transparent);
+}
+
+.groupChevron {
+  display: flex;
+  align-items: center;
+  transition: transform var(--duration-base, 80ms) var(--ease-default, ease);
+}
+
+.groupChevron[data-open] {
+  transform: rotate(90deg);
+}
+
+/* ── Subtitle (between header and list) ──────────────────
+   Aligns with the title text column (10 + 14 + 6 = 30px). Trunk passes
+   through this row so the line stays continuous from icon → first row. */
+.subtitle {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--bonobo-color-dimmed);
+  padding: 0 10px 5px 30px;
+  background: var(--bonobo-surface-elevated);
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  position: relative;
+}
+
+.subtitle::before {
+  content: "";
+  position: absolute;
+  left: var(--tree-trunk-x);
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--tree-line-color);
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ── Service list (rows beneath the header) ──────────────
+   Opens a 26px left gutter so the per-row trunk/branch pseudo-elements
+   paint outside the row's opaque background. */
+.serviceList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 8px 8px var(--tree-row-gutter);
+  position: relative;
+}
+
+/* Trunk segment 3: bridges the list's top padding (8px) between the
+   header trunk and the first `.treeRow::before`. */
+.serviceList::before {
+  content: "";
+  position: absolute;
+  left: var(--tree-trunk-x);
+  top: 0;
+  height: 8px;
+  width: 1px;
+  background: var(--tree-line-color);
+  pointer-events: none;
+}
+
+/* ── Per-row trunk + branch ──────────────────────────────
+   Paints ├── for each row; `:last-of-type::before` caps the trunk at
+   the branch mid-line to render the last row as └──. The ±4px overlap
+   on top/bottom fuses adjacent slices across the 8px row gap. */
+.treeRow {
+  position: relative;
+}
+
+.treeRow::before {
+  content: "";
+  position: absolute;
+  left: calc(-1 * var(--tree-branch-stub));
+  top: calc(-1 * var(--tree-segment-overlap));
+  bottom: calc(-1 * var(--tree-segment-overlap));
+  width: 1px;
+  background: var(--tree-line-color);
+  pointer-events: none;
+}
+
+.treeRow::after {
+  content: "";
+  position: absolute;
+  left: calc(-1 * var(--tree-branch-stub));
+  /* Anchor branch at the row header's midline. TreeServiceRow's `.header`
+     is fixed at height: 28px → midline = 14px from row top. We use a
+     fixed value (not 50%) so the branch doesn't drift downward when
+     the row body expands. Keep in sync with TreeServiceRow.module.css. */
+  top: var(--tree-branch-anchor-y);
+  width: var(--tree-branch-stub);
+  height: 1px;
+  background: var(--tree-line-color);
+  pointer-events: none;
+}
+
+.treeRow:last-of-type::before {
+  bottom: calc(100% - var(--tree-branch-anchor-y));
+}
+
+.treeRow:first-of-type::before {
+  top: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chevronButton { transition: none; }
+  .groupChevron { transition: none; }
+}
