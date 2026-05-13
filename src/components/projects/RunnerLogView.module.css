@@ -1,0 +1,35 @@
+.root {
+  background: var(--bonobo-surface-base, #0e0e10);
+  color: var(--bonobo-text-base, #e6e6e6);
+  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.45;
+  height: 360px;
+  overflow-y: auto;
+  padding: 8px 10px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  border-radius: 6px;
+  border: 1px solid var(--bonobo-border-base, rgba(255, 255, 255, 0.08));
+}
+
+.empty {
+  color: var(--bonobo-text-dim, #888);
+  font-style: italic;
+}
+
+.stdout {
+  color: inherit;
+}
+
+.stderr {
+  color: #ff7a7a;
+}
+
+.drop {
+  color: #888;
+  font-style: italic;
+  padding-top: 4px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.08);
+  margin-top: 4px;
+}
