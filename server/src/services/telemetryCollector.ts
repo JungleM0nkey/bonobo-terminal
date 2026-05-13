@@ -33,6 +33,24 @@ export interface RoundTelemetry {
   completionTokens: number;
   toolCallsMade: ToolCallTelemetry[];
   finishReason: string;
+  // ---------------------------------------------------------------------
+  // Stream metrics (Phase E1, 2026-05-13). Optional on the type so
+  // existing serialised dumps round-trip; populated by readLLMStream +
+  // executeRound on every round.
+  // ---------------------------------------------------------------------
+  /** Timestamp (Date.now()) of the most recent upstream chunk. null if
+   *  no chunk ever arrived (e.g. immediate auth error). */
+  lastChunkMs?: number | null;
+  /** Raw bytes read from the upstream SSE body. */
+  streamByteCount?: number;
+  /** Number of parsed SSE events (data: ...) seen during this round. */
+  sseEventCount?: number;
+  /** How many times the idle watchdog fired during this round. */
+  stallWarnCount?: number;
+  /** First watchdog escalation seen, if any. */
+  firstStallTier?: "soft" | "hard" | null;
+  /** Top-5 longest inter-chunk gaps (descending, capped to bound memory). */
+  gapsMs?: number[];
 }
 
 export interface TrimTelemetry {
@@ -235,13 +253,36 @@ export function endRequest(req: RequestTelemetry): void {
 
 /** Create an export-safe snapshot of request telemetry.
  *  Computes aggregate totals on-the-fly if endRequest() hasn't run yet
- *  (i.e., the request is still in-flight when the dump is exported). */
+ *  (i.e., the request is still in-flight when the dump is exported).
+ *
+ *  Phase E1: also computes a wall-clock durationMs for any round that
+ *  hasn't been finalised yet (durationMs===0), so mid-flight dumps don't
+ *  collapse a 194s stalled round to "0ms". The original round object is
+ *  not mutated — only the snapshot copy is updated. */
 export function snapshotForExport(req: RequestTelemetry): RequestTelemetry {
-  // If endRequest already ran, totalDurationMs will be non-zero
-  if (req.totalDurationMs > 0) return req;
+  const now = Date.now();
+  // If endRequest already ran AND no rounds are mid-flight, the live
+  // values are accurate — return as-is.
+  const hasUnfinalisedRound = req.rounds.some(
+    (r) => r.durationMs === 0 && r.startMs > 0,
+  );
+  if (req.totalDurationMs > 0 && !hasUnfinalisedRound) return req;
   // Compute a live snapshot (deep-copy rounds to avoid mutation leakage)
-  const snapshot = { ...req, rounds: req.rounds.map(r => ({ ...r, toolCallsMade: [...r.toolCallsMade] })) };
-  snapshot.totalDurationMs = Date.now() - req.requestStartMs;
+  const snapshot = {
+    ...req,
+    rounds: req.rounds.map((r) => ({
+      ...r,
+      toolCallsMade: [...r.toolCallsMade],
+      // If the round is mid-flight (no endRound yet), surface a wall-
+      // clock duration computed from startMs. Leaves finalised rounds
+      // untouched.
+      durationMs:
+        r.durationMs === 0 && r.startMs > 0 ? now - r.startMs : r.durationMs,
+    })),
+  };
+  if (req.totalDurationMs === 0) {
+    snapshot.totalDurationMs = now - req.requestStartMs;
+  }
   snapshot.totalPromptTokens = 0;
   snapshot.totalCompletionTokens = 0;
   for (const round of req.rounds) {
@@ -250,6 +291,28 @@ export function snapshotForExport(req: RequestTelemetry): RequestTelemetry {
   }
   snapshot.totalTokens = snapshot.totalPromptTokens + snapshot.totalCompletionTokens;
   return snapshot;
+}
+
+/** Classify a thrown round error into a `finishReason` string suitable
+ *  for telemetry. Mirrors `classifyAndReportStreamError`'s categories but
+ *  also runs for errors that bubble past it (parser death, unknown).
+ *
+ *  Phase A3 (2026-05-13): replaces the catch-all `"error"` previously
+ *  used by `withRoundTelemetry`, so dumps from a stalled round encode
+ *  *what* failed rather than collapsing to a single bucket. */
+export function classifyRoundError(err: unknown): string {
+  if (err instanceof DOMException) {
+    if (err.name === "TimeoutError") return "timeout";
+    if (err.name === "AbortError") return "aborted";
+  }
+  if (err instanceof SyntaxError) return "parse_error";
+  if (!(err instanceof Error)) return "error";
+  const msg = err.message;
+  if (/stalled/i.test(msg)) return "stalled";
+  if (/aborted|terminated|client disconnect|round timeout/i.test(msg)) {
+    return "aborted";
+  }
+  return "error";
 }
 
 /** Record context trimming info. */

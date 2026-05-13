@@ -13,6 +13,7 @@ import {
   startRequest,
   startRound,
   endRound,
+  classifyRoundError,
 } from "../../telemetryCollector.js";
 import type { RoundTelemetry } from "../../telemetryCollector.js";
 import type { SamplingParams } from "../orchestrationPrep.js";
@@ -96,7 +97,10 @@ async function withRoundTelemetry<T>(
     endRound(rt, outcome.usage, outcome.finishReason);
     return outcome.value;
   } catch (err) {
-    endRound(rt, null, "error");
+    // Phase A3, 2026-05-13: classify rather than collapsing every
+    // mid-stream exception to "error". Lets post-hoc dumps tell a
+    // stall apart from a parser death or a client disconnect.
+    endRound(rt, null, classifyRoundError(err));
     throw err;
   }
 }
@@ -240,6 +244,8 @@ export async function runRoundLoop(deps: RoundLoopDeps): Promise<LoopOutcome> {
           isLocalRequest,
           isRemote: !!remoteConfig,
           stallTimeoutMs: streamConfig.stallTimeoutMs,
+          stallWarnSoftMs: streamConfig.stallWarnSoftMs,
+          stallWarnHardMs: streamConfig.stallWarnHardMs,
           resetRoundTimer,
           thinkInTemplate: preset?.thinkInTemplate,
         };

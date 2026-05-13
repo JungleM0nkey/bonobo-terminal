@@ -192,6 +192,20 @@ export const ErrorEventSchema = z
   .passthrough();
 export type ErrorEvent = z.infer<typeof ErrorEventSchema>;
 
+/** Stream watchdog escalation. Emitted when the upstream LLM stream has gone
+ *  silent past the soft (~30s) or hard (~60s) tier. Resets the client-side
+ *  stale timer (the event itself is activity over the SSE channel). The
+ *  abort fires later via the existing `error` event at the 180s hard cap. */
+export const StreamWarningEventSchema = z
+  .object({
+    type: z.literal("stream_warning"),
+    silentMs: z.number().int().nonnegative(),
+    tier: z.enum(["soft", "hard"]),
+    message: z.string().optional(),
+  })
+  .passthrough();
+export type StreamWarningEvent = z.infer<typeof StreamWarningEventSchema>;
+
 // ---------------------------------------------------------------------------
 // Discriminated union
 // ---------------------------------------------------------------------------
@@ -216,6 +230,7 @@ export const ChatSseEventSchema = z.discriminatedUnion("type", [
   RateLimitEventSchema,
   AuthErrorEventSchema,
   ErrorEventSchema,
+  StreamWarningEventSchema,
 ]);
 export type ChatSseEvent = z.infer<typeof ChatSseEventSchema>;
 

@@ -13,6 +13,7 @@ import {
   StreamInterceptor,
   SSELineBuffer,
 } from "../streamInterceptor.js";
+import { armStallWatchdog } from "./stallWatchdog.js";
 import { createLogger } from "../../../utils/logger.js";
 
 import type { ToolCall } from "../../../types/index.js";
@@ -102,12 +103,29 @@ export async function readLLMStream(
   stallTimeoutMs: number,
   callbacks: StreamCallbacks,
   abortCtrl: AbortController,
-  opts?: { startInThinking?: boolean },
+  opts?: {
+    startInThinking?: boolean;
+    /** Three-tier idle watchdog. The soft + hard timers fire `onIdleTier`
+     *  as side-effects but DO NOT abort the stream — only `stallTimeoutMs`
+     *  rejects. Both thresholds reset on every chunk that arrives. */
+    warnTiers?: {
+      softMs: number;
+      hardMs: number;
+      onIdleTier: (tier: "soft" | "hard", silentMs: number) => Promise<void> | void;
+    };
+    /** Called once per chunk read (whether content-bearing or not, but
+     *  not on the trailing `done` notification). Use to reset the round-
+     *  level abort timer so a slow-but-active stream isn't killed by the
+     *  separate round timeout. */
+    onChunkActivity?: () => void;
+  },
 ): Promise<StreamReadResult> {
   const interceptor = new StreamInterceptor(opts?.startInThinking);
   const reader = body.getReader();
   const decoder = new TextDecoder();
   const sseBuffer = new SSELineBuffer();
+  const warnTiers = opts?.warnTiers;
+  const onChunkActivity = opts?.onChunkActivity;
 
   let assistantContent = "";
   let hasToolCalls = false;
@@ -118,26 +136,25 @@ export async function readLLMStream(
   try {
     while (true) {
       // --- read with stall timeout ---
+      // The watchdog races `reader.read()` against three timers per
+      // iteration. Only the hard-cap timer rejects; soft + hard tiers
+      // fire `onIdleTier` as a side-effect and leave the stream alive.
+      // All timers reset implicitly when a chunk arrives because the
+      // loop re-enters and arms a fresh watchdog.
       let done: boolean;
       let value: Uint8Array | undefined;
       {
-        let stallTimer: ReturnType<typeof setTimeout> | undefined;
-        const timeout = new Promise<never>((_, reject) => {
-          stallTimer = setTimeout(
-            () =>
-              reject(
-                new Error(
-                  `LLM stream stalled -- no data received for ${stallTimeoutMs / 1000}s`,
-                ),
-              ),
-            stallTimeoutMs,
-          );
-        });
+        const watchdog = armStallWatchdog(stallTimeoutMs, warnTiers, (tier, err) =>
+          log.warn(`onIdleTier(${tier}) threw: ${err.message}`),
+        );
         try {
-          ({ done, value } = await Promise.race([reader.read(), timeout]));
+          ({ done, value } = await Promise.race([reader.read(), watchdog.rejection]));
         } finally {
-          clearTimeout(stallTimer);
+          watchdog.clear();
         }
+      }
+      if (!done) {
+        onChunkActivity?.();
       }
 
       // Get complete SSE data lines (buffering partial lines across chunks)

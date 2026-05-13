@@ -55,6 +55,13 @@ const fixtures: ChatSseEvent[] = [
   { type: "rate_limit", error: "429 too many", retryAfter: 30 },
   { type: "auth_error", error: "invalid token", status: 401 },
   { type: "error", error: "stream stalled" },
+  { type: "stream_warning", silentMs: 30_000, tier: "soft" },
+  {
+    type: "stream_warning",
+    silentMs: 60_000,
+    tier: "hard",
+    message: "provider unresponsive",
+  },
 ];
 
 describe("ChatSseEventSchema", () => {

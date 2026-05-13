@@ -13,6 +13,8 @@
     "sudoPasswordTtlMs": { "type": "integer", "minimum": 0 },
     "localStallTimeoutMs": { "type": "integer", "minimum": 1000, "description": "Env: LOCAL_STALL_TIMEOUT_MS" },
     "remoteStallTimeoutMs": { "type": "integer", "minimum": 1000, "description": "Env: REMOTE_STALL_TIMEOUT_MS" },
+    "remoteStallWarnSoftMs": { "type": "integer", "minimum": 1000, "description": "Soft idle tier — emits stream_warning tier=soft. Env: REMOTE_STALL_WARN_SOFT_MS" },
+    "remoteStallWarnHardMs": { "type": "integer", "minimum": 1000, "description": "Hard idle tier — emits stream_warning tier=hard. Env: REMOTE_STALL_WARN_HARD_MS" },
     "localRoundTimeoutMs": { "type": "integer", "minimum": 1000, "description": "Env: LOCAL_ROUND_TIMEOUT_MS" },
     "remoteRoundTimeoutMs": { "type": "integer", "minimum": 1000, "description": "Env: REMOTE_ROUND_TIMEOUT_MS" },
     "maxToolResultChars": { "type": "integer", "minimum": 100 },
