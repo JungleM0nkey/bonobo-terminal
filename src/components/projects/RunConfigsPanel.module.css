@@ -1,0 +1,21 @@
+.root {
+  padding: 16px;
+}
+
+.cmdLabel {
+  flex: 1;
+  min-width: 0;
+}
+
+.cmdCode {
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  background: var(--bonobo-surface-active, rgba(255, 255, 255, 0.05));
+  padding: 2px 6px;
+  border-radius: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  display: inline-block;
+}
