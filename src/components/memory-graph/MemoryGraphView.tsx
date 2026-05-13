@@ -15,15 +15,8 @@ import { useMemoryGraphData } from "./useMemoryGraphData";
 import { useNodeAnimation } from "./useNodeAnimation";
 import { useNodeHighlight } from "./useNodeHighlight";
 import { useMemoryGraphCamera } from "./useMemoryGraphCamera";
-import { buildDetailContext } from "./memoryDetailContext";
-import { useConversationStore } from "../../stores/conversationStore.js";
-import { useSettingsStore } from "../../stores/settingsStore.js";
-import type { ChatMessage } from "../../types/chat.js";
-
-const EMPTY_DETAIL_MESSAGES: ChatMessage[] = [];
 import { MemoryLegend } from "./MemoryLegend";
-import { ConversationSummaryPanel } from "./ConversationSummaryPanel";
-import { MemoryDetailPanel } from "./MemoryDetailPanel";
+import { ContextTreeSidebar } from "./ContextTreeSidebar";
 import { CanvasCameraControls } from "../shared/CanvasCameraControls";
 import { MemoryGraphLoadingOverlay, type LoadingPhase } from "./MemoryGraphLoadingOverlay";
 import { MemoryLinkDetailPanel } from "@bonobo/ui";
@@ -86,7 +79,6 @@ function MemoryGraphInner() {
   // ── Extracted hooks ──────────────────────────────────────
   const {
     graphData,
-    stats,
     loading,
     error,
     messages,
@@ -149,21 +141,6 @@ function MemoryGraphInner() {
     selectedNodeId,
     hoveredNodeId,
   });
-
-  // ── Extended context for the detail panel ────────────────
-  const activeConversation = useConversationStore((s) =>
-    s.activeConversationId ? s.conversations.get(s.activeConversationId) ?? null : null,
-  );
-  // Phase D2: messages live on a separate top-level store field.
-  const activeMessages = useConversationStore((s) =>
-    s.activeMessagesConvId === s.activeConversationId ? s.activeMessages : EMPTY_DETAIL_MESSAGES,
-  );
-  const userName = useSettingsStore((s) => s.username);
-  const userAvatarId = useSettingsStore((s) => s.userAvatarId);
-  const detailExtras = useMemo(
-    () => buildDetailContext(selectedNode, activeConversation, activeMessages, userName, userAvatarId),
-    [selectedNode, activeConversation, activeMessages, userName, userAvatarId],
-  );
 
   // ── GPU resource lifecycle ───────────────────────────────
   const gpuRef = useRef(createGpuResources());
@@ -553,18 +530,12 @@ function MemoryGraphInner() {
 
       <MemoryLegend />
 
-      {stats && messages.length > 0 && (
-        <ConversationSummaryPanel
-          stats={stats}
-          nodes={graphData.nodes}
-          selectedNodeId={selectedNodeId}
-          onNodeSelect={handleNodeSelect}
-        />
-      )}
-
-      {selectedNode && (
-        <MemoryDetailPanel node={selectedNode} onClose={fitAll} {...detailExtras} />
-      )}
+      <ContextTreeSidebar
+        nodes={graphData.nodes}
+        links={graphData.links}
+        selectedNodeId={selectedNodeId}
+        onNodeSelect={handleNodeSelect}
+      />
 
       {!selectedNode && selectedLink && (
         <MemoryLinkDetailPanel
