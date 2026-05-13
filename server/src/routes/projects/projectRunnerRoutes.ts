@@ -12,6 +12,26 @@
  * preview-proxy endpoints.
  */
 
+/**
+ * NOTE on auth wiring (deferred):
+ *
+ * The `/preview/seal-cookie` POST runs under regular Bearer auth — the host page
+ * calls it with `apiFetch` to set the cookie.
+ *
+ * The `/preview/*` GET/POST/etc. handlers MUST bypass Bearer auth — top-level
+ * browser navigations (iframe src) cannot carry custom Authorization headers.
+ * Authentication is enforced inside the proxy handler via `validatePreviewToken`
+ * (cookie/query carrier).
+ *
+ * When wiring this into the main `projects.ts` and the auth middleware chain,
+ * the operator must add a path predicate that skips Bearer validation for any
+ * path matching `/^\/api\/projects\/[^/]+\/runners\/[^/]+\/preview(\/[^s]|$).*` —
+ * i.e. anything under `/preview/` except `seal-cookie`.
+ *
+ * For now (test surface) the bypass is implicit: `app.request()` doesn't run
+ * middleware. In production, ensure the bypass predicate is added.
+ */
+
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
@@ -23,6 +43,8 @@ import {
   startRunner,
   stopRunner,
   restartRunner,
+  proxyPreviewHttp,
+  sealCookieHeader,
   type RunnerHandle,
 } from "../../services/projectRunner/index.js";
 
@@ -217,5 +239,31 @@ export function registerProjectRunnerRoutes(app: Hono): void {
         unsub();
       }
     });
+  });
+
+  // ---------------------------------------------------------------------------
+  // Preview proxy routes (Task 15)
+  // ---------------------------------------------------------------------------
+
+  // POST /api/projects/:id/runners/:rid/preview/seal-cookie  (Bearer-auth path)
+  // NOTE: registered BEFORE the wildcard preview/* route so Hono matches the
+  // literal "seal-cookie" segment and does not consume it as a proxy path.
+  app.post("/api/projects/:id/runners/:rid/preview/seal-cookie", (c) => {
+    const handle = getRunnerRegistry().get(c.req.param("rid"));
+    if (!handle) return c.json({ error: "Not found" }, 404);
+    c.header("Set-Cookie", sealCookieHeader(handle, c.req.param("id")));
+    return c.body(null, 204);
+  });
+
+  // ALL /api/projects/:id/runners/:rid/preview/*  (no Bearer; token-validated inside proxyPreviewHttp)
+  app.all("/api/projects/:id/runners/:rid/preview/*", async (c) => {
+    const handle = getRunnerRegistry().get(c.req.param("rid"));
+    if (!handle) return c.json({ error: "Not found" }, 404);
+    const projectId = c.req.param("id");
+    const rid = c.req.param("rid");
+    const prefix = `/api/projects/${projectId}/runners/${rid}/preview`;
+    const url = new URL(c.req.url, "http://placeholder");
+    const restPath = url.pathname.slice(prefix.length) || "/";
+    return await proxyPreviewHttp(c.req.raw, handle, projectId, restPath);
   });
 }
