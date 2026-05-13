@@ -1,6 +1,6 @@
 // src/components/memory-graph/__tests__/contextTreeConnections.test.ts
 import { describe, it, expect } from "bun:test";
-import { deriveConnections } from "../contextTreeConnections";
+import { deriveConnections } from "../contextTreeConnections.js";
 import type { MemoryGraphNode, MemoryGraphLink } from "../memoryGraphData";
 
 function n(partial: Partial<MemoryGraphNode> & Pick<MemoryGraphNode, "id" | "type">): MemoryGraphNode {
