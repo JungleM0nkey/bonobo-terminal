@@ -13,12 +13,35 @@
  */
 
 import { Hono } from "hono";
+import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import { getProject } from "../../services/stores/projectStore.js";
 import {
   getRunnerStore,
+  getRunnerRegistry,
   detectRunConfigs,
+  startRunner,
+  stopRunner,
+  restartRunner,
+  type RunnerHandle,
 } from "../../services/projectRunner/index.js";
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+function serializeRunner(h: RunnerHandle) {
+  return {
+    rid: h.rid,
+    configId: h.configId,
+    port: h.port,
+    status: h.status,
+    startedAt: h.startedAt,
+    exitCode: h.exitCode,
+    errorReason: h.errorReason,
+    previewToken: h.previewToken,
+  };
+}
 
 // ---------------------------------------------------------------------------
 // Schemas
@@ -110,5 +133,89 @@ export function registerProjectRunnerRoutes(app: Hono): void {
     // deletes are fine; the config is gone either way).
     getRunnerStore().deleteConfig(c.req.param("cid"));
     return c.body(null, 204);
+  });
+
+  // ---------------------------------------------------------------------------
+  // Runner lifecycle routes (Task 14)
+  // ---------------------------------------------------------------------------
+
+  // GET /api/projects/:id/runners
+  app.get("/api/projects/:id/runners", (c) => {
+    const project = getProject(c.req.param("id"));
+    if (!project) return c.json({ error: "Not found" }, 404);
+    const configs = getRunnerStore().listForProject(project.id);
+    const configIds = new Set(configs.map(cfg => cfg.id));
+    const all = getRunnerRegistry().listAll().filter(h => configIds.has(h.configId));
+    return c.json(all.map(serializeRunner));
+  });
+
+  // POST /api/projects/:id/runners  { configId } → start
+  app.post("/api/projects/:id/runners", async (c) => {
+    const project = getProject(c.req.param("id"));
+    if (!project) return c.json({ error: "Not found" }, 404);
+    const body = (await c.req.json().catch(() => ({}))) as { configId?: string };
+    if (!body.configId) return c.json({ error: "configId required" }, 400);
+    const cfg = getRunnerStore().getConfig(body.configId);
+    if (!cfg || cfg.projectId !== project.id) return c.json({ error: "config not found" }, 404);
+
+    const existing = getRunnerRegistry().listForConfig(cfg.id)
+      .find(h => h.status === "starting" || h.status === "running");
+    if (existing) return c.json({ error: "already running", rid: existing.rid }, 409);
+
+    try {
+      const handle = await startRunner(cfg, project, { registry: getRunnerRegistry() });
+      return c.json(serializeRunner(handle), 201);
+    } catch (err: any) {
+      const msg = String(err?.message ?? err);
+      const status = msg.includes("cap reached") ? 429 : 500;
+      return c.json({ error: msg }, status);
+    }
+  });
+
+  // DELETE /api/projects/:id/runners/:rid
+  app.delete("/api/projects/:id/runners/:rid", async (c) => {
+    await stopRunner(c.req.param("rid"), { registry: getRunnerRegistry() });
+    return c.body(null, 204);
+  });
+
+  // POST /api/projects/:id/runners/:rid/restart
+  app.post("/api/projects/:id/runners/:rid/restart", async (c) => {
+    const project = getProject(c.req.param("id"));
+    if (!project) return c.json({ error: "Not found" }, 404);
+    const handle = getRunnerRegistry().get(c.req.param("rid"));
+    if (!handle) return c.json({ error: "Not found" }, 404);
+    const cfg = getRunnerStore().getConfig(handle.configId);
+    if (!cfg) return c.json({ error: "config gone" }, 410);
+    const next = await restartRunner(handle.rid, cfg, project, { registry: getRunnerRegistry() });
+    return c.json(serializeRunner(next));
+  });
+
+  // GET /api/projects/:id/runners/:rid/logs  — SSE
+  app.get("/api/projects/:id/runners/:rid/logs", (c) => {
+    const handle = getRunnerRegistry().get(c.req.param("rid"));
+    if (!handle) return c.json({ error: "Not found" }, 404);
+    return streamSSE(c, async (stream) => {
+      // initial tail snapshot
+      for (const e of handle.logBuffer.tail()) {
+        await stream.writeSSE({ event: "log", data: JSON.stringify(e) });
+      }
+      await stream.writeSSE({
+        event: "status",
+        data: JSON.stringify({ status: handle.status, exitCode: handle.exitCode, errorReason: handle.errorReason }),
+      });
+      const unsub = handle.logBuffer.subscribe(async (ev) => {
+        if (ev.type === "log") {
+          await stream.writeSSE({ event: "log", data: JSON.stringify(ev.entry) });
+        } else {
+          await stream.writeSSE({ event: "drop", data: JSON.stringify({ count: ev.count }) });
+        }
+      });
+      // Drain on shutdown of stream
+      try {
+        await new Promise<void>((resolve) => c.req.raw.signal.addEventListener("abort", () => resolve()));
+      } finally {
+        unsub();
+      }
+    });
   });
 }
