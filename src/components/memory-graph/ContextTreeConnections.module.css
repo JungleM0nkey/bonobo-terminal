@@ -1,0 +1,112 @@
+/* src/components/memory-graph/ContextTreeConnections.module.css
+ *
+ * Sub-tree visuals — one indent deeper than the parent row. Uses the same
+ * trunk/branch geometry vars; the indent is provided by the parent
+ * <ContextTreeRow> wrapper.
+ */
+
+.subTree {
+  margin-top: 6px;
+  padding-left: var(--tree-row-gutter);
+  position: relative;
+}
+
+.subTree::before {
+  content: "";
+  position: absolute;
+  left: var(--tree-trunk-x);
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--tree-line-color);
+  pointer-events: none;
+}
+
+.subTreeHeader {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--bonobo-color-dimmed);
+  padding: 2px 0 4px 0;
+}
+
+.subList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.subRow {
+  position: relative;
+  padding-left: 0;
+}
+
+.subRow::before {
+  content: "";
+  position: absolute;
+  left: calc(-1 * var(--tree-branch-stub));
+  top: calc(-1 * var(--tree-segment-overlap));
+  bottom: calc(-1 * var(--tree-segment-overlap));
+  width: 1px;
+  background: var(--tree-line-color);
+  pointer-events: none;
+}
+
+.subRow::after {
+  content: "";
+  position: absolute;
+  left: calc(-1 * var(--tree-branch-stub));
+  top: 50%;
+  width: var(--tree-branch-stub);
+  height: 1px;
+  background: var(--tree-line-color);
+  pointer-events: none;
+}
+
+.subRow:last-of-type::before {
+  bottom: 50%;
+}
+
+.subRow:first-of-type::before {
+  top: 0;
+}
+
+.subRowButton {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 3px 6px;
+  background: transparent;
+  border: none;
+  border-radius: 3px;
+  color: var(--bonobo-color-gray-3);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--duration-base, 80ms) var(--ease-default, ease);
+}
+
+.subRowButton:hover {
+  background: color-mix(in srgb, var(--bonobo-color-text) 8%, transparent);
+}
+
+.subRowIcon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--bonobo-color-dimmed);
+  flex-shrink: 0;
+}
+
+.subRowLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
