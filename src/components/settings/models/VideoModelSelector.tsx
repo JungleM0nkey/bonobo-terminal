@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
-import { apiFetch, fetchJson } from "../../../services/api";
-import { SettingRow } from "../SettingSection";
+import { apiFetch, fetchJson } from "../../../services/api.js";
+import classes from "./VideoModelSelector.module.css";
 
 interface VideoModelDef {
   id: string;
@@ -15,6 +15,13 @@ interface VideoModelState {
   activeModelId: string;
 }
 
+/**
+ * Compact video model picker designed to live as a sub-row under the
+ * "Generate Video" entry in the Built-in Tools list. Each model is a small
+ * clickable line with a radio-style indicator, label + description, and a
+ * right-aligned `speed · vram` meta. Keeps the visual rhythm of the parent
+ * ToolRow (9px mono, dimmed muted greys, single-line truncation).
+ */
 export function VideoModelSelector() {
   const [state, setState] = useState<VideoModelState | null>(null);
   const [switching, setSwitching] = useState(false);
@@ -47,29 +54,35 @@ export function VideoModelSelector() {
   if (!state) return null;
 
   return (
-    <>
+    <div className={classes.list} role="radiogroup" aria-label="Video model">
       {state.models.map((m) => {
         const isActive = m.id === state.activeModelId;
         return (
-          <SettingRow
+          <button
             key={m.id}
-            label={m.label}
-            description={m.description}
-            active={isActive}
+            type="button"
+            role="radio"
+            aria-checked={isActive}
+            className={classes.row}
+            data-active={isActive || undefined}
             disabled={switching && !isActive}
             onClick={() => handleSelect(m.id)}
           >
-            <span style={{
-              fontFamily: "var(--font-mono)",
-              fontSize: 9,
-              color: "var(--bonobo-color-dimmed)",
-              whiteSpace: "nowrap",
-            }}>
-              {m.speed}
+            <span className={classes.radio} aria-hidden="true">
+              <span className={classes.radioDot} data-active={isActive || undefined} />
             </span>
-          </SettingRow>
+            <span className={classes.labelCol}>
+              <span className={classes.label}>{m.label}</span>
+              <span className={classes.description}>{m.description}</span>
+            </span>
+            <span className={classes.meta}>
+              <span>{m.speed}</span>
+              <span className={classes.metaSep}>·</span>
+              <span>{m.vram}</span>
+            </span>
+          </button>
         );
       })}
-    </>
+    </div>
   );
 }

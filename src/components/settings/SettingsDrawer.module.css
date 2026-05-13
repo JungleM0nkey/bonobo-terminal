@@ -1,125 +1,166 @@
-/* ── Settings tab bar ─────────────────────────────────────── */
+/* ── Drawer body shell ────────────────────────────────────── */
 
-.tabBar {
+/* Row-flex shell: vertical rail on the left, tab content on the right.
+   The Drawer body still owns the column flex (rail+content row, then
+   ProfilesFooter), so this shell only handles the rail/content split. */
+.shell {
   display: flex;
-  align-items: stretch;
-  border-bottom: 1px solid var(--bonobo-color-border);
-  padding: 0;
-  flex-shrink: 0;
-  min-height: 35px;
-  background: var(--bonobo-color-body);
+  flex-direction: row;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
 }
 
-.tab {
+/* ── Vertical rail ────────────────────────────────────────── */
+
+.rail {
+  flex-shrink: 0;
+  width: 150px;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 0;
+  border-right: 1px solid var(--bonobo-color-border);
+  /* One notch darker than `--bonobo-color-body` — matches the Drawer
+     body background set in SettingsDrawer.tsx so rail + content read
+     as one continuous recessed surface. */
+  background: light-dark(
+    var(--bonobo-color-dark-0),
+    var(--bonobo-color-dark-8)
+  );
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.railGroup {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Shared button base for rail rows. Same width, same left-aligned layout,
+   same hit area — only data-attributes differentiate state. Every row
+   carries a faint bottom separator so the list reads as a clear stack. */
+.railParent,
+.railItem {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  width: 100%;
   padding: 7px 14px;
   border: none;
+  border-left: 2px solid transparent;
+  border-bottom: 1px solid color-mix(in srgb, var(--bonobo-color-border) 45%, transparent);
   border-radius: 0;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
   background: none;
   cursor: pointer;
+  text-align: left;
   white-space: nowrap;
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--bonobo-color-dimmed);
-  transition: color 40ms ease, border-color 40ms ease, background 40ms ease;
+  transition: color 40ms ease, background 40ms ease, border-color 40ms ease;
 
   &:hover {
     color: var(--bonobo-color-text);
-    background: light-dark(
-      var(--bonobo-color-dark-1),
-      color-mix(in srgb, white 3%, transparent)
-    );
-  }
-
-  &[data-active] {
-    color: var(--bonobo-color-text);
-    border-bottom-color: var(--bonobo-color-blue-6);
   }
 }
 
-.tabIcon {
+/* Full-row treatment — applied to parent rows AND top-level items
+   (everything except indented children). Active = blue left border +
+   subtle background fill + bright text. Hover gets a lighter fill. */
+.railParent:hover,
+.railItem:not([data-indent]):hover {
+  background: light-dark(
+    var(--bonobo-color-dark-1),
+    color-mix(in srgb, white 3%, transparent)
+  );
+}
+
+.railParent[data-active],
+.railItem:not([data-indent])[data-active] {
+  color: var(--bonobo-color-text);
+  border-left-color: var(--bonobo-color-blue-6);
+  background: light-dark(
+    var(--bonobo-color-dark-1),
+    color-mix(in srgb, white 4%, transparent)
+  );
+}
+
+/* Group parents read slightly stronger so the hierarchy is visible at
+   a glance even when no child is active. */
+.railParent {
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+/* Child rows indent past the parent label and render their tree
+   connector via ::before / ::after. The connector — not a row
+   background — is what marks "this child is active". */
+.railItem[data-indent] {
+  position: relative;
+  padding-left: 32px;
+  font-weight: 400;
+  /* Drop the inherited bottom separator on child rows — the tree connector
+     on the left already groups them visually, so a horizontal line between
+     children just adds noise. The parent row's own bottom border still
+     anchors the top of the group. */
+  border-bottom: none;
+
+  /* Vertical trunk: 1px line at left: 18px. For non-last children it
+     spans the full row height so it stitches into the next sibling's
+     trunk. The last child caps it at the row mid-point so the branch
+     terminates cleanly (└ shape). */
+  &::before {
+    content: "";
+    position: absolute;
+    left: 18px;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: var(--bonobo-color-border);
+    transition: background 40ms ease;
+  }
+
+  &[data-last]::before {
+    bottom: auto;
+    height: 50%;
+  }
+
+  /* Horizontal arm: short stub from the trunk to where the text starts. */
+  &::after {
+    content: "";
+    position: absolute;
+    left: 18px;
+    top: 50%;
+    width: 9px;
+    height: 1px;
+    background: var(--bonobo-color-border);
+    transition: background 40ms ease;
+  }
+
+  /* Active child: ONLY the tree connector tints blue + text brightens.
+     Explicitly null out the parent button rules (no border-left, no
+     background) so the row sits flush with its siblings. */
+  &[data-active] {
+    color: var(--bonobo-color-text);
+    background: none;
+    border-left-color: transparent;
+  }
+
+  &[data-active]::before,
+  &[data-active]::after {
+    background: var(--bonobo-color-blue-6);
+  }
+}
+
+.railIcon {
   display: flex;
   align-items: center;
   color: inherit;
   opacity: 0.7;
 
-  .tab[data-active] & {
+  .railParent[data-active] &,
+  .railItem:not([data-indent])[data-active] & {
     opacity: 1;
-  }
-}
-
-.tabBadge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 16px;
-  height: 14px;
-  padding: 0 4px;
-  border-radius: 7px;
-  font-size: 9px;
-  font-weight: 600;
-  line-height: 1;
-  background: var(--bonobo-color-blue-6);
-  color: #fff;
-}
-
-.tabChevron {
-  opacity: 0.4;
-  transition: transform 80ms ease;
-  margin-left: -2px;
-
-  &[data-open] {
-    transform: rotate(180deg);
-  }
-}
-
-.tabDropdownWrap {
-  position: relative;
-}
-
-.tabDropdown {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  z-index: 10;
-  display: flex;
-  flex-direction: column;
-  min-width: 140px;
-  border: 1px solid var(--bonobo-color-border);
-  border-top: none;
-  background: var(--bonobo-color-body);
-  box-shadow: 0 4px 12px color-mix(in srgb, black 20%, transparent);
-}
-
-.tabDropdownItem {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 7px 14px;
-  border: none;
-  border-radius: 0;
-  background: none;
-  cursor: pointer;
-  white-space: nowrap;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--bonobo-color-dimmed);
-  transition: color 40ms ease, background 40ms ease;
-
-  &:hover {
-    color: var(--bonobo-color-text);
-    background: light-dark(
-      var(--bonobo-color-dark-1),
-      color-mix(in srgb, white 5%, transparent)
-    );
-  }
-
-  &[data-active] {
-    color: var(--bonobo-color-text);
   }
 }
 
@@ -130,7 +171,12 @@
   padding: 0 0 14px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  /* Sections stack fully flush — each `<SettingSection>` carries its own
+     1px bottom border, so adjacent sections share a single seam without
+     any inter-element gap. Top edge of the first section sits directly
+     below the rail's top padding line (see `.section` rule for the
+     `border-top: none` companion). */
+  gap: 0;
   overflow-x: hidden;
   overflow-y: auto;
   flex: 1;
@@ -141,16 +187,12 @@
   min-width: 0;
   min-height: 0;
 
-  /* Reserve scrollbar gutter only when content actually overflows. The
-     `data-overflowing` attribute is toggled by SettingsDrawer via a
-     ResizeObserver/MutationObserver pair so tabs with no scrollable content
-     don't leave an 8px dead strip on the right.
-     Overlay-scrollbar systems (GTK overlay) ignore scrollbar-gutter, so
-     `.bonobo-scrollbar-thin` on the element forces a classic (non-overlay)
-     scrollbar via explicit ::-webkit-scrollbar width. */
-}
-
-.content[data-overflowing] {
+  /* Default tabs (no overflow pill) keep a reserved scrollbar gutter so
+     content doesn't shift when a toggle expands past the viewport for
+     the first time. When `<OverflowPillAffordance>` mounts on this
+     element, it stamps `data-overflow-fade` and the shared CSS in
+     `OverflowPillAffordance.module.css` overrides the gutter + hides the
+     native scrollbar. */
   scrollbar-gutter: stable;
 }
 
@@ -171,58 +213,3 @@
 
 /* Section primitives (.sectionRow, .sectionLabel, .sectionDivider, .addIconBtn,
    .settingRow, .settingLabel) moved to SettingSection.module.css. */
-
-/* ── VPN Proxy ──────────────────────────────────────── */
-
-.proxyRegionRow {
-  display: flex;
-  gap: 4px;
-  flex-wrap: wrap;
-}
-
-.proxyRegionBtn {
-  font-family: var(--font-mono);
-  font-size: 9px;
-  font-weight: 600;
-  padding: 3px 10px;
-  border: 1px solid var(--bonobo-color-border);
-  border-radius: 2px;
-  background: transparent;
-  color: var(--bonobo-color-dimmed);
-  cursor: pointer;
-  transition: all 60ms ease;
-}
-
-.proxyRegionBtn:hover {
-  color: var(--bonobo-color-text);
-  border-color: var(--bonobo-color-text);
-}
-
-.proxyRegionBtn[data-active] {
-  background: var(--bonobo-color-teal-9);
-  border-color: var(--bonobo-color-teal-9);
-  color: white;
-}
-
-.proxyTestResult {
-  font-family: var(--font-mono);
-  font-size: 9px;
-  padding: 3px 6px;
-  margin-top: 4px;
-  border-radius: 2px;
-  color: var(--bonobo-color-red-5);
-  background: color-mix(in srgb, var(--bonobo-color-red-9) 10%, transparent);
-}
-
-.proxyTestResult[data-ok] {
-  color: var(--bonobo-color-teal-5);
-  background: color-mix(in srgb, var(--bonobo-color-teal-9) 10%, transparent);
-}
-
-.proxyInfoNote {
-  font-family: var(--font-mono);
-  font-size: 8px;
-  color: var(--bonobo-color-dimmed);
-  margin-top: 4px;
-  opacity: 0.7;
-}

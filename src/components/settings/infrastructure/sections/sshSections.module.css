@@ -1,0 +1,239 @@
+/*
+ * Shared chrome for the three Network-tab sections (SSH Hosts, Active
+ * Connections, SSH Tunnels) — imported by all three section files. Owns
+ * icon-button styles, the empty state, the per-row action button, and the
+ * expanded detail readout. The shared `<ConfigSection>` shell + tree CSS
+ * lives separately under `src/components/settings/shared/`.
+ */
+
+.iconBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 2px;
+  color: var(--bonobo-color-dimmed);
+  cursor: pointer;
+  transition:
+    color var(--duration-base, 80ms) var(--ease-default, ease),
+    background var(--duration-base, 80ms) var(--ease-default, ease);
+}
+
+.iconBtn:hover {
+  color: var(--bonobo-color-text);
+  background: color-mix(in srgb, var(--bonobo-color-text) 10%, transparent);
+}
+
+/* Reuse the canonical spin animation from animations.module.css rather
+   than defining a local @keyframes block (CLAUDE.md convention). The
+   composed `.spin` class supplies the rotate + infinite animation; we
+   override the duration here since 0.9s reads as more responsive on the
+   refresh action than the 1s default. */
+.spin {
+  composes: spin from "../../../../styles/animations.module.css";
+  animation-duration: 0.9s;
+}
+
+.empty {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--bonobo-color-dimmed);
+  text-align: center;
+  padding: 12px 0;
+}
+
+/* Per-host tree row wrapper. Unreachable hosts fade rather than carrying an
+   inline "unreachable" warning chip — the dimmer card already reads as
+   "this is down" without the operator having to scan for a red badge. Row
+   stays interactive (still expandable) so the banner / diagnostic detail
+   is reachable on a click. */
+.hostRow {
+  transition:
+    opacity var(--duration-base, 80ms) var(--ease-default, ease),
+    filter var(--duration-base, 80ms) var(--ease-default, ease);
+}
+
+.hostRow[data-unreachable] {
+  opacity: 0.5;
+  filter: saturate(0.7);
+}
+
+.hostRow[data-unreachable]:hover,
+.hostRow[data-unreachable]:focus-within {
+  /* Lift to ~80% on hover so the operator can read the row when they
+     intentionally land on it. */
+  opacity: 0.8;
+  filter: saturate(0.85);
+}
+
+/* OS icon wrapper — small span that owns the `title` tooltip so hovering
+   the brand glyph reveals "<distro> — <banner>" without polluting the
+   visible row label. */
+.osIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: inherit;
+}
+
+/* ── Host Network info card ───────────────────────────────
+   Replaces the per-fact tree rows with a single labeled grid so gateway,
+   DNS, and interface(s) read as one consolidated block. Nests inside the
+   shared `.serviceList` + `.treeRow` shells (see ConfigSection.module.css)
+   so the section's trunk + branch stub still paint — the card is the
+   single "row" of this section and the branch stub at y=14px of the
+   wrapper lands cleanly on the card's first labeled row. */
+.infoCard {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--bonobo-color-text) 12%, transparent);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--bonobo-surface-elevated) 60%, transparent);
+}
+
+.infoRow {
+  display: grid;
+  grid-template-columns: 90px 1fr;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.infoLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--bonobo-color-dimmed);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.infoLabel svg {
+  flex-shrink: 0;
+}
+
+.infoValue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  color: var(--bonobo-color-text);
+  min-width: 0;
+}
+
+.valuePrimary {
+  display: inline-block;
+  color: var(--bonobo-color-text);
+  word-break: break-all;
+}
+
+.valueDim {
+  color: var(--bonobo-color-dimmed);
+  font-size: 9px;
+}
+
+/* Per-interface inline cluster: `<name>  <cidr>  <state>` on one line.
+   Wraps as a unit so a long iface name + long CIDR doesn't split awkwardly
+   across the gap. Down interfaces fade via the shared `[data-unreachable]`
+   pattern so the operator can scan the up/down distribution at a glance. */
+.ifaceLine {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  transition: opacity var(--duration-base, 80ms) var(--ease-default, ease);
+}
+
+.ifaceLine[data-unreachable] {
+  opacity: 0.45;
+}
+
+.ifaceName {
+  font-weight: 600;
+  color: var(--bonobo-color-text);
+}
+
+.ifaceState {
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  color: var(--bonobo-color-dimmed);
+}
+
+.ifaceState[data-state="up"] {
+  color: var(--bonobo-color-green-6);
+}
+
+.ifaceState[data-state="down"] {
+  color: var(--bonobo-color-red-6);
+}
+
+/* Per-row inline action (e.g. delete custom host) — slightly more
+   prominent than a meta chip but no border, just hover-tinted. */
+.rowAction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 2px;
+  color: var(--bonobo-color-dimmed);
+  cursor: pointer;
+  transition:
+    color var(--duration-base, 80ms) var(--ease-default, ease),
+    background var(--duration-base, 80ms) var(--ease-default, ease);
+}
+
+.rowAction:hover {
+  background: color-mix(in srgb, var(--bonobo-color-text) 8%, transparent);
+}
+
+.rowActionDanger:hover {
+  color: var(--bonobo-color-red-6);
+  background: color-mix(in srgb, var(--bonobo-color-red-6) 12%, transparent);
+}
+
+/* Expanded body detail readout — two-column key/value grid in 10px mono. */
+.detailGrid {
+  display: grid;
+  grid-template-columns: 70px 1fr;
+  gap: 4px 12px;
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.detailGrid > dt {
+  color: var(--bonobo-color-dimmed);
+  font-weight: 400;
+  letter-spacing: 0.02em;
+}
+
+.detailGrid > dd {
+  margin: 0;
+  color: var(--bonobo-color-text);
+  word-break: break-all;
+  overflow-wrap: anywhere;
+}
+
+.detailBanner {
+  font-size: 9px;
+  color: var(--bonobo-color-dimmed);
+  font-style: italic;
+}
+
+.detailDim {
+  color: var(--bonobo-color-dimmed);
+}

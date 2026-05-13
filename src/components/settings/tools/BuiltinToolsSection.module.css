@@ -27,7 +27,10 @@
   opacity: 1;
 }
 
-/* ── Category list (1px-gap) ─────────────────────────────── */
+/* ── Category list (1px-seam between category cards) ───────
+   Each ToolCategoryCard paints its own surface; we keep the 1px tinted
+   gap so adjacent categories stay visually delineated without each card
+   needing its own border. */
 .categoryList {
   display: flex;
   flex-direction: column;

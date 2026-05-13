@@ -1,3 +1,39 @@
+/* ── Expand chevron (for tool rows with a sub-row, e.g. Generate Video) ── */
+
+.expandBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  margin: 0 -2px 0 -4px;
+  border: none;
+  background: transparent;
+  color: var(--bonobo-color-dimmed);
+  cursor: pointer;
+  flex-shrink: 0;
+  border-radius: 2px;
+  transition: color 60ms ease, background 60ms ease;
+}
+
+.expandBtn:hover {
+  color: var(--bonobo-color-text);
+  background: color-mix(in srgb, var(--bonobo-color-dimmed) 12%, transparent);
+}
+
+.expandChevron {
+  transition: transform 80ms ease;
+}
+
+.expandChevron[data-open] {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .expandChevron { transition: none; }
+}
+
 .row {
   display: flex;
   align-items: center;

@@ -66,6 +66,10 @@ server/data/*.db-shm
 server/data/*.db-wal
 server/src/data/
 
+# Test scratch dirs created at runtime by readFile / readCache tests
+server/src/.test-sandbox/
+server/src/__tests__/.read-cache-sandbox/
+
 # Stray runtime DB dump (sometimes lands at repo root)
 /data/
 

@@ -1,35 +1,49 @@
-/* ── Tool budget bar ──────────────────────────────────────── */
+/* ── Tool budget bar (rendered as SettingSection subheader strip) ──
+   Lives flush under the BUILT-IN TOOLS header row — same dark surface,
+   no card frame, no border, no rounded corners. The container inherits
+   its bg from `.subheader`; we just own the inner padding + layout. */
 
 .wrap {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px;
-  background: light-dark(
-    color-mix(in srgb, var(--bonobo-color-blue-9) 5%, transparent),
-    color-mix(in srgb, var(--bonobo-color-blue-9) 8%, transparent)
-  );
-  border: 1px solid light-dark(
-    color-mix(in srgb, var(--bonobo-color-blue-7) 18%, transparent),
-    color-mix(in srgb, var(--bonobo-color-blue-7) 22%, transparent)
-  );
-  border-radius: 4px;
+  gap: 3px;
+  /* The header's `padding-bottom: 0` (set via `:has(.subheader)` in
+     SettingSection.module.css) already puts this strip flush under the
+     title row. No negative margin — earlier attempts overlapped the
+     label onto the title text. */
+  margin-top: 0;
+  /* Padding aligns the bar's text column with the title row above:
+     - Left (28px) = section pad (10px) + icon (12px) + header gap (6px),
+       so the "A" of "ACTIVE TOOLS" sits under the "B" of "BUILT-IN TOOLS".
+     - Right (38px) = section pad (10px) + action btn (18px) + header gap
+       (6px) + 4px safety so the bar visually stops a hair before the
+       search button rather than right against it.
+     - Top (0) keeps the strip flush against the title row; bottom (8px)
+       leaves breathing room above the category list.
+     If SettingSection's header layout changes, update these values to match. */
+  padding: 0 38px 8px 28px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-sizing: border-box;
 }
 
 .headerRow {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
+  min-width: 0;
 }
 
 .title {
   font-family: var(--font-mono);
-  font-size: 9px;
-  font-weight: 600;
+  font-size: 8px;
+  font-weight: 500;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--bonobo-color-dimmed);
+  opacity: 0.65;
 }
 
 .count {
@@ -37,16 +51,22 @@
   align-items: baseline;
   gap: 4px;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 10px;
   color: var(--bonobo-color-dimmed);
+  min-width: 0;
+  overflow: hidden;
 }
 
 .countNum {
-  font-size: 13px;
+  font-size: 11px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--bonobo-color-blue-4);
   transition: color 200ms ease;
+
+  &[data-empty] {
+    color: var(--bonobo-color-dimmed);
+  }
 
   &[data-near] {
     color: var(--bonobo-color-yellow-5);
@@ -66,19 +86,27 @@
 }
 
 .discoverableLabel {
-  margin-left: 8px;
+  margin-left: 6px;
   font-size: 9px;
   color: var(--bonobo-color-dimmed);
   opacity: 0.75;
 }
 
+.emptyHint {
+  margin-left: 6px;
+  font-size: 9px;
+  font-style: italic;
+  color: var(--bonobo-color-dimmed);
+  opacity: 0.6;
+}
+
 .barTrack {
   position: relative;
   width: 100%;
-  height: 4px;
+  height: 3px;
   background: light-dark(
     var(--bonobo-color-dark-2),
-    color-mix(in srgb, white 6%, transparent)
+    color-mix(in srgb, white 5%, transparent)
   );
   border-radius: 2px;
   overflow: hidden;
@@ -145,4 +173,3 @@
   background: color-mix(in srgb, var(--bonobo-color-violet-9) 14%, transparent);
   border-color: color-mix(in srgb, var(--bonobo-color-violet-9) 24%, transparent);
 }
-

@@ -1,10 +1,10 @@
 import { Modal, Button, Alert } from "@bonobo/ui";
 import CodeMirror from "@uiw/react-codemirror";
 import { json } from "@codemirror/lang-json";
-import { oneDark } from "@codemirror/theme-one-dark";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { cmCombinedTheme, cmMinimap } from "../../../utils/codeMirrorViewer";
 import type { EnrichedTool } from "./ToolRow.js";
 import { AVAIL_LABELS } from "./toolLabels.js";
 import classes from "./ToolSchemaModal.module.css";
@@ -40,16 +40,13 @@ export function ToolSchemaModal({ toolName, tools, onClose }: ToolSchemaModalPro
 
   const schemaText = JSON.stringify(tool.inputSchema, null, 2);
   const extensions = [
+    cmMinimap(),
     json(),
     EditorView.lineWrapping,
     EditorState.readOnly.of(true),
-    // Constrain CodeMirror's own scroller so the wrapper div doesn't
-    // produce a second (outer) scrollbar and PageDown scrolls the
-    // correct axis.
-    EditorView.theme({
-      "&": { maxHeight: "360px" },
-      ".cm-scroller": { overflow: "auto" },
-    }),
+    // Constrain CodeMirror's scroller so the wrapper div doesn't produce a
+    // second (outer) scrollbar; PageDown scrolls the correct axis.
+    EditorView.theme({ "&": { maxHeight: "360px" } }),
   ];
 
   const handleCopy = async () => {
@@ -130,7 +127,19 @@ export function ToolSchemaModal({ toolName, tools, onClose }: ToolSchemaModalPro
           role="region"
           aria-label="Input schema JSON"
         >
-          <CodeMirror value={schemaText} extensions={extensions} theme={oneDark} editable={false} readOnly />
+          <CodeMirror
+            value={schemaText}
+            extensions={extensions}
+            theme={cmCombinedTheme}
+            editable={false}
+            readOnly
+            basicSetup={{
+              lineNumbers: true,
+              foldGutter: true,
+              bracketMatching: true,
+              highlightActiveLine: false,
+            }}
+          />
         </div>
       </section>
 

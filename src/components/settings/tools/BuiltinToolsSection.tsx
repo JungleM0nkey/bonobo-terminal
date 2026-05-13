@@ -1,89 +1,13 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
-import { TextInput } from "@bonobo/ui";
-import { IconSearch, IconTools } from "@tabler/icons-react";
+import { IconTools } from "@tabler/icons-react";
 import { apiFetch } from "../../../services/api.js";
 import { SettingSection } from "../SettingSection.js";
 import { ToolCategoryCard } from "./ToolCategoryCard.js";
 import { ToolSchemaModal } from "./ToolSchemaModal.js";
 import { ToolBudgetBar } from "./ToolBudgetBar.js";
+import { VideoModelSelector } from "../models/VideoModelSelector.js";
 import type { EnrichedTool } from "./ToolRow.js";
 import classes from "./BuiltinToolsSection.module.css";
-
-/**
- * Collapsible search filter — starts as an 18px icon button (matches
- * `.headerAddBtn` size), expands to a compact terminal-variant TextInput
- * on click/focus. Collapses back when blurred with an empty value.
- * Escape clears + collapses.
- */
-interface CollapsibleFilterProps {
-  value: string;
-  onChange: (value: string) => void;
-}
-
-function CollapsibleFilter({ value, onChange }: CollapsibleFilterProps) {
-  const [expanded, setExpanded] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  const hasValue = value.trim().length > 0;
-  const isExpanded = expanded || hasValue;
-
-  const handleIconClick = () => {
-    setExpanded(true);
-    // Focus on next tick so the input has mounted/expanded
-    requestAnimationFrame(() => inputRef.current?.focus());
-  };
-
-  const handleBlur = () => {
-    if (!hasValue) setExpanded(false);
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Escape") {
-      // Stop the event at the DOM level BEFORE anyone else (incl. the
-      // @bonobo/ui Drawer's document-level keydown listener) sees it.
-      // `e.preventDefault()` + React's `e.stopPropagation()` only stop
-      // React's synthetic chain — the Drawer listens on `document`, so it
-      // still fires and closes the drawer unless we halt the native event.
-      e.nativeEvent.stopImmediatePropagation();
-      e.preventDefault();
-      e.stopPropagation();
-      onChange("");
-      setExpanded(false);
-      inputRef.current?.blur();
-    }
-  };
-
-  return (
-    <div
-      className={classes.filterWrap}
-      data-expanded={isExpanded || undefined}
-    >
-      {!isExpanded && (
-        <button
-          type="button"
-          className={classes.filterIconBtn}
-          onClick={handleIconClick}
-          title="Filter tools"
-          aria-label="Filter tools"
-        >
-          <IconSearch size={12} />
-        </button>
-      )}
-      <div className={classes.filterInputSlot}>
-        <TextInput
-          ref={inputRef}
-          variant="terminal"
-          leftSection={<IconSearch size={12} />}
-          placeholder="filter tools..."
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          onBlur={handleBlur}
-          onKeyDown={handleKeyDown}
-        />
-      </div>
-    </div>
-  );
-}
 
 interface ToolCategoryMeta {
   id: string;
@@ -103,12 +27,28 @@ interface BuiltinToolsSectionProps {
   activeTriggers?: string[];
   refreshKey?: number;
   onTriggersLoaded?: (triggers: string[]) => void;
+  /** Search string from the toolbox-tab top-level filter. When non-empty,
+   *  the section filters its tool list by name/title/description. */
+  filterQuery?: string;
+  /** Whether the section is visible at all. When the parent scope is
+   *  "external", the parent passes `hidden` and the section returns null
+   *  (rather than rendering an empty body). */
+  hidden?: boolean;
+  /** Forwarded to the inner `<SettingSection tight>` so the section stacks
+   *  flush against whatever's directly above it (the toolbox filter bar). */
+  tight?: boolean;
 }
 
-export function BuiltinToolsSection({ activeTriggers = [], refreshKey, onTriggersLoaded }: BuiltinToolsSectionProps) {
+export function BuiltinToolsSection({
+  activeTriggers = [],
+  refreshKey,
+  onTriggersLoaded,
+  filterQuery = "",
+  hidden = false,
+  tight = false,
+}: BuiltinToolsSectionProps) {
   const [fetchState, setFetchState] = useState<FetchState>("loading");
   const [catalog, setCatalog] = useState<ToolCatalogResponse | null>(null);
-  const [filterQuery, setFilterQuery] = useState("");
   const [expandedCategories, setExpandedCategories] = useState<Set<string>>(() => new Set());
   const [selectedToolName, setSelectedToolName] = useState<string | null>(null);
   const [pendingToggleNames, setPendingToggleNames] = useState<Set<string>>(new Set());
@@ -170,10 +110,6 @@ export function BuiltinToolsSection({ activeTriggers = [], refreshKey, onTrigger
     );
     return { ...catalog, tools };
   }, [catalog, filterQuery]);
-
-  const handleFilterChange = (next: string) => {
-    setFilterQuery(next);
-  };
 
   const toggleCategory = (categoryId: string) => {
     setExpandedCategories((prev) => {
@@ -253,14 +189,15 @@ export function BuiltinToolsSection({ activeTriggers = [], refreshKey, onTrigger
   const isFiltering = filterQuery.trim() !== "";
   const hasAnyTools = categoriesWithTools.some((c) => c.tools.length > 0);
 
+  if (hidden) return null;
+
   return (
     <SettingSection
       icon={<IconTools size={12} />}
       title="Built-in Tools"
-      action={<CollapsibleFilter value={filterQuery} onChange={handleFilterChange} />}
+      subheader={<ToolBudgetBar onTriggersLoaded={onTriggersLoaded} />}
+      tight={tight}
     >
-      <ToolBudgetBar onTriggersLoaded={onTriggersLoaded} />
-
       {fetchState === "loading" && (
         <div className={classes.skeletonList}>
           <div className={classes.skeletonCard} />
@@ -287,9 +224,16 @@ export function BuiltinToolsSection({ activeTriggers = [], refreshKey, onTrigger
           {categoriesWithTools.map(({ category, tools }) => {
             if (tools.length === 0) return null;
             const isExpanded = isFiltering || expandedCategories.has(category.id);
+            // Per-tool sub-rows. Currently only generate_video has one; the
+            // map is passed to every category but only the matching row
+            // picks it up by name.
+            const subRows = category.id === "media"
+              ? { generate_video: <VideoModelSelector /> }
+              : undefined;
             return (
               <ToolCategoryCard
                 key={category.id}
+                categoryId={category.id}
                 label={category.label}
                 tools={tools}
                 activeTriggers={activeTriggers}
@@ -299,6 +243,7 @@ export function BuiltinToolsSection({ activeTriggers = [], refreshKey, onTrigger
                 onToolToggleEnable={handleToolToggleEnable}
                 pendingToggleNames={pendingToggleNames}
                 toggleErrors={toggleErrors}
+                subRows={subRows}
               />
             );
           })}

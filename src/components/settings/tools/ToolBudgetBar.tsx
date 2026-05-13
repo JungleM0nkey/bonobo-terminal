@@ -19,6 +19,10 @@ interface ToolBudgetBarProps {
   onTriggersLoaded?: (triggers: string[]) => void;
 }
 
+/** Default local-mode cap (`min(16, eligible)` in toolRouter). Used as the
+ *  placeholder denominator until the first chat run reports a real cap. */
+const DEFAULT_LOCAL_CAP = 16;
+
 export function ToolBudgetBar({ onTriggersLoaded }: ToolBudgetBarProps) {
   const [selection, setSelection] = useState<LastToolSelection | null>(null);
 
@@ -48,31 +52,40 @@ export function ToolBudgetBar({ onTriggersLoaded }: ToolBudgetBarProps) {
     }
   }, [messageCompleteSeq, fetchData]);
 
-  if (!selection) return null;
-
-  const pct = selection.toolCap > 0
-    ? Math.round((selection.toolCount / selection.toolCap) * 100)
-    : 0;
-  const isFull = selection.toolCount >= selection.toolCap;
-  const isNearFull = pct >= 80 && !isFull;
+  const hasSelection = selection !== null;
+  const cap = selection?.toolCap ?? DEFAULT_LOCAL_CAP;
+  const count = selection?.toolCount ?? 0;
+  const pct = cap > 0 && hasSelection ? Math.round((count / cap) * 100) : 0;
+  const isFull = hasSelection && count >= cap;
+  const isNearFull = hasSelection && pct >= 80 && !isFull;
 
   // Deduplicate triggers
-  const triggers = [...new Set(selection.triggersFired)];
+  const triggers = hasSelection ? [...new Set(selection!.triggersFired)] : [];
+  const mcpToolsCount = selection?.mcpToolsCount ?? 0;
+  const discoverableCount = selection?.discoverableCount ?? 0;
 
   return (
     <div className={classes.wrap}>
       <div className={classes.headerRow}>
         <span className={classes.title}>active tools</span>
         <span className={classes.count}>
-          <span className={classes.countNum} data-full={isFull || undefined} data-near={isNearFull || undefined}>
-            {selection.toolCount}
+          <span
+            className={classes.countNum}
+            data-empty={!hasSelection || undefined}
+            data-full={isFull || undefined}
+            data-near={isNearFull || undefined}
+          >
+            {hasSelection ? count : "—"}
           </span>
           <span className={classes.countSep}>/</span>
-          <span className={classes.countCap}>{selection.toolCap}</span>
-          {selection.discoverableCount > 0 && (
+          <span className={classes.countCap}>{cap}</span>
+          {hasSelection && discoverableCount > 0 && (
             <span className={classes.discoverableLabel}>
-              +{selection.discoverableCount} discoverable
+              +{discoverableCount} discoverable
             </span>
+          )}
+          {!hasSelection && (
+            <span className={classes.emptyHint}>no chat yet</span>
           )}
         </span>
       </div>
@@ -84,15 +97,15 @@ export function ToolBudgetBar({ onTriggersLoaded }: ToolBudgetBarProps) {
           data-near={isNearFull || undefined}
         />
       </div>
-      {(triggers.length > 0 || selection.mcpToolsCount > 0) && (
+      {(triggers.length > 0 || mcpToolsCount > 0) && (
         <div className={classes.triggers}>
           <span className={classes.triggersLabel}>triggers</span>
           {triggers.map((t) => (
             <span key={t} className={classes.triggerBadge}>{t}</span>
           ))}
-          {selection.mcpToolsCount > 0 && (
+          {mcpToolsCount > 0 && (
             <span className={`${classes.triggerBadge} ${classes.mcpBadge}`}>
-              +{selection.mcpToolsCount} mcp
+              +{mcpToolsCount} mcp
             </span>
           )}
         </div>

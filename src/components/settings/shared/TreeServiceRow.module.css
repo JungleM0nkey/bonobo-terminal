@@ -1,0 +1,174 @@
+/*
+ * Generic tree-row card used by KB sections (Qdrant, Ollama) and
+ * Infrastructure sections (SSH hosts, connections, tunnels).
+ *
+ * Header is fixed-height 28px so `ConfigSection.module.css`'s
+ * `.treeRow::after { top: 14px }` branch stub anchors at the header
+ * midline regardless of expand state — keep these two values in sync.
+ */
+
+.row {
+  background: var(--bonobo-surface-elevated);
+  border: 1px solid var(--bonobo-color-border);
+  border-radius: 4px;
+  overflow: hidden;
+  transition: border-color var(--duration-base, 80ms) var(--ease-default, ease);
+}
+
+.row[data-expanded] {
+  border-color: color-mix(in srgb, var(--bonobo-color-text) 25%, transparent);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 28px;
+  padding: 0 10px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  transition: background var(--duration-base, 80ms) var(--ease-default, ease);
+}
+
+.header:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--bonobo-color-text) 4%, transparent);
+}
+
+.header:disabled {
+  cursor: default;
+}
+
+.header:focus-visible {
+  outline: 2px solid var(--bonobo-color-blue-6);
+  outline-offset: -2px;
+}
+
+.chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--bonobo-color-dimmed);
+  transition: transform var(--duration-base, 80ms) var(--ease-default, ease);
+  flex-shrink: 0;
+}
+
+.chevron[data-open] {
+  transform: rotate(90deg);
+}
+
+.chevron[data-hidden] {
+  visibility: hidden;
+}
+
+.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--bonobo-color-dimmed);
+  flex-shrink: 0;
+}
+
+/* Optional per-row reachability glow rendered between the icon and label.
+   Nudged slightly left of the label so it reads as belonging to the icon
+   cluster rather than the meta chips. */
+.pulse {
+  margin: 0 -2px 0 -4px;
+}
+
+.label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--bonobo-color-text);
+  flex-shrink: 0;
+  letter-spacing: 0.02em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 40%;
+}
+
+.metaList {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.metaChip {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--bonobo-color-dimmed);
+  padding: 1px 6px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--bonobo-color-text) 15%, transparent);
+  background: transparent;
+  white-space: nowrap;
+  letter-spacing: 0.02em;
+}
+
+.metaChipWarning {
+  color: var(--bonobo-color-yellow-7);
+  border-color: color-mix(in srgb, var(--bonobo-color-yellow-6) 50%, transparent);
+}
+
+.metaChip[data-tone="orange"] {
+  color: var(--bonobo-color-orange-5);
+  border-color: color-mix(in srgb, var(--bonobo-color-orange-5) 35%, transparent);
+}
+.metaChip[data-tone="red"] {
+  color: var(--bonobo-color-red-5);
+  border-color: color-mix(in srgb, var(--bonobo-color-red-5) 35%, transparent);
+}
+.metaChip[data-tone="blue"] {
+  color: var(--bonobo-color-blue-5);
+  border-color: color-mix(in srgb, var(--bonobo-color-blue-5) 35%, transparent);
+}
+.metaChip[data-tone="cyan"] {
+  color: var(--bonobo-color-cyan-5);
+  border-color: color-mix(in srgb, var(--bonobo-color-cyan-5) 35%, transparent);
+}
+.metaChip[data-tone="yellow"] {
+  color: var(--bonobo-color-yellow-5);
+  border-color: color-mix(in srgb, var(--bonobo-color-yellow-5) 35%, transparent);
+}
+.metaChip[data-tone="green"] {
+  color: var(--bonobo-color-green-6);
+  border-color: color-mix(in srgb, var(--bonobo-color-green-6) 35%, transparent);
+}
+.metaChip[data-tone="gray"] {
+  color: var(--bonobo-color-text);
+  border-color: color-mix(in srgb, var(--bonobo-color-text) 25%, transparent);
+}
+.metaChip[data-tone="dimmed"] {
+  color: var(--bonobo-color-dimmed);
+}
+
+.actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  margin-left: 4px;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 10px 10px;
+  border-top: 1px solid color-mix(in srgb, var(--bonobo-color-text) 8%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chevron { transition: none; }
+  .header { transition: none; }
+  .row { transition: none; }
+}

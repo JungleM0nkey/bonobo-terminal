@@ -1,17 +1,88 @@
 .card {
+  display: flex;
+  flex-direction: column;
+  /* Lifted one step from the surrounding SettingSection row default
+     (white / dark-7) so each category card reads as a distinct surface
+     rather than blending into the section body. The 60/40 mix in dark
+     mode is a soft step — visibly brighter without jumping a full shade. */
   background: light-dark(
-    var(--bonobo-color-white),
-    var(--bonobo-color-dark-7)
+    var(--bonobo-color-dark-0),
+    color-mix(in srgb, var(--bonobo-color-dark-7) 60%, var(--bonobo-color-dark-6))
   );
-  padding: 6px 10px;
+  padding: 6px 10px 8px;
 }
 
+/* ── Header ───────────────────────────────────────────────
+   Mirrors RemoteProviderGroup's layout: icon + stacked title/count on the
+   left, chevron pinned right. Rendered as a <button> so the whole strip
+   is keyboard-focusable. */
 .header {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
   cursor: pointer;
   user-select: none;
+  text-align: left;
+  font: inherit;
+  transition: color 80ms ease;
+}
+
+.header:hover {
+  color: var(--bonobo-color-text);
+}
+
+.headerLeft {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.categoryIcon {
+  display: flex;
+  align-items: center;
+  color: var(--bonobo-color-dimmed);
+  flex-shrink: 0;
+}
+
+.header:hover .categoryIcon,
+.header[data-expanded] .categoryIcon {
+  color: var(--bonobo-color-text);
+}
+
+.titleStack {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+
+.label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--bonobo-color-text);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.count {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--bonobo-color-dimmed);
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
 }
 
 .chevron {
@@ -26,44 +97,52 @@
   }
 }
 
-.label {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 600;
-  color: var(--bonobo-color-text);
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+@media (prefers-reduced-motion: reduce) {
+  .chevron { transition: none; }
 }
 
-.count {
-  font-family: var(--font-mono);
-  font-size: 9px;
-  color: var(--bonobo-color-dimmed);
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
+/* ── Tool list (one rounded card per tool, mirrors RemoteModelCard list) ── */
 .list {
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  margin-top: 6px;
-  background: var(--bonobo-color-border);
-  border: var(--border-default);
+  gap: 4px;
+  margin-top: 8px;
 }
 
 .row {
+  border: var(--border-default);
+  border-radius: 4px;
   background: light-dark(
-    var(--bonobo-color-dark-0),
-    color-mix(in srgb, var(--bonobo-color-dark-7) 70%, var(--bonobo-color-dark-8))
+    var(--bonobo-color-white),
+    var(--bonobo-color-dark-7)
+  );
+  overflow: hidden;
+  transition: border-color 80ms ease;
+}
+
+.row:hover {
+  border-color: color-mix(
+    in srgb,
+    var(--bonobo-color-border) 60%,
+    var(--bonobo-color-text)
   );
 }
 
+/* Sub-row hosts content that belongs to the immediately preceding tool
+   row (e.g. the video model picker for "Generate Video"). Sits inside the
+   same .row card so the rounded border wraps both halves; a thin inset
+   rule separates the tool row from its body. */
+.subRow {
+  padding: 4px 10px 8px 26px;
+  background: light-dark(
+    color-mix(in srgb, var(--bonobo-color-dark-0) 50%, var(--bonobo-color-white)),
+    color-mix(in srgb, var(--bonobo-color-dark-7) 80%, var(--bonobo-color-dark-8))
+  );
+  border-top: 1px solid color-mix(in srgb, var(--bonobo-color-border) 60%, transparent);
+}
+
 .deprecatedSection {
-  margin-top: 2px;
+  margin-top: 6px;
 }
 
 .deprecatedSummary {
@@ -87,4 +166,8 @@
 
 details[open] > .deprecatedSummary::before {
   content: "▼ ";
+}
+
+details[open] > .deprecatedSummary + .list {
+  margin-top: 4px;
 }

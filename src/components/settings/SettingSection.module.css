@@ -6,7 +6,14 @@
   flex-direction: column;
   gap: 1px;
   background: var(--bonobo-color-border);
+  /* Border-top is dropped here so every section stacks flush — the first
+     section sits directly under the tab bar, and adjacent sections share
+     a single 1px seam from the previous section's bottom border. The
+     `data-tight` prop is now a no-op (every section is tight by default)
+     and is preserved only for back-compat with call sites that still
+     pass it; removing it is a safe future cleanup. */
   border: var(--border-default);
+  border-top: none;
   /* Contain horizontal overflow from long descendant content (tool names,
      hostnames, PasswordInput, Select) so the dark header bar never extends
      past the section body. Flex items default to min-width: auto, which
@@ -21,8 +28,40 @@
   flex-shrink: 0;
 }
 
+/* No inter-section margin — `.content`'s flex `gap: 0` plus this rule
+   guarantees flush stacking regardless of whether sections are direct
+   `.content` children (General, Toolbox top-level) or share a wrapper
+   (KB's `<KnowledgeConfigPanel>` inner `<div>`). */
 .section + .section {
-  margin-top: 10px;
+  margin-top: 0;
+}
+
+/* When the section carries a subheader, drop the 1px section-level gap so
+   the subheader merges into the body below it (no tinted seam between
+   "ACTIVE TOOLS" strip and the first category card). */
+.section:has(.headerGroup .subheader) {
+  gap: 0;
+}
+
+/* ── Header group (title row + optional subheader) ──────────
+   Wraps the title row and (optionally) a subheader strip so they live in
+   one direct child of `.section`. The section's `gap: 1px` only paints a
+   tinted seam BETWEEN its direct children — by putting both under
+   `.headerGroup` with its own `gap: 0`, the seam between title row and
+   subheader disappears and they read as a single header block. The seam
+   between the group and the section body is preserved. */
+.headerGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+/* When a subheader is present, drop the title row's bottom padding to 0 so
+   the subheader can sit closer to the title text without depending solely
+   on its own negative margin. Only applies inside a group that has a
+   subheader sibling (`:has(+)` keeps the rule scoped). */
+.headerGroup:has(.subheader) .header {
+  padding-bottom: 0;
 }
 
 /* ── Header ──────────────────────────────────────────────── */
@@ -94,6 +133,19 @@
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;
+}
+
+/* ── Subheader (optional strip under the title row) ─────────
+   Shares the same dark surface as the title row so they read as one block.
+   Content (e.g. ToolBudgetBar) owns its own internal padding/layout. */
+.subheader {
+  background: light-dark(
+    var(--bonobo-color-dark-0),
+    var(--bonobo-color-dark-8)
+  );
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
 }
 
 /* Icon add/more action button lives in header — 18px square, brutalist */

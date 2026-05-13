@@ -1,0 +1,51 @@
+/*
+ * Canonical status-pulse rules. The 6-state animation/glow vocabulary
+ * matches the legacy copy in `RemoteProviderGroup.module.css`. Future
+ * panels migrating to `<StatusPulse>` can delete their local copies.
+ */
+
+.pulse {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: inline-block;
+  transition:
+    box-shadow var(--duration-base, 80ms) var(--ease-default, ease),
+    background var(--duration-base, 80ms) var(--ease-default, ease),
+    opacity var(--duration-base, 80ms) var(--ease-default, ease);
+  background: var(--bonobo-color-gray-6);
+}
+
+.pulse[data-status="connected"],
+.pulse[data-status="active"] {
+  background: var(--bonobo-color-green-6);
+}
+
+.pulse[data-status="connected"] {
+  opacity: 0.7;
+  box-shadow: 0 0 3px color-mix(in srgb, var(--bonobo-color-green-6) 50%, transparent);
+}
+
+.pulse[data-status="active"] {
+  box-shadow: 0 0 10px var(--bonobo-color-green-6);
+}
+
+.pulse[data-status="active-offline"] {
+  background: var(--bonobo-color-yellow-6);
+  box-shadow: 0 0 10px var(--bonobo-color-yellow-6);
+}
+
+.pulse[data-status="offline"],
+.pulse[data-status="unknown"] {
+  background: var(--bonobo-color-gray-6);
+}
+
+.pulse[data-status="error"] {
+  background: var(--bonobo-color-red-6);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--bonobo-color-red-6) 70%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse { transition: none; }
+}

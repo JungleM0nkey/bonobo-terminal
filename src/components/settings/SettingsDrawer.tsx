@@ -1,25 +1,27 @@
 import { useEffect, useState, useRef, useCallback } from "react";
 import { Alert, Drawer } from "@bonobo/ui";
 import {
-  IconCpu,
-  IconServer,
   IconSettings,
   IconPlus,
-  IconChevronDown,
   IconCloud,
   IconTools,
-  IconVideo,
   IconBrain,
   IconDatabase,
+  IconNetwork,
+  IconBolt,
+  IconActivity,
 } from "@tabler/icons-react";
 import { ModelPanel } from "./models/ModelPanel";
+import { OverflowPillAffordance } from "../shared/OverflowPillAffordance";
 import { ExternalSourceSettings } from "./knowledge/ExternalSourceSettings";
 import { InfrastructureSettings } from "./infrastructure/InfrastructureSettings";
 import { BuiltinToolsSection } from "./tools/BuiltinToolsSection";
-import { VideoModelSelector } from "./models/VideoModelSelector";
+import { ToolsTabFilter, type ToolsFilterScope } from "./tools/ToolsTabFilter";
 import { AgentsPanel } from "./agents/AgentsPanel";
 import { GeneralSettingsTab } from "./GeneralSettingsTab";
 import { KbPanel } from "./knowledge/KbPanel";
+import { LogViewer } from "./diagnostics/LogViewer";
+import { DiagnosticsShell } from "./diagnostics/DiagnosticsShell";
 import { SettingSection, SettingSectionAddBtn } from "./SettingSection";
 import { ProfilesFooter } from "./profiles/ProfilesFooter.js";
 import { ProfilesModal } from "./profiles/ProfilesModal.js";
@@ -27,21 +29,64 @@ import { useUIStore, isSettingsTab, type SettingsTab } from "../../stores/uiStor
 import { useSettingsStore } from "../../stores/settingsStore.js";
 import { useModelsStore } from "../../stores/modelsStore.js";
 import { apiFetch } from "../../services/api.js";
-import { useProfileSnapshot } from "../../hooks/useProfileSnapshot.js";
+import { useProfileSnapshot } from "../../hooks/projects/useProfileSnapshot.js";
 import classes from "./SettingsDrawer.module.css";
 
-type TabDef = { id: SettingsTab; label: React.ReactNode; icon: React.ReactNode };
+/** A rail entry is either a clickable item, a group parent (also clickable —
+ *  navigates to a default child), or a non-interactive section header. */
+type RailItem = {
+  kind: "item";
+  id: string;
+  label: string;
+  /** Top-level items have an icon; nested children intentionally don't —
+   *  their tree connector takes the visual role of the icon. */
+  icon?: React.ReactNode;
+  tab: SettingsTab;
+  /** When set, navigating here also forces the toolbox scope filter. */
+  scope?: ToolsFilterScope;
+  indent?: boolean;
+};
+type RailGroup = {
+  kind: "group";
+  id: string;
+  label: string;
+  icon: React.ReactNode;
+  /** Tab the parent row maps to when clicked. */
+  tab: SettingsTab;
+  scope?: ToolsFilterScope;
+  children: RailItem[];
+};
+type RailEntry = RailItem | RailGroup;
 
-const INFERENCE_TABS: TabDef[] = [
-  { id: "local", label: "Local", icon: <IconCpu size={13} /> },
-  { id: "remote", label: "Remote", icon: <IconCloud size={13} /> },
-];
-
-const OTHER_TABS: TabDef[] = [
-  { id: "toolbox", label: "Toolbox", icon: <IconTools size={14} /> },
-  { id: "agents", label: "Agents", icon: <IconBrain size={14} /> },
-  { id: "kb", label: "KB", icon: <IconDatabase size={14} /> },
-  { id: "general", label: "General", icon: <IconSettings size={14} /> },
+const RAIL: RailEntry[] = [
+  {
+    kind: "group",
+    id: "providers",
+    label: "Providers",
+    icon: <IconBolt size={13} />,
+    tab: "local",
+    children: [
+      { kind: "item", id: "local", label: "Local", tab: "local", indent: true },
+      { kind: "item", id: "remote", label: "Remote", tab: "remote", indent: true },
+    ],
+  },
+  {
+    kind: "group",
+    id: "toolbox",
+    label: "Toolbox",
+    icon: <IconTools size={13} />,
+    tab: "toolbox",
+    scope: "all",
+    children: [
+      { kind: "item", id: "toolbox-builtin", label: "Built-in", tab: "toolbox", scope: "builtin", indent: true },
+      { kind: "item", id: "toolbox-external", label: "External", tab: "toolbox", scope: "external", indent: true },
+    ],
+  },
+  { kind: "item", id: "network", label: "Network", icon: <IconNetwork size={13} />, tab: "network" },
+  { kind: "item", id: "agents", label: "Agents", icon: <IconBrain size={13} />, tab: "agents" },
+  { kind: "item", id: "kb", label: "KB", icon: <IconDatabase size={13} />, tab: "kb" },
+  { kind: "item", id: "diagnostics", label: "Diagnostics", icon: <IconActivity size={13} />, tab: "diagnostics" },
+  { kind: "item", id: "general", label: "General", icon: <IconSettings size={13} />, tab: "general" },
 ];
 
 export function SettingsDrawer() {
@@ -50,7 +95,11 @@ export function SettingsDrawer() {
   // When the floating model-detail window is open we want the user to
   // interact with both the Settings drawer and the window simultaneously,
   // so we hide the Drawer's own scrim (z-index ~1000, sits above the FW).
+  // Same applies to the capture overlay — it lives in FloatingWindowsHost
+  // and would otherwise be visibly dimmed by the drawer scrim sitting on top.
   const modelDetailOpen = useModelsStore((s) => s.detailRepoId !== null);
+  const captureOverlayOpen = useUIStore((s) => s.captureOverlayOpen);
+  const hideScrim = modelDetailOpen || captureOverlayOpen;
   // Seed from persisted store so the drawer re-opens on the last-used tab.
   const [activeTab, setActiveTab] = useState<SettingsTab>(() => {
     const stored = useUIStore.getState().lastSettingsTab;
@@ -87,12 +136,15 @@ export function SettingsDrawer() {
     useUIStore.setState({ settingsRequestedTab: null });
   }, [settingsOpen, settingsRequestedTab, selectTab]);
 
-  const [inferenceDropdownOpen, setInferenceDropdownOpen] = useState(false);
-  const inferenceRef = useRef<HTMLDivElement>(null);
   const [sourceModalOpen, setSourceModalOpen] = useState(false);
-  const [infraModalOpen, setInfraModalOpen] = useState(false);
   const [activeTriggers, setActiveTriggers] = useState<string[]>([]);
   const [builtinToolsRefreshKey, setBuiltinToolsRefreshKey] = useState(0);
+  // Top-level toolbox filter — owned here so both BuiltinToolsSection and
+  // ExternalSourceSettings read the same query/scope. Rail rows for
+  // Built-in / External force this scope; the inner ToolsTabFilter Select
+  // remains the source of truth and stays in sync.
+  const [toolsFilterQuery, setToolsFilterQuery] = useState("");
+  const [toolsFilterScope, setToolsFilterScope] = useState<ToolsFilterScope>("all");
 
   // ── Config Profiles (Phase 4) ──────────────────────────────
   const [profilesModalOpened, setProfilesModalOpened] = useState(false);
@@ -248,44 +300,47 @@ export function SettingsDrawer() {
     await handleLoadProfile(name);
   }, [handleSaveProfile, loadProfiles, handleLoadProfile]);
 
-  const isInferenceTab = activeTab === "local" || activeTab === "remote";
-  const activeInferenceTab = INFERENCE_TABS.find((t) => t.id === activeTab) ?? INFERENCE_TABS[0];
+  // ── Rail click handler ───────────────────────────────────
+  // Rail rows are tab+scope composites. Built-in/External force the
+  // toolbox scope; everything else clears it implicitly (the scope only
+  // matters while activeTab === "toolbox").
+  const handleRailSelect = useCallback((tab: SettingsTab, scope?: ToolsFilterScope) => {
+    selectTab(tab);
+    if (tab === "toolbox" && scope !== undefined) {
+      setToolsFilterScope(scope);
+    }
+  }, [selectTab]);
 
-  // Toggle scrollbar gutter only when content actually overflows. Without this,
-  // `scrollbar-gutter: stable` reserves an 8px strip on every tab even when
-  // there's nothing to scroll, which reads as dead space.
-  const contentRef = useRef<HTMLDivElement | null>(null);
-  const [contentOverflowing, setContentOverflowing] = useState(false);
-  useEffect(() => {
-    const el = contentRef.current;
-    if (!el) return;
-    const update = () => setContentOverflowing(el.scrollHeight > el.clientHeight + 1);
-    update();
-    const ro = new ResizeObserver(update);
-    ro.observe(el);
-    const mo = new MutationObserver(update);
-    mo.observe(el, { childList: true, subtree: true, characterData: true });
-    return () => {
-      ro.disconnect();
-      mo.disconnect();
-    };
+  // ── Active row derivation ────────────────────────────────
+  // For toolbox children: active only when the inner scope matches.
+  // When scope is "all", neither child highlights — only the parent does.
+  const isRailItemActive = useCallback((item: RailItem): boolean => {
+    if (item.tab !== activeTab) return false;
+    if (activeTab === "toolbox") return item.scope === toolsFilterScope;
+    return true;
+  }, [activeTab, toolsFilterScope]);
+
+  const isRailGroupActive = useCallback((group: RailGroup): boolean => {
+    if (group.id === "providers") return activeTab === "local" || activeTab === "remote";
+    if (group.id === "toolbox") return activeTab === "toolbox";
+    return false;
   }, [activeTab]);
 
-  useEffect(() => {
-    if (!inferenceDropdownOpen) return;
-    const handler = (e: MouseEvent) => {
-      if (inferenceRef.current && !inferenceRef.current.contains(e.target as Node)) {
-        setInferenceDropdownOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [inferenceDropdownOpen]);
-
-  const handleInferenceSelect = useCallback((id: SettingsTab) => {
-    selectTab(id);
-    setInferenceDropdownOpen(false);
-  }, [selectTab]);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const isProvidersMode = activeTab === "local" || activeTab === "remote";
+  // Tabs with a card-grid surface where a card count is meaningful.
+  // Toolbox/General are heterogeneous (section blocks, form rows) — they
+  // hide the scrollbar too, but use `mode="indicator"` so the pill reads
+  // a plain "more ⌄" without a misleading count.
+  const hidesScrollbar =
+    isProvidersMode ||
+    activeTab === "toolbox" ||
+    activeTab === "network" ||
+    activeTab === "general" ||
+    activeTab === "diagnostics";
+  const affordanceMode: "count" | "indicator" = isProvidersMode
+    ? "count"
+    : "indicator";
 
   const handleTriggersLoaded = useCallback((triggers: string[]) => {
     setActiveTriggers(triggers);
@@ -298,11 +353,11 @@ export function SettingsDrawer() {
       onClose={toggleSettings}
       withCloseButton={false}
       position="right"
-      size={520}
+      size={620}
       lockScroll={false}
       styles={{
         header: { display: "none" },
-        overlay: modelDetailOpen
+        overlay: hideScrim
           ? { background: "transparent", pointerEvents: "none" }
           : undefined,
         body: {
@@ -313,133 +368,165 @@ export function SettingsDrawer() {
           minHeight: 0,
           padding: 0,
           position: "relative",
+          // One notch darker than `--bonobo-color-body` (the default
+          // drawer background) so the slideout reads as a slightly
+          // recessed surface against the main app. `.rail` mirrors this
+          // in SettingsDrawer.module.css so the rail + content stay
+          // visually unified.
+          background:
+            "light-dark(var(--bonobo-color-dark-0), var(--bonobo-color-dark-8))",
         },
       }}
     >
-      {/* ── Tab bar ──────────────────────────────────────── */}
-      <div className={classes.tabBar}>
-        <div className={classes.tabDropdownWrap} ref={inferenceRef}>
-          <button
-            type="button"
-            className={classes.tab}
-            data-active={isInferenceTab || undefined}
-            onClick={() => {
-              if (isInferenceTab) {
-                setInferenceDropdownOpen((o) => !o);
-              } else {
-                selectTab(activeInferenceTab.id);
-              }
-            }}
-          >
-            <span className={classes.tabIcon}>{activeInferenceTab.icon}</span>
-            Providers
-            <IconChevronDown size={10} className={classes.tabChevron} data-open={inferenceDropdownOpen || undefined} />
-          </button>
-          {inferenceDropdownOpen && (
-            <div className={classes.tabDropdown}>
-              {INFERENCE_TABS.map((t) => (
+      <div className={classes.shell}>
+        {/* ── Vertical rail ──────────────────────────────── */}
+        <nav className={classes.rail} aria-label="Settings sections">
+          {RAIL.map((entry) => {
+            if (entry.kind === "item") {
+              return (
                 <button
-                  key={t.id}
+                  key={entry.id}
                   type="button"
-                  className={classes.tabDropdownItem}
-                  data-active={activeTab === t.id || undefined}
-                  onClick={() => handleInferenceSelect(t.id)}
+                  className={classes.railItem}
+                  data-active={isRailItemActive(entry) || undefined}
+                  onClick={() => handleRailSelect(entry.tab, entry.scope)}
                 >
-                  <span className={classes.tabIcon}>{t.icon}</span>
-                  {t.label}
+                  {entry.icon && <span className={classes.railIcon}>{entry.icon}</span>}
+                  {entry.label}
                 </button>
-              ))}
-            </div>
+              );
+            }
+            const groupActive = isRailGroupActive(entry);
+            const lastIdx = entry.children.length - 1;
+            return (
+              <div key={entry.id} className={classes.railGroup}>
+                <button
+                  type="button"
+                  className={classes.railParent}
+                  data-active={groupActive || undefined}
+                  onClick={() => handleRailSelect(entry.tab, entry.scope)}
+                >
+                  <span className={classes.railIcon}>{entry.icon}</span>
+                  {entry.label}
+                </button>
+                {entry.children.map((child, idx) => (
+                  <button
+                    key={child.id}
+                    type="button"
+                    className={classes.railItem}
+                    data-active={isRailItemActive(child) || undefined}
+                    data-indent
+                    data-last={idx === lastIdx || undefined}
+                    onClick={() => handleRailSelect(child.tab, child.scope)}
+                  >
+                    {child.icon && <span className={classes.railIcon}>{child.icon}</span>}
+                    {child.label}
+                  </button>
+                ))}
+              </div>
+            );
+          })}
+        </nav>
+
+        {/* ── Tab content ──────────────────────────────────── */}
+        <div
+          ref={contentRef}
+          className={
+            hidesScrollbar
+              ? classes.content
+              : `${classes.content} bonobo-scrollbar-thin`
+          }
+          style={{ position: "relative" }}
+        >
+          {activeTab === "local" && <ModelPanel mode="local" />}
+          {activeTab === "remote" && <ModelPanel mode="remote" />}
+
+          {activeTab === "toolbox" && (
+            <>
+              {profileError && (
+                <div className={classes.tabHeaderStack}>
+                  <Alert color="red" variant="light" withCloseButton onClose={() => setProfileError(null)}>
+                    {profileError}
+                  </Alert>
+                </div>
+              )}
+
+              <ToolsTabFilter
+                query={toolsFilterQuery}
+                scope={toolsFilterScope}
+                onQueryChange={setToolsFilterQuery}
+                onScopeChange={setToolsFilterScope}
+              />
+
+              {/* Sections render based on the filter scope. A section is
+                   rendered `tight` when something else is visible directly
+                   above it so adjacent sections stack flush. */}
+              {(() => {
+                const showBuiltin = toolsFilterScope !== "external";
+                const showExternal = toolsFilterScope !== "builtin";
+                return (
+                  <>
+                    <BuiltinToolsSection
+                      activeTriggers={activeTriggers}
+                      refreshKey={builtinToolsRefreshKey}
+                      onTriggersLoaded={handleTriggersLoaded}
+                      filterQuery={toolsFilterQuery}
+                      hidden={!showBuiltin}
+                      tight
+                    />
+
+                    {showExternal && (
+                      <SettingSection
+                        icon={<IconCloud size={12} />}
+                        title="External Sources"
+                        tight
+                        action={
+                          <SettingSectionAddBtn onClick={() => setSourceModalOpen(true)} title="Add tool source">
+                            <IconPlus size={12} />
+                          </SettingSectionAddBtn>
+                        }
+                      >
+                        <ExternalSourceSettings
+                          addModalOpen={sourceModalOpen}
+                          onCloseAddModal={() => setSourceModalOpen(false)}
+                          filterQuery={toolsFilterQuery}
+                        />
+                      </SettingSection>
+                    )}
+                  </>
+                );
+              })()}
+            </>
+          )}
+
+          {activeTab === "network" && <InfrastructureSettings />}
+
+          {activeTab === "agents" && <AgentsPanel />}
+
+          {activeTab === "kb" && <KbPanel />}
+
+          {activeTab === "diagnostics" && (
+            <DiagnosticsShell>
+              <LogViewer />
+            </DiagnosticsShell>
+          )}
+
+          {activeTab === "general" && <GeneralSettingsTab />}
+
+          {/* Bottom-of-list affordance — hides the native scrollbar, fades
+              the bottom edge, and shows a sticky pill when content sits below
+              the fold. Local/Remote use `mode="count"` to display "{N} more"
+              (cards are uniformly sized DraggableCardRows with `data-card-id`).
+              Toolbox/General use `mode="indicator"` for a plain "more ⌄" since
+              their content is heterogeneous. Must be the LAST child of
+              `.content` so the pill's `position: sticky` anchor is correct. */}
+          {hidesScrollbar && (
+            <OverflowPillAffordance
+              containerRef={contentRef}
+              mode={affordanceMode}
+            />
           )}
         </div>
-
-        {OTHER_TABS.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            className={classes.tab}
-            data-active={activeTab === tab.id || undefined}
-            onClick={() => {
-              selectTab(tab.id);
-              setInferenceDropdownOpen(false);
-            }}
-          >
-            <span className={classes.tabIcon}>{tab.icon}</span>
-            {tab.label}
-          </button>
-        ))}
-      </div>
-
-      {/* ── Tab content ──────────────────────────────────── */}
-      <div
-        className={`${classes.content} bonobo-scrollbar-thin`}
-        ref={contentRef}
-        style={{ position: "relative" }}
-        data-overflowing={contentOverflowing || undefined}
-      >
-        {activeTab === "local" && <ModelPanel mode="local" />}
-        {activeTab === "remote" && <ModelPanel mode="remote" />}
-
-        {activeTab === "toolbox" && (
-          <>
-            {profileError && (
-              <div className={classes.tabHeaderStack}>
-                <Alert color="red" variant="light" withCloseButton onClose={() => setProfileError(null)}>
-                  {profileError}
-                </Alert>
-              </div>
-            )}
-
-            <SettingSection icon={<IconVideo size={12} />} title="Video Model">
-              <VideoModelSelector />
-            </SettingSection>
-
-            <BuiltinToolsSection
-              activeTriggers={activeTriggers}
-              refreshKey={builtinToolsRefreshKey}
-              onTriggersLoaded={handleTriggersLoaded}
-            />
-
-
-            <SettingSection
-              icon={<IconCloud size={12} />}
-              title="External Sources"
-              action={
-                <SettingSectionAddBtn onClick={() => setSourceModalOpen(true)} title="Add tool source">
-                  <IconPlus size={12} />
-                </SettingSectionAddBtn>
-              }
-            >
-              <ExternalSourceSettings
-                addModalOpen={sourceModalOpen}
-                onCloseAddModal={() => setSourceModalOpen(false)}
-              />
-            </SettingSection>
-
-            <SettingSection
-              icon={<IconServer size={12} />}
-              title="Infrastructure"
-              collapsible
-              defaultOpen={false}
-              action={
-                <SettingSectionAddBtn onClick={() => setInfraModalOpen(true)} title="Add server">
-                  <IconPlus size={12} />
-                </SettingSectionAddBtn>
-              }
-            >
-              <InfrastructureSettings
-                addModalOpen={infraModalOpen}
-                onCloseAddModal={() => setInfraModalOpen(false)}
-              />
-            </SettingSection>
-          </>
-        )}
-
-        {activeTab === "agents" && <AgentsPanel />}
-
-        {activeTab === "kb" && <KbPanel />}
-
-        {activeTab === "general" && <GeneralSettingsTab />}
       </div>
 
       {/* ── Profiles footer (always visible) ──────────────── */}

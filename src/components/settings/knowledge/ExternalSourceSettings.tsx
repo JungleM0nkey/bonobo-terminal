@@ -23,11 +23,14 @@ type SourceItem =
 interface ExternalSourceSettingsProps {
   addModalOpen: boolean;
   onCloseAddModal: () => void;
+  /** Search string from the toolbox-tab top-level filter. When non-empty,
+   *  the list filters by source name OR (for MCP) by tool name/description. */
+  filterQuery?: string;
 }
 
 /* ── Component ────────────────────────────────────────────────── */
 
-export function ExternalSourceSettings({ addModalOpen, onCloseAddModal }: ExternalSourceSettingsProps) {
+export function ExternalSourceSettings({ addModalOpen, onCloseAddModal, filterQuery = "" }: ExternalSourceSettingsProps) {
   const [mcpServers, setMcpServers] = useState<McpServerInfo[]>([]);
   const [cliStatus, setCliStatus] = useState<CliToolLayerStatus | null>(null);
   const [accessLevels, setAccessLevels] = useState<AccessLevels>({});
@@ -116,7 +119,7 @@ export function ExternalSourceSettings({ addModalOpen, onCloseAddModal }: Extern
 
   /* ── Build flat source list ──────────────────────────────── */
 
-  const items: SourceItem[] = [
+  const allItems: SourceItem[] = [
     ...mcpServers.map((s): SourceItem => ({
       kind: "mcp",
       name: s.name,
@@ -134,6 +137,24 @@ export function ExternalSourceSettings({ addModalOpen, onCloseAddModal }: Extern
       source: s,
     })),
   ];
+
+  // Apply the toolbox-tab filter. An MCP source matches if either its name
+  // or any of its discovered tools matches; CLI sources match only by name
+  // (we don't surface their tool list in the row's collapsed state).
+  const q = filterQuery.trim().toLowerCase();
+  const items: SourceItem[] = q
+    ? allItems.filter((it) => {
+        if (it.name.toLowerCase().includes(q)) return true;
+        if (it.kind === "mcp") {
+          return it.tools.some(
+            (t) =>
+              t.name.toLowerCase().includes(q) ||
+              (t.description?.toLowerCase().includes(q) ?? false)
+          );
+        }
+        return false;
+      })
+    : allItems;
 
   /* ── Render ──────────────────────────────────────────────── */
 

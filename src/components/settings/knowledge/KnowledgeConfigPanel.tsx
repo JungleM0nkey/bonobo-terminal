@@ -1,151 +1,232 @@
-import { useEffect, useState } from "react";
-import { Button, TextInput, Select, Alert } from "@bonobo/ui";
-import { IconDatabase, IconSparkles } from "@tabler/icons-react";
-import { apiFetch } from "../../../services/api";
-import { SettingSection, SettingBlock } from "../SettingSection";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Button } from "@bonobo/ui";
+import {
+  IconCheck,
+  IconLoader2,
+  IconRefresh,
+  IconTestPipe,
+  IconX,
+} from "@tabler/icons-react";
+import { useKnowledgeConfig } from "../../../hooks/knowledge/useKnowledgeConfig.js";
+import { VectorStoreSection } from "./sections/VectorStoreSection.js";
+import { EmbeddingsSection } from "./sections/EmbeddingsSection.js";
+import type {
+  KnowledgeConfig,
+  KnowledgeProbeResult,
+} from "../../../types/knowledge.js";
 import classes from "./KbPanel.module.css";
 
-// Suggested hosts (from network-hosts.json, hardcoded for now)
-const QDRANT_HOSTS = [
-  { label: "Melmbox Qdrant", value: "http://192.168.30.50:6333" },
-  { label: "Local Qdrant", value: "http://localhost:6333" },
-];
-const OLLAMA_HOSTS = [
-  { label: "Melmbox Ollama", value: "http://192.168.30.50:11434" },
-  { label: "Local Ollama", value: "http://localhost:11434" },
-];
+type ProbeSection = "vectorStore" | "embeddings";
+type ProbeOutcome = "ok" | "fail" | null;
 
-export function KnowledgeConfigPanel() {
-  const [, setConfig] = useState<any>(null);
-  const [form, setForm] = useState<any>(null);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [probe, setProbe] = useState<any>(null);
-  const [banner, setBanner] = useState<string | null>(null);
+/**
+ * Per-section transient test state. Click the section's header test button →
+ * runs the same `POST /api/knowledge/config/test` probe used for save-on-blur
+ * validation, but the inline result reflects ONLY this section's slot. The
+ * other section's status pulse is still kept in sync via the hook's shared
+ * `lastProbe` cache, but the transient ✓/✗ glyph is per-section so the user
+ * sees "I just tested THIS service".
+ *
+ * Result auto-clears after 3s so the test button reverts to its idle glyph.
+ */
+function useSectionProbe(
+  form: KnowledgeConfig | null,
+  runProbe: (snapshot: KnowledgeConfig) => Promise<KnowledgeProbeResult>,
+  section: ProbeSection,
+) {
+  const [running, setRunning] = useState(false);
+  const [result, setResult] = useState<ProbeOutcome>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    apiFetch("/api/knowledge/config").then(async (res) => {
-      const data = await res.json();
-      setConfig(data);
-      setForm({
-        vectorStore: { ...data.vectorStore },
-        embeddings: { ...data.embeddings },
-      });
-    });
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
   }, []);
 
-  const handleChange = (section: string, key: string, value: any) => {
-    setForm((prev: any) => ({
-      ...prev,
-      [section]: { ...prev[section], [key]: value },
-    }));
-  };
-
-  const handleTest = async () => {
-    setSaving(true);
-    setError(null);
-    setBanner(null);
+  const run = useCallback(async () => {
+    if (!form || running) return;
+    if (timerRef.current) clearTimeout(timerRef.current);
+    setRunning(true);
+    setResult(null);
     try {
-      const res = await apiFetch("/api/knowledge/config/test", {
-        method: "POST",
-        body: JSON.stringify(form),
-      });
-      const data = await res.json();
-      setProbe(data);
-      if (data.vectorStore?.ok && data.embeddings?.ok) {
-        setBanner("Test succeeded. Ready to save.");
-      } else {
-        setBanner("Test failed. Check config and try again.");
-      }
-    } catch (e: any) {
-      setError(e.message);
+      const probe = await runProbe(form);
+      const ok =
+        section === "vectorStore" ? probe.vectorStore.ok : probe.embeddings.ok;
+      setResult(ok ? "ok" : "fail");
+    } catch {
+      setResult("fail");
     } finally {
-      setSaving(false);
+      setRunning(false);
+      timerRef.current = setTimeout(() => setResult(null), 3000);
     }
-  };
+  }, [form, runProbe, section, running]);
 
-  const handleSave = async () => {
-    setSaving(true);
-    setError(null);
-    setBanner(null);
-    try {
-      const res = await apiFetch("/api/knowledge/config", {
-        method: "PUT",
-        body: JSON.stringify(form),
-      });
-      if (res.status === 409) {
-        const data = await res.json();
-        setBanner(
-          `Re-embed required: Existing collection has ${data.existingVectorSize} dims, but model produces ${data.expectedVectorSize}. Points: ${data.pointCount}`
-        );
-        setError("VECTOR_DIM_MISMATCH");
-      } else if (!res.ok) {
-        const data = await res.json();
-        setError(data.error || "Unknown error");
-      } else {
-        setBanner("Saved and applied.");
-        setError(null);
-      }
-    } catch (e: any) {
-      setError(e.message);
-    } finally {
-      setSaving(false);
-    }
-  };
+  return { running, result, run };
+}
 
-  if (!form) return <div>Loading...</div>;
+interface SectionTestButtonProps {
+  running: boolean;
+  result: ProbeOutcome;
+  onClick: () => void;
+  label: string;
+}
+
+function SectionTestButton({ running, result, onClick, label }: SectionTestButtonProps) {
+  const ariaLabel = running
+    ? `Testing ${label}…`
+    : result === "ok"
+      ? `${label} reachable`
+      : result === "fail"
+        ? `${label} unreachable`
+        : `Test ${label}`;
+
+  const icon = running
+    ? <IconLoader2 size={11} className={classes.testSpin} />
+    : result === "ok"
+      ? <IconCheck size={11} />
+      : result === "fail"
+        ? <IconX size={11} />
+        : <IconTestPipe size={11} />;
 
   return (
-    <div>
-      {banner && <Alert color={error ? "red" : "green"}>{banner}</Alert>}
-      <SettingSection icon={<IconDatabase size={12} />} title="Vector Store">
-        <SettingBlock>
-          <Select
-            label="Qdrant Host"
-            value={form.vectorStore.url}
-            onChange={(v) => handleChange("vectorStore", "url", v)}
-            data={QDRANT_HOSTS}
-          />
-          <TextInput
-            label="Collection"
-            value={form.vectorStore.collection}
-            onChange={(e) => handleChange("vectorStore", "collection", e.target.value)}
-          />
-        </SettingBlock>
-      </SettingSection>
-      <SettingSection icon={<IconSparkles size={12} />} title="Embeddings">
-        <SettingBlock>
-          <Select
-            label="Ollama Host"
-            value={form.embeddings.baseUrl}
-            onChange={(v) => handleChange("embeddings", "baseUrl", v)}
-            data={OLLAMA_HOSTS}
-          />
-          <TextInput
-            label="Model"
-            value={form.embeddings.model}
-            onChange={(e) => handleChange("embeddings", "model", e.target.value)}
-          />
-          <TextInput
-            label="Dimensions (null = auto)"
-            value={form.embeddings.dimensions ?? ""}
-            onChange={(e) => handleChange("embeddings", "dimensions", e.target.value === "" ? null : Number(e.target.value))}
-          />
-        </SettingBlock>
-      </SettingSection>
-      <div className={classes.knowledgeConfigActions}>
-        <Button onClick={handleTest} loading={saving} variant="default">Test</Button>
-        <Button onClick={handleSave} loading={saving} color="green">Save</Button>
+    <button
+      type="button"
+      className={classes.testButton}
+      onClick={onClick}
+      disabled={running}
+      data-result={result ?? undefined}
+      title={ariaLabel}
+      aria-label={ariaLabel}
+    >
+      {icon}
+    </button>
+  );
+}
+
+/**
+ * KB config panel — Settings drawer → KB rail tab. Two collapsible sections
+ * (Vector Store, Embeddings) styled as a tree with elevated headers and a
+ * status pulse per service.
+ *
+ * Persistence is automatic: edits commit to PUT /api/knowledge/config on
+ * field blur. Each section header carries an inline test button that re-runs
+ * `POST /api/knowledge/config/test` and reflects its service's reachability
+ * with a transient ✓/✗ glyph (auto-clears after 3s).
+ */
+export function KnowledgeConfigPanel() {
+  const kb = useKnowledgeConfig();
+  const [vsCollapsed, setVsCollapsed] = useState(false);
+  const [emCollapsed, setEmCollapsed] = useState(false);
+
+  const vsProbe = useSectionProbe(kb.form, kb.runProbe, "vectorStore");
+  const emProbe = useSectionProbe(kb.form, kb.runProbe, "embeddings");
+
+  if (kb.loading) {
+    return <div className={classes.loading}>Loading…</div>;
+  }
+
+  if (kb.loadError || !kb.form) {
+    return (
+      <div className={classes.errorBanner} role="alert">
+        Failed to load KB config: {kb.loadError ?? "no data returned"}
       </div>
-      {error && <Alert color="red" className={classes.knowledgeConfigAlert}>{error}</Alert>}
-      {probe && (
-        <Alert
-          color={probe.vectorStore?.ok && probe.embeddings?.ok ? "green" : "red"}
-          className={classes.knowledgeConfigAlert}
-        >
-          <div>Probe result:</div>
-          <pre className={classes.probeResult}>{JSON.stringify(probe, null, 2)}</pre>
-        </Alert>
+    );
+  }
+
+  const dimMismatch = kb.saveError?.kind === "dim_mismatch" ? kb.saveError.detail : null;
+
+  return (
+    <div className={classes.root}>
+      {/* Save-state chip — anchored top-right so persistence is always
+          visible without crowding the section headers. */}
+      <div className={classes.topActions}>
+        {kb.saveState === "saving" && (
+          <span className={classes.saveChip} data-state="saving">
+            saving…
+          </span>
+        )}
+        {kb.saveState === "saved" && (
+          <span className={classes.saveChip} data-state="saved">
+            saved
+          </span>
+        )}
+      </div>
+
+      <VectorStoreSection
+        form={kb.form}
+        status={kb.vectorStoreStatus}
+        collapsed={vsCollapsed}
+        onToggleCollapse={() => setVsCollapsed((v) => !v)}
+        onFieldChange={(key, value) => kb.setField("vectorStore", key, value)}
+        onFlush={() => { void kb.flushSave(); }}
+        dimMismatchActive={dimMismatch !== null}
+        headerActions={
+          <SectionTestButton
+            running={vsProbe.running}
+            result={vsProbe.result}
+            onClick={() => { void vsProbe.run(); }}
+            label="Vector Store"
+          />
+        }
+      />
+
+      <EmbeddingsSection
+        form={kb.form}
+        status={kb.embeddingsStatus}
+        collapsed={emCollapsed}
+        onToggleCollapse={() => setEmCollapsed((v) => !v)}
+        onFieldChange={(key, value) => kb.setField("embeddings", key, value)}
+        onFlush={() => { void kb.flushSave(); }}
+        dimMismatchActive={dimMismatch !== null}
+        headerActions={
+          <SectionTestButton
+            running={emProbe.running}
+            result={emProbe.result}
+            onClick={() => { void emProbe.run(); }}
+            label="Embeddings"
+          />
+        }
+      />
+
+      {dimMismatch && (
+        <div className={classes.dimMismatchBanner}>
+          <div className={classes.dimMismatchTitle}>Re-embed required</div>
+          <div className={classes.dimMismatchBody}>
+            Collection <code>{dimMismatch.collection}</code> has{" "}
+            <strong>{dimMismatch.existingVectorSize}d</strong> vectors but the
+            selected embedding model produces{" "}
+            <strong>{dimMismatch.expectedVectorSize}d</strong>.{" "}
+            {dimMismatch.pointCount.toLocaleString()} points stored. Change
+            the model to match, or recreate the collection.
+          </div>
+          <div className={classes.dimMismatchActions}>
+            <Button
+              variant="subtle"
+              size="xs"
+              leftSection={<IconRefresh size={11} />}
+              onClick={kb.rollback}
+            >
+              Rollback
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {kb.saveError?.kind === "network" && (
+        <div className={classes.errorBanner}>{kb.saveError.message}</div>
+      )}
+      {kb.saveError?.kind === "probe_failed" && (
+        <div className={classes.errorBanner}>
+          Probe failed —{" "}
+          {[
+            kb.saveError.probe.vectorStore.error,
+            kb.saveError.probe.embeddings.error,
+          ]
+            .filter(Boolean)
+            .join(" · ") || "service unreachable"}
+          . Fix the endpoint and re-blur to retry.
+        </div>
       )}
     </div>
   );

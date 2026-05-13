@@ -1,0 +1,90 @@
+/* ActivationConfirm — absolute overlay that paints over a model card's
+   .wrapper. Parent must carry `position: relative` (both LocalModelCard
+   and RemoteCatalogRow already do).
+
+   The overlay blurs the card content behind it (rather than darkening
+   with a tinted scrim), so the row's identity stays partly visible while
+   the prompt floats clearly on top. Layout is a single row: prompt text
+   followed by the colored Start / Cancel icons. */
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* Subtle frost so the blur registers even on light surfaces. */
+  background: color-mix(
+    in srgb,
+    var(--bonobo-surface-elevated) 35%,
+    transparent
+  );
+  backdrop-filter: blur(6px) saturate(120%);
+  -webkit-backdrop-filter: blur(6px) saturate(120%);
+  /* Above the leading-edge stripe (z-index: 1) and the loading bar, below
+     portal-rendered tooltips. */
+  z-index: 4;
+  cursor: pointer;
+  animation: overlay-in var(--duration-slow, 120ms) var(--ease-out, ease-out) both;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border: 1px solid var(--bonobo-color-border);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--bonobo-surface-elevated) 88%, transparent);
+  cursor: default;
+  animation: row-in var(--duration-slow, 120ms) var(--ease-out, ease-out) both;
+}
+
+/* Icon-button hover — a soft same-hue glow blooms behind the glyph
+   itself, traced via `drop-shadow` on the SVG so it follows the icon
+   silhouette (play triangle, X) rather than the button's rounded rect.
+   Mantine's `variant="subtle"` adds a hover background tint by default;
+   we neutralise it here so only the icon glows. */
+.iconBtn {
+  --ai-hover: transparent;
+  --ai-hover-color: currentColor;
+}
+
+.iconBtn:hover {
+  background: transparent;
+}
+
+.iconBtn svg {
+  transition: filter var(--duration-base, 80ms) var(--ease-out, ease-out);
+}
+
+.startBtn:hover svg {
+  filter: drop-shadow(0 0 4px var(--bonobo-color-teal-6));
+}
+
+.cancelBtn:hover svg {
+  filter: drop-shadow(0 0 4px var(--bonobo-color-red-6));
+}
+
+@keyframes overlay-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@keyframes row-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay,
+  .row {
+    animation: none;
+  }
+}

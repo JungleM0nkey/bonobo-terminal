@@ -1,0 +1,106 @@
+/* Compact two-line picker designed to live as an indented sub-row beneath
+   the "Generate Video" tool row. Matches the 9px mono / dimmed palette
+   used elsewhere in BuiltinToolsSection so the picker reads as part of
+   the tool entry, not a separate panel. */
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border: none;
+  border-radius: 2px;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  font-family: var(--font-mono);
+  color: var(--bonobo-color-text);
+  transition: background 60ms ease, color 60ms ease;
+}
+
+.row:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--bonobo-color-dimmed) 12%, transparent);
+}
+
+.row:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.row[data-active] {
+  background: color-mix(in srgb, var(--bonobo-color-blue-9) 16%, transparent);
+}
+
+.radio {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--bonobo-color-dimmed) 70%, transparent);
+  flex-shrink: 0;
+  background: transparent;
+  transition: border-color 60ms ease;
+}
+
+.row[data-active] .radio {
+  border-color: var(--bonobo-color-blue-5);
+}
+
+.radioDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: transparent;
+  transition: background 60ms ease;
+}
+
+.radioDot[data-active] {
+  background: var(--bonobo-color-blue-5);
+}
+
+.labelCol {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.label {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--bonobo-color-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.description {
+  font-size: 9px;
+  color: var(--bonobo-color-dimmed);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 9px;
+  color: var(--bonobo-color-dimmed);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.metaSep {
+  opacity: 0.5;
+}

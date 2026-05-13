@@ -1,56 +1,171 @@
-.knowledgeConfigActions {
+/*
+ * KB config panel layout. The tree-section visuals come from
+ * `<ConfigSection>` (shared with future settings panels); this stylesheet
+ * owns only the panel-level chrome: top action bar, save chip, and the
+ * dim-mismatch + error banners that sit below the sections.
+ */
+
+.root {
   display: flex;
-  gap: 8px;
-  margin-top: 16px;
+  flex-direction: column;
+  gap: 0;
 }
 
-.probeResult {
-  white-space: pre-wrap;
-  font-size: 13px;
-}
-
-.knowledgeConfigAlert {
-  margin-top: 12px;
-}
-.statusDot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  background: var(--bonobo-color-dark-6);
-}
-
-.statusDot[data-online] {
-  background: var(--bonobo-color-green-6);
-  box-shadow: 0 0 4px var(--bonobo-color-green-6);
-}
-
-.row {
-  display: flex;
-  gap: 8px;
-  align-items: baseline;
-  padding: 2px 0;
-  /* Ensure long hostnames / collection IDs in `.val` break inside the row
-     instead of pushing the parent SettingBlock wider than its section. */
-  min-width: 0;
-  max-width: 100%;
-}
-
-.key {
+.loading {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11px;
   color: var(--bonobo-color-dimmed);
-  flex-shrink: 0;
-  min-width: 86px;
+  padding: 12px 10px;
 }
 
-.val {
+/* ── Top action bar ───────────────────────────────────── */
+
+.topActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 4px 10px 6px;
+}
+
+.saveChip {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 2px 8px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--bonobo-color-text) 15%, transparent);
+  color: var(--bonobo-color-dimmed);
+  transition:
+    color var(--duration-base, 80ms) var(--ease-default, ease),
+    background var(--duration-base, 80ms) var(--ease-default, ease),
+    border-color var(--duration-base, 80ms) var(--ease-default, ease);
+}
+
+.saveChip[data-state="saving"] {
+  color: var(--bonobo-color-yellow-7);
+  border-color: color-mix(in srgb, var(--bonobo-color-yellow-6) 50%, transparent);
+}
+
+.saveChip[data-state="saved"] {
+  color: var(--bonobo-color-green-6);
+  border-color: color-mix(in srgb, var(--bonobo-color-green-6) 50%, transparent);
+  background: color-mix(in srgb, var(--bonobo-color-green-6) 8%, transparent);
+}
+
+/* ── Per-section test button ──────────────────────────────
+   Lives inside a `<ConfigSection>` header's `headerActions` slot, so
+   sizing tracks the adjacent chevron button (14px box, 11px glyph). The
+   subtle teal hover-glow mirrors `ActivationConfirm`'s drop-shadow-on-svg
+   pattern so the indicator reads as "primary affordance" without lifting
+   the underlying button surface. */
+.testButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 2px;
+  color: var(--bonobo-color-dimmed);
+  cursor: pointer;
+  transition:
+    color var(--duration-base, 80ms) var(--ease-default, ease),
+    background var(--duration-base, 80ms) var(--ease-default, ease);
+}
+
+.testButton:hover:not(:disabled) {
+  color: var(--bonobo-color-text);
+  background: color-mix(in srgb, var(--bonobo-color-text) 10%, transparent);
+}
+
+.testButton:disabled {
+  cursor: progress;
+  opacity: 0.85;
+}
+
+.testButton svg {
+  transition: filter var(--duration-base, 80ms) var(--ease-out, ease-out);
+}
+
+.testButton:hover:not(:disabled) svg {
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--bonobo-color-teal-6) 70%, transparent));
+}
+
+.testButton[data-result="ok"] {
+  color: var(--bonobo-color-green-6);
+}
+
+.testButton[data-result="fail"] {
+  color: var(--bonobo-color-red-6);
+}
+
+.testSpin {
+  animation: testSpin 0.9s linear infinite;
+}
+
+@keyframes testSpin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .testSpin { animation: none; }
+}
+
+/* ── Dim-mismatch banner ──────────────────────────────── */
+
+.dimMismatchBanner {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 12px 10px 0;
+  padding: 8px 10px;
+  background: color-mix(in srgb, var(--bonobo-color-red-6) 8%, transparent);
+  border-left: 2px solid var(--bonobo-color-red-6);
+  border-radius: 0 4px 4px 0;
+}
+
+.dimMismatchTitle {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--bonobo-color-red-7);
+  letter-spacing: 0.02em;
+}
+
+.dimMismatchBody {
   font-family: var(--font-mono);
   font-size: 10px;
   color: var(--bonobo-color-text);
-  word-break: break-all;
-  overflow-wrap: anywhere;
-  /* Flex item must allow shrink-to-zero for word-break to actually wrap. */
-  flex: 1 1 0;
-  min-width: 0;
+  line-height: 1.5;
+}
+
+.dimMismatchBody code {
+  font-family: inherit;
+  background: color-mix(in srgb, var(--bonobo-color-text) 8%, transparent);
+  padding: 0 4px;
+  border-radius: 2px;
+}
+
+.dimMismatchActions {
+  display: flex;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+/* ── Generic error banner ─────────────────────────────── */
+
+.errorBanner {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--bonobo-color-red-6);
+  margin: 12px 10px 0;
+  padding: 6px 10px;
+  background: color-mix(in srgb, var(--bonobo-color-red-6) 8%, transparent);
+  border-left: 2px solid var(--bonobo-color-red-6);
+  line-height: 1.4;
 }

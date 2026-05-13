@@ -1,152 +1,131 @@
-import { useState, useEffect, useCallback } from "react";
-import { Button, Modal, TextInput } from "@bonobo/ui";
-import { IconPlugOff } from "@tabler/icons-react";
-import { apiFetch } from "../../../services/api";
+import { useState } from "react";
+import { Button, Modal, Tabs, TextInput } from "@bonobo/ui";
+import { IconNetwork, IconTerminal2 } from "@tabler/icons-react";
+import { apiFetch } from "../../../services/api.js";
+import {
+  useSshEnvironment,
+  type EnvironmentHost,
+  type HostOs,
+} from "../../../hooks/infrastructure/useSshEnvironment.js";
+import { useHostNetwork } from "../../../hooks/infrastructure/useHostNetwork.js";
+import { useTlsStatus } from "../../../hooks/infrastructure/useTlsStatus.js";
+import { HostNetworkSection } from "./sections/HostNetworkSection.js";
+import { TlsCertSection } from "./sections/TlsCertSection.js";
+import { SshHostsSection } from "./sections/SshHostsSection.js";
+import { ActiveConnectionsSection } from "./sections/ActiveConnectionsSection.js";
+import { SshTunnelsSection } from "./sections/SshTunnelsSection.js";
 import classes from "./InfrastructureSettings.module.css";
 
-interface EnvironmentHost {
-  host: string;
-  hostname: string;
-  port: number;
-  user: string;
-  proxyJump: string | null;
-  reachable: boolean;
-  custom?: boolean;
+function tildeify(path: string): string {
+  // Frontend has no reliable `process.env.HOME`; do a best-effort match for
+  // a leading `/home/<name>/`, `/Users/<name>/`, or `/root/` segment so the
+  // path reads as `~/.ssh/config` rather than the absolute form.
+  return path
+    .replace(/^\/(home|Users)\/[^/]+\//, "~/")
+    .replace(/^\/root\//, "~/");
 }
 
-interface SshConnection {
-  id: string;
-  host: string;
-  hostname: string;
-  port: number;
-  username: string;
-  state: string;
-  connectedAt: string | null;
-  hasJumpHost?: boolean;
-}
+/**
+ * Network tab body. Composes three tree sections (SSH Hosts, Active
+ * Connections, SSH Tunnels) on top of the shared `<ConfigSection>` shell.
+ * State + side-effects live in `useSshEnvironment` so this component stays
+ * a pure layout orchestrator.
+ */
+type NetworkSubTab = "host" | "ssh";
 
-interface InfrastructureSettingsProps {
-  addModalOpen: boolean;
-  onCloseAddModal: () => void;
-}
+export function InfrastructureSettings() {
+  const ssh = useSshEnvironment();
+  const hostNet = useHostNetwork();
+  const tls = useTlsStatus();
+  const [subTab, setSubTab] = useState<NetworkSubTab>("host");
+  const [hostNetCollapsed, setHostNetCollapsed] = useState(false);
+  const [tlsCollapsed, setTlsCollapsed] = useState(false);
+  const [hostsCollapsed, setHostsCollapsed] = useState(false);
+  const [connsCollapsed, setConnsCollapsed] = useState(false);
+  const [tunnelsCollapsed, setTunnelsCollapsed] = useState(false);
+  const [addModalOpen, setAddModalOpen] = useState(false);
 
-export function InfrastructureSettings({ addModalOpen, onCloseAddModal }: InfrastructureSettingsProps) {
-  const [hosts, setHosts] = useState<EnvironmentHost[]>([]);
-  const [customHosts, setCustomHosts] = useState<EnvironmentHost[]>([]);
-  const [connections, setConnections] = useState<SshConnection[]>([]);
-  const [loading, setLoading] = useState(false);
-
-  const fetchData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [envRes, connRes] = await Promise.all([
-        apiFetch("/api/ssh/environment"),
-        apiFetch("/api/ssh/connections"),
-      ]);
-      if (envRes.ok) setHosts(await envRes.json());
-      if (connRes.ok) setConnections(await connRes.json());
-    } catch (e) {
-      console.debug("[InfrastructureSettings] failed to fetch:", e);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchData();
-  }, [fetchData]);
-
-  const disconnectSsh = (id: string) => {
-    apiFetch(`/api/ssh/connections/${encodeURIComponent(id)}`, {
-      method: "DELETE",
-    })
-      .then(() => fetchData())
-      .catch(() => {});
-  };
-
-  const handleAddHost = (host: EnvironmentHost) => {
-    setCustomHosts((prev) => [...prev, { ...host, custom: true }]);
-  };
-
-  const allHosts = [...hosts, ...customHosts];
+  const subheaderPath = ssh.configPath ? tildeify(ssh.configPath) : "~/.ssh/config";
 
   return (
-    <>
-      {/* Loading bar */}
-      {loading && (
-        <div className={classes.loadingBar}>
-          <div className={classes.loadingFill} />
-        </div>
-      )}
+    <div className={classes.root}>
+      <Tabs
+        value={subTab}
+        onChange={(v) => { if (v === "host" || v === "ssh") setSubTab(v); }}
+        variant="subtle"
+        className={classes.tabs}
+      >
+        <Tabs.List>
+          <Tabs.Tab value="host" leftSection={<IconNetwork size={12} />}>
+            Host
+          </Tabs.Tab>
+          <Tabs.Tab value="ssh" leftSection={<IconTerminal2 size={12} />}>
+            SSH
+          </Tabs.Tab>
+        </Tabs.List>
 
-      {/* Active connections */}
-      {connections.length > 0 && (
-        <div className={classes.hostList}>
-          {connections.map((conn) => (
-            <div key={conn.id} className={classes.connectionCard}>
-              <div className={classes.connectionInfo}>
-                <span className={classes.connectionName}>
-                  {conn.username}@{conn.host}
-                </span>
-                <span className={classes.connectionDetail}>
-                  {conn.hostname}:{conn.port} — {conn.state}
-                  {conn.hasJumpHost && " (via jump host)"}
-                </span>
-              </div>
-              <button
-                type="button"
-                className={classes.disconnectBtn}
-                onClick={() => disconnectSsh(conn.id)}
-                title="Disconnect"
-              >
-                <IconPlugOff size={13} />
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
+        <Tabs.Panel value="host" className={classes.tabPanel}>
+          <HostNetworkSection
+            data={hostNet.data}
+            loading={hostNet.loading}
+            error={hostNet.error}
+            refreshing={hostNet.refreshing}
+            collapsed={hostNetCollapsed}
+            onToggleCollapse={() => setHostNetCollapsed((v) => !v)}
+            onRefresh={() => { void hostNet.refresh(); }}
+          />
 
-      {/* All hosts (SSH config + custom) */}
-      {!loading && allHosts.length > 0 && (
-        <div className={classes.hostList}>
-          {allHosts.map((h) => (
-            <div key={`${h.host}-${h.hostname}`} className={classes.hostCard}>
-              <span
-                className={classes.statusDot}
-                data-reachable={String(h.reachable)}
-                title={h.reachable ? "Reachable" : "Unreachable"}
-              />
-              <span className={classes.hostInfo}>
-                <span className={classes.hostName}>{h.host}</span>
-                <span className={classes.hostMeta}>
-                  <span className={classes.hostDetail}>
-                    {h.user}@{h.hostname}
-                  </span>
-                  {h.proxyJump && (
-                    <span className={classes.hostJump}>via {h.proxyJump}</span>
-                  )}
-                </span>
-              </span>
-              <span className={classes.portBadge}>:{h.port}</span>
-            </div>
-          ))}
-        </div>
-      )}
+          <TlsCertSection
+            data={tls.data}
+            loading={tls.loading}
+            error={tls.error}
+            refreshing={tls.refreshing}
+            busy={tls.busy}
+            collapsed={tlsCollapsed}
+            onToggleCollapse={() => setTlsCollapsed((v) => !v)}
+            onRefresh={() => { void tls.refresh(); }}
+            onProvision={tls.provision}
+          />
+        </Tabs.Panel>
 
-      {!loading && allHosts.length === 0 && (
-        <div className={classes.empty}>No hosts in ~/.ssh/config</div>
-      )}
+        <Tabs.Panel value="ssh" className={classes.tabPanel}>
+          <SshHostsSection
+            hosts={ssh.hosts}
+            configPath={subheaderPath}
+            collapsed={hostsCollapsed}
+            onToggleCollapse={() => setHostsCollapsed((v) => !v)}
+            refreshing={ssh.refreshing}
+            onRefresh={() => { void ssh.refresh(); }}
+            onAdd={() => setAddModalOpen(true)}
+            onRemoveCustom={ssh.removeCustomHost}
+          />
+
+          <ActiveConnectionsSection
+            connections={ssh.connections}
+            collapsed={connsCollapsed}
+            onToggleCollapse={() => setConnsCollapsed((v) => !v)}
+            onDisconnect={(id) => { void ssh.disconnect(id); }}
+          />
+
+          <SshTunnelsSection
+            tunnels={ssh.tunnels}
+            collapsed={tunnelsCollapsed}
+            onToggleCollapse={() => setTunnelsCollapsed((v) => !v)}
+            onClose={(id) => { void ssh.closeTunnel(id); }}
+          />
+        </Tabs.Panel>
+      </Tabs>
 
       {addModalOpen && (
         <AddHostModal
-          onClose={onCloseAddModal}
+          onClose={() => setAddModalOpen(false)}
           onAdded={(host) => {
-            handleAddHost(host);
-            onCloseAddModal();
+            ssh.addCustomHost(host);
+            setAddModalOpen(false);
           }}
         />
       )}
-    </>
+    </div>
   );
 }
 
@@ -162,31 +141,43 @@ function AddHostModal({
   const [alias, setAlias] = useState("");
   const [hostname, setHostname] = useState("");
   const [port, setPort] = useState("22");
-  const [user, setUser] = useState(
-    typeof window !== "undefined" ? "root" : "root",
-  );
+  const [user, setUser] = useState("root");
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const canSubmit = alias && hostname;
+  const canSubmit = alias.trim().length > 0 && hostname.trim().length > 0;
 
   const handleSubmit = async () => {
     setChecking(true);
     setError(null);
     try {
-      const portNum = parseInt(port, 10) || 22;
+      const parsedPort = Number.parseInt(port, 10);
+      const portNum = Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : 22;
       const res = await apiFetch("/api/ssh/environment/probe", {
         method: "POST",
         body: JSON.stringify({ hostname, port: portNum }),
       });
-      const data = await res.json();
+      // apiFetch never throws on non-2xx — surface server errors explicitly
+      // so a 4xx/5xx doesn't fall through and add a bogus host.
+      if (!res.ok) {
+        const text = await res.text().catch(() => "");
+        throw new Error(text || `Probe failed (HTTP ${res.status})`);
+      }
+      const data = (await res.json()) as {
+        reachable: boolean;
+        os?: HostOs;
+        banner?: string | null;
+      };
       onAdded({
-        host: alias,
-        hostname,
+        host: alias.trim(),
+        hostname: hostname.trim(),
         port: portNum,
-        user,
+        user: user.trim() || "root",
         proxyJump: null,
         reachable: data.reachable ?? false,
+        os: data.os ?? "unknown",
+        banner: data.banner ?? null,
+        custom: true,
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Probe failed");

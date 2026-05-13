@@ -1,0 +1,124 @@
+/*
+ * Per-section chrome for the Agents tab — icon buttons in the header
+ * action slot, per-row reset action, and the click-to-expand body
+ * (description + model select + env-var hint).
+ *
+ * The shared `<ConfigSection>` + `<TreeServiceRow>` shells own the tree
+ * geometry, status pulse, and row chrome.
+ */
+
+.iconBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 2px;
+  color: var(--bonobo-color-dimmed);
+  cursor: pointer;
+  transition:
+    color var(--duration-base, 80ms) var(--ease-default, ease),
+    background var(--duration-base, 80ms) var(--ease-default, ease);
+}
+
+.iconBtn:hover {
+  color: var(--bonobo-color-text);
+  background: color-mix(in srgb, var(--bonobo-color-text) 10%, transparent);
+}
+
+/* Reuse the canonical spin animation. */
+.spin {
+  composes: spin from "../../../../styles/animations.module.css";
+  animation-duration: 0.9s;
+}
+
+/* Per-row inline action (reset to default). */
+.rowAction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 2px;
+  color: var(--bonobo-color-dimmed);
+  cursor: pointer;
+  transition:
+    color var(--duration-base, 80ms) var(--ease-default, ease),
+    background var(--duration-base, 80ms) var(--ease-default, ease);
+}
+
+.rowAction:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--bonobo-color-text) 8%, transparent);
+}
+
+.rowAction:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+/* Reset-to-default — non-destructive, so we use yellow (revert) rather than
+   the red "delete" tone that `sshSections.module.css .rowActionDanger`
+   uses. Class is renamed to match the semantic. */
+.rowActionReset:hover:not(:disabled) {
+  color: var(--bonobo-color-yellow-7);
+  background: color-mix(in srgb, var(--bonobo-color-yellow-6) 12%, transparent);
+}
+
+/* Expanded row body: description + select + env-var hint. */
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.description {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--bonobo-color-dimmed);
+  line-height: 1.4;
+}
+
+/* Mantine Select restyle — keep typography + radius consistent with the
+   rest of the settings panel without writing `styles={}` from JS. */
+.modelSelect input {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.selectOption {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  gap: 8px;
+}
+
+.selectOptionSize {
+  font-size: 9px;
+  color: var(--bonobo-color-dimmed);
+  opacity: 0.6;
+  flex-shrink: 0;
+}
+
+.envHint {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--bonobo-color-dimmed);
+  letter-spacing: 0.02em;
+}
+
+.envHint code {
+  font-family: inherit;
+  background: color-mix(in srgb, var(--bonobo-color-text) 8%, transparent);
+  padding: 0 4px;
+  border-radius: 2px;
+  color: var(--bonobo-color-text);
+}

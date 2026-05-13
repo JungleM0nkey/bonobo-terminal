@@ -1,0 +1,32 @@
+/* Top-of-tab filter bar — flush row with a search input that flexes and a
+   small scope dropdown pinned to the right. Sits above the merged
+   built-in / external / infrastructure block. */
+
+.wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: light-dark(
+    var(--bonobo-color-dark-0),
+    var(--bonobo-color-dark-8)
+  );
+  border: var(--border-default);
+  /* Sit flush with the section stack immediately below: matches the
+     section's left/right edges, and we drop the bottom border so the
+     stack reads as one continuous block. */
+  border-bottom: none;
+  box-sizing: border-box;
+}
+
+.inputWrap {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* TextInput in `terminal` variant ships its own borders; let it stretch
+   to fill the available column. Mantine's input wrapper has display:flex
+   internally so width: 100% on the slot is enough. */
+.inputWrap > * {
+  width: 100%;
+}

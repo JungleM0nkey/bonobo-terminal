@@ -4,13 +4,24 @@ import classes from "./SettingSection.module.css";
 
 interface SettingSectionProps {
   icon?: ReactNode;
-  title: string;
+  /** When omitted (with no icon), the section renders headerless — useful for a
+   *  single flat list of rows without a category banner. */
+  title?: string;
   /** Optional action slot — typically an `<SettingSectionAddBtn />` or similar. */
   action?: ReactNode;
+  /** Optional strip rendered directly under the title row, inside the same
+   *  header group. Shares no inter-element seam with the title (both live
+   *  in `.headerGroup` with `gap: 0`), so it reads as a continuation of the
+   *  header rather than the first body row. */
+  subheader?: ReactNode;
   /** When true, header becomes a toggle with chevron. */
   collapsible?: boolean;
   /** Initial open state when collapsible. Ignored otherwise. Default: true. */
   defaultOpen?: boolean;
+  /** When true, the section drops its 10px top margin AND its top border
+   *  so it can stack flush against the section above. Used in the toolbox
+   *  tab to merge Built-in / External / Infrastructure into one block. */
+  tight?: boolean;
   children?: ReactNode;
 }
 
@@ -18,8 +29,10 @@ export function SettingSection({
   icon,
   title,
   action,
+  subheader,
   collapsible,
   defaultOpen = true,
+  tight,
   children,
 }: SettingSectionProps) {
   const [open, setOpen] = useState(defaultOpen);
@@ -34,13 +47,14 @@ export function SettingSection({
     }
   };
 
+  const hasHeader = Boolean(title || icon);
   const headerInner = (
     <>
       {collapsible && (
         <IconChevronRight size={10} className={classes.headerChevron} data-open={open || undefined} />
       )}
       {icon && <span className={classes.headerIcon}>{icon}</span>}
-      <span className={classes.headerTitle}>{title}</span>
+      {title && <span className={classes.headerTitle}>{title}</span>}
       {action && (
         <span className={classes.headerAction} onClick={(e) => e.stopPropagation()}>
           {action}
@@ -50,22 +64,34 @@ export function SettingSection({
   );
 
   return (
-    <div className={classes.section}>
-      {collapsible ? (
-        <div
-          className={classes.header}
-          data-collapsible
-          role="button"
-          tabIndex={0}
-          aria-expanded={open}
-          aria-controls={bodyId}
-          onClick={toggle}
-          onKeyDown={onHeaderKeyDown}
-        >
-          {headerInner}
+    <div className={classes.section} data-tight={tight || undefined}>
+      {hasHeader && (
+        <div className={classes.headerGroup}>
+          {collapsible ? (
+            <div
+              className={classes.header}
+              data-collapsible
+              role="button"
+              tabIndex={0}
+              aria-expanded={open}
+              aria-controls={bodyId}
+              onClick={toggle}
+              onKeyDown={onHeaderKeyDown}
+            >
+              {headerInner}
+            </div>
+          ) : (
+            <div className={classes.header}>{headerInner}</div>
+          )}
+          {subheader && isOpen && (
+            <div
+              className={classes.subheader}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {subheader}
+            </div>
+          )}
         </div>
-      ) : (
-        <div className={classes.header}>{headerInner}</div>
       )}
       {isOpen && <div id={bodyId}>{children}</div>}
     </div>

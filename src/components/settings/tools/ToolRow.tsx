@@ -1,5 +1,5 @@
 import { SquareToggle } from "@bonobo/ui";
-import { IconLock } from "@tabler/icons-react";
+import { IconLock, IconChevronRight } from "@tabler/icons-react";
 import { AVAIL_LABELS } from "./toolLabels.js";
 import { displayLabel } from "../../../utils/displayLabel.js";
 import classes from "./ToolRow.module.css";
@@ -39,6 +39,10 @@ interface ToolRowProps {
   isPending: boolean;
   toggleErrors?: Map<string, string>;
   dimmed?: boolean;
+  /** When true, render a left-edge chevron that toggles the row's sub-row. */
+  expandable?: boolean;
+  expanded?: boolean;
+  onToggleExpand?: () => void;
 }
 
 const RISK_LABELS: Record<EnrichedTool["riskTier"], string> = {
@@ -48,7 +52,7 @@ const RISK_LABELS: Record<EnrichedTool["riskTier"], string> = {
   destructive: "D",
 };
 
-export function ToolRow({ tool, activeTriggers, onClick, onToggleEnable, isPending, toggleErrors, dimmed }: ToolRowProps) {
+export function ToolRow({ tool, activeTriggers, onClick, onToggleEnable, isPending, toggleErrors, dimmed, expandable, expanded, onToggleExpand }: ToolRowProps) {
   const isTriggerActive = tool.triggerKeywords.some((kw) => activeTriggers.includes(kw));
   const error = toggleErrors?.get(tool.name);
 
@@ -65,12 +69,32 @@ export function ToolRow({ tool, activeTriggers, onClick, onToggleEnable, isPendi
     e.stopPropagation();
   };
 
+  const handleExpandClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    onToggleExpand?.();
+  };
+
   return (
     <div
       className={classes.row}
       onClick={handleRowClick}
       style={{ ...(isPending ? { opacity: 0.6 } : undefined), ...(dimmed ? { opacity: 0.5 } : undefined) }}
     >
+      {expandable && (
+        <button
+          type="button"
+          className={classes.expandBtn}
+          onClick={handleExpandClick}
+          aria-label={expanded ? "Collapse" : "Expand"}
+          aria-expanded={expanded || false}
+        >
+          <IconChevronRight
+            size={12}
+            className={classes.expandChevron}
+            data-open={expanded || undefined}
+          />
+        </button>
+      )}
       <div className={classes.nameCell}>
         <span className={classes.title}>{displayLabel(undefined, tool)}</span>
         <span className={classes.name}>{tool.name}</span>

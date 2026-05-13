@@ -9,9 +9,13 @@
 }
 
 .sourceCard {
+  /* Lifted one step from the parent SettingSection row default
+     (white / dark-7) so each source card reads as a distinct surface
+     rather than blending into the section body. Matches the
+     `ToolCategoryCard.card` tint used by the Built-in Tools list. */
   background: light-dark(
-    var(--bonobo-color-white),
-    var(--bonobo-color-dark-7)
+    var(--bonobo-color-dark-0),
+    color-mix(in srgb, var(--bonobo-color-dark-7) 60%, var(--bonobo-color-dark-6))
   );
   padding: 8px 10px;
 }

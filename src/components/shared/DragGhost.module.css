@@ -1,0 +1,54 @@
+.ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 9999;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 4px 8px;
+  max-width: 260px;
+  background: light-dark(
+    var(--bonobo-color-dark-0),
+    var(--bonobo-color-dark-6)
+  );
+  border: 1px solid light-dark(
+    var(--bonobo-color-dark-3),
+    var(--bonobo-color-dark-4)
+  );
+  border-radius: 4px;
+  box-shadow:
+    0 10px 28px -10px color-mix(in srgb, var(--bonobo-color-dark-9) 65%, transparent),
+    0 2px 8px color-mix(in srgb, var(--bonobo-color-dark-9) 35%, transparent);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--bonobo-color-text);
+  white-space: nowrap;
+  transform: rotate(-1.5deg);
+  transform-origin: 12px center;
+}
+
+.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  color: var(--bonobo-color-dimmed);
+}
+
+.label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pill { transform: none; }
+}

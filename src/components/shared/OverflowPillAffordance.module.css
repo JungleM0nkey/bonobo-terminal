@@ -1,0 +1,168 @@
+/*
+ * Shared CSS for `<OverflowPillAffordance>`. The component stamps
+ * `data-overflow-fade` on the scroll container it manages, plus
+ * `data-overflow-above` / `data-overflow-below` when content sits beyond
+ * those edges. We target both via `:global` selectors so any scroll
+ * container in the app can opt in by mounting the component as a child.
+ *
+ * Pill class names below ARE scoped — only the container-level rules and
+ * the top-slot helper are global.
+ */
+
+:global([data-overflow-fade]) {
+  scrollbar-gutter: auto;
+  scrollbar-width: none;
+}
+
+:global([data-overflow-fade])::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+/* When content sits above OR below the viewport, soften the corresponding
+   edge with a 60px linear-gradient mask so partially-clipped cards fade
+   rather than hard-cut. When ONLY one side has overflow we use a
+   single-edge mask; when both, a symmetric two-stop gradient. WebKit
+   duplicate keeps Safari rendering identical to Blink/Gecko. */
+:global([data-overflow-fade][data-overflow-below]:not([data-overflow-above])) {
+  mask-image: linear-gradient(
+    to bottom,
+    black 0,
+    black calc(100% - 60px),
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    black 0,
+    black calc(100% - 60px),
+    transparent 100%
+  );
+}
+
+:global([data-overflow-fade][data-overflow-above]:not([data-overflow-below])) {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    black 60px,
+    black 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    black 60px,
+    black 100%
+  );
+}
+
+:global([data-overflow-fade][data-overflow-above][data-overflow-below]) {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    black 60px,
+    black calc(100% - 60px),
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    black 60px,
+    black calc(100% - 60px),
+    transparent 100%
+  );
+}
+
+/* The injected "first child" slot for the top pill. When the pill is
+   portal'd in, the slot becomes a flex container so the pill can center
+   horizontally; the pill inside uses `position: sticky` to pin against
+   the scroll viewport.
+   `:empty` collapse: when there's no top overflow the slot has no
+   children and we use `display: none` so it stops being a flex item.
+   Without this, the host's flex `gap` would push the FIRST real card
+   down by `gap` pixels (very visible on Remote where gap = 12px), and
+   the cards in the results column would no longer align with the facet
+   groups in the sidebar at the top edge. */
+:global([data-overflow-pill-slot="top"]) {
+  display: flex;
+  justify-content: center;
+  /* Lift above the bottom pill in z-stack just in case both render at
+     the same scroll boundary (very small containers). */
+  position: relative;
+  z-index: 4;
+}
+
+:global([data-overflow-pill-slot="top"]:empty) {
+  display: none;
+}
+
+.topSlot {
+  /* Aliased — only needed if the host CSS module ever wants to override
+     it. The :global rule above does the heavy lifting. */
+}
+
+/* ── Shared pill base (top + bottom variants extend this) ────── */
+.pillTop,
+.pillBottom {
+  position: sticky;
+  align-self: center;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--bonobo-color-text);
+  background: var(--bonobo-surface-elevated);
+  border: 1px solid var(--bonobo-color-border);
+  border-radius: 999px;
+  cursor: pointer;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--bonobo-color-dark-9) 35%, transparent);
+  transition:
+    background var(--duration-base, 80ms) var(--ease-default, ease),
+    border-color var(--duration-base, 80ms) var(--ease-default, ease),
+    transform var(--duration-base, 80ms) var(--ease-default, ease);
+
+  &:hover {
+    background: var(--bonobo-color-surface-active, var(--bonobo-surface-elevated));
+    border-color: var(--bonobo-color-cyan-6);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--bonobo-color-blue-6);
+    outline-offset: 2px;
+  }
+}
+
+.pillTop {
+  top: 8px;
+  margin-bottom: -28px; /* float over the top fade region without taking layout */
+  display: flex; /* needed for align-self center on portal'd slot */
+
+  &:hover {
+    transform: translateY(1px);
+  }
+}
+
+.pillBottom {
+  bottom: 8px;
+  margin-top: -28px; /* float over the bottom fade region without taking layout */
+
+  &:hover {
+    transform: translateY(-1px);
+  }
+}
+
+.pillCount {
+  font-weight: 700;
+  color: var(--bonobo-color-cyan-5);
+  padding-right: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pillTop,
+  .pillBottom { transition: none; }
+  .pillTop:hover,
+  .pillBottom:hover { transform: none; }
+}
