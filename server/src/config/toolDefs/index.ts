@@ -68,11 +68,16 @@ export const RESEARCH_AGENT_TOOLS = byName("delegate_research");
 // since it covers most user intents end-to-end; swap is the second most common
 // standalone intent; auto_tune + pick_optimal_quant are recoverable via
 // find_tool when the 16-tool router cap drops them (see toolRouter.test.ts).
+// resolve_model_query lives at the END so it's the most droppable under the
+// 16-tool router cap — it's read-tier, auto-approved, and always reachable
+// via find_tool. The macro + swap are higher priority because they cover
+// the common user intents end-to-end.
 export const MODEL_INSTALL_TOOLS  = byName(
   "install_model_for_hardware",
   "swap_active_model",
   "auto_tune_preset",
   "pick_optimal_quant",
+  "resolve_model_query",
 );
 // Project management — always-on so the model can manage the conversation's
 // linked project without keyword triggers. Order is intentional: get/update

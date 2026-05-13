@@ -74,6 +74,7 @@ export const RISK_TIERS: Record<string, RiskTier> = {
   // multi-GB files, swaps the active llama-server, and writes preset overrides
   // — the "write" approval badge would understate the blast radius.
   install_model_for_hardware: "destructive",
+  resolve_model_query: "read",
   pick_optimal_quant: "read",
   auto_tune_preset: "write",
   swap_active_model: "execute",

@@ -161,6 +161,27 @@ ${TOOL_GUIDELINES}`;
     parts.push(`\n## Task Guide\n\n${opts.taskPatterns.join("\n\n---\n\n")}`);
   }
 
+  // Phase D3 (2026-05-13): inject the model-install workflow block only
+  // when the install macro is in scope. Weaker models loop on
+  // awaiting_clarification or re-fire install_model_for_hardware after
+  // a halt without waiting for the user; this block tells them what to
+  // do explicitly. Triggered by the install tool being routed in, which
+  // requires the user mentioned an install-related keyword.
+  if (opts.tools.some((t) => t.name === "install_model_for_hardware")) {
+    parts.push(`
+## Model installation workflow
+
+When the user wants to install a model:
+1. If the query is ambiguous (no clear size or variant, or you're not sure which repo they mean), call \`resolve_model_query\` first — it's read-tier (auto-approved) and doesn't spend an install approval.
+2. If \`resolve_model_query\` returns \`ambiguous\` OR \`install_model_for_hardware\` returns \`status: "awaiting_clarification"\`, present the candidates to the user as a numbered list:
+   - "Found multiple matches. Which would you like?"
+   - "1. {repoId} ({paramsB}B, {variant}, {trustTier})"
+   - …
+   Then STOP. Wait for the user to pick. Do NOT call any install tool again until they answer.
+3. Once the user picks, call \`install_model_for_hardware\` with \`repoId\` (and \`filename\` if specified) set explicitly. This skips the resolver halt.
+4. If \`install_model_for_hardware\` returns \`status: "failed"\`, relay the \`errorMessage\` verbatim — especially "didn't match a popular model" (phantom query) — and ask the user what they'd like to do.`);
+  }
+
   if (opts.skillBodies?.length) {
     parts.push(
       `\n## Imported Skills\n\n` +
