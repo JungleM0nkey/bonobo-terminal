@@ -16,6 +16,7 @@ import { createLogger } from "./utils/logger.js";
 
 import { buildApp } from "./bootstrap/app.js";
 import {
+  initCapabilities,
   initDiagnosticsSubsystem,
   initEarlySubsystems,
   initKnowledgeSafe,
@@ -37,6 +38,10 @@ await initDiagnosticsSubsystem(log);
 
 // 2. Synchronous early init (auth, event bridges, scheduled cleanups, LTX wiring)
 initEarlySubsystems();
+
+// 2b. Capabilities subsystem. Gated by CAPABILITIES_BOOT_GATE=1 until Phase C
+//     consumers are migrated. No-op otherwise — production behavior unchanged.
+await initCapabilities(log);
 
 // 3. Fire-and-forget background tasks (llama, MCP, summarizer, models, …)
 startBackgroundTasks(log);
