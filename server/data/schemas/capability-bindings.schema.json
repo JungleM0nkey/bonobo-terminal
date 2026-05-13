@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "capability-bindings.schema.json",
+  "title": "Capability Bindings",
+  "description": "Mapping from CapabilityId to (hostId, providerId, optional model).",
+  "type": "object",
+  "required": ["version", "bindings"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "version": { "type": "integer", "minimum": 1 },
+    "bindings": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/BindingRecord" }
+    }
+  },
+  "$defs": {
+    "BindingRecord": {
+      "type": "object",
+      "required": ["hostId", "providerId"],
+      "additionalProperties": false,
+      "properties": {
+        "hostId": { "type": "string" },
+        "providerId": { "type": "string" },
+        "model": { "type": "string" }
+      }
+    }
+  }
+}
