@@ -106,3 +106,11 @@ describe("assertCapabilityCoverage", () => {
     expect(() => assertCapabilityCoverage()).toThrow(/vision/);
   });
 });
+
+describe("integration: stub provider covers all capabilities", () => {
+  it("after importing the providers barrel, assertCapabilityCoverage passes", async () => {
+    _resetProvidersForTesting();
+    await import("../../../services/providers/index.js");
+    expect(() => assertCapabilityCoverage()).not.toThrow();
+  });
+});
