@@ -13,7 +13,7 @@ import { IconSearch, IconMessageCircle, IconPlus } from "@tabler/icons-react";
 import { formatDate } from "@bonobo/ui";
 import { linkConversation } from "../../services/projectApi";
 import { useConversationStore } from "../../stores/conversationStore";
-import { useConversations } from "../../hooks/useConversations";
+import { useConversations } from "../../hooks/chat/useConversations";
 import { storageService } from "../../services/storageService";
 import classes from "./LinkOrStartChatModal.module.css";
 

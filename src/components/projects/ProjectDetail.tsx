@@ -1,12 +1,11 @@
 /**
- * Project detail panel — shows scripts and linked conversations
- * for a selected project. Scripts open in an inline code editor.
+ * Project detail panel — shows files and linked conversations for the
+ * selected project. Files open in an inline code editor.
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActionIcon, Button, Text, Tooltip, Tabs, notify } from "@bonobo/ui";
 import {
-  IconCode,
   IconTrash,
   IconMessageCircle,
   IconMessagePlus,
@@ -27,7 +26,6 @@ import { ProjectFilesTab } from "./ProjectFilesTab";
 import type { ProjectSummary } from "../../services/projectApi";
 import {
   fetchProjectConversations,
-  removeProjectScript,
   unlinkConversation,
   openFolderInExplorer,
   syncProjectFiles,
@@ -35,7 +33,7 @@ import {
 import { useUIStore } from "../../stores/uiStore";
 import { useConversationStore } from "../../stores/conversationStore";
 import { useProjectScriptsStore } from "../../stores/projectScriptsStore";
-import type { ProjectScript, ProjectConversation } from "../../services/projectApi";
+import type { ProjectConversation } from "../../services/projectApi";
 import { formatDate } from "@bonobo/ui";
 import { PanelLoading } from "../shared/PanelLoading";
 import classes from "./ProjectDetail.module.css";
@@ -64,7 +62,7 @@ export function ProjectDetail({
   const isRenaming = renaming?.id === project.id;
   const [conversations, setConversations] = useState<ProjectConversation[]>([]);
   const [loadingConversations, setLoadingConversations] = useState(true);
-  const [activeTab, setActiveTab] = useState<string>("scripts");
+  const [activeTab, setActiveTab] = useState<string>("files");
   const [linkChatOpen, setLinkChatOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -72,13 +70,7 @@ export function ProjectDetail({
   const conversationsById = useConversationStore((s) => s.conversations);
   const conversationsLoaded = useConversationStore((s) => s.conversationsLoaded);
   const setActiveConversation = useConversationStore((s) => s.setActiveConversation);
-  const openProjectEditor = useUIStore((s) => s.openProjectEditor);
   const projectsUpdatedSeq = useUIStore((s) => s.projectsUpdatedSeq);
-
-  // Scripts live in projectScriptsStore — the live-write trigger reads the
-  // same source. Conversations are fetched locally (small list, project-local).
-  const scripts = useProjectScriptsStore((s) => s.byProject.get(project.id)) ?? [];
-  const loadingScripts = useProjectScriptsStore((s) => s.loading.has(project.id));
 
   const loadConversations = useCallback(async () => {
     setLoadingConversations(true);
@@ -92,37 +84,28 @@ export function ProjectDetail({
     }
   }, [project.id]);
 
-  // Scripts: triggered on mount + invalidation; the store dedupes.
-  useEffect(() => {
-    void useProjectScriptsStore.getState().loadForProject(project.id);
-  }, [project.id]);
-
   // Conversations: local fetch.
   useEffect(() => {
     loadConversations();
   }, [loadConversations]);
 
-  // Re-fetch when the global editor signals a save/run/delete.
+  // Re-fetch conversations when the global editor signals a save/run/delete.
+  // The project_scripts cache invalidation is handled in BootstrapEffects.
   useEffect(() => {
     if (projectsUpdatedSeq === 0) return;
-    useProjectScriptsStore.getState().invalidate(project.id);
-    void useProjectScriptsStore.getState().loadForProject(project.id);
     loadConversations();
-  }, [projectsUpdatedSeq, project.id, loadConversations]);
+  }, [projectsUpdatedSeq, loadConversations]);
 
-  const loading = loadingScripts || loadingConversations;
+  const loading = loadingConversations;
 
   const alreadyLinkedIds = useMemo(
     () => new Set(conversations.map((c) => c.conversationId)),
     [conversations],
   );
 
-  const handleOpenScript = useCallback((script: ProjectScript) => {
-    openProjectEditor(project.id, script.id);
-  }, [project.id, openProjectEditor]);
-
-  // Walk the project cwd, register untracked files, and upsert scripts.
-  // Same operation the LLM's `sync_project_files` tool performs.
+  // Walk the project cwd, register untracked files, and upsert scripts (so the
+  // editor can open them). Same operation the LLM's `sync_project_files` tool
+  // performs.
   const handleSync = useCallback(async () => {
     if (syncing) return;
     setSyncing(true);
@@ -136,7 +119,7 @@ export function ProjectDetail({
         title: noop ? "Already in sync" : "Synced",
         message: noop
           ? `No new files (${result.alreadyTracked} already tracked).`
-          : `+${result.filesAdded} files, +${result.scriptsAdded} scripts${result.truncated ? " (truncated)" : ""}.`,
+          : `+${result.filesAdded} files${result.truncated ? " (truncated)" : ""}.`,
         color: noop ? "gray" : "teal",
         autoClose: 3000,
       });
@@ -146,17 +129,6 @@ export function ProjectDetail({
       setSyncing(false);
     }
   }, [project.id, syncing, onRefresh]);
-
-  const handleDeleteScript = useCallback(async (scriptId: string) => {
-    try {
-      await removeProjectScript(project.id, scriptId);
-      useProjectScriptsStore.getState().invalidate(project.id);
-      void useProjectScriptsStore.getState().loadForProject(project.id);
-      onRefresh();
-    } catch {
-      notify({ title: "Delete failed", message: "Could not remove script", color: "red" });
-    }
-  }, [project.id, onRefresh]);
 
   const handleUnlinkConversation = useCallback(async (conversationId: string) => {
     try {
@@ -317,9 +289,6 @@ export function ProjectDetail({
         variant="subtle"
       >
         <Tabs.List>
-          <Tabs.Tab value="scripts" leftSection={<IconCode size={12} />}>
-            Scripts{scripts.length > 0 ? ` (${scripts.length})` : ""}
-          </Tabs.Tab>
           <Tabs.Tab value="files" leftSection={<IconFiles size={12} />}>
             Files
           </Tabs.Tab>
@@ -327,55 +296,6 @@ export function ProjectDetail({
             Conversations{conversations.length > 0 ? ` (${conversationsTabLabel})` : ""}
           </Tabs.Tab>
         </Tabs.List>
-
-        <Tabs.Panel value="scripts">
-          {loading ? (
-            <PanelLoading variant="list" rows={4} rowHeight={56} />
-          ) : scripts.length === 0 ? (
-            <div className={classes.empty}>
-              <IconCode size={28} color="var(--bonobo-color-dimmed)" />
-              <Text size="xs" c="dimmed">No scripts recorded</Text>
-            </div>
-          ) : (
-            <>
-            {scripts.map((script) => (
-              <div
-                key={script.id}
-                className={classes.scriptRow}
-                onClick={() => handleOpenScript(script)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => e.key === "Enter" && handleOpenScript(script)}
-                style={{ cursor: "pointer" }}
-              >
-                <div className={classes.scriptIcon}>
-                  <IconCode size={16} />
-                </div>
-                <div className={classes.scriptInfo}>
-                  <Text size="xs" fw={500} truncate>
-                    {script.name || `${script.language} script`}
-                  </Text>
-                  <div className={classes.scriptMeta}>
-                    <span className={classes.langPill}>{script.language}</span>
-                    <Text size="xs" c="dimmed" component="span">
-                      {formatDate(script.createdAt)}
-                      {script.lastRunAt && <> &middot; last run: {formatDate(script.lastRunAt)}</>}
-                      {script.lastExitCode !== null && <> &middot; exit: {script.lastExitCode}</>}
-                    </Text>
-                  </div>
-                </div>
-                <div className={classes.scriptActions} onClick={(e) => e.stopPropagation()}>
-                  <Tooltip label="Delete script">
-                    <ActionIcon variant="subtle" size="xs" color="red" onClick={() => handleDeleteScript(script.id)}>
-                      <IconTrash size={12} />
-                    </ActionIcon>
-                  </Tooltip>
-                </div>
-              </div>
-            ))}
-            </>
-          )}
-        </Tabs.Panel>
 
         <Tabs.Panel value="files">
           <ProjectFilesTab project={project} refreshKey={projectsUpdatedSeq} />

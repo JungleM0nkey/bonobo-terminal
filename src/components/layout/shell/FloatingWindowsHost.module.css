@@ -17,8 +17,10 @@
 /* `.bonoboFloating-noDim` opts a window out of the page-dimming behavior
    (e.g. ModelDetailWindow, which we want users to interact with alongside
    the Settings drawer). The overlay only appears when at least one
-   non-minimized, non-opted-out floating window is present. */
-:global(html:has(.bonoboFloating:not([data-minimized]):not(.bonoboFloating-noDim))) .dimOverlay {
+   non-minimized, non-opted-out floating window is present. While ghost
+   mode is active the overlay disappears so the app behind shows through
+   at full brightness (the windows themselves fade — see `index.css`). */
+:global(html:has(.bonoboFloating:not([data-minimized]):not(.bonoboFloating-noDim)):not([data-floating-ghosted="true"])) .dimOverlay {
   opacity: 1;
   pointer-events: auto;
 }

@@ -1,11 +1,11 @@
 // server/src/__tests__/routes/projects/projectRunnerPreview.test.ts
-import { describe, test, expect, beforeAll, beforeEach } from "bun:test";
+import { describe, test, expect, beforeAll, afterAll, beforeEach } from "bun:test";
 import { Hono } from "hono";
-import { mkdtempSync } from "fs";
+import { mkdtempSync, rmSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { registerProjectRunnerRoutes } from "../../../routes/projects/projectRunnerRoutes.js";
-import { createProject } from "../../../services/stores/projectStore.js";
+import { __setDbPathForTest, createProject } from "../../../services/stores/projectStore.js";
 
 const HAS_BWRAP = await Bun.$`which bwrap`.quiet().nothrow().then(r => r.exitCode === 0);
 const maybe = HAS_BWRAP ? describe : describe.skip;
@@ -15,10 +15,20 @@ maybe("projectRunnerRoutes (preview)", () => {
   let projectId: string;
   let configId: string;
   let runner: any;
+  let dbRoot: string;
 
   beforeAll(() => {
+    // Isolate projects.db so per-test `createProject({name:"preview-fx",...})`
+    // doesn't accumulate rows in the production ~/.bonobo-terminal/projects.db.
+    dbRoot = mkdtempSync(join(tmpdir(), "preview-db-"));
+    __setDbPathForTest(join(dbRoot, "projects.db"));
     app = new Hono();
     registerProjectRunnerRoutes(app);
+  });
+
+  afterAll(() => {
+    __setDbPathForTest(null);
+    rmSync(dbRoot, { recursive: true, force: true });
   });
 
   beforeEach(async () => {

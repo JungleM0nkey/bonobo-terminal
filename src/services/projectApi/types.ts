@@ -81,6 +81,8 @@ export interface ProjectFileEntry {
   relativePath: string;
   language: string | null;
   sizeBytes: number;
+  mtimeMs: number;
+  birthtimeMs: number;
   tracked: boolean;
   fileId: string | null;
   sourceTool: ProjectFileWithStatus["sourceTool"] | null;

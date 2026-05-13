@@ -61,7 +61,7 @@ export function ModelPicker({ onSelect }: ModelPickerProps) {
     return set;
   }, [enabledRemoteModels]);
 
-  const localPresets = presets.filter((p) => !p.remote);
+  const localPresets = presets.filter((p) => !p.remote && p.hidden !== true);
   const remotePresets = presets.filter((p) => p.remote);
 
   // Group remote presets by provider
@@ -91,6 +91,17 @@ export function ModelPicker({ onSelect }: ModelPickerProps) {
     const ScopeIcon = p.remote ? IconCloud : IconCpu;
     const displayLabel = p.remote ? p.label : `local/${p.label}`;
     const isDeprecated = p.remote === true && deprecatedPresetIds.has(p.id);
+    // Phase E2 (2026-05-13): show a quality badge when the preset is flagged.
+    const flags = (p.qualityFlags ?? []) as string[];
+    const hasQualityFlag = flags.length > 0;
+    const qualityLabel = flags.includes("weak-tool-use")
+      ? "Tool-use flaky"
+      : flags.includes("loops-on-reads")
+      ? "Read-loops"
+      : flags[0];
+    const qualityTitle = flags.includes("weak-tool-use")
+      ? "Tool-use flaky on this model. Pick Kimi K2 or DeepSeek V3 for code edits."
+      : `Quality flags: ${flags.join(", ")}`;
     return (
       <button
         key={p.id}
@@ -117,6 +128,12 @@ export function ModelPicker({ onSelect }: ModelPickerProps) {
               >
                 <IconAlertTriangle size={9} stroke={2} aria-hidden />
                 Deprecated
+              </span>
+            )}
+            {hasQualityFlag && !isDeprecated && (
+              <span className={classes.qualityChip} title={qualityTitle}>
+                <IconAlertTriangle size={9} stroke={2} aria-hidden />
+                {qualityLabel}
               </span>
             )}
           </span>

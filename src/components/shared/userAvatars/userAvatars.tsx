@@ -203,7 +203,7 @@ export function UserAvatar({ avatarId, size = 20, className, onClick, title }: U
   };
 
   const svg = (
-    <svg width={size * 0.7} height={size * 0.7} viewBox="0 0 24 24" aria-hidden="true">
+    <svg width={size} height={size} viewBox="3 3 18 18" aria-hidden="true">
       {def.glyph}
     </svg>
   );

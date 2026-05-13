@@ -14,6 +14,33 @@
  * removed once the upstream bugs they masked were fixed in 0.7.13.
  */
 
+/* Global `border-box` reset.
+ *
+ * @bonobo/ui ships a reset of the form:
+ *   `*, .bonobo-marketing *::before, .bonobo-marketing *::after {
+ *      box-sizing: border-box;
+ *    }`
+ * but the rule gets normalized by the bundler so the bare `*` ends up
+ * being scoped to `.bonobo-marketing` as well — leaving every element
+ * outside that marketing scope on the browser's `content-box` default.
+ *
+ * That bites any PresetCard-derived row in the Models tab: the inner
+ * `._presetItem` div is `width: 100%; padding: 8px 10px`, so without
+ * `border-box` the rendered card is 20px wider than its parent. With
+ * `.results { overflow-x: hidden }` the overflow gets clipped, which
+ * visually erases the column's right padding (the card paints right
+ * over where the padding should be).
+ *
+ * Restore the intended global reset here. Pseudo-elements are included
+ * so absolute-positioned `::before` / `::after` markers (e.g. the
+ * LocalModelCard active stripe) measure the way their authors expect.
+ */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
 :root {
   --font-body:
     "Inter", system-ui, -apple-system, "Segoe UI", Roboto,
@@ -32,8 +59,9 @@
 /* ── Minimized FloatingWindow row layout ──────────────────────
  * @bonobo/ui FloatingWindow anchors every minimized window to the same
  * bottom-right point, so multiple minimized windows stack on top of
- * each other. We pin them along the bottom edge instead, offset by the
- * count of preceding minimized siblings (general sibling combinator).
+ * each other. We pin them along the bottom-LEFT edge instead, offset by
+ * the count of preceding minimized siblings (general sibling
+ * combinator).
  *
  * Library default minimized width is 260px — too wide. We narrow it to
  * 180px and lay them out with an 8px gap (188px stride). Status bar is
@@ -43,40 +71,40 @@
  * override needs !important to win.
  */
 .bonoboFloating[data-minimized] {
-  left: auto !important;
+  right: auto !important;
   top: auto !important;
-  right: 16px !important;
+  left: 16px !important;
   bottom: 32px !important;
   width: 180px !important;
 }
 .bonoboFloating[data-minimized] ~ .bonoboFloating[data-minimized] {
-  right: calc(16px + 188px * 1) !important;
+  left: calc(16px + 188px * 1) !important;
 }
 .bonoboFloating[data-minimized]
   ~ .bonoboFloating[data-minimized]
   ~ .bonoboFloating[data-minimized] {
-  right: calc(16px + 188px * 2) !important;
+  left: calc(16px + 188px * 2) !important;
 }
 .bonoboFloating[data-minimized]
   ~ .bonoboFloating[data-minimized]
   ~ .bonoboFloating[data-minimized]
   ~ .bonoboFloating[data-minimized] {
-  right: calc(16px + 188px * 3) !important;
-}
-.bonoboFloating[data-minimized]
-  ~ .bonoboFloating[data-minimized]
-  ~ .bonoboFloating[data-minimized]
-  ~ .bonoboFloating[data-minimized]
-  ~ .bonoboFloating[data-minimized] {
-  right: calc(16px + 188px * 4) !important;
+  left: calc(16px + 188px * 3) !important;
 }
 .bonoboFloating[data-minimized]
   ~ .bonoboFloating[data-minimized]
   ~ .bonoboFloating[data-minimized]
   ~ .bonoboFloating[data-minimized]
+  ~ .bonoboFloating[data-minimized] {
+  left: calc(16px + 188px * 4) !important;
+}
+.bonoboFloating[data-minimized]
+  ~ .bonoboFloating[data-minimized]
+  ~ .bonoboFloating[data-minimized]
+  ~ .bonoboFloating[data-minimized]
   ~ .bonoboFloating[data-minimized]
   ~ .bonoboFloating[data-minimized] {
-  right: calc(16px + 188px * 5) !important;
+  left: calc(16px + 188px * 5) !important;
 }
 
 /* ── FloatingWindow open animation ─────────────────────────────
@@ -101,4 +129,93 @@
 .bonoboFloating[data-entering] {
   animation: bonoboFloatingDockIn 0.18s cubic-bezier(0, 0, 0.2, 1) both !important;
   transform-origin: top center;
+}
+
+/* ── Ghost mode ────────────────────────────────────────────────
+ * Activated when the user clicks the dim overlay behind any open
+ * floating window (FloatingWindowsHost toggles `data-floating-ghosted`
+ * on <html>). Windows fade to a softer opacity and become click-through
+ * so the user can interact with the app behind. Hovering a window
+ * restores full opacity + interactivity (the `data-ghost-hover`
+ * attribute is toggled by a mousemove listener in FloatingWindowsHost;
+ * CSS :hover would not work because pointer-events: none disables it). */
+html[data-floating-ghosted="true"] .bonoboFloating:not([data-minimized]) {
+  transition: opacity 180ms ease, backdrop-filter 180ms ease;
+}
+html[data-floating-ghosted="true"]
+  .bonoboFloating:not([data-minimized]):not([data-ghost-hover]) {
+  opacity: 0.55;
+  pointer-events: none;
+  /* Soft blur of the app behind so the bleed-through reads as a
+     frosted backdrop rather than competing detail with the window
+     content. */
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+html[data-floating-ghosted="true"]
+  .bonoboFloating:not([data-minimized])[data-ghost-hover] {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* ── Faint dark-green floating window header ──────────────────
+ * The @bonobo/ui FloatingWindow draws its drag-handle header with a
+ * CSS-modules-hashed class (`_header_<hash>_<line>`). There's no
+ * exposed CSS variable, so we target it via attribute substring match
+ * scoped to the host `.bonoboFloating` wrapper. Applies app-wide to
+ * every floating window (model detail, chat, screenshot viewer,
+ * project code editor, doc viewer, html preview) for a consistent
+ * window-chrome accent.
+ *
+ * The gradient tints toward a deep forest green by mixing `green-9`
+ * (#2b8a3e — the darkest in the palette) into the existing
+ * `--bonobo-surface-elevated` token. Because the surface token is
+ * theme-aware (gray-0 in light, dark-6 in dark), the same percentages
+ * read as a barely-perceptible green wash in both themes — darker and
+ * more saturated at the top, fading toward the body below. Default
+ * text/icon/button colors from the library apply unchanged; no white
+ * overrides needed at this contrast level.
+ */
+.bonoboFloating > [class*="_header_"] {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--bonobo-color-green-9) 14%, var(--bonobo-surface-elevated)) 0%,
+    color-mix(in srgb, var(--bonobo-color-green-9)  4%, var(--bonobo-surface-elevated)) 100%
+  );
+}
+
+/* ── ToolCallInline approval row — button/badge height parity ──
+ * @bonobo/ui's ToolCallInline renders a risk-tier chip + an approval
+ * counter chip (both 18px tall) on the left, then a Mantine <Button>
+ * for Approve/Deny on the right. The buttons inherit Mantine's default
+ * size="xs" height (~22px), which makes the row look top-heavy and
+ * misaligned. We pin the buttons to the same 18px as the chips so the
+ * approval bar reads as a single horizontal band.
+ *
+ * The library uses CSS-modules-hashed class names — same pattern as
+ * the floating-header override above, we target via attribute
+ * substring match scoped to the `_approvalActions_` wrapper.
+ */
+[class*="_approvalActions_"] [class*="_approveBtn_"],
+[class*="_approvalActions_"] [class*="_denyBtn_"] {
+  height: 18px;
+  min-height: 18px;
+  padding: 0 8px;
+  font-family: var(--bonobo-font-family-monospace, var(--font-mono));
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  border-radius: 0;
+}
+
+/* Mantine's <Button> wraps its label in a `.mantine-Button-inner` /
+ * `.mantine-Button-label` span that imposes its own line-height and
+ * min-height; flatten them so the 18px parent height is the actual
+ * rendered height rather than being expanded by the inner box.
+ */
+[class*="_approvalActions_"] [class*="_approveBtn_"] :is([class*="mantine-Button-"]),
+[class*="_approvalActions_"] [class*="_denyBtn_"] :is([class*="mantine-Button-"]) {
+  line-height: 1;
+  min-height: 0;
+  height: auto;
 }

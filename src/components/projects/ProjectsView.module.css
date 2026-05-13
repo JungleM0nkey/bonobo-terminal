@@ -61,17 +61,103 @@
   width: 220px;
   min-width: 160px;
   flex-shrink: 0;
-  overflow-y: auto;
   border-right: 1px solid var(--bonobo-color-border);
   padding-left: 0;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
+}
+
+.listScroll {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
 }
 
 .listContent {
   display: flex;
   flex-direction: column;
+}
+
+/* ── Header bar (filter + select toggle) ──────────────────── */
+
+.headerBar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--bonobo-color-border);
+  flex-shrink: 0;
+  background: light-dark(
+    var(--bonobo-color-dark-0),
+    var(--bonobo-color-dark-6)
+  );
+}
+
+.headerBar .filterWrapper {
   flex: 1;
+  min-width: 0;
+}
+
+.headerSpacer {
+  flex: 1;
+}
+
+.headerBtn {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  padding: 3px 8px;
+  border: 1px solid var(--bonobo-color-border);
+  background: transparent;
+  color: var(--bonobo-color-dimmed);
+  cursor: pointer;
+  height: 22px;
+  flex-shrink: 0;
+  transition: background 40ms ease, color 40ms ease, border-color 40ms ease;
+
+  &:hover:not(:disabled) {
+    background: light-dark(
+      var(--bonobo-color-dark-2),
+      color-mix(in srgb, white 5%, transparent)
+    );
+    color: var(--bonobo-color-text);
+    border-color: var(--bonobo-border-strong);
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+}
+
+.headerCheckboxLabel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.headerCheckbox {
+  width: 12px;
+  height: 12px;
+  cursor: pointer;
+  accent-color: var(--bonobo-color-blue-5);
+  margin: 0;
+}
+
+.headerCount {
+  flex: 1;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--bonobo-color-dimmed);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .detailColumn {
@@ -142,26 +228,124 @@
     );
   }
 
+  &[data-checked] {
+    background: color-mix(in srgb, var(--bonobo-color-blue-9) 18%, transparent);
+  }
+
+  &[data-checked]:hover {
+    background: color-mix(in srgb, var(--bonobo-color-blue-9) 28%, transparent);
+  }
+
   &[data-deleting] {
     animation: rowDeleteOut 320ms ease-in forwards;
     pointer-events: none;
   }
 
   &[data-dragging] {
-    opacity: 0.5;
+    opacity: 0.3;
+  }
+}
+
+/* ── Checkbox indicator (replaces grip in select mode) ────── */
+
+.checkboxIndicator {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 24px;
+  flex-shrink: 0;
+  color: transparent;
+}
+
+.checkboxIndicator::before {
+  content: "";
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--bonobo-border-strong);
+  background: transparent;
+  transition: background 40ms ease, border-color 40ms ease;
+}
+
+.checkboxIndicator[data-checked] {
+  color: white;
+}
+
+.checkboxIndicator[data-checked]::before {
+  background: var(--bonobo-color-blue-5);
+  border-color: var(--bonobo-color-blue-5);
+}
+
+.checkboxIndicator > svg {
+  position: relative;
+  z-index: 1;
+}
+
+/* ── Bulk action bar (sticky bottom of list column) ───────── */
+
+@keyframes bulkBarSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.bulkBar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--bonobo-color-border);
+  background: light-dark(
+    var(--bonobo-color-dark-1),
+    var(--bonobo-color-dark-7)
+  );
+  animation: bulkBarSlideUp var(--duration-base, 80ms) ease-out;
+}
+
+.bulkBarCount {
+  flex: 1;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--bonobo-color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bulkBarDanger {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  padding: 5px 12px;
+  border: 1px solid var(--bonobo-color-red-9);
+  background: var(--bonobo-color-red-9);
+  color: white;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 40ms ease, border-color 40ms ease;
+
+  &:hover:not(:disabled) {
+    background: var(--bonobo-color-red-8);
+    border-color: var(--bonobo-color-red-8);
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
   }
 }
 
 .projectRowWrapper {
   position: relative;
   user-select: none;
-
-  &[data-dragging] {
-    background: light-dark(
-      var(--bonobo-color-dark-2),
-      var(--bonobo-color-dark-3)
-    );
-  }
 }
 
 .gripHandle {
@@ -298,6 +482,37 @@
   font-family: var(--font-mono);
   font-size: 12px;
   color: var(--bonobo-color-dimmed);
+  line-height: 1.6;
+}
+
+.modalList {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border: 1px solid var(--bonobo-color-border);
+  background: light-dark(
+    var(--bonobo-color-dark-0),
+    var(--bonobo-color-dark-8)
+  );
+  max-height: 160px;
+  overflow-y: auto;
+}
+
+.modalListItem {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--bonobo-color-text);
+  line-height: 1.6;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.modalListMore {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--bonobo-color-dimmed);
+  font-style: italic;
   line-height: 1.6;
 }
 

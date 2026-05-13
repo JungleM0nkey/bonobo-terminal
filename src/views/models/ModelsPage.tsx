@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Tabs } from "@bonobo/ui";
 import {
   IconSearch,
@@ -16,6 +16,7 @@ import { ShapeDriftBanner } from "./components/ShapeDriftBanner.js";
 import { SearchErrorBanner } from "./components/SearchErrorBanner.js";
 import { useModelsStore } from "../../stores/modelsStore.js";
 import { useRemoteModelsStore } from "../../stores/remoteModelsStore.js";
+import { useUIStore } from "../../stores/uiStore.js";
 import { useModelDownloads } from "./hooks/useModelDownloads.js";
 import classes from "./ModelsPage.module.css";
 
@@ -23,6 +24,15 @@ export function ModelsPage() {
   useModelDownloads();
 
   const [tab, setTab] = useState<string>("browse");
+  // When the Settings drawer's "Configure" affordance fires, the uiStore
+  // stashes the target provider id. Snap into the Remote tab so RemoteTab
+  // can read the same signal and filter + scroll to that provider.
+  const modelsRemoteFocusProvider = useUIStore(
+    (s) => s.modelsRemoteFocusProvider,
+  );
+  useEffect(() => {
+    if (modelsRemoteFocusProvider) setTab("remote");
+  }, [modelsRemoteFocusProvider]);
   const installedCount = useModelsStore((s) => s.installed.length);
   const updatesCount = useModelsStore((s) => s.updates.filter((u) => u.hasUpdate).length);
   const remoteEnabledCount = useRemoteModelsStore((s) => s.enabled.length);

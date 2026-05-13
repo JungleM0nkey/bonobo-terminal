@@ -764,6 +764,11 @@ export interface ProjectFileEntry {
   relativePath: string;
   language: string | null;
   sizeBytes: number;
+  /** Last-modified time (ms). Acts as the effective "last access" — atime is
+   *  unreliable on relatime-mounted filesystems. */
+  mtimeMs: number;
+  /** File birth/creation time (ms). 0 on filesystems that don't report it. */
+  birthtimeMs: number;
   tracked: boolean;
   fileId: string | null;
   sourceTool: ProjectFile["sourceTool"] | null;
@@ -890,6 +895,8 @@ export function walkAllProjectFiles(projectId: string): ProjectFileListing {
           relativePath: rel,
           language: extToLanguage(extname(full)) ?? null,
           sizeBytes: lstat.size,
+          mtimeMs: lstat.mtimeMs,
+          birthtimeMs: lstat.birthtimeMs,
           tracked: !!tracked,
           fileId: tracked?.id ?? null,
           sourceTool: tracked?.sourceTool ?? null,

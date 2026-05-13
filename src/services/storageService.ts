@@ -52,6 +52,10 @@ interface StoredMessage {
   /** Assistant-turn timing surfaced in the 3D memory-graph link detail. */
   generationMs?: number;
   stepCount?: number;
+  /** Phase D: serialized `max_rounds_hit` SSE payload. When present, the
+   *  ChatMessage renders a Continue-CTA banner. JSON-encoded so legacy rows
+   *  without the column simply hydrate as undefined. */
+  maxRoundsHit?: string;
 }
 
 export interface StoredAvatar {
@@ -158,6 +162,14 @@ export const storageService = {
     return stored.map((m) => {
       const inlineToolCalls = m.inlineToolCalls ? JSON.parse(m.inlineToolCalls) : undefined;
       const sources = extractSources(inlineToolCalls);
+      let maxRoundsHit: ChatMessage["maxRoundsHit"] | undefined;
+      if (m.maxRoundsHit) {
+        try {
+          maxRoundsHit = JSON.parse(m.maxRoundsHit) as ChatMessage["maxRoundsHit"];
+        } catch {
+          // Corrupt row — drop the banner gracefully.
+        }
+      }
       return {
         id: m.id,
         role: m.role,
@@ -173,6 +185,7 @@ export const storageService = {
         modelRepoId: m.modelRepoId,
         generationMs: m.generationMs,
         stepCount: m.stepCount,
+        maxRoundsHit,
       };
     });
   },
@@ -193,6 +206,7 @@ export const storageService = {
       modelRepoId: message.modelRepoId,
       generationMs: message.generationMs,
       stepCount: message.stepCount,
+      maxRoundsHit: message.maxRoundsHit ? JSON.stringify(message.maxRoundsHit) : undefined,
     });
 
     await db.conversations

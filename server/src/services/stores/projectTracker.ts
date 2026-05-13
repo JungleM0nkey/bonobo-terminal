@@ -8,6 +8,7 @@
  */
 
 import { basename, extname, relative, resolve, isAbsolute } from "path";
+import { tmpdir } from "os";
 import { extToLanguage } from "../../config/languageMap.js";
 import {
   findOrCreateAutoProject,
@@ -20,6 +21,14 @@ import {
 import { createLogger } from "../../utils/logger.js";
 
 const log = createLogger("project-tracker");
+
+// Cached at module load so per-event checks are a cheap string prefix compare
+// rather than a syscall. Tests that need to redirect tmpdir would have to also
+// reload this module, which is acceptable for a defense-in-depth guard.
+const TMPDIR_PREFIX = (() => {
+  const t = tmpdir();
+  return t.endsWith("/") ? t : `${t}/`;
+})();
 
 export interface ProjectToolEvent {
   toolName: string;
@@ -39,14 +48,18 @@ export interface ProjectToolEvent {
  */
 export async function onToolExecuted(event: ProjectToolEvent): Promise<void> {
   try {
-    // Skip auto-detection when cwd is $HOME or filesystem root — these are never
-    // legitimate "projects" and would group every shell exec under one bucket.
-    // Tests that don't set cwd default the session to $HOME (sessionState.ts),
-    // so this also stops test runs from polluting the production projects.db
-    // when an explicit projectId isn't supplied.
+    // Skip auto-detection when cwd is $HOME, filesystem root, or anywhere
+    // under $TMPDIR. These are never legitimate "projects" and would group
+    // every shell exec under one bucket. The tmpdir guard catches tests that
+    // run real tools (write_file, exec_script, run_code) without first calling
+    // __setDbPathForTest — without it, every `mkdtempSync(tmpdir())` cwd
+    // would leak an autoDetected row into the production projects.db.
+    // Tests that explicitly opt into project tracking still work — they pass
+    // `projectId` directly from their own session state.
     if (!event.projectId) {
       const home = process.env.HOME;
       if (event.cwd === "/" || (home && event.cwd === home)) return;
+      if (event.cwd.startsWith(TMPDIR_PREFIX) || event.cwd === tmpdir()) return;
     }
     switch (event.toolName) {
       case "write_file":

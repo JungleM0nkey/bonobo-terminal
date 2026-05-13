@@ -6,7 +6,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import CodeMirror, { type ReactCodeMirrorRef } from "@uiw/react-codemirror";
-import { oneDark } from "@codemirror/theme-one-dark";
 import { EditorView } from "@codemirror/view";
 import type { Extension } from "@codemirror/state";
 import { ActionIcon, Tooltip, notify } from "@bonobo/ui";
@@ -21,103 +20,9 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import { getFileIcon, getFileExtension, getFileTypeColor, FloatingWindow } from "@bonobo/ui";
+import { cmCombinedTheme, cmMinimap, useLanguageExtension } from "../../utils/codeMirrorViewer";
 import classes from "./ProjectCodeEditor.module.css";
 import utilClasses from "../../styles/utilities.module.css";
-
-// ---------------------------------------------------------------------------
-// Language extension loader — dynamic imports to avoid bundling all grammars
-// ---------------------------------------------------------------------------
-
-async function loadLanguageExtension(lang: string | null): Promise<Extension | null> {
-  switch (lang) {
-    case "javascript":
-    case "jsx":
-      return (await import("@codemirror/lang-javascript")).javascript({ jsx: true });
-    case "typescript":
-    case "tsx":
-      return (await import("@codemirror/lang-javascript")).javascript({ jsx: true, typescript: true });
-    case "python":
-      return (await import("@codemirror/lang-python")).python();
-    case "json":
-      return (await import("@codemirror/lang-json")).json();
-    case "yaml":
-    case "yml":
-      return (await import("@codemirror/lang-yaml")).yaml();
-    case "markdown":
-    case "md":
-      return (await import("@codemirror/lang-markdown")).markdown();
-    case "html":
-      return (await import("@codemirror/lang-html")).html();
-    case "css":
-      return (await import("@codemirror/lang-css")).css();
-    case "sql":
-      return (await import("@codemirror/lang-sql")).sql();
-    case "rust":
-      return (await import("@codemirror/lang-rust")).rust();
-    case "cpp":
-    case "c":
-      return (await import("@codemirror/lang-cpp")).cpp();
-    default:
-      return null;
-  }
-}
-
-// Theme overrides to match the app's brutalist aesthetic
-const themeOverrides = EditorView.theme({
-  "&": {
-    fontSize: "12px",
-    fontFamily: "var(--font-mono)",
-    height: "100%",
-  },
-  "&.cm-focused": {
-    outline: "none",
-  },
-  ".cm-gutters": {
-    borderRight: "1px solid var(--bonobo-color-border)",
-    borderRadius: "0",
-  },
-  ".cm-activeLineGutter": {
-    backgroundColor: "rgba(255, 255, 255, 0.04)",
-  },
-  ".cm-activeLine": {
-    backgroundColor: "rgba(255, 255, 255, 0.02)",
-  },
-});
-
-// CodeMirror's .cm-scroller cannot receive our <Scrollbar> React component or
-// have `bonobo-scrollbar-thin` className attached reliably (StyleModule /
-// attribute paths drop it), so we inject a head stylesheet that mirrors the
-// @bonobo/ui thin variant 1:1.
-const scrollbarCss = `
-.cm-scroller {
-  overflow: auto !important;
-}
-.cm-scroller::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-.cm-scroller::-webkit-scrollbar-track {
-  background: transparent;
-}
-.cm-scroller::-webkit-scrollbar-thumb {
-  background: light-dark(rgba(0, 0, 0, 0.18), rgba(255, 255, 255, 0.14));
-  border-radius: 0;
-  transition: background 150ms ease;
-}
-.cm-scroller::-webkit-scrollbar-thumb:hover {
-  background: light-dark(rgba(0, 0, 0, 0.36), rgba(255, 255, 255, 0.32));
-}
-.cm-scroller::-webkit-scrollbar-corner {
-  background: transparent;
-}
-`;
-
-if (typeof document !== "undefined" && !document.getElementById("cm-scrollbar-style")) {
-  const el = document.createElement("style");
-  el.id = "cm-scrollbar-style";
-  el.textContent = scrollbarCss;
-  document.head.appendChild(el);
-}
 
 // ---------------------------------------------------------------------------
 // ProjectCodeEditor
@@ -170,7 +75,7 @@ export function ProjectCodeEditor({
   const [value, setValue] = useState(content);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [langExt, setLangExt] = useState<Extension | null>(null);
+  const langExt = useLanguageExtension(language);
   const initialContent = useRef(content);
   const cmRef = useRef<ReactCodeMirrorRef>(null);
   /** When the user has scrolled away from the doc end, suppress auto-scroll so
@@ -248,11 +153,6 @@ export function ProjectCodeEditor({
   const onDividerUp = useCallback(() => {
     resizeRef.current = null;
   }, []);
-
-  // Load language extension on change
-  useEffect(() => {
-    loadLanguageExtension(language).then(setLangExt);
-  }, [language]);
 
   // Reset state when content prop changes (new file opened, or live-write delta)
   useEffect(() => {
@@ -372,7 +272,7 @@ export function ProjectCodeEditor({
     return () => document.removeEventListener("keydown", handler);
   }, [dirty, saving, handleSave]);
 
-  const extensions: Extension[] = [themeOverrides];
+  const extensions: Extension[] = [cmMinimap()];
   if (langExt) extensions.push(langExt);
 
   const FileIcon = getFileIcon(title, false);
@@ -475,7 +375,7 @@ export function ProjectCodeEditor({
             ref={cmRef}
             value={value}
             onChange={handleChange}
-            theme={oneDark}
+            theme={cmCombinedTheme}
             extensions={extensions}
             height="100%"
             editable={!(isLiveWrite && liveWriting)}

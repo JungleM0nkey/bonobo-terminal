@@ -1,12 +1,24 @@
 import { describe, it, expect, beforeAll, beforeEach, mock } from "bun:test";
 
-// Capture the options html-to-image was called with so we can assert on
-// pixelRatio + skipFonts. Mock is replaced per-test via toBlobMock.
+// Capture the options snapDOM was called with so we can assert on scale +
+// embedFonts mapping from our quality presets.
+let lastSnapdomOpts: Record<string, unknown> | undefined;
 let lastToBlobOpts: Record<string, unknown> | undefined;
-mock.module("html-to-image", () => ({
-  toBlob: async (_el: unknown, opts: Record<string, unknown>) => {
-    lastToBlobOpts = opts;
-    return new Blob([Uint8Array.from([137, 80, 78, 71])], { type: "image/png" });
+mock.module("@zumer/snapdom", () => ({
+  snapdom: async (_el: unknown, opts: Record<string, unknown>) => {
+    lastSnapdomOpts = opts;
+    return {
+      toBlob: async (blobOpts: Record<string, unknown>) => {
+        lastToBlobOpts = blobOpts;
+        const type =
+          typeof blobOpts?.type === "string"
+            ? blobOpts.type === "jpeg" || blobOpts.type === "jpg"
+              ? "image/jpeg"
+              : "image/png"
+            : "image/png";
+        return new Blob([Uint8Array.from([137, 80, 78, 71])], { type });
+      },
+    };
   },
 }));
 
@@ -35,6 +47,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   fetchCalls = [];
+  lastSnapdomOpts = undefined;
   lastToBlobOpts = undefined;
   (globalThis as { fetch: typeof fetch }).fetch = (async (
     url: string,
@@ -63,13 +76,47 @@ beforeEach(() => {
 
 const { captureScreenshot } = await import("../screenshotService");
 
-describe("captureScreenshot", () => {
-  it("passes pixelRatio:1 + skipFonts:true to html-to-image", async () => {
-    await captureScreenshot({} as HTMLElement, "test-conv");
+const FAST_PNG = { quality: "fast", format: "png", saveServer: true, copyClipboard: true } as const;
+const BEST_JPEG = { quality: "best", format: "jpeg", saveServer: true, copyClipboard: true } as const;
 
-    expect(lastToBlobOpts).toBeDefined();
-    expect(lastToBlobOpts?.pixelRatio).toBe(1);
-    expect(lastToBlobOpts?.skipFonts).toBe(true);
+describe("captureScreenshot", () => {
+  it("Fast preset → scale 1, embedFonts false (latency-optimized)", async () => {
+    await captureScreenshot({} as HTMLElement, FAST_PNG, "test-conv");
+
+    expect(lastSnapdomOpts).toBeDefined();
+    expect(lastSnapdomOpts?.scale).toBe(1);
+    expect(lastSnapdomOpts?.embedFonts).toBe(false);
+    expect(lastToBlobOpts?.type).toBe("png");
+  });
+
+  it("Best preset + JPEG → scale floor 2, embedFonts true, JPEG quality 0.95", async () => {
+    // Test env has no window.devicePixelRatio, so the Math.max(2, dpr=1)
+    // floor lands on exactly 2 — same expectation as before the DPR fix.
+    await captureScreenshot({} as HTMLElement, BEST_JPEG, "test-conv");
+
+    expect(lastSnapdomOpts?.scale).toBe(2);
+    expect(lastSnapdomOpts?.embedFonts).toBe(true);
+    expect(lastToBlobOpts?.type).toBe("jpeg");
+    expect(lastToBlobOpts?.quality).toBe(0.95);
+  });
+
+  it("Best preset honours window.devicePixelRatio when > 2 (HiDPI)", async () => {
+    (globalThis as { window?: unknown }).window = {
+      isSecureContext: true,
+      devicePixelRatio: 3,
+    };
+    await captureScreenshot({} as HTMLElement, BEST_JPEG, "test-conv");
+    expect(lastSnapdomOpts?.scale).toBe(3);
+  });
+
+  it("Balanced preset → scale 1, embedFonts true (default render path)", async () => {
+    await captureScreenshot(
+      {} as HTMLElement,
+      { quality: "balanced", format: "png", saveServer: true, copyClipboard: true },
+      "test-conv",
+    );
+    expect(lastSnapdomOpts?.scale).toBe(1);
+    expect(lastSnapdomOpts?.embedFonts).toBe(true);
   });
 
   it("returns clipboard:'copied' on secure context with working clipboard", async () => {
@@ -82,13 +129,14 @@ describe("captureScreenshot", () => {
       clipboard: { write: async () => { clipboardWriteCalls += 1; } },
     };
 
-    const result = await captureScreenshot({} as HTMLElement, "test-conv");
+    const result = await captureScreenshot({} as HTMLElement, FAST_PNG, "test-conv");
 
     expect(fetchCalls).toHaveLength(1);
     expect(fetchCalls[0].url).toBe("/api/screenshots");
     expect(clipboardWriteCalls).toBe(1);
-    expect(result.entry.id).toBe("abc123");
+    expect(result.entry?.id).toBe("abc123");
     expect(result.clipboard).toBe("copied");
+    expect(result.savedServer).toBe(true);
   });
 
   it("returns clipboard:'skipped' on insecure context (HTTP LAN URL) without throwing", async () => {
@@ -96,10 +144,10 @@ describe("captureScreenshot", () => {
     (globalThis as { navigator?: unknown }).navigator = {};
     (globalThis as { ClipboardItem?: unknown }).ClipboardItem = undefined;
 
-    const result = await captureScreenshot({} as HTMLElement, "test-conv");
+    const result = await captureScreenshot({} as HTMLElement, FAST_PNG, "test-conv");
 
     expect(fetchCalls).toHaveLength(1);
-    expect(result.entry.id).toBe("abc123");
+    expect(result.entry?.id).toBe("abc123");
     expect(result.clipboard).toBe("skipped");
   });
 
@@ -114,11 +162,41 @@ describe("captureScreenshot", () => {
       },
     };
 
-    const result = await captureScreenshot({} as HTMLElement, "test-conv");
+    const result = await captureScreenshot({} as HTMLElement, FAST_PNG, "test-conv");
 
     expect(fetchCalls).toHaveLength(1);
-    expect(result.entry.id).toBe("abc123");
+    expect(result.entry?.id).toBe("abc123");
     expect(result.clipboard).toBe("failed");
+  });
+
+  it("skips the server POST when saveServer:false (clipboard-only flow)", async () => {
+    const result = await captureScreenshot(
+      {} as HTMLElement,
+      { ...FAST_PNG, saveServer: false },
+      "test-conv",
+    );
+
+    expect(fetchCalls).toHaveLength(0);
+    expect(result.entry).toBeNull();
+    expect(result.savedServer).toBe(false);
+    expect(result.clipboard).toBe("copied");
+  });
+
+  it("skips clipboard.write when copyClipboard:false even on secure context", async () => {
+    let clipboardWriteCalls = 0;
+    (globalThis as { navigator?: unknown }).navigator = {
+      clipboard: { write: async () => { clipboardWriteCalls += 1; } },
+    };
+
+    const result = await captureScreenshot(
+      {} as HTMLElement,
+      { ...FAST_PNG, copyClipboard: false },
+      "test-conv",
+    );
+
+    expect(clipboardWriteCalls).toBe(0);
+    expect(result.clipboard).toBe("skipped");
+    expect(result.entry?.id).toBe("abc123");
   });
 
   it("throws when the server upload fails (screenshot itself failed)", async () => {
@@ -134,11 +212,17 @@ describe("captureScreenshot", () => {
 
     let thrown: unknown;
     try {
-      await captureScreenshot({} as HTMLElement, "test-conv");
+      await captureScreenshot({} as HTMLElement, FAST_PNG, "test-conv");
     } catch (e) {
       thrown = e;
     }
     expect(thrown).toBeInstanceOf(Error);
-    expect((thrown as Error).message.toLowerCase()).toContain("save");
+    expect((thrown as Error).message).toContain("/api/screenshots");
   });
+
+  it("excludes elements carrying data-screenshot-hide via snapDOM's exclude selector", async () => {
+    await captureScreenshot({} as HTMLElement, FAST_PNG, "test-conv");
+    expect(lastSnapdomOpts?.exclude).toEqual(["[data-screenshot-hide]"]);
+  });
+
 });

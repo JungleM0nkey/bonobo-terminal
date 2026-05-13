@@ -16,7 +16,7 @@ import {
   ProviderUsageSchema,
 } from "@bonobo/shared-schemas";
 import type { ModelPreset, LlamaConfig, SyntheticStatusData, CrashRecord } from "../../components/settings/models/modelPanelTypes";
-import type { ProviderStatus } from "../../components/settings/models/ProviderGroup.js";
+import type { ProviderStatus } from "../../components/settings/models/RemoteProviderGroup.js";
 
 export function useModelPanelState() {
   // Presets are owned by `modelsStore` — bootstrapped once at app start

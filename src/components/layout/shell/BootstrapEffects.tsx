@@ -9,6 +9,7 @@ import { useUIStore } from "../../../stores/uiStore.js";
 import { useModelsStore } from "../../../stores/modelsStore.js";
 import { useConversationStore } from "../../../stores/conversationStore.js";
 import { useProjectScriptsStore } from "../../../stores/projectScriptsStore.js";
+import { useServerConfigStore } from "../../../stores/serverConfigStore.js";
 
 // One-shot bootstrap side effects mounted at the app shell. Renders nothing.
 // Centralises the global subscriptions (llama status, preset sync, model
@@ -28,6 +29,15 @@ export function BootstrapEffects() {
       .then((d) => { if (d.user) useSettingsStore.getState().setUsername(d.user); })
       .catch(() => {});
   }, []);
+
+  // F4: read the server's MAX_ROUNDS ceiling/default once on auth-token
+  // change so the Continue-CTA banner and conversation override clamp to
+  // the actual env config instead of a hard-coded 30. Fails silent — the
+  // store defaults already cover the no-network case.
+  useEffect(() => {
+    if (!authToken) return;
+    void useServerConfigStore.getState().refresh();
+  }, [authToken]);
 
   // Bootstrap the local-presets store at app start and refresh on every
   // preset-change signal (auto-registration, swap, deletion). Single-source

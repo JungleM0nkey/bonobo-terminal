@@ -1,10 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import type { DragGhostPointer } from "../DragGhost";
+
 const DRAG_ACTIVATION_PX = 4;
 
 interface DragState {
   draggingId: string;
   startY: number;
+  /** Distance from the grip handle's top-left to the cursor at pointerdown.
+   *  Lets a drag-ghost portal stay anchored to the grip while the card moves. */
+  offsetX: number;
+  offsetY: number;
 }
 
 export interface UseVerticalCardDragOptions {
@@ -19,6 +25,10 @@ export interface UseVerticalCardDragReturn {
   draggingId: string | null;
   dropTargetId: string | null;
   dropSide: "top" | "bottom" | null;
+  /** Live pointer position + grip-anchor offset. `null` when no drag is
+   *  active or the activation threshold has not been crossed yet. Consumers
+   *  feed this into `<DragGhostPortal>` to render a floating preview. */
+  pointer: DragGhostPointer | null;
   /** Bind to a grip-handle element. Drag is handle-only — clicks on the card
    *  body are unaffected so primary actions (activate, open detail) keep
    *  working. */
@@ -40,6 +50,7 @@ export function useVerticalCardDrag({
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dropTargetId, setDropTargetId] = useState<string | null>(null);
   const [dropSide, setDropSide] = useState<"top" | "bottom" | null>(null);
+  const [pointer, setPointer] = useState<DragGhostPointer | null>(null);
 
   const dragStateRef = useRef<DragState | null>(null);
   const dropTargetRef = useRef<{ id: string | null; side: "top" | "bottom" | null }>({
@@ -56,15 +67,23 @@ export function useVerticalCardDrag({
   const onHandlePointerDown = useCallback((e: React.PointerEvent, id: string) => {
     if (e.button !== 0) return;
     e.stopPropagation();
+    const handle = e.currentTarget as HTMLElement;
+    const rect = handle.getBoundingClientRect();
     pendingCaptureRef.current = {
-      el: e.currentTarget as HTMLElement,
+      el: handle,
       pointerId: e.pointerId,
     };
-    dragStateRef.current = { draggingId: id, startY: e.clientY };
+    dragStateRef.current = {
+      draggingId: id,
+      startY: e.clientY,
+      offsetX: e.clientX - rect.left,
+      offsetY: e.clientY - rect.top,
+    };
     setDraggingId(id);
     dropTargetRef.current = { id: null, side: null };
     setDropTargetId(null);
     setDropSide(null);
+    setPointer(null);
   }, []);
 
   useEffect(() => {
@@ -109,6 +128,16 @@ export function useVerticalCardDrag({
         setDropTargetId(next.id);
         setDropSide(next.side);
       }
+      // Publish pointer only after the 4px activation threshold so a stray
+      // click that never moves doesn't flash the ghost.
+      if (!pendingCaptureRef.current) {
+        setPointer({
+          x: e.clientX,
+          y: e.clientY,
+          offsetX: drag.offsetX,
+          offsetY: drag.offsetY,
+        });
+      }
     };
 
     const onUp = () => {
@@ -134,6 +163,7 @@ export function useVerticalCardDrag({
       setDraggingId(null);
       setDropTargetId(null);
       setDropSide(null);
+      setPointer(null);
     };
 
     document.addEventListener("pointermove", onMove);
@@ -146,7 +176,7 @@ export function useVerticalCardDrag({
     };
   }, [containerRef, dataAttr]);
 
-  return { draggingId, dropTargetId, dropSide, onHandlePointerDown };
+  return { draggingId, dropTargetId, dropSide, pointer, onHandlePointerDown };
 }
 
 /** Stable ordering helper: returns persisted IDs first (in saved order),

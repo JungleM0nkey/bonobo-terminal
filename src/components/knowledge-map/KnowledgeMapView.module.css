@@ -2,6 +2,11 @@
   position: relative;
   height: 100%;
   width: 100%;
+  /* Clip the detail sheet's negative `top` so the sheet appears to
+   * slide down from behind the graph header that sits above this
+   * wrapper. Without overflow:hidden the sheet would protrude past
+   * the canvas edge and look detached from the surrounding layout. */
+  overflow: hidden;
 }
 
 .placeholder {
@@ -21,15 +26,9 @@
   opacity: 1;
 }
 
-/* ── Controls (hard corners) ── */
-.wrapper :global(.react-flow__controls) {
-  border-radius: 0;
-  overflow: hidden;
-}
-
-.wrapper :global(.react-flow__controls) button {
-  border-radius: 0;
-}
+/* React Flow's default `<Controls>` was replaced by the shared
+ * CanvasCameraControls toolbar; the old hard-corner override is gone with it.
+ */
 
 /* ── Legend ── */
 /* Map/3D-Context tabs now live in a sub-header above this canvas, so the
@@ -320,4 +319,29 @@
 .detailSeparator {
   height: 1px;
   background: var(--bonobo-color-border);
+}
+
+/* ── Detail-sheet backdrop scrim ────────────────────────────── */
+
+/* Sits inside the React Flow viewport (z-index 11). The sheet itself
+ * sits at z-index 12. Clicking the scrim closes the sheet — the
+ * detail handler is wired on this element only, so React Flow's own
+ * pane click handlers still fire on the graph area when no sheet is
+ * open. */
+.detailScrim {
+  position: absolute;
+  inset: 0;
+  z-index: 11;
+  background: color-mix(in srgb, var(--bonobo-color-body) 38%, transparent);
+  animation: kmapScrimFade 220ms ease-out;
+  cursor: pointer;
+}
+
+@keyframes kmapScrimFade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .detailScrim { animation: none; }
 }

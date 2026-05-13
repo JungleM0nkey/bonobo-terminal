@@ -1,10 +1,11 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import {
   ActionIcon,
   PresetCard,
   Tooltip,
   formatBytes,
 } from "@bonobo/ui";
+import { ActivationConfirm } from "./ActivationConfirm.js";
 import {
   IconBrain,
   IconBulb,
@@ -117,7 +118,11 @@ export function LocalModelCard({
   const ctxValue = preset.contextSize ?? sample?.ggufMetadata.contextLength;
 
   const tags = extractTags(preset);
-  const showActiveBadge = surface === "settings" && isActive;
+  // `data-active` on the wrapper drives the leading-edge stripe and the
+  // capability-tag colorization. The dedicated "ACTIVE" pill in the meta
+  // row was removed — the stripe + the running loading bar already
+  // communicate active state without an extra text label.
+  const isActiveSettingsRow = surface === "settings" && isActive;
   // On the settings surface, the card body is the activate affordance —
   // clicking an inactive card swaps llama-server to it (which surfaces the
   // ResourceBar below). The header play icon would be a duplicate, so it's
@@ -131,20 +136,32 @@ export function LocalModelCard({
   const showDetailsBtn = surface === "settings" && Boolean(repoId);
   const showLoadingBar = surface === "settings" && isLoading;
 
+  // Pending activation confirmation. On settings clicks for an inactive
+  // preset, we render `<ActivationConfirm>` over the card instead of
+  // swapping llama-server immediately, so a stray click can't kick off
+  // a heavy load cycle.
+  const [pendingActivation, setPendingActivation] = useState(false);
+
   // Body click target depends on surface:
   //  - Models: open the detail window (existing behavior).
-  //  - Settings: activate the preset (swap llama-server). Active cards open
-  //    detail so users can still get to quants/tuning from the providers tab.
+  //  - Settings: stage a swap-llama-server confirm overlay. Active cards
+  //    open detail so users can still get to quants/tuning from the
+  //    providers tab.
   const handleBodyClick = () => {
     if (surface === "settings") {
-      if (!isActive && onActivate) {
-        onActivate(preset.id);
+      if (!isActive && !isLoading && onActivate) {
+        setPendingActivation(true);
       } else if (repoId) {
         onOpenDetail(repoId);
       }
       return;
     }
     if (repoId) onOpenDetail(repoId);
+  };
+
+  const handleConfirmActivation = () => {
+    setPendingActivation(false);
+    if (onActivate) onActivate(preset.id);
   };
 
   const handleBodyKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -179,7 +196,7 @@ export function LocalModelCard({
       onClick={isInteractive ? handleBodyClick : undefined}
       onKeyDown={isInteractive ? handleBodyKey : undefined}
       aria-label={isInteractive ? ariaLabel : undefined}
-      data-active={showActiveBadge || undefined}
+      data-active={isActiveSettingsRow || undefined}
       data-surface={surface}
     >
       <PresetCard.Card>
@@ -190,9 +207,6 @@ export function LocalModelCard({
           </PresetCard.Title>
           <div className={classes.headerEnd}>
             <PresetCard.Meta>
-              {showActiveBadge && (
-                <PresetCard.Badge color="teal">ACTIVE</PresetCard.Badge>
-              )}
               {sizeBytes > 0 && (
                 <PresetCard.MetaItem>{formatBytes(sizeBytes)}</PresetCard.MetaItem>
               )}
@@ -273,6 +287,13 @@ export function LocalModelCard({
 
         {showLoadingBar && <div className={classes.loadingBar} aria-hidden />}
       </PresetCard.Card>
+      {pendingActivation && (
+        <ActivationConfirm
+          modelLabel={preset.label}
+          onConfirm={handleConfirmActivation}
+          onCancel={() => setPendingActivation(false)}
+        />
+      )}
     </div>
   );
 }

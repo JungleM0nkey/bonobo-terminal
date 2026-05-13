@@ -6,13 +6,12 @@
 
 import { useCallback, useMemo, useState } from "react";
 import CodeMirror from "@uiw/react-codemirror";
-import { oneDark } from "@codemirror/theme-one-dark";
 import { EditorState } from "@codemirror/state";
 import { ActionIcon, FloatingWindow, Tooltip } from "@bonobo/ui";
 import { IconCheck, IconCopy, IconFileText } from "@tabler/icons-react";
 import { StreamingMarkdown } from "../chat/messages/StreamingMarkdown";
 import { PanelLoading } from "../shared/PanelLoading.js";
-import { codeViewerTheme, langExtension } from "../../utils/codeMirrorViewer";
+import { cmCombinedTheme, cmMinimap, useLanguageExtension } from "../../utils/codeMirrorViewer";
 import classes from "./DocumentViewerWindow.module.css";
 
 const MARKDOWN_EXT = new Set(["md", "markdown", "mdown"]);
@@ -36,6 +35,7 @@ export function DocumentViewerWindow({ opened, filename, content, loading, onClo
 
   const ext = useMemo(() => extOf(filename), [filename]);
   const renderAsMarkdown = MARKDOWN_EXT.has(ext);
+  const langExt = useLanguageExtension(ext);
 
   const handleCopy = useCallback(async () => {
     if (!content) return;
@@ -83,8 +83,8 @@ export function DocumentViewerWindow({ opened, filename, content, loading, onClo
           <div className={classes.code}>
             <CodeMirror
               value={content}
-              theme={oneDark}
-              extensions={[codeViewerTheme, langExtension(ext), EditorState.readOnly.of(true)]}
+              theme={cmCombinedTheme}
+              extensions={[cmMinimap(), langExt ?? [], EditorState.readOnly.of(true)]}
               height="100%"
               basicSetup={{
                 lineNumbers: true,

@@ -1,5 +1,6 @@
 import type { Node, Edge } from "@xyflow/react";
 import dagre from "@dagrejs/dagre";
+import type { KMapConnection } from "@bonobo/ui";
 import type {
   KnowledgeMapResponse,
   KnowledgeMapToolGroup,
@@ -242,7 +243,10 @@ export function buildGraph(data: KnowledgeMapResponse): {
   add("model", modelLabel, llmOnline ? "online" : (isRemote ? "idle" : "offline"), {
     icon: isRemote ? "world" : "brain",
     category: "llm",
-    detail: isRemote ? "remote" : data.llm.status,
+    // Local LLM: status word alone says it (Online/Offline). Skip the
+    // detail to avoid "Offline | stopped" duplication. Remote still
+    // surfaces "remote" so the host/provider distinction is visible.
+    detail: isRemote ? "remote" : undefined,
     description: modelDesc,
     badge: isRemote ? "REMOTE" : undefined,
     items: [
@@ -426,8 +430,38 @@ export function buildGraph(data: KnowledgeMapResponse): {
   edge("context", "localsum");
 
   // ---- Ring 2: Tool System children (data-driven from data.tools.groups) ----
-  for (const group of data.tools.groups) {
-    if (group.tools.length === 0) continue; // e.g. SUB_AGENT_TOOLS may be empty
+  // The Meta group hosts the always-on dispatch tools (find_tool, call_tool,
+  // exec_tool_chain) that reach every other tool. So we route the Tool
+  // System branch through Meta first, then fan out from Meta to the other
+  // groups. If the backend doesn't surface a meta group, fall back to the
+  // flat layout so the map still renders.
+  const metaGroup = data.tools.groups.find(
+    (g) => g.id === "meta" && g.tools.length > 0,
+  );
+  const otherGroups = data.tools.groups.filter(
+    (g) => g.tools.length > 0 && g.id !== "meta",
+  );
+
+  if (metaGroup) {
+    const decoration =
+      TOOL_GROUP_DECORATION[metaGroup.id] ?? DEFAULT_TOOL_GROUP_DECORATION;
+    const metaNodeId = `toolgroup-${metaGroup.id}`;
+    const metaDetail = metaGroup.alwaysOn
+      ? `${metaGroup.tools.length} tool${metaGroup.tools.length !== 1 ? "s" : ""}`
+      : metaGroup.condition ?? "Keyword-triggered";
+    add(metaNodeId, labelFor(metaGroup), metaGroup.alwaysOn ? "online" : "idle", {
+      icon: decoration.icon,
+      category: "tools",
+      detail: metaDetail,
+      description: decoration.description,
+      items: metaGroup.tools,
+    });
+    edge("tools", metaNodeId);
+  }
+
+  // Parent for the remaining groups: meta when available, else the root.
+  const toolBranchRoot = metaGroup ? `toolgroup-${metaGroup.id}` : "tools";
+  for (const group of otherGroups) {
     const decoration = TOOL_GROUP_DECORATION[group.id] ?? DEFAULT_TOOL_GROUP_DECORATION;
     const nodeId = `toolgroup-${group.id}`;
     const detail = group.alwaysOn
@@ -440,7 +474,7 @@ export function buildGraph(data: KnowledgeMapResponse): {
       description: decoration.description,
       items: group.tools,
     });
-    edge("tools", nodeId);
+    edge(toolBranchRoot, nodeId);
   }
 
   // Sandbox layer used by run_code / exec_command / exec_script.
@@ -509,4 +543,50 @@ export function getConnectedNodeIds(
     if (e.target === nodeId) connected.add(e.source);
   }
   return connected;
+}
+
+/**
+ * Build a list of `KMapConnection` records for the new <KMapDetailSheet>
+ * connections rail. Out-edges (this node → neighbour) come first, then
+ * in-edges (neighbour → this node); each preserves the order it appears
+ * in `edges`. Unknown neighbour ids are skipped silently so the rail
+ * never renders broken references.
+ */
+export function getConnectionsForNode(
+  nodeId: string,
+  edges: Edge[],
+  nodes: Node<KMapNodeData>[],
+): KMapConnection[] {
+  const byId = new Map(nodes.map((n) => [n.id, n] as const));
+  const out: KMapConnection[] = [];
+  const incoming: KMapConnection[] = [];
+  for (const e of edges) {
+    if (e.source === nodeId) {
+      const neighbour = byId.get(e.target);
+      if (!neighbour) continue;
+      out.push({
+        id: neighbour.id,
+        label: neighbour.data.label,
+        icon: neighbour.data.icon,
+        category: neighbour.data.category,
+        status: neighbour.data.status,
+        direction: "out",
+      });
+    } else if (e.target === nodeId) {
+      const neighbour = byId.get(e.source);
+      if (!neighbour) continue;
+      incoming.push({
+        id: neighbour.id,
+        label: neighbour.data.label,
+        icon: neighbour.data.icon,
+        category: neighbour.data.category,
+        status: neighbour.data.status,
+        direction: "in",
+      });
+    }
+  }
+  // Outgoing first (most natural reading order: "this thing drives →
+  // these children"), then incoming. Within each group the original
+  // edge order is preserved so the rail mirrors the visual layout.
+  return [...out, ...incoming];
 }

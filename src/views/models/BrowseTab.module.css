@@ -1,24 +1,88 @@
 .layout {
   display: flex;
-  gap: var(--space-4);
+  /* No gap — the sidebar's `border-right` is the divider, and the
+   * results column's `padding-left` (`var(--space-3)`) provides the
+   * 8px inset from that border. Together this matches the sidebar's
+   * own internal 8px padding-left and the results' 8px padding-right
+   * so the two columns read as symmetric peers across the divider. */
+  gap: 0;
   min-height: 0;
   flex: 1;
 }
 
 .sidebarScroller {
-  width: 220px;
+  width: var(--sidebar-width, 220px);
   flex-shrink: 0;
   border-right: 1px solid var(--bonobo-color-border);
 }
 
-/* Card-list scroller: symmetric, generous horizontal inset that gives the
- * trailing card content (download / like counts) visible breathing room
- * regardless of how the host paints its scrollbar. `scrollbar-gutter`
- * reserves a stable lane on browsers that honor it (Chrome 94+, Safari
- * 18.2+, Firefox 97+); the explicit 20px right padding then sits BETWEEN
- * the cards' inner content and the scrollbar lane so cards never sit
- * under the scrollbar even when the host renders an overlay-style or
- * narrow scrollbar that `scrollbar-gutter` doesn't visibly compensate.
+/* Sidebar wrapper used when the search input lives above the facet list
+ * (Browse / Installed / Remote). Width is driven by the `--sidebar-width`
+ * custom property the host sets inline from the uiStore (per-tab persisted
+ * value); CSS default is 220px. `position: relative` so the
+ * `<SidebarResizeHandle>` can anchor against the right-edge divider. */
+.sidebarColumn {
+  width: var(--sidebar-width, 220px);
+  flex-shrink: 0;
+  border-right: 1px solid var(--bonobo-color-border);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  position: relative;
+}
+
+.sidebarColumn > .sidebarScroller {
+  width: 100%;
+  border-right: none;
+  flex: 1;
+  min-height: 0;
+  /* Hosts <OverflowPillAffordance> — owns the overflow + mask-image fades
+   * that replace the legacy <Scrollbar> wrapper. The affordance stamps
+   * `data-overflow-fade` here on mount so the shared CSS hides the native
+   * scrollbar and lerps in the top/bottom 60px fades. */
+  overflow-y: auto;
+  overflow-x: hidden;
+  /* The affordance's `position: sticky` top-slot anchors against this
+   * scroll container, so we need a positioning context. */
+  position: relative;
+}
+
+.sidebarSearch {
+  /* Seamless TextInput drops its own border + background, so the wrapper's
+   * vertical padding has to carry the affordance. 8px (vs the prior 6px)
+   * compensates for the 1px the input no longer contributes.
+   *
+   * Horizontal padding bumped to `--space-4` (12px) so there's deliberate
+   * breathing room between the panel's left edge and the search icon —
+   * the icon reads as a quiet glyph in a header strip rather than a
+   * control crammed against the column divider. */
+  padding: 8px var(--space-4);
+  border-bottom: 1px solid var(--bonobo-color-border);
+}
+
+.sidebarSearch :global(.mantine-TextInput-input),
+.sidebarSearch :global(input) {
+  width: 100%;
+  font-size: 12px;
+}
+
+/* Muted, smaller placeholder — the search bar is a quiet entry-point, not
+ * a primary call-to-action. We dim it to ~38% of text colour and shave a
+ * letter-size off so it sits visually one rung below the facet legends
+ * just below it. */
+.sidebarSearch :global(input)::placeholder {
+  font-size: 11px;
+  color: color-mix(in srgb, var(--bonobo-color-text) 38%, transparent);
+  letter-spacing: 0.01em;
+}
+
+/* Card-list scroller. Padding mirrors `.sidebar` in FacetSidebar
+ * (`var(--space-2) var(--space-3)`) so the results column reads as a
+ * peer of the filter column to its left — same top + horizontal inset
+ * on both sides of the divider. `scrollbar-gutter: stable` reserves the
+ * scrollbar lane outside the padding so cards never sit under the
+ * scrollbar even when the host renders an overlay-style or narrow
+ * scrollbar.
  *
  * `.results` is the Browse-specific name; `.cardList` is the alias for
  * tabs without a legacy class. Same rule.
@@ -27,11 +91,15 @@
 .cardList {
   flex: 1;
   min-width: 0;
-  padding: var(--space-2) calc(var(--space-3) + 12px);
+  padding: var(--space-2) var(--space-3);
   scrollbar-gutter: stable;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+  overflow-y: auto;
+  overflow-x: hidden;
+  position: relative;
+  min-height: 0;
 }
 
 .controlBar {

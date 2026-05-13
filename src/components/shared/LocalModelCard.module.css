@@ -138,27 +138,38 @@
 .tag[data-tone="teal"]   { color: var(--bonobo-color-teal-5); }
 
 /* ── Loading bar (Settings, swapping/starting/stopping) ─────────
-   Hoisted from the old ModelPanel.module.css .presetLoadingBar so each
-   instance owns its own animation instead of reaching across modules. */
+   Full-width flowing-gradient bar that pulses energy across the bottom
+   edge of the card while a swap is in flight: a brighter mid-band scrolls
+   horizontally through a fully-filled blue base; a soft halo confirms the
+   row is the one doing work. Replaces the previous slide-in/slide-out
+   empty→full→empty pattern so the affordance reads as "this row is busy"
+   the entire duration, not just when the slider passes through. */
 .loadingBar {
   position: absolute;
   bottom: 0;
   left: 0;
+  right: 0;
   height: 2px;
-  width: 30%;
-  background: var(--bonobo-color-blue-6);
-  animation: localModelLoadingSlide 1.4s ease-in-out infinite;
+  background: linear-gradient(
+    to right,
+    var(--bonobo-color-blue-6) 0%,
+    color-mix(in srgb, var(--bonobo-color-blue-6) 55%, white) 50%,
+    var(--bonobo-color-blue-6) 100%
+  );
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
+  animation: localModelLoadingFlow 1.6s linear infinite;
+  box-shadow: 0 0 6px color-mix(in srgb, var(--bonobo-color-blue-6) 70%, transparent);
   pointer-events: none;
   z-index: 1;
 }
 
-@keyframes localModelLoadingSlide {
-  0%   { left: -30%; width: 30%; }
-  50%  { left: 50%;  width: 40%; }
-  100% { left: 100%; width: 30%; }
+@keyframes localModelLoadingFlow {
+  from { background-position: 100% 0; }
+  to   { background-position: -100% 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .loadingBar { animation: none; opacity: 0.6; }
+  .loadingBar { animation: none; }
   .tag { transition: none; }
 }

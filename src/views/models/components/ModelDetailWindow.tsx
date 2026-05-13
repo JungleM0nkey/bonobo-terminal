@@ -5,6 +5,7 @@ import {
   FloatingWindow,
   PresetCard,
   Scrollbar,
+  SquareToggle,
   Tabs,
   formatBytes,
   formatRelativeTime,
@@ -13,13 +14,17 @@ import {
   IconAdjustmentsAlt,
   IconBrandGit,
   IconCircleCheckFilled,
+  IconClock,
+  IconDatabase,
   IconDownload,
   IconExternalLink,
   IconFiles,
   IconHeart,
+  IconSettings,
   IconStack2,
   IconTags,
   IconTrash,
+  IconUser,
 } from "@tabler/icons-react";
 import type {
   HFSearchResult,
@@ -27,19 +32,21 @@ import type {
   Sibling,
 } from "@bonobo/shared-schemas";
 import { useModelsStore } from "../../../stores/modelsStore.js";
-import { useVram } from "../../../hooks/useVram.js";
-import { usePresetForRepo } from "../../../hooks/usePresetForRepo.js";
+import { useUIStore } from "../../../stores/uiStore.js";
+import { useVram } from "../../../hooks/models/useVram.js";
+import { usePresetForRepo } from "../../../hooks/models/usePresetForRepo.js";
 import {
   apiGetRepo,
   apiGetRepoTree,
 } from "../../../services/modelPortalApi.js";
+import { apiUpdatePreset } from "../../../services/llamaPresetApi.js";
 import { AuthorAvatar } from "./AuthorAvatar.js";
 import { ModelAvatar } from "../../../components/shared/ModelAvatar.js";
 import { QuantPickerRow } from "./QuantPickerRow.js";
 import { CapabilityTags } from "./CapabilityTags.js";
 import { capabilityTagsFor } from "./modelCapabilities.js";
 import { InferenceTuning } from "../../../components/settings/models/InferenceTuning.js";
-import { useLocalPresets } from "../../../hooks/useLocalPresets.js";
+import { useLocalPresets } from "../../../hooks/models/useLocalPresets.js";
 import { groupInstalledByPreset } from "../../../components/shared/localModelGroups.js";
 import { useDeleteModel } from "../../../components/shared/DeleteModelModal.js";
 import classes from "./ModelDetailWindow.module.css";
@@ -77,6 +84,50 @@ function ModelDetailWindowBody({ repoId, onClose }: BodyProps) {
   // show its in-place "Restart to apply" button; overrides still save on
   // edit and take effect on the next start of this preset.
   const matchedPreset = usePresetForRepo(repoId);
+  const signalPresetChanged = useUIStore((s) => s.signalPresetChanged);
+  // Local-echo of the two persisted preferences so the toggles flip
+  // immediately on click. Seeded from `matchedPreset` and re-synced when the
+  // store refetches via `signalPresetChanged` (the patch endpoint triggers
+  // the same SSE signal that drives useLocalPresets).
+  const [visibleLocal, setVisibleLocal] = useState<boolean>(
+    matchedPreset ? matchedPreset.hidden !== true : true,
+  );
+  const [isDefaultLocal, setIsDefaultLocal] = useState<boolean>(
+    matchedPreset?.isDefault === true,
+  );
+  const [prefsBusy, setPrefsBusy] = useState<"visible" | "default" | null>(null);
+  useEffect(() => {
+    if (!matchedPreset) return;
+    setVisibleLocal(matchedPreset.hidden !== true);
+    setIsDefaultLocal(matchedPreset.isDefault === true);
+  }, [matchedPreset?.id, matchedPreset?.hidden, matchedPreset?.isDefault]);
+
+  const toggleVisible = async (next: boolean) => {
+    if (!matchedPreset || prefsBusy) return;
+    setVisibleLocal(next);
+    setPrefsBusy("visible");
+    try {
+      await apiUpdatePreset(matchedPreset.id, { hidden: !next });
+      signalPresetChanged();
+    } catch {
+      setVisibleLocal(!next);
+    } finally {
+      setPrefsBusy(null);
+    }
+  };
+  const toggleDefault = async (next: boolean) => {
+    if (!matchedPreset || prefsBusy) return;
+    setIsDefaultLocal(next);
+    setPrefsBusy("default");
+    try {
+      await apiUpdatePreset(matchedPreset.id, { isDefault: next });
+      signalPresetChanged();
+    } catch {
+      setIsDefaultLocal(!next);
+    } finally {
+      setPrefsBusy(null);
+    }
+  };
 
   // Seed is an HFSearchResult; the refreshed repo-info response adds an
   // optional `description`. Declaring it on the state type narrows cleanly
@@ -159,7 +210,7 @@ function ModelDetailWindowBody({ repoId, onClose }: BodyProps) {
 
   return (
     <FloatingWindow
-      className="bonoboFloating bonoboFloating-noDim"
+      className="bonoboFloating"
       title={repoId}
       titleIcon={
         matchedPreset ? (
@@ -260,6 +311,36 @@ function ModelDetailWindowBody({ repoId, onClose }: BodyProps) {
               </div>
             </section>
           )}
+          {matchedPreset && (
+            <section className={classes.section}>
+              <div className={classes.sectionTitle}>
+                <IconSettings size={12} />
+                <span>Preferences</span>
+              </div>
+              <div className={classes.prefsList}>
+                <label className={classes.prefRow}>
+                  <span className={classes.prefLabel}>
+                    Visible in provider selection
+                  </span>
+                  <SquareToggle
+                    checked={visibleLocal}
+                    onChange={(e) => void toggleVisible(e.currentTarget.checked)}
+                    aria-label="Visible in provider selection"
+                    disabled={prefsBusy === "visible"}
+                  />
+                </label>
+                <label className={classes.prefRow}>
+                  <span className={classes.prefLabel}>Default startup model</span>
+                  <SquareToggle
+                    checked={isDefaultLocal}
+                    onChange={(e) => void toggleDefault(e.currentTarget.checked)}
+                    aria-label="Default startup model"
+                    disabled={prefsBusy === "default"}
+                  />
+                </label>
+              </div>
+            </section>
+          )}
           {result && result.tags.length > 0 && (
             <section className={classes.section}>
               <div className={classes.sectionTitle}>
@@ -281,7 +362,10 @@ function ModelDetailWindowBody({ repoId, onClose }: BodyProps) {
             </div>
             <div className={classes.statsGrid}>
               <div className={classes.stat}>
-                <span className={classes.statLabel}>Owner</span>
+                <span className={classes.statLabel}>
+                  <IconUser size={11} className={classes.statIcon} />
+                  Owner
+                </span>
                 <a
                   href={`https://huggingface.co/${ownerName}`}
                   target="_blank"
@@ -294,13 +378,19 @@ function ModelDetailWindowBody({ repoId, onClose }: BodyProps) {
                 </a>
               </div>
               <div className={classes.stat}>
-                <span className={classes.statLabel}>Last modified</span>
+                <span className={classes.statLabel}>
+                  <IconClock size={11} className={classes.statIcon} />
+                  Last modified
+                </span>
                 <span className={classes.statValue}>
                   {lastMod ? formatRelativeTime(lastMod) : "—"}
                 </span>
               </div>
               <div className={classes.stat}>
-                <span className={classes.statLabel}>Total GGUF size</span>
+                <span className={classes.statLabel}>
+                  <IconDatabase size={11} className={classes.statIcon} />
+                  Total GGUF size
+                </span>
                 <span className={classes.statValue}>
                   {totalBytes > 0 ? formatBytes(totalBytes) : "—"}
                 </span>

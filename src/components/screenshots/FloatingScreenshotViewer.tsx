@@ -12,7 +12,7 @@ import {
 } from "@tabler/icons-react";
 import { useUIStore } from "../../stores/uiStore.js";
 import { useScreenshots } from "../../hooks/system/useScreenshots.js";
-import { fetchThumbBlobUrl } from "../../services/screenshotService.js";
+import { copyText, fetchFullBlobUrl } from "../../services/screenshotService.js";
 import { AnnotationCanvas } from "./AnnotationCanvas.js";
 import classes from "./FloatingScreenshotViewer.module.css";
 
@@ -20,7 +20,7 @@ export function FloatingScreenshotViewer() {
   const viewerEntry = useUIStore((s) => s.screenshotViewerEntry);
   const closeViewer = useUIStore((s) => s.closeScreenshotViewer);
   const showToast = useUIStore((s) => s.showToast);
-  const { thumbUrls, refresh, remove } = useScreenshots();
+  const { refresh, remove } = useScreenshots();
 
   const [viewerUrl, setViewerUrl] = useState<string | null>(null);
   const [scale, setScale] = useState(1);
@@ -54,20 +54,17 @@ export function FloatingScreenshotViewer() {
         blobUrlRef.current = null;
       }
 
-      const existing = thumbUrls[viewerEntry.id];
-      if (existing) {
-        if (isMountedRef.current) setViewerUrl(existing);
-      } else {
-        const url = await fetchThumbBlobUrl(viewerEntry.id);
-        if (isMountedRef.current) {
-          setViewerUrl(url);
-          blobUrlRef.current = url;
-        }
+      // Always fetch full-resolution — the cached thumbUrls cap at 400px
+      // (sharp resize) so zooming or annotating off them looked pixelated.
+      const url = await fetchFullBlobUrl(viewerEntry.id);
+      if (isMountedRef.current) {
+        setViewerUrl(url);
+        blobUrlRef.current = url;
       }
     };
 
     loadUrl();
-  }, [viewerEntry, thumbUrls]);
+  }, [viewerEntry]);
 
   useEffect(() => {
     return () => {
@@ -89,12 +86,10 @@ export function FloatingScreenshotViewer() {
 
   const handleCopyPath = useCallback(async () => {
     if (!viewerEntry) return;
-    try {
-      await navigator.clipboard.writeText(viewerEntry.path);
-      showToast(`Path copied: ${viewerEntry.path}`);
-    } catch {
-      // Clipboard write may fail without user gesture
-    }
+    const ok = await copyText(viewerEntry.path);
+    showToast(
+      ok ? `Path copied: ${viewerEntry.path}` : `Failed to copy path: ${viewerEntry.path}`,
+    );
   }, [viewerEntry, showToast]);
 
   const handleDelete = useCallback(async () => {
@@ -109,19 +104,15 @@ export function FloatingScreenshotViewer() {
       URL.revokeObjectURL(annotBlobUrlRef.current);
       annotBlobUrlRef.current = null;
     }
-    const existing = thumbUrls[viewerEntry.id];
-    if (existing) {
-      setAnnotatingUrl(existing);
+    // Annotator must edit the full-res original — otherwise the saved
+    // annotation gets baked onto a 400px thumb and loses fidelity.
+    const url = await fetchFullBlobUrl(viewerEntry.id);
+    if (isMountedRef.current) {
+      setAnnotatingUrl(url);
       setAnnotatingEntry(viewerEntry);
-    } else {
-      const url = await fetchThumbBlobUrl(viewerEntry.id);
-      if (isMountedRef.current) {
-        setAnnotatingUrl(url);
-        setAnnotatingEntry(viewerEntry);
-        annotBlobUrlRef.current = url;
-      }
+      annotBlobUrlRef.current = url;
     }
-  }, [viewerEntry, thumbUrls]);
+  }, [viewerEntry]);
 
   const releaseAnnotatingUrl = useCallback(() => {
     if (annotBlobUrlRef.current) {

@@ -45,7 +45,6 @@ const COLOR_MAP: Record<string, { primary: string; secondary: string }> = {
   cli: { primary: "#8888a0", secondary: "#8888a044" },
   downloads: { primary: "#eab308", secondary: "#eab30844" },
   screenshots: { primary: "#ef4444", secondary: "#ef444444" },
-  benchmarks: { primary: "#22c55e", secondary: "#22c55e44" },
   knowledge: { primary: "#00d4aa", secondary: "#00d4aa44" },
   projects: { primary: "#c084fc", secondary: "#c084fc44" },
   profiles: { primary: "#3b82f6", secondary: "#3b82f644" },
@@ -259,16 +258,6 @@ const API_DATA: Category[] = [
       { id: "download-screenshot", name: "Download Screenshot", method: "GET", path: "/api/screenshots/:id/download" },
       { id: "delete-screenshot", name: "Delete Screenshot", method: "DELETE", path: "/api/screenshots/:id" },
       { id: "delete-all-screenshots", name: "Delete All Screenshots", method: "DELETE", path: "/api/screenshots" },
-    ],
-  },
-  {
-    id: "benchmarks",
-    name: "Benchmarks",
-    icon: "PolyLayerGroup",
-    color: "benchmarks",
-    endpoints: [
-      { id: "benchmark-results", name: "Benchmark Results", method: "GET", path: "/api/benchmarks" },
-      { id: "run-benchmark", name: "Run Benchmark", method: "POST", path: "/api/benchmarks/run" },
     ],
   },
   {

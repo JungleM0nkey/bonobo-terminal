@@ -1,4 +1,4 @@
-import type { ModelPreset } from "@bonobo/ui";
+import type { ModelPreset } from "../settings/models/modelPanelTypes.js";
 import type { InstalledModel } from "@bonobo/shared-schemas";
 
 export interface PresetWithFiles {

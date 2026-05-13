@@ -1,18 +1,22 @@
 /* The /capture overlay docks to the bottom-center of the viewport. The
    backdrop is mostly transparent and unblurred so users can clearly see
    the panels they're about to capture (especially the hover-preview
-   outline on Left/Right). Backdrop is interactive on the card-padding
-   margin only — clicking it dismisses; the card itself stops bubbling. */
+   outline on Left/Right). Clicking the backdrop dismisses; the card
+   itself stops bubbling. Pointer-events are enabled so the backdrop
+   actually receives the click — without this, the dismiss never fired.
+
+   z-index 1200 keeps the overlay above Mantine Drawer (scrim ~1000,
+   panel ~1001) so opening capture while the Settings drawer is open
+   doesn't visually dim the overlay or hide it behind the drawer panel. */
 .root {
   position: fixed;
   inset: 0;
-  z-index: 700;
+  z-index: 1200;
   display: flex;
   align-items: flex-end;
   justify-content: center;
   padding-bottom: 56px;
   background: rgba(0, 0, 0, 0.15);
-  pointer-events: none;
 }
 
 .card {
@@ -27,42 +31,6 @@
   flex-direction: column;
   gap: 12px;
   pointer-events: auto;
-}
-
-.header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.title {
-  font-size: 0.9rem;
-  font-weight: 600;
-  color: var(--bonobo-color-text);
-  margin: 0;
-  line-height: 1.2;
-}
-
-.subtitle {
-  font-size: 0.72rem;
-  color: var(--bonobo-color-dimmed);
-  margin: 2px 0 0 0;
-  line-height: 1.2;
-}
-
-.close {
-  background: transparent;
-  border: none;
-  color: var(--bonobo-color-dimmed);
-  cursor: pointer;
-  padding: 4px;
-  border-radius: 6px;
-  line-height: 0;
-}
-.close:hover {
-  background: var(--bonobo-surface-active);
-  color: var(--bonobo-color-text);
 }
 
 .tiles {
@@ -142,9 +110,156 @@
   flex-direction: column;
   align-items: center;
   gap: 14px;
-  padding: 18px;
+  padding: 24px 18px 22px;
   color: var(--bonobo-color-dimmed);
-  font-size: 0.9rem;
+  font-size: 0.85rem;
+}
+
+/* Per-capture settings strip: quality preset, format, sink toggles.
+   Sits above the target tiles when mode === 'screenshot'. Values
+   mutate settingsStore directly, so they persist across sessions. */
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--bonobo-surface-elevated, rgba(255, 255, 255, 0.025));
+  border: 1px solid var(--bonobo-color-default-border, rgba(255, 255, 255, 0.06));
+  border-radius: 8px;
+}
+
+.settingsRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.settingsLabel {
+  font-size: 0.72rem;
+  color: var(--bonobo-color-dimmed);
+  letter-spacing: 0.02em;
+}
+
+/* Quality slider: native <input type="range"> styled to match the rest
+   of the strip. Three discrete stops (fast / balanced / best); the
+   trailing label echoes the active stop so the user doesn't have to
+   guess the position. */
+.sliderWrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  max-width: 220px;
+  justify-content: flex-end;
+}
+
+.slider {
+  flex: 1;
+  min-width: 0;
+  max-width: 160px;
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--bonobo-color-default-border, rgba(255, 255, 255, 0.12));
+  outline: none;
+  cursor: pointer;
+}
+.slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--bonobo-color-primary, #4dabf7);
+  border: none;
+  cursor: pointer;
+  transition: transform var(--duration-base, 80ms) var(--ease-default, ease);
+}
+.slider::-webkit-slider-thumb:hover {
+  transform: scale(1.15);
+}
+.slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--bonobo-color-primary, #4dabf7);
+  border: none;
+  cursor: pointer;
+}
+.slider:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--bonobo-color-primary, #4dabf7) 35%, transparent);
+}
+
+.sliderValue {
+  font-size: 0.72rem;
+  color: var(--bonobo-color-text);
+  font-variant-numeric: tabular-nums;
+  min-width: 56px;
+  text-align: right;
+}
+
+.settingsSwitches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 2px;
+}
+
+.toggleRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  font-size: 0.75rem;
+  color: var(--bonobo-color-text);
+}
+
+/* Segmented button group used for Quality and Format. Matches the
+   tile styling so the strip reads as one unit, but at a smaller scale. */
+.segmented {
+  display: inline-flex;
+  border: 1px solid var(--bonobo-color-default-border, rgba(255, 255, 255, 0.08));
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--bonobo-surface-elevated, rgba(255, 255, 255, 0.02));
+}
+
+.segment {
+  appearance: none;
+  background: transparent;
+  border: none;
+  border-right: 1px solid var(--bonobo-color-default-border, rgba(255, 255, 255, 0.06));
+  color: var(--bonobo-color-dimmed);
+  font: inherit;
+  font-size: 0.72rem;
+  padding: 4px 10px;
+  cursor: pointer;
+  transition:
+    background var(--duration-base, 80ms) var(--ease-default, ease),
+    color var(--duration-base, 80ms) var(--ease-default, ease);
+}
+.segment:last-child {
+  border-right: none;
+}
+.segment:hover {
+  background: var(--bonobo-surface-active, rgba(255, 255, 255, 0.04));
+  color: var(--bonobo-color-text);
+}
+.segmentActive {
+  background: var(--bonobo-color-primary, #4dabf7);
+  color: var(--bonobo-color-body, #1a1b1e);
+}
+.segmentActive:hover {
+  background: var(--bonobo-color-primary, #4dabf7);
+  color: var(--bonobo-color-body, #1a1b1e);
+}
+
+.warning {
+  margin: 0;
+  font-size: 0.72rem;
+  color: var(--bonobo-color-warning, #f59f00);
 }
 
 /* Hover-preview: a "spotlight" effect that highlights the panel under the
@@ -153,7 +268,7 @@
    inline style (top/left/width/height) set from the JS bounding-rect read. */
 .previewOutline {
   position: fixed;
-  z-index: 699;
+  z-index: 1199;
   pointer-events: none;
   border: 2px solid var(--bonobo-color-primary, #4dabf7);
   border-radius: 6px;
@@ -164,7 +279,7 @@
    overlay closes — gives the user a clear "snap" confirmation. */
 .flash {
   position: fixed;
-  z-index: 701;
+  z-index: 1201;
   pointer-events: none;
   background: white;
   opacity: 0;

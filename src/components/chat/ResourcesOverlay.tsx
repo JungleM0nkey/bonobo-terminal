@@ -2,6 +2,7 @@ import { ResourcesOverlay as BaseResourcesOverlay } from "@bonobo/ui";
 import type { ResourcesPayload } from "@bonobo/ui";
 import { useUIStore } from "../../stores/uiStore.js";
 import { apiFetch } from "../../services/api";
+import "./ResourcesOverlay.module.css";
 
 async function fetchMetrics(): Promise<ResourcesPayload> {
   const res = await apiFetch("/api/system/resources");

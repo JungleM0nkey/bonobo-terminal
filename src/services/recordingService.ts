@@ -52,6 +52,29 @@ export function isRecording(): boolean {
   return mediaRecorder !== null && mediaRecorder.state === "recording";
 }
 
+/** Whether screen recording is available in the current page context.
+ *  `navigator.mediaDevices` is only exposed in secure contexts — over a
+ *  plain-HTTP LAN IP (e.g. http://192.168.x.x:5173) the API namespace is
+ *  missing entirely, so `getDisplayMedia` can't be called. Call this
+ *  before offering recording UI so users aren't pushed into a doomed flow. */
+export function isRecordingSupported(): boolean {
+  return (
+    typeof navigator !== "undefined" &&
+    typeof navigator.mediaDevices !== "undefined" &&
+    typeof navigator.mediaDevices.getDisplayMedia === "function"
+  );
+}
+
+/** Human-readable reason recording isn't available. Returns null when it IS. */
+export function recordingUnsupportedReason(): string | null {
+  if (isRecordingSupported()) return null;
+  const isSecure = typeof window !== "undefined" && window.isSecureContext;
+  if (!isSecure) {
+    return "Screen recording requires a secure context (HTTPS or localhost). Restart the dev server with `bun run dev:https` to self-provision a cert, then reload.";
+  }
+  return "Screen recording isn't supported by this browser.";
+}
+
 export function getRecordingStartTime(): number {
   return recordingStartTime;
 }
@@ -60,6 +83,15 @@ export function getRecordingStartTime(): number {
 export async function startRecording(opts?: StartRecordingOptions): Promise<void> {
   if (isRecording() || isStarting) {
     throw new Error("Already recording");
+  }
+  // Upfront secure-context check. Without this, the line below would throw a
+  // cryptic `TypeError: Cannot read properties of undefined (reading 'getDisplayMedia')`
+  // that propagates as "undefined" to the user (the prior toast bug). Now the
+  // user gets a clear, actionable message — and the overlay should disable
+  // the Record entry point altogether via isRecordingSupported() upstream.
+  const reason = recordingUnsupportedReason();
+  if (reason) {
+    throw new Error(reason);
   }
 
   isStarting = true;
@@ -139,10 +171,30 @@ export async function startRecording(opts?: StartRecordingOptions): Promise<void
         cb?.(filename);
         pendingResolve?.(filename);
       } catch (err) {
+        console.error("[recording] onstop blob/download failed", {
+          name: (err as { name?: unknown })?.name,
+          message: (err as { message?: unknown })?.message,
+          constructor: (err as { constructor?: { name?: string } })?.constructor?.name,
+          chunksCount: recordedChunks.length,
+          raw: err,
+        });
         const cb = onStopCallback;
         cleanup();
         cb?.(null);
-        pendingReject?.(err instanceof Error ? err : new Error(String(err)));
+        // Preserve the original Error rather than synthesizing one whose
+        // message would literally be the string "undefined" (the prior
+        // `new Error(String(err))` did exactly that when err was undefined,
+        // which propagated all the way to the user-visible toast).
+        if (err instanceof Error) {
+          pendingReject?.(err);
+        } else {
+          const synthetic = new Error(
+            typeof err === "string" && err.length > 0
+              ? err
+              : `Recording finalize failed (${(err as { constructor?: { name?: string } })?.constructor?.name ?? typeof err})`,
+          );
+          pendingReject?.(synthetic);
+        }
       }
     };
 
@@ -157,6 +209,13 @@ export async function startRecording(opts?: StartRecordingOptions): Promise<void
 
     mediaRecorder.start(1000);
   } catch (err) {
+    console.error("[recording] inner start failed", {
+      name: (err as { name?: unknown })?.name,
+      message: (err as { message?: unknown })?.message,
+      constructor: (err as { constructor?: { name?: string } })?.constructor?.name,
+      stage: "mediaRecorder/start/crop",
+      raw: err,
+    });
     cleanup();
     throw err;
   } finally {

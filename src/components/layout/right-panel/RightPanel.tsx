@@ -26,9 +26,6 @@ const DownloadsView = lazy(() =>
 const ScreenshotsView = lazy(() =>
   import("../../screenshots/ScreenshotsView").then((m) => ({ default: m.ScreenshotsView })),
 );
-const BenchmarkView = lazy(() =>
-  import("../../benchmarks/BenchmarkView").then((m) => ({ default: m.BenchmarkView })),
-);
 const KnowledgeBaseView = lazy(() =>
   import("../../knowledge/KnowledgeView").then((m) => ({ default: m.KnowledgeView })),
 );
@@ -208,14 +205,6 @@ export function RightPanel() {
         <TabBar.Panel value="screenshots">
           <Suspense fallback={loader}>
             <ScreenshotsView onRefreshRef={screenshotsRefreshRef} onHandleRef={screenshotsHandleRef} onCountChange={setScreenshotCount} />
-          </Suspense>
-        </TabBar.Panel>
-      )}
-
-      {!hiddenTabs.includes("benchmarks") && (
-        <TabBar.Panel value="benchmarks">
-          <Suspense fallback={loader}>
-            <BenchmarkView />
           </Suspense>
         </TabBar.Panel>
       )}

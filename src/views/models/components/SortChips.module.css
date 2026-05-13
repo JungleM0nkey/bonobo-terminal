@@ -4,8 +4,67 @@
   flex-wrap: wrap;
 }
 
+/* Stacked variant — used inside the facet sidebar so each sort option
+ * occupies its own row, mirroring the surrounding FacetRow layout. */
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.chipStacked {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  border: 1px solid transparent;
+  background: transparent;
+  color: color-mix(in srgb, var(--bonobo-color-text) 80%, transparent);
+  padding: 4px 6px;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.2;
+  text-align: left;
+  border-radius: 3px;
+  cursor: pointer;
+  transition: background var(--duration-fast, 40ms) var(--ease-default, ease),
+    color var(--duration-fast, 40ms) var(--ease-default, ease),
+    border-color var(--duration-fast, 40ms) var(--ease-default, ease);
+}
+
+/* Icons now carry their own colour via the inline `style.color` — keep them
+ * at full opacity so the accent reads, and just dim the text label until
+ * hover/active. The previous global 0.75 opacity is dropped here. */
+.chipStacked svg {
+  flex-shrink: 0;
+}
+
+.chipStacked:hover {
+  color: var(--bonobo-color-text);
+  background: color-mix(in srgb, var(--bonobo-color-text) 6%, transparent);
+}
+
+.chipStacked.chipActive {
+  color: var(--bonobo-color-text);
+  background: var(--bonobo-color-dark-5);
+  border-color: var(--bonobo-color-dark-4);
+}
+
+.chipStacked.chipActive svg {
+  opacity: 1;
+}
+
+.chipStacked:focus-visible {
+  outline: 1px solid var(--bonobo-color-blue-6, var(--bonobo-color-text));
+  outline-offset: 1px;
+}
+
 .chip {
   appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   border: 1px solid var(--bonobo-color-border);
   background: transparent;
   color: var(--bonobo-color-dimmed);
@@ -16,6 +75,15 @@
   border-radius: 2px;
   cursor: pointer;
   transition: background 80ms ease, color 80ms ease, border-color 80ms ease;
+}
+
+.chip svg {
+  opacity: 0.75;
+  flex-shrink: 0;
+}
+
+.chipActive svg {
+  opacity: 1;
 }
 
 .chip:hover {

@@ -9,6 +9,7 @@ export type SettingsTab =
   | "network"
   | "agents"
   | "kb"
+  | "diagnostics"
   | "general";
 
 const SETTINGS_TAB_VALUES: readonly SettingsTab[] = [
@@ -18,6 +19,7 @@ const SETTINGS_TAB_VALUES: readonly SettingsTab[] = [
   "network",
   "agents",
   "kb",
+  "diagnostics",
   "general",
 ];
 
@@ -116,7 +118,6 @@ export interface UIStore {
   presetChangedSeq: number;
   knowledgeUpdatedSeq: number;
   llamaOnlineSeq: number;
-  proxyChangedSeq: number;
   scrollToMessageIndex: number | null;
   projectsUpdatedSeq: number;
   scrollToBottomSeq: number;
@@ -148,6 +149,19 @@ export interface UIStore {
    * affordance on a no-key provider).
    */
   modelsRemoteFocusProvider: string | null;
+  /**
+   * Per-tab pixel width of the Models page filter sidebar. Each tab
+   * (Browse / Installed / Remote) tracks its own number so a user who
+   * pulls the column wide on Remote (where catalogs have long names) can
+   * keep it narrow on Browse. `null` = use the CSS default (220px).
+   * Persisted across reloads via `partialize`; the user drags a thin
+   * ew-resize strip on the right border to change it.
+   */
+  modelsFilterSidebarWidth: {
+    browse: number | null;
+    installed: number | null;
+    remote: number | null;
+  };
 
   // Actions
   setPresetSynced: (synced: boolean) => void;
@@ -210,7 +224,6 @@ export interface UIStore {
   signalPresetChanged: () => void;
   signalKnowledgeUpdated: () => void;
   signalLlamaOnline: () => void;
-  signalProxyChanged: () => void;
   scrollToMessage: (index: number) => void;
   clearScrollToMessage: () => void;
   signalProjectsUpdated: () => void;
@@ -227,6 +240,10 @@ export interface UIStore {
    *  and stash the provider id so RemoteTab can scroll/focus it. */
   openModelsRemoteForProvider: (providerId: string) => void;
   clearModelsRemoteFocus: () => void;
+  setModelsFilterSidebarWidth: (
+    tab: "browse" | "installed" | "remote",
+    px: number,
+  ) => void;
 }
 
 export const useUIStore = create<UIStore>()(
@@ -277,7 +294,6 @@ export const useUIStore = create<UIStore>()(
     presetChangedSeq: 0,
     knowledgeUpdatedSeq: 0,
     llamaOnlineSeq: 0,
-    proxyChangedSeq: 0,
     scrollToMessageIndex: null,
     projectsUpdatedSeq: 0,
     scrollToBottomSeq: 0,
@@ -286,6 +302,11 @@ export const useUIStore = create<UIStore>()(
     highlightScreenshotId: null,
     screenshotsRefreshSeq: 0,
     modelsRemoteFocusProvider: null,
+    modelsFilterSidebarWidth: {
+      browse: null,
+      installed: null,
+      remote: null,
+    },
 
     setPresetSynced: (synced) => set({ presetSynced: synced }),
     toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
@@ -379,7 +400,6 @@ export const useUIStore = create<UIStore>()(
     signalPresetChanged: () => set((s) => ({ presetChangedSeq: s.presetChangedSeq + 1 })),
     signalKnowledgeUpdated: () => set((s) => ({ knowledgeUpdatedSeq: s.knowledgeUpdatedSeq + 1 })),
     signalLlamaOnline: () => set((s) => ({ llamaOnlineSeq: s.llamaOnlineSeq + 1 })),
-    signalProxyChanged: () => set((s) => ({ proxyChangedSeq: s.proxyChangedSeq + 1 })),
     scrollToMessage: (index) => set({ scrollToMessageIndex: index }),
     clearScrollToMessage: () => set({ scrollToMessageIndex: null }),
     setSendToTerminal: (fn) => set({ sendToTerminal: fn }),
@@ -399,12 +419,20 @@ export const useUIStore = create<UIStore>()(
         modelsRemoteFocusProvider: providerId,
       }),
     clearModelsRemoteFocus: () => set({ modelsRemoteFocusProvider: null }),
+    setModelsFilterSidebarWidth: (tab, px) =>
+      set((s) => ({
+        modelsFilterSidebarWidth: {
+          ...s.modelsFilterSidebarWidth,
+          [tab]: px,
+        },
+      })),
   }),
     {
       name: "bonobo.ui.v1",
       partialize: (state) => ({
         lastSettingsTab: state.lastSettingsTab,
         activeRightTab: state.activeRightTab,
+        modelsFilterSidebarWidth: state.modelsFilterSidebarWidth,
       }),
       onRehydrateStorage: () => (state) => {
         if (!state) return;
@@ -416,6 +444,29 @@ export const useUIStore = create<UIStore>()(
         // is currently hidden.
         if (typeof state.activeRightTab !== "string" || !state.activeRightTab) {
           state.activeRightTab = "terminal";
+        }
+        // Re-hydrating a partial / corrupt width object would crash the
+        // consumer reads later; coerce missing fields back to null
+        // (= "use CSS default") and ignore out-of-range numbers.
+        const coerceWidth = (v: unknown): number | null => {
+          if (typeof v !== "number" || !Number.isFinite(v)) return null;
+          if (v < 160 || v > 600) return null;
+          return Math.round(v);
+        };
+        const w = state.modelsFilterSidebarWidth as unknown;
+        if (!w || typeof w !== "object") {
+          state.modelsFilterSidebarWidth = {
+            browse: null,
+            installed: null,
+            remote: null,
+          };
+        } else {
+          const obj = w as Record<string, unknown>;
+          state.modelsFilterSidebarWidth = {
+            browse: coerceWidth(obj.browse),
+            installed: coerceWidth(obj.installed),
+            remote: coerceWidth(obj.remote),
+          };
         }
       },
     },

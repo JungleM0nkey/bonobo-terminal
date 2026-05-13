@@ -1,9 +1,13 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { OverflowPillAffordance } from "../../components/shared/OverflowPillAffordance";
+import { SidebarResizeHandle } from "./components/SidebarResizeHandle.js";
+
+const DEFAULT_SIDEBAR_WIDTH = 220;
+import { useUIStore } from "../../stores/uiStore.js";
 import {
   ActionIcon,
   Button,
   Loader,
-  Scrollbar,
   Stack,
   Text,
   TextInput,
@@ -245,7 +249,7 @@ function availableCapTags(groups: PresetWithFiles[]): Set<PresetTag> {
 // Sidebar + chips
 // ---------------------------------------------------------------------------
 
-type SectionKey = "quant" | "size" | "arch" | "caps" | "status";
+type SectionKey = "caps" | "quant" | "size" | "arch" | "status";
 
 function installedFacetSections(
   filters: InstalledFilterState,
@@ -260,7 +264,21 @@ function installedFacetSections(
   );
   const archOptions = ARCHITECTURES.filter((a) => availableArchs.has(a));
 
+  // Section order intentionally mirrors Browse/Remote: Capabilities first
+  // (most actively used predicate), then the structural facets.
   return [
+    {
+      key: "caps",
+      icon: IconSparkles,
+      title: "Capabilities",
+      hidden: availableCaps.size === 0,
+      render: () =>
+        renderCapabilityRows({
+          selected: filters.caps,
+          available: availableCaps,
+          setSelected: (next) => setFilters((prev) => ({ ...prev, caps: next })),
+        }),
+    },
     {
       key: "quant",
       icon: IconStack2,
@@ -310,18 +328,6 @@ function installedFacetSections(
             }
           />
         )),
-    },
-    {
-      key: "caps",
-      icon: IconSparkles,
-      title: "Capabilities",
-      hidden: availableCaps.size === 0,
-      render: () =>
-        renderCapabilityRows({
-          selected: filters.caps,
-          available: availableCaps,
-          setSelected: (next) => setFilters((prev) => ({ ...prev, caps: next })),
-        }),
     },
     {
       key: "status",
@@ -479,6 +485,12 @@ export function InstalledTab() {
   // the empty-state from looking lopsided.
   const showSidebar = hasAnyData;
 
+  const scrollAreaRef = useRef<HTMLDivElement>(null);
+  const sidebarRef = useRef<HTMLDivElement>(null);
+  const sidebarWidth =
+    useUIStore((s) => s.modelsFilterSidebarWidth.installed) ?? DEFAULT_SIDEBAR_WIDTH;
+  const setSidebarWidth = useUIStore((s) => s.setModelsFilterSidebarWidth);
+
   return (
     <div className={styles.tab}>
       <SavePathStrip
@@ -496,36 +508,47 @@ export function InstalledTab() {
           </Tooltip>
         }
       />
-      {showSidebar && (
-        <div className={browseClasses.controlBar}>
-          <span />
-          <TextInput
-            size="sm"
-            leftSection={<IconSearch size={14} />}
-            placeholder="Filter installed models…"
-            value={query}
-            onChange={(e) => setQuery(e.currentTarget.value)}
-            style={{ width: 320 }}
-          />
-        </div>
-      )}
-
       <div className={browseClasses.layout}>
         {showSidebar && (
-          <Scrollbar variant="thin" className={browseClasses.sidebarScroller}>
-            <FacetSidebar
-              sections={installedFacetSections(
-                filters,
-                setFilters,
-                availableQuants,
-                availableArchs,
-                availableCaps,
-                hasUpdateOption,
-              )}
+          <div
+            className={browseClasses.sidebarColumn}
+            style={{ ["--sidebar-width" as string]: `${sidebarWidth}px` }}
+          >
+            <div className={browseClasses.sidebarSearch}>
+              <TextInput
+                size="sm"
+                variant="seamless"
+                leftSection={<IconSearch size={14} />}
+                placeholder="Filter installed models…"
+                value={query}
+                onChange={(e) => setQuery(e.currentTarget.value)}
+              />
+            </div>
+            <div ref={sidebarRef} className={browseClasses.sidebarScroller}>
+              <FacetSidebar
+                sections={installedFacetSections(
+                  filters,
+                  setFilters,
+                  availableQuants,
+                  availableArchs,
+                  availableCaps,
+                  hasUpdateOption,
+                )}
+              />
+              <OverflowPillAffordance
+                containerRef={sidebarRef}
+                mode="indicator"
+                pills={false}
+              />
+            </div>
+            <SidebarResizeHandle
+              width={sidebarWidth}
+              onWidthChange={(px) => setSidebarWidth("installed", px)}
+              ariaLabel="Installed filters"
             />
-          </Scrollbar>
+          </div>
         )}
-        <Scrollbar variant="thin" overflowX="hidden" className={styles.scrollArea}>
+        <div ref={scrollAreaRef} className={styles.scrollArea}>
           {activeRuns.length > 0 && (
             <Stack gap="xs">
               {activeRuns.map((r) => (
@@ -552,18 +575,20 @@ export function InstalledTab() {
           ) : (
             <Stack gap="xs">
               {filteredGroups.map(({ preset, files }) => (
-                <LocalModelCard
-                  key={preset.id}
-                  preset={preset}
-                  installedFiles={files}
-                  surface="models"
-                  onOpenDetail={openDetail}
-                  onDelete={(p, f) => requestDelete({ preset: p, files: f })}
-                />
+                <div key={preset.id} data-card-id={preset.id}>
+                  <LocalModelCard
+                    preset={preset}
+                    installedFiles={files}
+                    surface="models"
+                    onOpenDetail={openDetail}
+                    onDelete={(p, f) => requestDelete({ preset: p, files: f })}
+                  />
+                </div>
               ))}
             </Stack>
           )}
-        </Scrollbar>
+          <OverflowPillAffordance containerRef={scrollAreaRef} />
+        </div>
       </div>
 
       {deleteModal}

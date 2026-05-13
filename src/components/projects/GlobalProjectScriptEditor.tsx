@@ -20,7 +20,7 @@ import {
   removeProjectScript,
   type ProjectScript,
 } from "../../services/projectApi";
-import { useLiveWriteSubscription } from "../../hooks/useLiveWriteSubscription";
+import { useLiveWriteSubscription } from "../../hooks/modelPortal/useLiveWriteSubscription";
 import type { LiveWriteStatus } from "../../stores/liveWriteStore";
 import { ProjectCodeEditor } from "./ProjectCodeEditor";
 

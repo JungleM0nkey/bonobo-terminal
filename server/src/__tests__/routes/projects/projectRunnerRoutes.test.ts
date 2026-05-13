@@ -1,19 +1,29 @@
-import { describe, test, expect, beforeAll, beforeEach } from "bun:test";
+import { describe, test, expect, beforeAll, afterAll, beforeEach } from "bun:test";
 import { Hono } from "hono";
-import { mkdtempSync, writeFileSync } from "fs";
+import { mkdtempSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { registerProjectRunnerRoutes } from "../../../routes/projects/projectRunnerRoutes.js";
-import { createProject } from "../../../services/stores/projectStore.js";
+import { __setDbPathForTest, createProject } from "../../../services/stores/projectStore.js";
 
 describe("projectRunnerRoutes (run-configs)", () => {
   let app: Hono;
   let cwd: string;
   let projectId: string;
+  let dbRoot: string;
 
   beforeAll(() => {
+    // Isolate projects.db so per-test `createProject({name:"fixture",...})`
+    // doesn't accumulate rows in the production ~/.bonobo-terminal/projects.db.
+    dbRoot = mkdtempSync(join(tmpdir(), "rcfg-routes-db-"));
+    __setDbPathForTest(join(dbRoot, "projects.db"));
     app = new Hono();
     registerProjectRunnerRoutes(app);
+  });
+
+  afterAll(() => {
+    __setDbPathForTest(null);
+    rmSync(dbRoot, { recursive: true, force: true });
   });
 
   beforeEach(() => {

@@ -175,3 +175,35 @@
   white-space: nowrap;
   user-select: none;
 }
+
+/* ── Quality-flag chip (Phase E2, 2026-05-13) ──────────── */
+/* Subtle orange tone to read as "advisory" — distinct from the yellow
+   deprecated chip (hard "don't use") and from red errors. */
+.qualityChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  padding: 1px 5px;
+  margin-left: 4px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  color: light-dark(
+    var(--bonobo-color-orange-9),
+    var(--bonobo-color-orange-3)
+  );
+  background: light-dark(
+    var(--bonobo-color-orange-1),
+    color-mix(in srgb, var(--bonobo-color-orange-5) 14%, transparent)
+  );
+  border: 1px solid light-dark(
+    var(--bonobo-color-orange-3),
+    color-mix(in srgb, var(--bonobo-color-orange-5) 35%, transparent)
+  );
+  border-radius: 2px;
+  white-space: nowrap;
+  user-select: none;
+}

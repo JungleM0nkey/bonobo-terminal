@@ -1,8 +1,9 @@
 import {
   PresetCard,
   Tooltip,
+  formatRelativeTime,
 } from "@bonobo/ui";
-import { IconDownload, IconHeart } from "@tabler/icons-react";
+import { IconClock, IconDownload, IconHeart } from "@tabler/icons-react";
 import type {
   HFSearchResult,
   InstalledModel,
@@ -22,6 +23,10 @@ interface Props {
   // Kept for future use (row-level FITS classification); unused now that
   // VRAM fitting lives in the detail window.
   freeVramMB: number | null;
+  /** Render index, used for a small stagger on enter-animation so the list
+   *  cascades into place when search results change. Surviving cards across
+   *  a result swap keep their identity (key=id) and don't re-animate. */
+  index?: number;
 }
 
 function compactCount(n: number): string {
@@ -30,7 +35,7 @@ function compactCount(n: number): string {
   return String(n);
 }
 
-export function ModelResultCard({ result, installed, updates }: Props) {
+export function ModelResultCard({ result, installed, updates, index = 0 }: Props) {
   const openDetail = useModelsStore((s) => s.openModelDetail);
 
   const anyInstalled = installed.some((i) => i.repoId === result.id);
@@ -40,12 +45,15 @@ export function ModelResultCard({ result, installed, updates }: Props) {
 
   // HF's search API returns `author: ""` for most results — the canonical
   // owner name lives in the `id` ("owner/repo"). Fall back to id-split so
-  // the avatar + description always have something to render.
+  // the avatar always has something to render. We deliberately DON'T prefix
+  // the description with the owner anymore: the avatar + the "owner/repo"
+  // in the title already convey it, and a redundant tag below makes the
+  // card read busier than it is.
   const ownerName = result.author || result.id.split("/")[0];
 
   const descriptionText = result.tags.length > 0
-    ? `${ownerName} · ${result.tags.slice(0, 6).join(" · ")}`
-    : ownerName;
+    ? result.tags.slice(0, 6).join(" · ")
+    : "";
 
   const cardProps = useClickableCard(
     () => openDetail(result.id),
@@ -53,7 +61,11 @@ export function ModelResultCard({ result, installed, updates }: Props) {
   );
 
   return (
-    <div {...cardProps}>
+    <div
+      {...cardProps}
+      className={classes.enter}
+      style={{ ...cardProps.style, animationDelay: `${Math.min(index, 10) * 25}ms` }}
+    >
       <PresetCard.Card variant={hasUpdate ? "attention" : "filled"}>
         <PresetCard.Header>
           <PresetCard.Title>
@@ -80,10 +92,25 @@ export function ModelResultCard({ result, installed, updates }: Props) {
                 </span>
               </Tooltip>
             </PresetCard.MetaItem>
+            {result.lastModified && (
+              <PresetCard.MetaItem>
+                <Tooltip
+                  label={`Last updated ${new Date(result.lastModified).toLocaleString()}`}
+                  position="top"
+                >
+                  <span className={classes.tooltipTarget}>
+                    <IconClock size={12} aria-hidden />
+                    {formatRelativeTime(new Date(result.lastModified).getTime())}
+                  </span>
+                </Tooltip>
+              </PresetCard.MetaItem>
+            )}
           </PresetCard.Meta>
         </PresetCard.Header>
 
-        <PresetCard.Description>{descriptionText}</PresetCard.Description>
+        {descriptionText && (
+          <PresetCard.Description>{descriptionText}</PresetCard.Description>
+        )}
         {capabilityTags.length > 0 && (
           <PresetCard.Tags>
             <CapabilityTags tags={capabilityTags} />

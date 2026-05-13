@@ -2,12 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ReactFlow,
   Background,
-  Controls,
-  ControlButton,
   MiniMap,
   useNodesState,
   useEdgesState,
   ReactFlowProvider,
+  useReactFlow,
   type ReactFlowInstance,
   ConnectionLineType,
   BackgroundVariant,
@@ -17,13 +16,16 @@ import {
   type NodeMouseHandler,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { IconHome } from "@tabler/icons-react";
 import { Loader, Text } from "@bonobo/ui";
 import { buildGraph, type KMapNodeData } from "./knowledgeMapData";
 import { useKnowledgeMapStream } from "./useKnowledgeMapStream";
 import { KMapNode } from "./KMapNode";
 import { KMapLegend, CATEGORY_COLOR } from "./KMapLegend";
 import { KMapDetailPanel } from "./KMapDetailPanel";
+import { CanvasCameraControls } from "../shared/CanvasCameraControls";
+import { ToolSchemaModal } from "../settings/tools/ToolSchemaModal.js";
+import type { EnrichedTool } from "../settings/tools/ToolRow.js";
+import { apiFetch } from "../../services/api.js";
 import { useUIStore } from "../../stores/uiStore.js";
 import classes from "./KnowledgeMapView.module.css";
 
@@ -42,9 +44,10 @@ const INITIAL_MODEL_ZOOM = 1.1;
  *  of the viewport (0,0 = top-left, 1,1 = bottom-right). Puts the model in
  *  the upper-left quadrant with neighbors radiating into the visible area. */
 const INITIAL_MODEL_ANCHOR = { x: 0.25, y: 0.25 } as const;
-/** When a node is clicked, the right-side detail panel covers ~310 px.
- *  Push the clicked node toward the left third so it stays uncovered. */
-const CLICK_NODE_ANCHOR = { x: 0.4, y: 0.5 } as const;
+/** When a node is clicked, the left-side detail panel covers ~340 px.
+ *  Push the clicked node toward the right two-thirds so it stays
+ *  uncovered. */
+const CLICK_NODE_ANCHOR = { x: 0.65, y: 0.5 } as const;
 
 /** Where the model node lives in the data graph — set by `buildGraph`. */
 const MODEL_NODE_ID = "model";
@@ -63,6 +66,58 @@ function KnowledgeMapInner() {
   const [nodes, setNodes, onNodesChange] = useNodesState([] as Node[]);
   const [edges, setEdges, onEdgesChange] = useEdgesState([] as Edge[]);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  // Breadcrumb of previously-selected node ids when the user follows
+  // connection chips. Oldest → newest; never includes the currently-
+  // selected node. Pop on Back; clear on close.
+  const [navHistory, setNavHistory] = useState<string[]>([]);
+  // User-controlled detail-sheet width (right-edge drag-resize handle
+  // on the left-anchored sheet). Persisted to localStorage so the
+  // preference survives reloads and tab switches.
+  const [sheetWidth, setSheetWidth] = useState<number | undefined>(() => {
+    if (typeof window === "undefined") return undefined;
+    const raw = window.localStorage.getItem("bonobo.kmap.sheetWidth.v1");
+    if (!raw) return undefined;
+    const n = Number(raw);
+    return Number.isFinite(n) && n > 0 ? n : undefined;
+  });
+  const handleWidthChange = useCallback((px: number) => {
+    setSheetWidth(px);
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem("bonobo.kmap.sheetWidth.v1", String(px));
+    }
+  }, []);
+  // Tool catalog — fetched lazily once a tool list might be shown.
+  // Used both to look up tool schemas for <ToolSchemaModal> and to
+  // tell the decorators which tool names are built-in (clickable) vs
+  // external (MCP / unknown).
+  const [toolCatalog, setToolCatalog] = useState<EnrichedTool[]>([]);
+  const [selectedToolName, setSelectedToolName] = useState<string | null>(null);
+  const builtinToolNames = useMemo(
+    () => new Set(toolCatalog.map((t) => t.name)),
+    [toolCatalog],
+  );
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await apiFetch("/api/toolbox/tools");
+        if (!res.ok) return;
+        const data = (await res.json()) as { tools: EnrichedTool[] };
+        if (!cancelled && Array.isArray(data.tools)) {
+          setToolCatalog(data.tools);
+        }
+      } catch {
+        // Catalog is best-effort — tool rows still render as static
+        // (non-clickable) external entries if the fetch fails.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const handleToolClick = useCallback((name: string) => {
+    setSelectedToolName(name);
+  }, []);
   const hasInitialZoomRef = useRef(false);
   const baseEdgesRef = useRef<Edge[]>([]);
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -71,6 +126,9 @@ function KnowledgeMapInner() {
   const { data, error, refresh } = useKnowledgeMapStream();
   const presetAvatarAuthor = useUIStore((s) => s.presetAvatarAuthor);
   const loading = data === null && !error;
+  /** React Flow's imperative camera API. Used by the shared
+   *  CanvasCameraControls toolbar for zoom in / zoom out / fit view. */
+  const rf = useReactFlow();
 
   /** Center the viewport on a node such that the node lands at the given
    *  screen-space anchor (0..1 fractions of viewport width/height). */
@@ -148,6 +206,16 @@ function KnowledgeMapInner() {
     );
   }, [focusOnNode, setNodes]);
 
+  /** Toolbar handlers wired through React Flow's imperative API. zoomIn/Out
+   *  accept a `{ duration }` option; 200 ms matches the duration the
+   *  setCenter()-driven focus animations use elsewhere in this file. */
+  const handleZoomIn = useCallback(() => rf.zoomIn({ duration: 200 }), [rf]);
+  const handleZoomOut = useCallback(() => rf.zoomOut({ duration: 200 }), [rf]);
+  const handleFitView = useCallback(
+    () => rf.fitView({ duration: CAMERA_TRANSITION_MS, padding: 0.15 }),
+    [rf],
+  );
+
   // On the first frame the wrapper may be 0×0 (parent still laying out).
   // Re-attempt initial zoom when dimensions stabilize. Subsequent resizes
   // are no-ops since `hasInitialZoomRef` is set — the user keeps the
@@ -207,6 +275,7 @@ function KnowledgeMapInner() {
 
   const closeDetail = useCallback(() => {
     setSelectedNodeId(null);
+    setNavHistory([]);
     setNodes((nds) =>
       nds.map((n) => ({
         ...n,
@@ -300,6 +369,64 @@ function KnowledgeMapInner() {
     ? (selectedNode.data as unknown as KMapNodeData)
     : null;
 
+  /**
+   * Navigate from the currently-selected node to a neighbour. Pushes
+   * the OLD selected id onto the breadcrumb, swaps selection, and
+   * pans the camera. The sheet stays mounted so its internal cross-
+   * fade animations can run on the body regions.
+   */
+  const handleNavigate = useCallback(
+    (nextId: string) => {
+      const next = nodes.find((n) => n.id === nextId);
+      if (!next) return;
+      const prevId = selectedNodeId;
+      if (prevId === nextId) return;
+      if (prevId) {
+        setNavHistory((h) => (h.length > 4 ? [...h.slice(-4), prevId] : [...h, prevId]));
+      }
+      setSelectedNodeId(nextId);
+      setNodes((nds) =>
+        nds.map((n) => ({
+          ...n,
+          data: { ...n.data, selected: n.id === nextId },
+        })),
+      );
+      focusOnNode(next, CLICK_NODE_ANCHOR, NODE_CLICK_ZOOM);
+    },
+    [nodes, selectedNodeId, setNodes, focusOnNode],
+  );
+
+  /**
+   * Pop the most recent breadcrumb entry — restore the prior node as
+   * the selection and camera target.
+   */
+  const handleBack = useCallback(() => {
+    setNavHistory((h) => {
+      if (h.length === 0) return h;
+      const prevId = h[h.length - 1];
+      const prevNode = nodes.find((n) => n.id === prevId);
+      if (!prevNode) return h.slice(0, -1);
+      setSelectedNodeId(prevId);
+      setNodes((nds) =>
+        nds.map((n) => ({
+          ...n,
+          data: { ...n.data, selected: n.id === prevId },
+        })),
+      );
+      focusOnNode(prevNode, CLICK_NODE_ANCHOR, NODE_CLICK_ZOOM);
+      return h.slice(0, -1);
+    });
+  }, [nodes, setNodes, focusOnNode]);
+
+  // Breadcrumb labels — resolved at render time from the node store
+  // so they stay in sync even when the underlying graph refreshes.
+  const historyLabels = useMemo(() => {
+    const byId = new Map(nodes.map((n) => [n.id, n.data.label] as const));
+    return navHistory
+      .map((id) => byId.get(id))
+      .filter((l): l is string => typeof l === "string");
+  }, [navHistory, nodes]);
+
   if (loading) {
     return (
       <div className={classes.placeholder}>
@@ -346,17 +473,6 @@ function KnowledgeMapInner() {
           size={1}
           color="rgba(255,255,255,0.04)"
         />
-        <Controls
-          showInteractive={false}
-          style={{ background: "var(--bonobo-color-dark-7)", borderColor: "var(--bonobo-color-border)" }}
-        >
-          {/* React Flow renders the default buttons (zoom in/out, fit) and
-              then any children. So `<ControlButton>` lands directly below
-              the fit-view button. */}
-          <ControlButton onClick={resetView} title="Reset view" aria-label="Reset view">
-            <IconHome size={12} stroke={1.5} />
-          </ControlButton>
-        </Controls>
         <MiniMap
           pannable
           zoomable
@@ -373,9 +489,42 @@ function KnowledgeMapInner() {
 
       <KMapLegend />
 
+      <CanvasCameraControls
+        onZoomIn={handleZoomIn}
+        onZoomOut={handleZoomOut}
+        onFitView={handleFitView}
+        onReset={resetView}
+      />
+
       {selectedNodeData && (
-        <KMapDetailPanel nodeData={selectedNodeData} onClose={closeDetail} onRefresh={refresh} />
+        <>
+          <div
+            className={classes.detailScrim}
+            onClick={closeDetail}
+            aria-hidden="true"
+          />
+          <KMapDetailPanel
+            nodeData={selectedNodeData}
+            nodes={nodes as Node<KMapNodeData>[]}
+            edges={edges}
+            onClose={closeDetail}
+            onRefresh={refresh}
+            onNavigate={handleNavigate}
+            history={historyLabels}
+            onBack={navHistory.length > 0 ? handleBack : undefined}
+            width={sheetWidth}
+            onWidthChange={handleWidthChange}
+            builtinToolNames={builtinToolNames}
+            onToolClick={handleToolClick}
+          />
+        </>
       )}
+
+      <ToolSchemaModal
+        toolName={selectedToolName}
+        tools={toolCatalog}
+        onClose={() => setSelectedToolName(null)}
+      />
     </div>
   );
 }

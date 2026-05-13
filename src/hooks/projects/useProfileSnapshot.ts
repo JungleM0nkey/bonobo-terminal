@@ -13,9 +13,6 @@ export interface SnapshotState {
     presetOverrides: Record<string, Record<string, unknown>>;
     activePresetId: string | null;
   };
-  vpnProxy: {
-    proxyUrl: string | null;
-  };
   videoModel: {
     modelId: string;
   };
@@ -28,10 +25,6 @@ export interface SnapshotState {
 interface LlamaOverridesResponse {
   _activePreset?: string;
   [presetId: string]: unknown;
-}
-
-interface VpnProxyResponse {
-  proxyUrl: string | null;
 }
 
 interface VideoModelResponse {
@@ -60,7 +53,6 @@ export function useProfileSnapshot() {
   async function gatherSnapshot(): Promise<Omit<SnapshotState, "name" | "createdAt" | "updatedAt">> {
     const [
       overridesData,
-      vpnData,
       videoData,
       agentsData,
       builtinToolsData,
@@ -68,7 +60,6 @@ export function useProfileSnapshot() {
       infraData,
     ] = await Promise.all([
       fetchJson<LlamaOverridesResponse>("/api/llama/overrides"),
-      fetchJson<VpnProxyResponse>("/api/vpn-gateway/proxy"),
       fetchJson<VideoModelResponse>("/api/system/video-model"),
       fetchJson<AgentsResponse>("/api/agents"),
       fetchJson<ToolboxBuiltinToolsResponse>("/api/toolbox/builtin-tools"),
@@ -110,9 +101,6 @@ export function useProfileSnapshot() {
         globalOverrides,
         presetOverrides,
         activePresetId,
-      },
-      vpnProxy: {
-        proxyUrl: vpnData?.proxyUrl ?? null,
       },
       videoModel: {
         modelId: videoData?.activeModelId ?? "ltx",

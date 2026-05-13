@@ -167,6 +167,14 @@
   color: var(--bonobo-color-dimmed);
   text-transform: uppercase;
   letter-spacing: 0.04em;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.statIcon {
+  flex-shrink: 0;
+  color: var(--bonobo-color-dimmed);
 }
 
 .statValue {
@@ -187,6 +195,33 @@
 .ownerLink:hover .statValue {
   color: var(--bonobo-color-blue-4);
   text-decoration: underline;
+}
+
+/* Preferences section — two toggle rows for "Visible in provider selection"
+   and "Default startup model". Stacks vertically; the SquareToggle is right-
+   aligned via `justify-content: space-between` on the row. */
+.prefsList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.prefRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 10px;
+  border: 1px solid var(--bonobo-color-border);
+  border-radius: var(--bonobo-radius-sm);
+  background: var(--bonobo-color-dark-6);
+  cursor: pointer;
+  user-select: none;
+}
+
+.prefLabel {
+  font-size: 12px;
+  color: var(--bonobo-color-text);
 }
 
 .quantsTable {

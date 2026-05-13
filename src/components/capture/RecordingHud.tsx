@@ -53,7 +53,20 @@ export function RecordingHud() {
       // and surface any error case.
       await stopRecording();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Failed to stop";
+      console.error("[capture] recording stop failed", {
+        name: (err as { name?: unknown })?.name,
+        message: (err as { message?: unknown })?.message,
+        constructor: (err as { constructor?: { name?: string } })?.constructor?.name,
+        isError: err instanceof Error,
+        stack: (err as { stack?: string })?.stack?.split("\n").slice(0, 6).join("\n"),
+        raw: err,
+      });
+      let msg: string;
+      if (err instanceof Error) {
+        msg = err.message && err.message !== "undefined" ? err.message : err.name || "Failed to stop";
+      } else {
+        msg = "Failed to stop";
+      }
       showToast(`Stop failed: ${msg}`);
       // Defensive fallback if onStop never fires (e.g. service in an odd
       // state). Idempotent with the callback path.

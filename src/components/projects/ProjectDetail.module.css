@@ -136,54 +136,7 @@
   padding: 24px;
 }
 
-/* ── Script rows ─────────────────────────────────────────── */
-
-.scriptRow {
-  display: flex;
-  gap: 8px;
-  padding: 8px 12px;
-  align-items: flex-start;
-  border-bottom: 1px solid var(--bonobo-color-border);
-
-  &:hover {
-    background: light-dark(
-      var(--bonobo-color-dark-0),
-      var(--bonobo-color-dark-5)
-    );
-  }
-
-  &:hover .scriptActions {
-    opacity: 1;
-  }
-
-  &:last-child {
-    border-bottom: none;
-  }
-}
-
-.scriptIcon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  flex-shrink: 0;
-  color: var(--bonobo-color-orange-4);
-  margin-top: 2px;
-}
-
-.scriptInfo {
-  flex: 1;
-  min-width: 0;
-}
-
-.scriptMeta {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 2px;
-  min-width: 0;
-}
+/* ── Shared pill ──────────────────────────────────────────── */
 
 .langPill {
   font-family: var(--font-mono);
@@ -199,14 +152,6 @@
     var(--bonobo-color-dark-6)
   );
   line-height: 16px;
-}
-
-.scriptActions {
-  display: flex;
-  gap: 2px;
-  flex-shrink: 0;
-  opacity: 0.4;
-  transition: opacity 40ms ease;
 }
 
 /* ── Conversation rows ───────────────────────────────────── */
@@ -340,9 +285,9 @@
 
 .fileNode {
   display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 12px;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 12px;
   cursor: pointer;
   user-select: none;
   transition: background 40ms ease;
@@ -362,6 +307,12 @@
     outline: 1px solid var(--bonobo-color-primary);
     outline-offset: -1px;
   }
+
+  /* Pull the file-type icon down a hair so it sits on the name baseline. */
+  > svg {
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
 }
 
 /* Untracked files are slightly dimmer to draw the eye to tracked ones. */
@@ -369,8 +320,15 @@
   color: var(--bonobo-color-dimmed);
 }
 
-.fileName {
+.fileInfo {
   flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fileName {
   min-width: 0;
 }
 
@@ -378,7 +336,8 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  flex-shrink: 0;
+  flex-wrap: wrap;
+  min-width: 0;
 }
 
 .fileActions {

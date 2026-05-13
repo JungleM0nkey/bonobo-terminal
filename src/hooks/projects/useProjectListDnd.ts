@@ -17,7 +17,15 @@ export interface DragState {
   draggingId: string;
   startX: number;
   startY: number;
+  currentX: number;
   currentY: number;
+  /** Cursor position relative to the grip handle at pointerdown. Lets a
+   *  `<DragGhostPortal>` stay anchored to the grip while the row floats. */
+  offsetX: number;
+  offsetY: number;
+  /** True once the pointer has moved past the 4px activation threshold.
+   *  Gates ghost rendering so a stationary click doesn't flash a preview. */
+  activated: boolean;
 }
 
 export interface UseProjectListDndArgs<T extends { id: string }> {
@@ -105,11 +113,16 @@ export function useProjectListDnd<T extends { id: string }>(
     onPointerDown: (e: React.PointerEvent) => {
       if (e.button !== 0) return;
       e.stopPropagation();
+      const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
       setDragState({
         draggingId: id,
         startX: e.clientX,
         startY: e.clientY,
+        currentX: e.clientX,
         currentY: e.clientY,
+        offsetX: e.clientX - rect.left,
+        offsetY: e.clientY - rect.top,
+        activated: false,
       });
       setDropTargetId(null);
     },
@@ -123,7 +136,21 @@ export function useProjectListDnd<T extends { id: string }>(
     if (!dragState) return;
 
     const onMove = (e: PointerEvent) => {
-      setDragState((prev) => prev ? { ...prev, currentY: e.clientY } : null);
+      setDragState((prev) => {
+        if (!prev) return null;
+        const activated =
+          prev.activated ||
+          shouldCommitDrag(
+            { x: prev.startX, y: prev.startY },
+            { x: e.clientX, y: e.clientY },
+          );
+        return {
+          ...prev,
+          currentX: e.clientX,
+          currentY: e.clientY,
+          activated,
+        };
+      });
       setDropTargetId(computeDropTarget(e.clientY) ?? null);
     };
 

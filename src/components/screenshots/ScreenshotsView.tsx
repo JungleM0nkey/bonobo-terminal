@@ -3,7 +3,7 @@ import { Group, Text } from "@bonobo/ui";
 import { IconCamera } from "@tabler/icons-react";
 import { useScreenshots } from "../../hooks/system/useScreenshots.js";
 import type { ScreenshotEntry } from "../../services/screenshotService.js";
-import { exportScreenshotsToFolder } from "../../services/screenshotService.js";
+import { copyText, exportScreenshotsToFolder } from "../../services/screenshotService.js";
 import { formatBytes, Scrollbar } from "@bonobo/ui";
 import { ScreenshotItemRow } from "./ScreenshotItem.js";
 import classes from "./ScreenshotsView.module.css";
@@ -95,12 +95,8 @@ export function ScreenshotsView({ onRefreshRef, onHandleRef, onCountChange }: Pr
   }, []);
 
   const handleCopyPath = useCallback(async (path: string) => {
-    try {
-      await navigator.clipboard.writeText(path);
-      showToast(`Path copied: ${path}`);
-    } catch {
-      // Clipboard write may fail without user gesture
-    }
+    const ok = await copyText(path);
+    showToast(ok ? `Path copied: ${path}` : `Failed to copy path: ${path}`);
   }, [showToast]);
 
   const handleOpen = useCallback((entry: ScreenshotEntry) => {

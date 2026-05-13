@@ -6,7 +6,16 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ActionIcon, Text, Tooltip, notify } from "@bonobo/ui";
+import {
+  ActionIcon,
+  Text,
+  Tooltip,
+  notify,
+  formatDate,
+  getFileIcon,
+  getFileExtension,
+  getFileTypeColor,
+} from "@bonobo/ui";
 import {
   IconFolder,
   IconFolderOpen,
@@ -288,6 +297,13 @@ function FileRow({
   onReveal,
 }: NodeProps & { node: FileNode; indent: number }) {
   const { entry } = node;
+  const FileTypeIcon = getFileIcon(node.name, false);
+  const typeColor = getFileTypeColor(getFileExtension(node.name));
+  // Tracked files keep their natural file-type color; untracked files dim to
+  // surface tracked ones visually.
+  const iconColor = entry.tracked
+    ? `var(--bonobo-color-${typeColor}-5)`
+    : "var(--bonobo-color-dimmed)";
   return (
     <div
       className={classes.fileNode}
@@ -300,11 +316,23 @@ function FileRow({
       }}
       data-tracked={entry.tracked ? "true" : undefined}
     >
-      <IconFile size={13} color={entry.tracked ? "var(--bonobo-color-teal-4)" : "var(--bonobo-color-dimmed)"} />
-      <Text size="xs" className={classes.fileName} truncate>{node.name}</Text>
-      <div className={classes.fileMeta}>
-        {entry.language && <span className={classes.langPill}>{entry.language}</span>}
-        <Text size="xs" c="dimmed" component="span">{formatSize(entry.sizeBytes)}</Text>
+      <FileTypeIcon size={14} stroke={1.5} color={iconColor} />
+      <div className={classes.fileInfo}>
+        <Text size="xs" className={classes.fileName} truncate>{node.name}</Text>
+        <div className={classes.fileMeta}>
+          {entry.language && <span className={classes.langPill}>{entry.language}</span>}
+          <Text size="xs" c="dimmed" component="span">{formatSize(entry.sizeBytes)}</Text>
+          {entry.mtimeMs > 0 && (
+            <Text size="xs" c="dimmed" component="span">
+              &middot; modified {formatDate(entry.mtimeMs)}
+            </Text>
+          )}
+          {entry.birthtimeMs > 0 && (
+            <Text size="xs" c="dimmed" component="span">
+              &middot; created {formatDate(entry.birthtimeMs)}
+            </Text>
+          )}
+        </div>
       </div>
       <div className={classes.fileActions} onClick={(e) => e.stopPropagation()}>
         <Tooltip label="Open in editor">

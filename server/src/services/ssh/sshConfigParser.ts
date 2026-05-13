@@ -51,6 +51,15 @@ class SSHConfigParser {
   }
 
   /**
+   * Return the absolute path to the SSH config file the parser is reading.
+   * Exposed for the settings UI to render the path under the "Known hosts"
+   * section header (so the user knows which file is the source of truth).
+   */
+  getConfigPath(): string {
+    return this.configPath;
+  }
+
+  /**
    * Invalidate the parsed config cache, forcing a re-read on next access.
    */
   invalidateCache(): void {

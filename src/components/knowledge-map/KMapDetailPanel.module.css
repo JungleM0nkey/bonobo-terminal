@@ -12,3 +12,248 @@
   padding: 0;
   overflow: hidden;
 }
+
+/* When a decorator returns `factsLabel: <></>` to suppress the library's
+   default "Facts" heading, the `_sectionLabel_` div renders empty but
+   still paints its gradient `::after` underline. Collapse the whole
+   element so no ghost line remains. Wildcard hash match keeps this
+   resilient across @bonobo/ui CSS-module rebuilds. */
+:global([class*="_sectionLabel_"]):empty {
+  display: none;
+}
+
+/* ── Capability badge grid (LLM root) ───────────────────────── */
+
+/* Single capability chip used in the <KMapDetailSheet> capabilities
+ * slot. Renders the canonical `CapabilityIcon` plus the tag label so
+ * users learn the icon → name mapping. Absent tags fade to 22%
+ * opacity so the user can see the full vocabulary at a glance. */
+.capChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid color-mix(in srgb, var(--bonobo-color-border) 70%, transparent);
+  border-radius: 2px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: color-mix(in srgb, var(--bonobo-color-text) 50%, transparent);
+  opacity: 0.35;
+  transition:
+    opacity var(--duration-base, 80ms) ease,
+    border-color var(--duration-base, 80ms) ease,
+    color var(--duration-base, 80ms) ease;
+}
+
+/* Present chips: full opacity + neutral text-tinted border, no fill.
+   The cyan wrapper was visually loud and competed with the icons; absence
+   of fill lets the CapabilityIcon do the talking. */
+.capChip[data-present] {
+  opacity: 1;
+  color: var(--bonobo-color-text);
+  border-color: color-mix(in srgb, var(--bonobo-color-text) 22%, transparent);
+}
+
+.capLabel {
+  white-space: nowrap;
+}
+
+/* ── Injection / fact bullet list ──────────────────────────── */
+
+.injectionList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.injectionItem {
+  position: relative;
+  padding: 3px 0 3px 16px;
+  color: color-mix(in srgb, var(--bonobo-color-text) 88%, transparent);
+  line-height: 1.45;
+}
+
+.injectionItem::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 8px;
+  height: 1px;
+  background: color-mix(in srgb, var(--bonobo-color-text) 35%, transparent);
+  transform: translateY(-50%);
+}
+
+/* ── Dense 2-column tool grid (MCP servers + tool groups) ───── */
+
+.toolGrid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 2px 12px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.toolGridItem {
+  padding: 2px 0 2px 10px;
+  position: relative;
+  color: color-mix(in srgb, var(--bonobo-color-text) 85%, transparent);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.toolGridItem::before {
+  content: "·";
+  position: absolute;
+  left: 0;
+  color: color-mix(in srgb, var(--bonobo-color-text) 40%, transparent);
+}
+
+/* ── Backdrop scrim for the open sheet ─────────────────────── */
+
+/* Scrim sits inside the React Flow viewport (z-index 11, below the
+ * sheet at 12). Click-through is enabled so clicking the dimmed graph
+ * area closes the sheet without intercepting React Flow's own clicks
+ * via stopPropagation. */
+.scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 11;
+  background: color-mix(in srgb, var(--bonobo-color-body) 38%, transparent);
+  animation: scrimFade 220ms ease-out;
+  cursor: pointer;
+}
+
+@keyframes scrimFade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scrim { animation: none; }
+}
+
+/* ── Tool list (built-in tool groups + MCP server tools) ────── */
+
+/* Count pill sitting to the right of the "Tools" section label. Matches
+ * the sheet's `.sectionCount` style (cyan accent, tabular nums) so it
+ * reads as the same family as the Connections count. */
+.factsLabelCount {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: color-mix(in srgb, var(--bonobo-color-cyan-5) 90%, var(--bonobo-color-text));
+  font-variant-numeric: tabular-nums;
+}
+
+.toolList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.toolItem {
+  margin: 0;
+  padding: 0;
+}
+
+/* Each tool row is a button so the built-in case is natively focusable
+ * + keyboard-activatable. The disabled state (MCP / unknown tools)
+ * uses `cursor: default` rather than `not-allowed` since clicking just
+ * does nothing — it's not actually forbidden. */
+.toolItemBtn {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 8px 5px 6px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 0;
+  text-align: left;
+  font-family: inherit;
+  color: var(--bonobo-color-text);
+  cursor: pointer;
+  transition:
+    background var(--duration-base, 80ms) ease,
+    border-color var(--duration-base, 80ms) ease;
+}
+
+.toolItemBtn:disabled {
+  cursor: default;
+}
+
+.toolItemBtn:not(:disabled):hover,
+.toolItemBtn:not(:disabled):focus-visible {
+  background: color-mix(in srgb, var(--bonobo-color-text) 6%, transparent);
+  border-color: color-mix(in srgb, var(--bonobo-color-text) 18%, transparent);
+  outline: none;
+}
+
+.toolItemIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  color: color-mix(in srgb, var(--bonobo-color-text) 70%, transparent);
+  background: transparent;
+}
+
+/* Built-in entries: icon adopts the teal hue to telegraph the clickable
+ * affordance, but the background wrapper is dropped so the row reads as
+ * a clean text row rather than a chip. External entries stay muted. */
+.toolItemBtn[data-kind="builtin"] .toolItemIcon {
+  color: var(--bonobo-color-cyan-5);
+  background: transparent;
+}
+
+.toolItemBody {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.toolItemName {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.toolItemKind {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--bonobo-color-text) 50%, transparent);
+}
+
+.toolItemKind[data-kind="builtin"] {
+  color: var(--bonobo-color-cyan-5);
+}
+
+.toolItemKind[data-kind="external"] {
+  color: color-mix(in srgb, var(--bonobo-color-yellow-5, #d4a017) 80%, var(--bonobo-color-text));
+}

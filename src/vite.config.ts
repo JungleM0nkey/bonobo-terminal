@@ -1,8 +1,29 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { federation } from "@module-federation/vite";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
+import { homedir } from "node:os";
+
+// Optional HTTPS for the dev origin. When BONOBO_HTTPS=1, we read the
+// self-signed cert provisioned by `scripts/ensure-tls.ts` and pass it to
+// vite's `server.https`. Required for getDisplayMedia / clipboard / etc.
+// when serving from a LAN IP (browsers gate those APIs on secure context).
+// Backend stays HTTP on loopback — the proxy below targets localhost:3000
+// regardless, since loopback is implicitly a secure context for vite's
+// http-proxy-middleware (no cert-verification needed).
+const tlsCertPath = join(homedir(), ".bonobo-terminal", "tls", "cert.pem");
+const tlsKeyPath = join(homedir(), ".bonobo-terminal", "tls", "key.pem");
+const wantHttps = process.env.BONOBO_HTTPS === "1";
+const httpsConfig =
+  wantHttps && existsSync(tlsCertPath) && existsSync(tlsKeyPath)
+    ? { cert: readFileSync(tlsCertPath), key: readFileSync(tlsKeyPath) }
+    : undefined;
+if (wantHttps && !httpsConfig) {
+  console.warn(
+    `[vite] BONOBO_HTTPS=1 but cert files missing at ${tlsCertPath}. Run 'bun run scripts/ensure-tls.ts'. Falling back to HTTP.`,
+  );
+}
 
 // Live-source mode: when ~/bonobo-terminal/src/node_modules/@bonobo/ui is a symlink
 // to ~/bonobo-ui (set up via `ln -sfn ~/bonobo-ui src/node_modules/@bonobo/ui`),
@@ -108,11 +129,22 @@ export default defineConfig(({ command }) => {
     host: "192.168.100.200",
     port: 5173,
     strictPort: true,
+    ...(httpsConfig ? { https: httpsConfig } : {}),
     proxy: {
-      "/api": "http://localhost:3000",
+      // Backend matches the vite scheme when BONOBO_HTTPS=1 (server/src/index.ts
+      // reads the same cert files and serves TLS on :3000). `secure: false`
+      // tells http-proxy-middleware to skip cert verification on the loopback
+      // hop — required because our self-signed cert isn't in node's CA store.
+      "/api": {
+        target: httpsConfig ? "https://localhost:3000" : "http://localhost:3000",
+        secure: false,
+        changeOrigin: true,
+      },
       "/ws": {
-        target: "ws://localhost:3000",
+        target: httpsConfig ? "wss://localhost:3000" : "ws://localhost:3000",
         ws: true,
+        secure: false,
+        changeOrigin: true,
       },
     },
   },

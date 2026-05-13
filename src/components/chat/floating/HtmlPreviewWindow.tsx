@@ -7,9 +7,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import CodeMirror from "@uiw/react-codemirror";
-import { html as langHtml } from "@codemirror/lang-html";
-import { json as langJson } from "@codemirror/lang-json";
-import { oneDark } from "@codemirror/theme-one-dark";
 import { EditorView } from "@codemirror/view";
 import { EditorState } from "@codemirror/state";
 import { ActionIcon, Tooltip } from "@bonobo/ui";
@@ -23,29 +20,11 @@ import {
 } from "@tabler/icons-react";
 import { FloatingWindow } from "@bonobo/ui";
 import { useUIStore } from "../../../stores/uiStore.js";
+import { cmCombinedTheme, cmMinimap, useLanguageExtension } from "../../../utils/codeMirrorViewer";
 import classes from "./HtmlPreviewWindow.module.css";
 import utilClasses from "../../../styles/utilities.module.css";
 
-const themeOverrides = EditorView.theme({
-  "&": {
-    fontSize: "12px",
-    fontFamily: "var(--font-mono)",
-    height: "100%",
-  },
-  "&.cm-focused": { outline: "none" },
-  ".cm-gutters": {
-    borderRight: "1px solid var(--bonobo-color-border)",
-    borderRadius: "0",
-  },
-});
-
 const HTML_LANGS = new Set(["html", "xml", "svg", "xhtml"]);
-
-function langExtension(language: string) {
-  if (HTML_LANGS.has(language)) return langHtml();
-  if (language === "json") return langJson();
-  return [];
-}
 
 export function HtmlPreviewWindow() {
   const entry = useUIStore((s) => s.htmlPreviewContent);
@@ -62,6 +41,11 @@ export function HtmlPreviewWindow() {
   const bodyRef = useRef<HTMLDivElement>(null);
   const codePaneRef = useRef<HTMLDivElement>(null);
   const resizeRef = useRef<{ startX: number; origWidth: number; bodyWidth: number } | null>(null);
+
+  // Async-load the syntax-highlighting grammar for whatever language was
+  // passed in. `null` while loading or for unrecognized languages — both
+  // safe to spread into the extensions array as `langExt ?? []`.
+  const langExt = useLanguageExtension(entry?.language ?? null);
 
   // Reset on new entry. HTML shows both panes (code + preview); non-HTML is code-only.
   useEffect(() => {
@@ -180,8 +164,8 @@ export function HtmlPreviewWindow() {
                 >
                   <CodeMirror
                     value={content}
-                    theme={oneDark}
-                    extensions={[themeOverrides, langExtension(language), EditorState.readOnly.of(true), wrapLines ? EditorView.lineWrapping : []]}
+                    theme={cmCombinedTheme}
+                    extensions={[cmMinimap(), langExt ?? [], EditorState.readOnly.of(true), wrapLines ? EditorView.lineWrapping : []]}
                     height="100%"
                     basicSetup={{
                       lineNumbers: true,
@@ -213,8 +197,8 @@ export function HtmlPreviewWindow() {
           <div className={classes.codeOnly}>
             <CodeMirror
               value={content}
-              theme={oneDark}
-              extensions={[themeOverrides, langExtension(language), EditorState.readOnly.of(true), wrapLines ? EditorView.lineWrapping : []]}
+              theme={cmCombinedTheme}
+              extensions={[cmMinimap(), langExt ?? [], EditorState.readOnly.of(true), wrapLines ? EditorView.lineWrapping : []]}
               height="100%"
               basicSetup={{
                 lineNumbers: true,

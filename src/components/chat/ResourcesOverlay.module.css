@@ -1,0 +1,9 @@
+/* Hide the "live" pill (badge + pulsing cyan dot) from @bonobo/ui's
+   <ResourcesOverlay> header. The library removed it canonically; this
+   override exists so the host shows the change immediately against the
+   currently published Verdaccio build (1.6.1) without a bump+publish.
+   Hash-resilient: matches the CSS-modules class via attribute selector.
+   Remove once a @bonobo/ui release without `.liveBadge` is consumed. */
+:global([class*="_liveBadge_"]) {
+  display: none !important;
+}

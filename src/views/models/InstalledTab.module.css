@@ -17,11 +17,17 @@
 .scrollArea {
   flex: 1;
   min-height: 0;
-  /* Symmetric, generous horizontal inset — keeps cards clear of the
-   * scrollbar lane on all host configurations. See BrowseTab.module.css
-   * for rationale. */
-  padding: var(--space-2) calc(var(--space-3) + 12px);
+  /* Padding mirrors `.sidebar` in FacetSidebar (`var(--space-2)
+   * var(--space-3)`) so the results column reads as a peer of the
+   * filter column to its left. See BrowseTab.module.css. */
+  padding: var(--space-2) var(--space-3);
   scrollbar-gutter: stable;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  overflow-y: auto;
+  overflow-x: hidden;
+  position: relative;
 }
 
 .installedEmpty {
