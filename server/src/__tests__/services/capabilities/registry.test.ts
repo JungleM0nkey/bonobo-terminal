@@ -1,5 +1,33 @@
 import { describe, it, expect } from "bun:test";
-import { CAPABILITIES, getCapability } from "../../../services/capabilities/registry.js";
+import {
+  CAPABILITIES,
+  getCapability,
+  assertCapabilityCoverage,
+} from "../../../services/capabilities/registry.js";
+import {
+  registerProvider,
+  _resetProvidersForTesting,
+} from "../../../services/providers/registry.js";
+import type { CapabilityProvider } from "../../../services/providers/types.js";
+
+function makeStub(id: string, offers: CapabilityProvider["offers"]): CapabilityProvider {
+  return {
+    id,
+    label: id,
+    defaultPort: 0,
+    offers,
+    meta: {},
+    async probe() {
+      return null;
+    },
+    async listResources() {
+      return [];
+    },
+    client() {
+      return null as unknown;
+    },
+  };
+}
 
 describe("capability registry", () => {
   it("contains all 10 capabilities", () => {
@@ -38,5 +66,43 @@ describe("capability registry", () => {
 
   it("summarize.fast is marked optional", () => {
     expect(getCapability("summarize.fast")?.optional).toBe(true);
+  });
+});
+
+describe("assertCapabilityCoverage", () => {
+  it("passes when every CapabilityDef.requires is satisfied by some provider", () => {
+    _resetProvidersForTesting();
+    registerProvider(
+      makeStub("p1", [
+        "chat",
+        "vision-input",
+        "embeddings",
+        "tool-loop",
+        "vector-search",
+        "text-search",
+        "url-fetch",
+        "video-gen",
+        "media-download",
+      ]),
+    );
+    expect(() => assertCapabilityCoverage()).not.toThrow();
+  });
+
+  it("throws when a required offer is missing from all providers", () => {
+    _resetProvidersForTesting();
+    // chat covered, vision-input missing → vision capability uncovered
+    registerProvider(
+      makeStub("p1", [
+        "chat",
+        "embeddings",
+        "tool-loop",
+        "vector-search",
+        "text-search",
+        "url-fetch",
+        "video-gen",
+        "media-download",
+      ]),
+    );
+    expect(() => assertCapabilityCoverage()).toThrow(/vision/);
   });
 });

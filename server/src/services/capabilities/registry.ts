@@ -1,3 +1,4 @@
+import { listProviders } from "../providers/registry.js";
 import type { CapabilityDef, CapabilityId } from "./types.js";
 
 export const CAPABILITIES: CapabilityDef[] = [
@@ -68,4 +69,24 @@ const BY_ID = new Map(CAPABILITIES.map((c) => [c.id, c]));
 
 export function getCapability(id: CapabilityId): CapabilityDef | undefined {
   return BY_ID.get(id);
+}
+
+export function assertCapabilityCoverage(): void {
+  const offered = new Set<string>();
+  for (const p of listProviders()) {
+    for (const o of p.offers) offered.add(o);
+  }
+  const uncovered: string[] = [];
+  for (const cap of CAPABILITIES) {
+    if (cap.optional) continue;
+    const missing = cap.requires.filter((r) => !offered.has(r));
+    if (missing.length > 0) {
+      uncovered.push(`${cap.id} (missing: ${missing.join(", ")})`);
+    }
+  }
+  if (uncovered.length > 0) {
+    throw new Error(
+      `Capability coverage drift — no registered provider offers required capabilities for: ${uncovered.join("; ")}`,
+    );
+  }
 }
