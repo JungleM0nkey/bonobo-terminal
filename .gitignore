@@ -61,7 +61,16 @@ server/data/infrastructure.json
 server/data/imported-skills.json
 server/data/skill-scan-state.json
 server/data/*.bak
+server/data/*.db
+server/data/*.db-shm
+server/data/*.db-wal
 server/src/data/
+
+# Stray runtime DB dump (sometimes lands at repo root)
+/data/
+
+# AI agent scratch output
+claudedocs/
 
 # Server runtime artifacts
 server/downloads/

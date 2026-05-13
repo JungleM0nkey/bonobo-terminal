@@ -84,8 +84,7 @@ src/
 │   ├── useDownloads.ts                # Download state management
 │   ├── useScreenshots.ts             # Screenshot state management
 │   ├── useModelPanelState.ts         # Model panel composite state
-│   ├── useProjects.ts                # Project CRUD operations
-│   └── useVpnGateway.ts             # VPN gateway status
+│   └── useProjects.ts                # Project CRUD operations
 │
 ├── utils/
 │   ├── streamCallbacks.ts            # SSE callback factory

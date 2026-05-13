@@ -3,6 +3,10 @@
   "private": true,
   "scripts": {
     "dev": "trap 'kill 0' INT TERM HUP; (cd server && bun run dev) & (cd src && bun run dev) & wait",
+    "dev:https": "bun run scripts/ensure-tls.ts && BONOBO_HTTPS=1 bun run dev",
+    "dev:hot:https": "bun run scripts/ensure-tls.ts && BONOBO_HTTPS=1 bun run dev:hot",
+    "tls:ensure": "bun run scripts/ensure-tls.ts",
+    "dev:clean": "bun run scripts/dev-clean.ts && bun run dev",
     "dev:hot": "trap 'kill 0' INT TERM HUP; bun run --filter server dev:watch & bun run --filter bonobo-terminal-client dev & wait",
     "dev:server": "bun run --filter server dev",
     "dev:client": "bun run --filter bonobo-terminal-client dev",
@@ -15,10 +19,12 @@
   },
   "workspaces": ["shared", "server", "src"],
   "devDependencies": {
-    "@playwright/test": "^1.58.2"
+    "@peculiar/x509": "^2.0.0",
+    "@playwright/test": "^1.58.2",
+    "reflect-metadata": "^0.2.2"
   },
   "dependencies": {
-    "@bonobo/ui": "^1.5.0",
+    "@bonobo/ui": "^1.6.0",
     "@xterm/addon-ligatures": "^0.10.0",
     "@xterm/addon-search": "^0.16.0",
     "@xterm/addon-unicode11": "^0.9.0",
