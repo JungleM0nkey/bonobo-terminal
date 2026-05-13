@@ -75,6 +75,13 @@ export function dispatchSseEvent(event: ChatSseEvent, callbacks: SSECallbacks): 
     case "auth_error":
       callbacks.onAuthError?.({ error: event.error, status: event.status });
       return false;
+    case "stream_warning":
+      callbacks.onStreamWarning?.({
+        tier: event.tier,
+        silentMs: event.silentMs,
+        message: event.message,
+      });
+      return false;
     case "error":
       callbacks.onError(new Error(event.error || "Unknown LLM error"));
       return true;

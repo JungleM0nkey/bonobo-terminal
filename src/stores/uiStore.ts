@@ -35,6 +35,15 @@ export interface UIStore {
   /** Persisted last-selected settings tab (restored across app restarts). */
   lastSettingsTab: SettingsTab;
   streamingConversations: Set<string>;
+  /** Stream-warning state per conversation. Populated by `stream_warning`
+   *  SSE events (server-side) and the client-side transport watchdog
+   *  (Phase B1, 2026-05-13). `tier` is the most recent escalation; the
+   *  `transport` flag is true for client-side stalls (no SSE events at
+   *  all) so the UI can word the message differently. */
+  streamWarnByConv: Map<
+    string,
+    { tier: "soft" | "hard"; silentMs: number; transport: boolean }
+  >;
   /** Global toast message shown in the chat window. */
   toastMessage: string | null;
   activeTools: string[];
@@ -159,6 +168,13 @@ export interface UIStore {
   setLastSettingsTab: (tab: SettingsTab) => void;
   toggleResources: () => void;
   setStreaming: (conversationId: string, streaming: boolean) => void;
+  /** Record a stream-warning escalation for the given conversation. */
+  setStreamWarn: (
+    conversationId: string,
+    warn: { tier: "soft" | "hard"; silentMs: number; transport: boolean },
+  ) => void;
+  /** Clear stream-warning state — called when the stream finishes. */
+  clearStreamWarn: (conversationId: string) => void;
   setActiveTools: (tools: string[]) => void;
   setStreamingStats: (stats: { tokens?: number; speed?: number; contextUsed?: number; contextMax?: number }) => void;
   setMelmboxOnline: (online: boolean | null) => void;
@@ -239,6 +255,7 @@ export const useUIStore = create<UIStore>()(
     lastSettingsTab: "local",
     toastMessage: null,
     streamingConversations: new Set<string>(),
+    streamWarnByConv: new Map(),
     activeTools: [],
     streamingTokens: 0,
     streamingSpeed: 0,
@@ -303,7 +320,26 @@ export const useUIStore = create<UIStore>()(
         } else {
           next.delete(conversationId);
         }
+        // setStreaming(false) clears any warn state — the stream is done.
+        if (!streaming && s.streamWarnByConv.has(conversationId)) {
+          const warns = new Map(s.streamWarnByConv);
+          warns.delete(conversationId);
+          return { streamingConversations: next, streamWarnByConv: warns };
+        }
         return { streamingConversations: next };
+      }),
+    setStreamWarn: (conversationId, warn) =>
+      set((s) => {
+        const next = new Map(s.streamWarnByConv);
+        next.set(conversationId, warn);
+        return { streamWarnByConv: next };
+      }),
+    clearStreamWarn: (conversationId) =>
+      set((s) => {
+        if (!s.streamWarnByConv.has(conversationId)) return {};
+        const next = new Map(s.streamWarnByConv);
+        next.delete(conversationId);
+        return { streamWarnByConv: next };
       }),
     setActiveTools: (tools) => set({ activeTools: tools }),
     setMelmboxOnline: (online) => set({ melmboxOnline: online }),
