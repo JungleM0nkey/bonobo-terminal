@@ -77,17 +77,19 @@ export function ContextTreeRow({ row, expanded, onSelect, allNodes, allLinks }: 
     el.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [expanded]);
 
-  // Pair every CSS-module class with a stable literal token so test
-  // renderers (which short-circuit CSS-module hashing) still expose
-  // `class="row trimmed …"` substrings to assertions.
   const rowClass = [
-    classes.row, "row",
-    expanded ? `${classes.expanded} expanded` : "",
-    trimmed ? `${classes.trimmed} trimmed` : "",
+    classes.row,
+    expanded ? classes.expanded : "",
+    trimmed ? classes.trimmed : "",
   ].filter(Boolean).join(" ");
 
   return (
-    <li className={rowClass} data-expanded={expanded || undefined}>
+    <li
+      className={rowClass}
+      data-expanded={expanded || undefined}
+      data-trimmed={trimmed || undefined}
+      data-unlinked={unlinked || undefined}
+    >
       <button
         ref={headerRef}
         type="button"

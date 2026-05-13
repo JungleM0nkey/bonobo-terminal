@@ -43,12 +43,12 @@ describe("<ContextTreeRow>", () => {
     expect(html).toContain("hello body");
   });
 
-  it("applies the trimmed class when row.trimmed is true", () => {
+  it("marks the row as trimmed when row.trimmed is true", () => {
     const r = row({ id: "u1", type: "user", label: "old turn" }, { trimmed: true });
     const html = renderToString(
       <ContextTreeRow row={r} expanded={false} onSelect={() => {}} allNodes={[r.node]} allLinks={[]} />,
     );
-    expect(html).toMatch(/class="[^"]*trimmed[^"]*"/);
+    expect(html).toContain('data-trimmed="true"');
   });
 
   it("shows an 'unlinked' chip for orphan memory rows", () => {
@@ -57,5 +57,6 @@ describe("<ContextTreeRow>", () => {
       <ContextTreeRow row={r} expanded={false} onSelect={() => {}} allNodes={[r.node]} allLinks={[]} />,
     );
     expect(html.toLowerCase()).toContain("unlinked");
+    expect(html).toContain('data-unlinked="true"');
   });
 });
