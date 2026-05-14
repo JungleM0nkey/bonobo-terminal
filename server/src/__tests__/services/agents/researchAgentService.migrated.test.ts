@@ -6,10 +6,42 @@
  * inner loop exits after round 1 with the model's prose. These tests cover
  * that path plus the unbound / no-resolver graceful-degrade cases.
  */
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from "bun:test";
+import { describe, it, expect, beforeAll, afterAll, beforeEach, mock } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+/** Stub the toolExecutor module BEFORE researchAgentService is imported. The
+ *  research-agent lazy-imports it from inside its loop to execute inner tool
+ *  calls; we replace the executeTool implementation with a recorder so the
+ *  test doesn't pull in ptyManager → bun-pty (which is not resolvable in this
+ *  worktree without a full install). */
+type ExecuteToolStubResult = { toolCallId: string; content: string; status: string };
+type ExecuteToolStub = (
+  convId: string,
+  toolCall: { id: string; name: string; arguments: Record<string, unknown> },
+) => Promise<ExecuteToolStubResult>;
+const executeToolCalls: Array<{ convId: string; name: string; args: Record<string, unknown> }> = [];
+let executeToolImpl: ExecuteToolStub = async (_convId, tc) => ({
+  toolCallId: tc.id,
+  content: `stub result for ${tc.name}`,
+  status: "ok",
+});
+mock.module("../../../services/tools/toolExecutor.js", () => ({
+  executeTool: async (
+    convId: string,
+    toolCall: { id: string; name: string; arguments: Record<string, unknown> },
+  ): Promise<ExecuteToolStubResult> => {
+    executeToolCalls.push({
+      convId,
+      name: toolCall.name,
+      args: toolCall.arguments,
+    });
+    return executeToolImpl(convId, toolCall);
+  },
+  registerTool: () => undefined,
+}));
+
 import {
   researchAgent,
   setResearchResolver,
@@ -31,6 +63,10 @@ let server: ReturnType<typeof Bun.serve>;
 let responseContent = "Findings: example.com mentions widgets [Source: https://example.com]";
 let requestCount = 0;
 let lastRequestBody: { messages?: Array<{ role: string; content: string }>; model?: string; temperature?: number; max_tokens?: number } | null = null;
+/** Optional per-request response queue. When non-empty, each chat request
+ *  pops the next response from the front; falls back to `responseContent`
+ *  when the queue is drained. */
+let responseQueue: unknown[] = [];
 
 beforeAll(() => {
   server = Bun.serve({
@@ -40,6 +76,9 @@ beforeAll(() => {
       if (req.method === "POST" && url.pathname === "/v1/chat/completions") {
         requestCount++;
         lastRequestBody = (await req.json()) as typeof lastRequestBody;
+        if (responseQueue.length > 0) {
+          return Response.json(responseQueue.shift());
+        }
         return Response.json({
           choices: [
             { message: { content: responseContent }, finish_reason: "stop" },
@@ -60,6 +99,7 @@ beforeEach(() => {
   responseContent = "Findings: example.com mentions widgets [Source: https://example.com]";
   requestCount = 0;
   lastRequestBody = null;
+  responseQueue = [];
   _resetProvidersForTesting();
   setResearchResolver(null);
 });
@@ -215,6 +255,73 @@ describe("researchAgentService (migrated to resolver)", () => {
     try {
       // Bound + provider exists → status is "online" by default (no probe).
       expect(await isResearchAgentAvailable()).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("drives a multi-round loop when the inner LLM returns tool_calls", async () => {
+    const { dir } = installBoundResolver();
+    // Override the stubbed executeTool to return a deterministic snippet.
+    // The loop is expected to fire it on round 1 then proceed to round 2
+    // where the LLM returns prose.
+    executeToolCalls.length = 0;
+    executeToolImpl = async (_convId, tc) => ({
+      toolCallId: tc.id,
+      content: "1. Example Widgets — https://example.com — snippet about widgets",
+      status: "ok",
+    });
+
+    // Round 1: model asks to call internet_search.
+    // Round 2: model returns final prose findings (no tool_calls).
+    responseQueue = [
+      {
+        choices: [
+          {
+            message: {
+              content: null,
+              tool_calls: [
+                {
+                  id: "call_1",
+                  type: "function",
+                  function: {
+                    name: "internet_search",
+                    arguments: '{"query":"widgets"}',
+                  },
+                },
+              ],
+            },
+            finish_reason: "tool_calls",
+          },
+        ],
+      },
+      {
+        choices: [
+          {
+            message: {
+              content:
+                "Final findings: widgets are documented at example.com [Source: https://example.com].",
+            },
+            finish_reason: "stop",
+          },
+        ],
+      },
+    ];
+
+    try {
+      const result = await researchAgent.research("widgets", "quick", "conv-multi");
+      expect(result).not.toBeNull();
+      expect(result!.rounds).toBe(2);
+      expect(result!.toolCallCount).toBe(1);
+      expect(result!.findings).toContain("Final findings");
+      expect(result!.findings).toContain("example.com");
+      // Two chat calls — one per round.
+      expect(requestCount).toBe(2);
+      // Tool was invoked with the model's parsed args.
+      expect(executeToolCalls).toHaveLength(1);
+      expect(executeToolCalls[0]?.name).toBe("internet_search");
+      expect(executeToolCalls[0]?.args.query).toBe("widgets");
+      expect(executeToolCalls[0]?.convId).toBe("conv-multi");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

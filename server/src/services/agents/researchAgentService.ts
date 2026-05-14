@@ -10,14 +10,11 @@
  * (`tryGetClient("research")`). The host/model is owned by the binding —
  * env-bootstrap seeds it from `RESEARCH_AGENT_*` env vars during boot.
  *
- * NOTE on contract: `ChatClient.chat()` (see
- * `services/capabilities/contracts.ts`) currently exposes only
- * `{ content, finishReason }` — the contract does not yet thread structured
- * `tool_calls` through. The tool-execution / message-accumulation machinery
- * is preserved (system prompt, history append, executeTool calls, forced
- * final summary) so a future contract extension that adds `toolCalls?` can
- * re-enable the multi-round behavior without restructuring this file. With
- * the current contract, the loop exits after round 1 with the model's prose.
+ * Contract: `ChatClient.chat()` (see `services/capabilities/contracts.ts`)
+ * surfaces structured tool calls via `ChatResult.toolCalls`. When the inner
+ * LLM returns tool_calls we execute them through the main toolExecutor,
+ * append the results to the message history, and re-prompt; when the inner
+ * LLM returns prose with no tool_calls we treat that as the final findings.
  */
 
 import { getErrorMessage } from "../../utils/errorMessage.js";
@@ -25,7 +22,7 @@ import { stripThinkingBlock } from "../../utils/stripThinking.js";
 import { createLogger } from "../../utils/logger.js";
 import type { ToolCall } from "../../types/index.js";
 import type { Resolver } from "../capabilities/resolver.js";
-import type { ChatMessage } from "../capabilities/contracts.js";
+import type { ChatMessage, ChatToolCall } from "../capabilities/contracts.js";
 
 const log = createLogger("research-agent");
 
@@ -59,9 +56,9 @@ export function setResearchResolver(r: Resolver | null): void {
 // that exposes structured tool_calls; harmless when unused).
 // ---------------------------------------------------------------------------
 
-/** Tool definitions the research agent advertises to its inner LLM. Retained
- *  for clarity even though `ChatClient.chat()` doesn't currently propagate
- *  them — see file-level NOTE. */
+/** Tool definitions the research agent advertises to its inner LLM. The
+ *  ChatClient contract surfaces structured tool calls via `result.toolCalls`;
+ *  these definitions describe the tools the upstream LLM may pick. */
 export const RESEARCH_AGENT_TOOLS = [
   {
     type: "function" as const,
@@ -213,17 +210,17 @@ class ResearchAgentClient {
       onHeartbeat?.();
 
       // Build the ChatClient-shaped message list. The contract requires
-      // role/content only; we drop tool_call_id + tool_calls metadata since
-      // the current ChatClient has no slot for them. Inner tool results are
-      // already inlined as user-role context in the round-N+1 message we
-      // synthesize below when (and if) tool_calls are present.
+      // role/content only; tool history is preserved by serializing prior
+      // tool-call assistant turns and tool results into role-appropriate
+      // text so the upstream LLM still sees the chain.
       const chatMessages: ChatMessage[] = messages.map((m) => ({
         role: m.role === "tool" ? "user" : (m.role as ChatMessage["role"]),
         content: m.content ?? "",
       }));
 
       let content: string;
-      let finishReason: "stop" | "length" | "abort" | "error";
+      let finishReason: "stop" | "length" | "abort" | "error" | "tool_calls";
+      let toolCalls: ChatToolCall[];
       try {
         const result = await client.chat(
           chatMessages,
@@ -232,6 +229,7 @@ class ResearchAgentClient {
         );
         content = result.content;
         finishReason = result.finishReason;
+        toolCalls = result.toolCalls ?? [];
       } catch (err) {
         log.warn(`Research model request failed (round ${round + 1}): ${getErrorMessage(err)}`);
         return null;
@@ -242,12 +240,13 @@ class ResearchAgentClient {
         return null;
       }
 
-      // The ChatClient contract does not currently surface structured tool
-      // calls — `content` is prose. We attempt a permissive in-content tool
-      // call extraction so a future provider that embeds JSON tool calls in
-      // its content can still drive the loop. If no tool calls parse, we
-      // treat the content as the final findings (current default path).
-      const parsedToolCalls = extractInlineToolCalls(content);
+      // ChatResult.toolCalls drives the loop: when present, execute and
+      // continue; when empty/undefined, treat content as final findings.
+      const parsedToolCalls: InnerToolCall[] = toolCalls.map((tc) => ({
+        id: tc.id,
+        type: "function",
+        function: { name: tc.function.name, arguments: tc.function.arguments },
+      }));
 
       if (parsedToolCalls.length === 0) {
         // Model is done — extract findings from its content
@@ -407,19 +406,6 @@ class ResearchAgentClient {
       model: modelLabel,
     };
   }
-}
-
-/**
- * Best-effort extraction of inline tool-call JSON from model content. Returns
- * an empty array when no plausible call is present. This is a forward-compat
- * hook for the contract extension that exposes structured tool_calls; with
- * today's ChatClient it almost always returns [] and the loop short-circuits.
- */
-function extractInlineToolCalls(_content: string): InnerToolCall[] {
-  // The contract currently doesn't propagate tool_calls. Returning [] makes
-  // the loop exit after round 1 with the model's prose findings, which is
-  // the documented behavior for this migration step.
-  return [];
 }
 
 // ---------------------------------------------------------------------------

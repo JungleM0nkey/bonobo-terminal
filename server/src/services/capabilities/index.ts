@@ -14,5 +14,5 @@ export type {
 } from "./types.js";
 export type {
   VisionClient, SummarizeClient, EmbedClient, ChatClient,
-  ChatMessage, ChatResult, EmbedResult,
+  ChatMessage, ChatResult, ChatToolCall, EmbedResult,
 } from "./contracts.js";
