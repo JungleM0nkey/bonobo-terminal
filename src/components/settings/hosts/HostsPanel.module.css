@@ -1,0 +1,51 @@
+/*
+ * Hosts tab outer chrome. Per-host card visuals come from `<HostCard>`,
+ * which composes `<ConfigSection>` + `<TreeServiceRow>`. This stylesheet
+ * owns only the panel layout, loading state, empty CTA, and add-row.
+ */
+
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.loading {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--bonobo-color-dimmed);
+  padding: 12px 10px;
+}
+
+/* Empty state — fresh installs land here; the CTA needs to be obvious. */
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 48px 16px 32px;
+  color: var(--bonobo-color-dimmed);
+}
+
+.emptyTitle {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--bonobo-color-text);
+  margin: 0 0 8px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.emptyBody {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.5;
+  max-width: 360px;
+  margin: 0 0 20px;
+}
+
+/* Trailing "+ Add host" button row in the populated state. */
+.addBtnRow {
+  display: flex;
+  padding: 12px 10px;
+}

@@ -1,0 +1,38 @@
+/*
+ * Per-host card chrome — icon buttons in the header action slot. Tree
+ * geometry, status pulse, and row layout come from the shared
+ * `<ConfigSection>` + `<TreeServiceRow>` primitives.
+ */
+
+.iconBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 2px;
+  color: var(--bonobo-color-dimmed);
+  cursor: pointer;
+  transition:
+    color var(--duration-base, 80ms) var(--ease-default, ease),
+    background var(--duration-base, 80ms) var(--ease-default, ease);
+}
+
+.iconBtn:hover {
+  color: var(--bonobo-color-text);
+  background: color-mix(in srgb, var(--bonobo-color-text) 10%, transparent);
+}
+
+.iconBtnDanger:hover {
+  color: var(--bonobo-color-red-6);
+  background: color-mix(in srgb, var(--bonobo-color-red-6) 12%, transparent);
+}
+
+/* Reuse the canonical spin animation. */
+.spin {
+  composes: spin from "../../../styles/animations.module.css";
+  animation-duration: 0.9s;
+}
