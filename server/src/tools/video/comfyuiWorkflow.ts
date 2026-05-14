@@ -77,7 +77,7 @@ export interface WorkflowOptions {
  *   -> CLIPTextEncode -> LTXVImgToVideo -> LTXVConditioning -> LTXVScheduler
  *   -> SamplerCustomAdvanced -> VAEDecodeTiled -> CreateVideo -> SaveVideo
  *
- * Model files (on melmbox /mnt/fast/comfyui/models/):
+ * Model files (on the configured video-gen host, typically /mnt/fast/comfyui/models/):
  *   unet/ltx-2.3-22b-distilled-UD-Q4_K_M.gguf
  *   text_encoders/gemma_3_12B_it_fp4_mixed.safetensors
  *   text_encoders/ltx-2.3-22b-distilled_embeddings_connectors.safetensors (also in checkpoints/)

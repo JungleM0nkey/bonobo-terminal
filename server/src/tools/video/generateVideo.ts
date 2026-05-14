@@ -93,6 +93,9 @@ registerTool("generate_video", async (args, context) => {
   }
 
   const baseUrl = ltxService.baseUrl;
+  if (!baseUrl) {
+    return "Error: video-gen capability is unbound. Bind a host that runs ComfyUI in Settings → Capabilities, or set COMFYUI_URL.";
+  }
 
   // Upload image to ComfyUI
   context.onProgress?.("Uploading image...");

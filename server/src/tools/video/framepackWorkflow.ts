@@ -35,7 +35,7 @@ export interface FramePackWorkflowOptions {
  *   -> CLIPTextEncode -> VAEEncode + CLIPVisionEncode
  *   -> FramePackFindNearestBucket -> FramePackSampler -> VAEDecodeTiled -> SaveVideo
  *
- * Model files (on melmbox /mnt/fast/comfyui/models/):
+ * Model files (on the configured video-gen host, typically /mnt/fast/comfyui/models/):
  *   diffusion_models/FramePackI2V_HY_fp8_e4m3fn.safetensors
  *   text_encoders/clip_l.safetensors
  *   text_encoders/llava_llama3_fp16.safetensors

@@ -1,8 +1,39 @@
-import { MELMBOX_HOST } from "../../config/networkRegistry.js";
+import { getCapabilitiesRuntime } from "../../bootstrap/initCapabilities.js";
+import { resolveCapabilityBaseUrl } from "../capabilities/resolveUrl.js";
 
-export const LTX_HOST = MELMBOX_HOST;
 export const LTX_PORT = 8188;
-export const LTX_BASE_URL = `http://${LTX_HOST}:${LTX_PORT}`;
+
+/**
+ * Resolve the LTX/ComfyUI host (bare hostname for SSH operations).
+ * Reads the video-gen binding's host at call time, so the binding can
+ * change without a restart. Returns "" when unbound.
+ */
+export function getLtxHost(): string {
+  try {
+    const rt = getCapabilitiesRuntime();
+    const binding = rt.bindings.get("video-gen");
+    if (!binding) return "";
+    const host = rt.hosts.get(binding.hostId);
+    return host?.hostname ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Resolve the LTX/ComfyUI HTTP base URL. Lazy-resolves from the video-gen
+ * binding on every call so binding changes (or late env-bootstrap) take
+ * effect without a restart. Falls back to the bare host:port when the
+ * service shape isn't found, and returns an empty string when unbound.
+ */
+export function getLtxBaseUrl(): string {
+  if (process.env.COMFYUI_URL) return process.env.COMFYUI_URL;
+  const url = resolveCapabilityBaseUrl("video-gen");
+  if (url) return url;
+  const host = getLtxHost();
+  return host ? `http://${host}:${LTX_PORT}` : "";
+}
+
 export const MELMBOX_SSH = "melmbox";
 export const LTX_DIR = "/mnt/fast/comfyui";
 export const IDLE_TIMEOUT_MS = 5 * 60 * 1000;
