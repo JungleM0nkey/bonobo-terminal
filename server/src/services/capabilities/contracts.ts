@@ -67,3 +67,96 @@ export interface ChatClient {
     signal?: AbortSignal,
   ): Promise<ChatResult>;
 }
+
+// === Vector store ===
+export interface VectorStoreClient {
+  /** Idempotent collection creation. Existing collection with same vector
+   *  size is a no-op. Different vector size throws. */
+  ensureCollection(name: string, vectorSize: number, distance?: "Cosine" | "Dot" | "Euclid"): Promise<void>;
+
+  upsert(collection: string, points: Array<{
+    id: string;
+    vector: number[];
+    payload?: Record<string, unknown>;
+  }>): Promise<void>;
+
+  search(collection: string, vector: number[], options: {
+    limit: number;
+    filter?: { must?: Array<{ key: string; match: { value: unknown } }> };
+  }): Promise<Array<{ id: string; score: number; payload?: Record<string, unknown> }>>;
+
+  delete(collection: string, ids: string[]): Promise<void>;
+
+  /** Optional read; returns null on any failure. Stat shape matches today's
+   *  CollectionStats (vectorsCount). */
+  stats(collection: string): Promise<{ vectorsCount: number } | null>;
+}
+
+// === Full-text search ===
+export interface SearchIndexClient {
+  /** Idempotent index creation; returns the existing index unchanged. */
+  ensureIndex(name: string, primaryKey?: string): Promise<void>;
+
+  upsertDocuments(index: string, documents: Array<Record<string, unknown>>): Promise<void>;
+
+  search(index: string, query: string, options?: {
+    limit?: number;
+    attributesToHighlight?: string[];
+  }): Promise<Array<{ id: string; score: number; document: Record<string, unknown>; highlights?: Record<string, string> }>>;
+
+  delete(index: string, ids: string[]): Promise<void>;
+}
+
+// === Web fetch ===
+export interface WebFetchResult {
+  url: string;
+  markdown: string;
+  html?: string;
+  title?: string;
+  metadata?: Record<string, unknown>;
+}
+
+export interface WebFetchClient {
+  /** Single-URL fetch returning extracted markdown + metadata. */
+  fetch(url: string, options?: { timeoutMs?: number }): Promise<WebFetchResult>;
+
+  /** Multi-page crawl. depth + maxPages bound the walk. Returns one result
+   *  per page successfully fetched. */
+  crawl(startUrl: string, options: { depth: number; maxPages: number }): Promise<WebFetchResult[]>;
+}
+
+// === Video generation ===
+export interface VideoGenJob {
+  id: string;
+  status: "queued" | "running" | "completed" | "failed";
+  progress?: { current: number; total: number; stage?: string };
+  output?: { url: string; format: string };
+  error?: string;
+}
+
+export interface VideoGenClient {
+  /** Submit a generation job. Returns immediately with the job id; caller
+   *  polls via getJob(id) for completion. */
+  submit(workflow: Record<string, unknown>): Promise<{ jobId: string }>;
+
+  /** Poll job status. */
+  getJob(jobId: string): Promise<VideoGenJob>;
+
+  /** Cancel a running job (best effort). */
+  cancel?(jobId: string): Promise<void>;
+}
+
+// === Media download ===
+export interface MediaDownloadClient {
+  /** Submit a URL for download. The server queues the job; returns the
+   *  queue entry id. Use getJob(id) to poll status; the file lands on
+   *  the configured download host's filesystem, not the local one. */
+  submit(url: string, options?: { format?: string; quality?: string }): Promise<{ jobId: string }>;
+
+  getJob(jobId: string): Promise<{
+    id: string;
+    status: "pending" | "downloading" | "completed" | "failed";
+    filename?: string;
+    error?: string;
+  }>;
+}
