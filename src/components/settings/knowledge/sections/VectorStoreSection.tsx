@@ -66,7 +66,7 @@ export function VectorStoreSection({
               value={vs.url}
               onChange={(e) => onFieldChange("url", e.currentTarget.value)}
               onBlur={onFlush}
-              placeholder="http://192.168.30.50:6333"
+              placeholder="http://<host>:6333"
             />
             <TextInput
               label="Collection"

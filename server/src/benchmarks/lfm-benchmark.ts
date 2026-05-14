@@ -17,6 +17,7 @@
 import { selectToolsWithMeta } from "../services/tools/toolRouter.js";
 import { stripThinkingBlock } from "../utils/stripThinking.js";
 import { createLogger } from "../utils/logger.js";
+import { MELMBOX_HOST } from "../config/networkRegistry.js";
 
 const log = createLogger("lfm-bench");
 
@@ -24,7 +25,7 @@ const log = createLogger("lfm-bench");
 // Configuration
 // ---------------------------------------------------------------------------
 
-const MELMBOX_OLLAMA = process.env.MELMBOX_OLLAMA ?? "http://192.168.30.50:11434";
+const MELMBOX_OLLAMA = process.env.MELMBOX_OLLAMA ?? `http://${MELMBOX_HOST}:11434`;
 const LFM_MODEL = process.env.LFM_MODEL ?? "sam860/LFM2:350m";
 const SUMMARIZER_MODEL = process.env.SUMMARIZER_MODEL ?? "qwen3:8b-q4_K_M";
 

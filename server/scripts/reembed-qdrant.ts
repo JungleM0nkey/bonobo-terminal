@@ -9,9 +9,11 @@
  * Usage:  cd server && bun run scripts/reembed-qdrant.ts
  */
 
-const QDRANT_URL = process.env.QDRANT_URL ?? "http://192.168.30.50:6333";
+import { MELMBOX_HOST } from "../src/config/networkRegistry.js";
+
+const QDRANT_URL = process.env.QDRANT_URL ?? `http://${MELMBOX_HOST}:6333`;
 const COLLECTION = process.env.QDRANT_COLLECTION ?? "memories";
-const OLLAMA_URL = process.env.EMBEDDING_BASE_URL ?? "http://192.168.30.50:11434";
+const OLLAMA_URL = process.env.EMBEDDING_BASE_URL ?? `http://${MELMBOX_HOST}:11434`;
 const MODEL = process.env.EMBEDDING_MODEL ?? "argus-ai/pplx-embed-v1-0.6b:q8_0";
 const BATCH_SIZE = 10; // embed + upsert this many at a time
 

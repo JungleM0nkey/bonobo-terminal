@@ -4,13 +4,12 @@
  */
 
 import { QdrantClient } from "@qdrant/js-client-rest";
+import { loadKnowledgeConfig } from "../../config/knowledgeConfig.js";
 import { createLogger } from "../../utils/logger.js";
 
 const log = createLogger("skill-qdrant");
 
 const COLLECTION = process.env.SKILL_QDRANT_COLLECTION || "skills";
-const HOST = process.env.MELMBOX_HOST || "melmbox";
-const PORT = Number(process.env.QDRANT_PORT || 6333);
 
 /**
  * Convert a skill id (sha1 hex string, 40 chars) to Qdrant-compatible UUID format.
@@ -38,7 +37,8 @@ export class SkillQdrantAdapter {
   private client: QdrantClient;
 
   constructor(baseUrl?: string) {
-    this.client = new QdrantClient({ url: baseUrl ?? `http://${HOST}:${PORT}`, timeout: 5_000 });
+    const url = baseUrl ?? loadKnowledgeConfig().vectorStore.url;
+    this.client = new QdrantClient({ url, timeout: 5_000 });
   }
 
   async ensureCollection(): Promise<void> {

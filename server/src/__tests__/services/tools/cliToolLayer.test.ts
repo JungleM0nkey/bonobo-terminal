@@ -19,6 +19,7 @@ import {
   isOcliReadOnlyActive,
   shouldInjectCliContext,
 } from "../../../services/tools/cliToolLayer.js";
+import { MELMBOX_HOST, RAIDBOX_HOST } from "../../../config/networkRegistry.js";
 
 // ---------------------------------------------------------------------------
 // Cleanup helper for profile-access.json
@@ -229,7 +230,7 @@ describe("suggestProfiles", () => {
     expect(meilisearch).toBeDefined();
     if (meilisearch) {
       expect(meilisearch.specUrl).toContain("/openapi.json");
-      expect(meilisearch.hostname).toBe("192.168.30.50");
+      expect(meilisearch.hostname).toBe(MELMBOX_HOST);
     }
 
     // Should suggest Gitea since it has apiSpecPath in networkRegistry
@@ -237,7 +238,7 @@ describe("suggestProfiles", () => {
     expect(gitea).toBeDefined();
     if (gitea) {
       expect(gitea.specUrl).toContain("/swagger.v1.json");
-      expect(gitea.hostname).toBe("192.168.20.2");
+      expect(gitea.hostname).toBe(RAIDBOX_HOST);
     }
   });
 

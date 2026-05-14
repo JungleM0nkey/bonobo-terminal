@@ -11,6 +11,7 @@ import {
   deleteBenchmarkResult,
 } from "../../services/stores/benchmarkResultStore.js";
 import type { BenchmarkMode } from "../../benchmarks/benchmarkTypes.js";
+import { NETWORK_HOSTS } from "../../config/networkRegistry.js";
 
 const log = createLogger("benchmarks");
 
@@ -42,8 +43,11 @@ benchmarkRoutes.post("/benchmarks/run", async (c) => {
   if (baseUrl && baseUrl !== process.env.LLM_BASE_URL) {
     try {
       const parsed = new URL(baseUrl);
-      const allowed = ["localhost", "127.0.0.1", "::1", "192.168.20.2", "192.168.30.50"];
-      if (!allowed.includes(parsed.hostname)) {
+      const allowed = new Set([
+        "localhost", "127.0.0.1", "::1",
+        ...NETWORK_HOSTS.map((h) => h.hostname),
+      ]);
+      if (!allowed.has(parsed.hostname)) {
         releaseBenchmarkLock();
         return c.json({ error: "baseUrl must be a local or known LAN address" }, 400);
       }

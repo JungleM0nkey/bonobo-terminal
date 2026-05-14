@@ -63,7 +63,7 @@ export function EmbeddingsSection({
               value={em.baseUrl}
               onChange={(e) => onFieldChange("baseUrl", e.currentTarget.value)}
               onBlur={onFlush}
-              placeholder="http://192.168.30.50:11434"
+              placeholder="http://<host>:11434"
             />
             <TextInput
               label="Model"

@@ -23,6 +23,7 @@ import { writeFileSync, mkdirSync } from "fs";
 import { join } from "path";
 import { stripThinkingBlock } from "../utils/stripThinking.js";
 import { createLogger } from "../utils/logger.js";
+import { MELMBOX_HOST, RAIDBOX_HOST } from "../config/networkRegistry.js";
 
 const log = createLogger("research-bench");
 
@@ -31,8 +32,8 @@ const log = createLogger("research-bench");
 // ---------------------------------------------------------------------------
 
 const LOCAL_OLLAMA = process.env.LOCAL_OLLAMA ?? "http://localhost:11434";
-const SEARXNG_MCP = process.env.SEARXNG_MCP ?? "http://192.168.20.2:3000/mcp";
-const CRAWL4AI_URL = process.env.CRAWL4AI_URL ?? "http://192.168.30.50:11235";
+const SEARXNG_MCP = process.env.SEARXNG_MCP ?? `http://${RAIDBOX_HOST}:3000/mcp`;
+const CRAWL4AI_URL = process.env.CRAWL4AI_URL ?? `http://${MELMBOX_HOST}:11235`;
 
 const QWEN_MODEL = "qwen3:8b-q4_K_M";
 const AGENT_MODEL = "maternion/AgentCPM-Explore:4b";
