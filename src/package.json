@@ -14,7 +14,7 @@
   },
   "dependencies": {
     "@bonobo/shared-schemas": "workspace:*",
-    "@bonobo/ui": "^1.6.1",
+    "@bonobo/ui": "^1.6.3",
     "@zumer/snapdom": "^2.12.0",
     "@codemirror/lang-cpp": "^6.0.3",
     "@codemirror/lang-css": "^6.3.1",

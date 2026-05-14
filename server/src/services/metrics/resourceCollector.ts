@@ -7,6 +7,7 @@
  * - Any active SSH connections in the pool
  */
 
+import os from "node:os";
 import { sshManager } from "../ssh/sshManager.js";
 import { getErrorMessage } from "../../utils/errorMessage.js";
 import { trackedTask } from "../../utils/trackedTask.js";
@@ -38,6 +39,7 @@ export interface ProcessInfo {
 export interface HostMetrics {
   label: string;
   hostname?: string;
+  ip?: string;
   error?: string;
   cpu?: {
     usagePercent: number;
@@ -107,12 +109,52 @@ async function runRemote(connId: string, cmd: string): Promise<string> {
 }
 
 // ---------------------------------------------------------------------------
+// IP resolution
+// ---------------------------------------------------------------------------
+
+/** Pick the most useful IPv4 from a list: skip loopback, docker/k8s bridges,
+ *  and link-local. Returns undefined if none match. */
+function pickBestIp(addrs: readonly string[]): string | undefined {
+  for (const raw of addrs) {
+    const addr = raw.trim();
+    if (!addr || !/^\d+\.\d+\.\d+\.\d+$/.test(addr)) continue;
+    if (addr.startsWith("127.")) continue;
+    if (addr.startsWith("169.254.")) continue;
+    // Common container bridge ranges (docker, k8s pod nets).
+    if (addr.startsWith("172.17.") || addr.startsWith("172.18.") ||
+        addr.startsWith("172.19.") || addr.startsWith("172.20.")) continue;
+    return addr;
+  }
+  return undefined;
+}
+
+/** Local IPv4 via os.networkInterfaces (no shell, no async). */
+function getLocalIp(): string | undefined {
+  const ifaces = os.networkInterfaces();
+  const candidates: string[] = [];
+  for (const list of Object.values(ifaces)) {
+    if (!list) continue;
+    for (const info of list) {
+      if (info.family === "IPv4" && !info.internal) candidates.push(info.address);
+    }
+  }
+  return pickBestIp(candidates);
+}
+
+/** Remote IPv4 via `hostname -I` over the existing RunFn. */
+async function getRemoteIp(run: RunFn): Promise<string | undefined> {
+  const raw = await run("hostname -I 2>/dev/null");
+  if (!raw) return undefined;
+  return pickBestIp(raw.split(/\s+/));
+}
+
+// ---------------------------------------------------------------------------
 // Collectors
 // ---------------------------------------------------------------------------
 
 type RunFn = (cmd: string) => Promise<string>;
 
-async function collectMetrics(run: RunFn, label: string, hostname?: string): Promise<HostMetrics> {
+async function collectMetrics(run: RunFn, label: string, hostname?: string, ip?: string): Promise<HostMetrics> {
   const [loadRaw, cpuCountRaw, memRaw, gpuRaw, dfRaw, netRaw, thermalRaw] =
     await Promise.all([
       run("cat /proc/loadavg"),
@@ -130,6 +172,7 @@ async function collectMetrics(run: RunFn, label: string, hostname?: string): Pro
   return {
     label,
     hostname,
+    ip,
     cpu: {
       usagePercent: Math.min(100, Math.round((loadAvg1 / cores) * 100)),
       loadAvg1,
@@ -162,23 +205,26 @@ async function enrichWithProcesses(metrics: HostMetrics, run: RunFn): Promise<vo
 }
 
 export async function collectLocal(): Promise<HostMetrics> {
+  const hostname = os.hostname();
+  const ip = getLocalIp();
   try {
-    const metrics = await collectMetrics(runLocal, "local");
+    const metrics = await collectMetrics(runLocal, "local", hostname, ip);
     await enrichWithProcesses(metrics, runLocal);
     return metrics;
   } catch (err) {
-    return { label: "local", error: getErrorMessage(err), collectedAt: Date.now() };
+    return { label: "local", hostname, ip, error: getErrorMessage(err), collectedAt: Date.now() };
   }
 }
 
 async function collectRemote(connId: string, label: string, hostname?: string): Promise<HostMetrics> {
+  const run: RunFn = (cmd) => runRemote(connId, cmd);
+  const ip = await getRemoteIp(run);
   try {
-    const run: RunFn = (cmd) => runRemote(connId, cmd);
-    const metrics = await collectMetrics(run, label, hostname);
+    const metrics = await collectMetrics(run, label, hostname, ip);
     await enrichWithProcesses(metrics, run);
     return metrics;
   } catch (err) {
-    return { label, hostname, error: getErrorMessage(err), collectedAt: Date.now() };
+    return { label, hostname, ip, error: getErrorMessage(err), collectedAt: Date.now() };
   }
 }
 
