@@ -10,6 +10,8 @@ import {
   IconNetwork,
   IconBolt,
   IconActivity,
+  IconServer,
+  IconStack2,
 } from "@tabler/icons-react";
 import { ModelPanel } from "./models/ModelPanel";
 import { OverflowPillAffordance } from "../shared/OverflowPillAffordance";
@@ -18,6 +20,8 @@ import { InfrastructureSettings } from "./infrastructure/InfrastructureSettings"
 import { BuiltinToolsSection } from "./tools/BuiltinToolsSection";
 import { ToolsTabFilter, type ToolsFilterScope } from "./tools/ToolsTabFilter";
 import { AgentsPanel } from "./agents/AgentsPanel";
+import { HostsPanel } from "./hosts/HostsPanel";
+import { CapabilitiesPanel } from "./capabilities/CapabilitiesPanel";
 import { GeneralSettingsTab } from "./GeneralSettingsTab";
 import { KbPanel } from "./knowledge/KbPanel";
 import { LogViewer } from "./diagnostics/LogViewer";
@@ -45,6 +49,9 @@ type RailItem = {
   /** When set, navigating here also forces the toolbox scope filter. */
   scope?: ToolsFilterScope;
   indent?: boolean;
+  /** Soft-deprecation marker — shows a "(legacy)" suffix and dims the row.
+   *  Used while a tab is kept for one release before removal. */
+  deprecated?: boolean;
 };
 type RailGroup = {
   kind: "group";
@@ -83,7 +90,16 @@ const RAIL: RailEntry[] = [
     ],
   },
   { kind: "item", id: "network", label: "Network", icon: <IconNetwork size={13} />, tab: "network" },
-  { kind: "item", id: "agents", label: "Agents", icon: <IconBrain size={13} />, tab: "agents" },
+  { kind: "item", id: "hosts", label: "Hosts", icon: <IconServer size={13} />, tab: "hosts" },
+  { kind: "item", id: "capabilities", label: "Capabilities", icon: <IconStack2 size={13} />, tab: "capabilities" },
+  {
+    kind: "item",
+    id: "agents",
+    label: "Agents",
+    icon: <IconBrain size={13} />,
+    tab: "agents",
+    deprecated: true,
+  },
   { kind: "item", id: "kb", label: "KB", icon: <IconDatabase size={13} />, tab: "kb" },
   { kind: "item", id: "diagnostics", label: "Diagnostics", icon: <IconActivity size={13} />, tab: "diagnostics" },
   { kind: "item", id: "general", label: "General", icon: <IconSettings size={13} />, tab: "general" },
@@ -389,10 +405,17 @@ export function SettingsDrawer() {
                   type="button"
                   className={classes.railItem}
                   data-active={isRailItemActive(entry) || undefined}
+                  data-deprecated={entry.deprecated || undefined}
+                  title={entry.deprecated ? "Legacy — superseded by Hosts + Capabilities" : undefined}
                   onClick={() => handleRailSelect(entry.tab, entry.scope)}
                 >
                   {entry.icon && <span className={classes.railIcon}>{entry.icon}</span>}
                   {entry.label}
+                  {entry.deprecated && (
+                    <span style={{ opacity: 0.55, fontSize: "0.85em", marginLeft: 4 }}>
+                      (legacy)
+                    </span>
+                  )}
                 </button>
               );
             }
@@ -500,6 +523,10 @@ export function SettingsDrawer() {
           )}
 
           {activeTab === "network" && <InfrastructureSettings />}
+
+          {activeTab === "hosts" && <HostsPanel />}
+
+          {activeTab === "capabilities" && <CapabilitiesPanel />}
 
           {activeTab === "agents" && <AgentsPanel />}
 

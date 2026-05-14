@@ -5,8 +5,10 @@
  * only learn about via grep on server logs. This hook closes that loop so
  * the Downloads panel can render a visible badge within one poll cycle.
  *
- * Polling cadence reuses `HEALTH_POLL_MS` (the same 30s window
- * `useMelmboxStatus` uses). Persist failures are expected at ≤1/hour, so
+ * Polling cadence reuses `HEALTH_POLL_MS` (the same 30s window the legacy
+ * host-status pollers use; today `useHostHealth` covers that via SSE while
+ * this hook keeps polling for the persist-error snapshot). Persist failures
+ * are expected at ≤1/hour, so
  * polling is more than sufficient — no SSE / WS extension needed. See F1
  * in `2026-05-11-downloadCoordinator-followups.md`.
  *

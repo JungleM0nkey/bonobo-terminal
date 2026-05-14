@@ -1,4 +1,7 @@
-import { registerProvider } from "../registry.js";
+import { registerProvider, getProvider } from "../registry.js";
 import { openaiCompatProvider } from "./provider.js";
 
-registerProvider(openaiCompatProvider);
+// Idempotent: see note in ../ollama/index.ts.
+if (!getProvider(openaiCompatProvider.id)) {
+  registerProvider(openaiCompatProvider);
+}

@@ -1,19 +1,24 @@
-import { useMelmboxStatus } from "../../../hooks/models/useMelmboxStatus";
+import { useHostHealth } from "../../../hooks/hosts/useHostHealth";
 import { useUIStore } from "../../../stores/uiStore.js";
 import { StatusPill } from "./StatusPill";
 
 export function SmartCtxPill() {
-  // Hook subscribes to melmbox availability and writes into the UI store.
-  // We render based on the store value to stay in sync with other consumers.
-  useMelmboxStatus();
-  const melmboxOnline = useUIStore((s) => s.melmboxOnline);
+  // Subscribe to the host-health SSE channel and treat the pill as "online"
+  // when any host's service is reporting healthy. The SSE map is empty until
+  // the first snapshot arrives — render nothing during that window to match
+  // the previous null-state behaviour.
+  const health = useHostHealth();
   const presetIsRemote = useUIStore((s) => s.presetIsRemote);
   if (presetIsRemote) return null;
-  if (melmboxOnline === null) return null;
+  const hostIds = Object.keys(health);
+  if (hostIds.length === 0) return null;
+  const anyOnline = hostIds.some((id) =>
+    (health[id] ?? []).some((s) => s.ok),
+  );
   return (
     <StatusPill
-      color={melmboxOnline ? "teal" : "gray"}
-      tooltip={melmboxOnline
+      color={anyOnline ? "teal" : "gray"}
+      tooltip={anyOnline
         ? "Smart context: active (embeddings + summarizer)"
         : "Smart context: offline (basic trimming)"}
     >

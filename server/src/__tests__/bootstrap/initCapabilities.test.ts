@@ -4,6 +4,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { initCapabilities, _resetCapabilitiesForTesting, _resetProvidersForTesting } from "../../bootstrap/initCapabilities.js";
 import { createLogger } from "../../utils/logger.js";
+// Direct imports of the built-in providers so we can re-register them
+// after `_resetProvidersForTesting()` in beforeEach. We must NOT eagerly
+// import `services/providers/index.js` here — its side-effect would
+// collide with route tests (routes/capabilities.test.ts,
+// routes/hosts.test.ts) that already register `ollamaProvider` at
+// module load. Instead we rely on `registerProvider` being idempotent
+// for these two built-ins (see services/providers/ollama/index.ts and
+// services/providers/openai-compat/index.ts).
+import { ollamaProvider } from "../../services/providers/ollama/provider.js";
+import { openaiCompatProvider } from "../../services/providers/openai-compat/provider.js";
+import { registerProvider } from "../../services/providers/registry.js";
 
 const log = createLogger("init-test");
 
@@ -12,6 +23,16 @@ describe("initCapabilities", () => {
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), "init-"));
     _resetCapabilitiesForTesting();
+    // Reset provider registry to a clean baseline, then re-register
+    // the two built-ins. Other test files (routes/capabilities.test.ts,
+    // routes/hosts.test.ts) leave the registry populated from their own
+    // direct registerProvider calls; resetting here guarantees we start
+    // with exactly { ollama, openai-compat } regardless of run order.
+    // initCapabilities' internal `await import("./providers/index.js")`
+    // is idempotent (see services/providers/{ollama,openai-compat}/index.ts).
+    _resetProvidersForTesting();
+    registerProvider(ollamaProvider);
+    registerProvider(openaiCompatProvider);
     // Clean any env vars that could trigger env-var bootstrap.
     for (const k of [
       "VISION_OLLAMA_URL", "VISION_MODEL",

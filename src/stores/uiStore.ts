@@ -7,6 +7,8 @@ export type SettingsTab =
   | "remote"
   | "toolbox"
   | "network"
+  | "hosts"
+  | "capabilities"
   | "agents"
   | "kb"
   | "diagnostics"
@@ -17,6 +19,8 @@ const SETTINGS_TAB_VALUES: readonly SettingsTab[] = [
   "remote",
   "toolbox",
   "network",
+  "hosts",
+  "capabilities",
   "agents",
   "kb",
   "diagnostics",

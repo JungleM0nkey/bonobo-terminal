@@ -1,5 +1,5 @@
 import { describe, it, expect } from "bun:test";
-import { createBreaker } from "../../../services/capabilities/breaker.js";
+import { createBreaker, type BreakerState } from "../../../services/capabilities/breaker.js";
 
 describe("circuit breaker", () => {
   it("starts closed", () => {
@@ -74,5 +74,45 @@ describe("circuit breaker", () => {
     for (let i = 0; i < 5; i++) { b.recordFailure("host", "ollama"); t += 1000; }
     // 5th failure at t=4000; open until 4000 + 30000 = 34000
     expect(b.retryAt("host", "ollama")?.getTime()).toBe(34_000);
+  });
+
+  it("calls onTransition closed → open after 5 failures", () => {
+    const calls: Array<{ host: string; provider: string; state: BreakerState }> = [];
+    let t = 0;
+    const b = createBreaker({
+      now: () => t,
+      onTransition: (h, p, s) => calls.push({ host: h, provider: p, state: s }),
+    });
+    for (let i = 0; i < 5; i++) { b.recordFailure("h", "p"); t += 1000; }
+    expect(calls).toContainEqual({ host: "h", provider: "p", state: "open" });
+  });
+
+  it("calls onTransition open → half-open after 30s (observed via state())", () => {
+    const calls: Array<{ state: BreakerState }> = [];
+    let t = 0;
+    const b = createBreaker({
+      now: () => t,
+      onTransition: (_h, _p, s) => calls.push({ state: s }),
+    });
+    for (let i = 0; i < 5; i++) { b.recordFailure("h", "p"); t += 1000; }
+    expect(calls.at(-1)).toEqual({ state: "open" });
+    t += 30_000;
+    b.state("h", "p"); // observe — triggers auto-transition
+    expect(calls.at(-1)).toEqual({ state: "half-open" });
+  });
+
+  it("does not double-emit on repeated state() reads", () => {
+    const calls: Array<unknown> = [];
+    let t = 0;
+    const b = createBreaker({
+      now: () => t,
+      onTransition: () => calls.push(1),
+    });
+    for (let i = 0; i < 5; i++) { b.recordFailure("h", "p"); t += 1000; }
+    const before = calls.length;
+    b.state("h", "p");
+    b.state("h", "p");
+    b.state("h", "p");
+    expect(calls.length).toBe(before); // no new transitions
   });
 });
