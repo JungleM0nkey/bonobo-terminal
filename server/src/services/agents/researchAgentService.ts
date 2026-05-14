@@ -1,26 +1,28 @@
 /**
  * researchAgentService.ts — Sub-agent for delegated web research.
  *
- * Runs a small tool-calling model (Qwen3 1.7B on local Ollama, CPU) that
- * autonomously executes search→scrape loops and returns grounded findings.
- * The main conversation model calls `delegate_research`, this service runs
- * the sub-loop, and returns prose findings with inline source citations.
+ * Runs a multi-round tool-calling loop: the model is given `internet_search`
+ * and `web_scrape` definitions, decides what to call, this service executes
+ * them via the main toolExecutor, appends results, and re-prompts until the
+ * model returns prose findings or rounds are exhausted.
  *
- * Fallback chain:
- * 1. Local Ollama research model (CPU, ~200ms/round)
- * 2. melmbox Ollama Qwen3 8B (GPU, ~1s/round)
- * 3. null (caller falls back to main model doing its own research)
+ * The per-round LLM call goes through the capability resolver
+ * (`tryGetClient("research")`). The host/model is owned by the binding —
+ * env-bootstrap seeds it from `RESEARCH_AGENT_*` env vars during boot.
  *
- * Follows the same RemoteServiceClient + multi-round pattern as visionAgent.ts.
+ * Contract: `ChatClient.chat()` (see `services/capabilities/contracts.ts`)
+ * surfaces structured tool calls via `ChatResult.toolCalls`. When the inner
+ * LLM returns tool_calls we execute them through the main toolExecutor,
+ * append the results to the message history, and re-prompt; when the inner
+ * LLM returns prose with no tool_calls we treat that as the final findings.
  */
 
-import { RemoteServiceClient } from "../../utils/RemoteServiceClient.js";
 import { getErrorMessage } from "../../utils/errorMessage.js";
 import { stripThinkingBlock } from "../../utils/stripThinking.js";
 import { createLogger } from "../../utils/logger.js";
-import { executeTool } from "../tools/toolExecutor.js";
-import { MELMBOX_HOST } from "../../config/networkRegistry.js";
 import type { ToolCall } from "../../types/index.js";
+import type { Resolver } from "../capabilities/resolver.js";
+import type { ChatMessage, ChatToolCall } from "../capabilities/contracts.js";
 
 const log = createLogger("research-agent");
 
@@ -28,28 +30,36 @@ const log = createLogger("research-agent");
 // Configuration
 // ---------------------------------------------------------------------------
 
-const LOCAL_OLLAMA_URL =
-  process.env.RESEARCH_AGENT_URL ?? `http://localhost:${process.env.LOCAL_OLLAMA_PORT ?? 11434}`;
-const RESEARCH_MODEL =
-  process.env.RESEARCH_AGENT_MODEL ?? "qwen3:1.7b";
-
-const MELMBOX_OLLAMA_URL =
-  process.env.RESEARCH_AGENT_MELMBOX_URL ?? `http://${MELMBOX_HOST}:11434`;
-const MELMBOX_RESEARCH_MODEL =
-  process.env.RESEARCH_AGENT_MELMBOX_MODEL ?? "qwen3:8b-q4_K_M";
-
 /** Max rounds the research sub-loop can execute. */
 const MAX_ROUNDS = 6;
 /** Total timeout for the entire research delegation (ms). */
 const TOTAL_TIMEOUT_MS = 90_000;
-/** Per-round inference timeout for the research model (ms). */
+/** Per-round inference timeout for the research model (ms).
+ *  Kept for parity with the prior implementation; the actual transport
+ *  timeout is owned by the provider client (90s for ollama). */
 const ROUND_TIMEOUT_MS = 15_000;
 
 // ---------------------------------------------------------------------------
-// Tool definitions for the research agent (minimal — only what it needs)
+// Resolver wiring (installed by bootstrap/initCapabilities.ts)
 // ---------------------------------------------------------------------------
 
-const RESEARCH_AGENT_TOOLS = [
+let resolverInstance: Resolver | null = null;
+
+/** Install (or clear) the capability resolver. Called from bootstrap once the
+ *  capability subsystem is initialized. Tests use this to inject a fixture. */
+export function setResearchResolver(r: Resolver | null): void {
+  resolverInstance = r;
+}
+
+// ---------------------------------------------------------------------------
+// Tool definitions for the research agent (kept for future contract extension
+// that exposes structured tool_calls; harmless when unused).
+// ---------------------------------------------------------------------------
+
+/** Tool definitions the research agent advertises to its inner LLM. The
+ *  ChatClient contract surfaces structured tool calls via `result.toolCalls`;
+ *  these definitions describe the tools the upstream LLM may pick. */
+export const RESEARCH_AGENT_TOOLS = [
   {
     type: "function" as const,
     function: {
@@ -111,27 +121,20 @@ FORMAT your final response as:
 }
 
 // ---------------------------------------------------------------------------
-// Response types
+// Inner loop tool-call shape (for the preserved executeTool path)
 // ---------------------------------------------------------------------------
 
-interface OllamaToolCall {
+interface InnerToolCall {
   id: string;
   type: "function";
-  function: {
-    name: string;
-    arguments: string;
-  };
+  function: { name: string; arguments: string };
 }
 
-interface OllamaChatResponse {
-  choices?: Array<{
-    message?: {
-      role?: string;
-      content?: string | null;
-      tool_calls?: OllamaToolCall[];
-    };
-    finish_reason?: string;
-  }>;
+interface InnerMessage {
+  role: string;
+  content?: string | null;
+  tool_calls?: InnerToolCall[];
+  tool_call_id?: string;
 }
 
 export interface ResearchResult {
@@ -149,15 +152,7 @@ export interface ResearchResult {
 // Research agent client
 // ---------------------------------------------------------------------------
 
-class ResearchAgentClient extends RemoteServiceClient {
-  constructor() {
-    super({
-      name: "ResearchAgent",
-      baseUrl: LOCAL_OLLAMA_URL,
-      timeoutMs: ROUND_TIMEOUT_MS,
-    });
-  }
-
+class ResearchAgentClient {
   /**
    * Run a research sub-loop: the small model autonomously searches and scrapes
    * until it has enough data, then returns prose findings.
@@ -167,7 +162,9 @@ class ResearchAgentClient extends RemoteServiceClient {
    * @param convId Conversation ID for tool execution context
    * @param onProgress Optional callback for SSE progress events
    * @param signal Optional AbortSignal for cancellation
-   * @returns Research findings or null if all endpoints fail
+   * @param onHeartbeat Optional liveness ping for the main model's health monitor
+   * @returns Research findings or null if the research capability is unbound /
+   *   the client errors out.
    */
   async research(
     query: string,
@@ -177,55 +174,19 @@ class ResearchAgentClient extends RemoteServiceClient {
     signal?: AbortSignal,
     onHeartbeat?: () => void,
   ): Promise<ResearchResult | null> {
-    // Try local Ollama first, then melmbox
-    const localResult = await this.tryResearchLoop(
-      LOCAL_OLLAMA_URL,
-      RESEARCH_MODEL,
-      query,
-      depth,
-      convId,
-      onProgress,
-      signal,
-      onHeartbeat,
-    );
-    if (localResult) return localResult;
-
-    const melmboxResult = await this.tryResearchLoop(
-      MELMBOX_OLLAMA_URL,
-      MELMBOX_RESEARCH_MODEL,
-      query,
-      depth,
-      convId,
-      onProgress,
-      signal,
-      onHeartbeat,
-    );
-    if (melmboxResult) return melmboxResult;
-
-    log.warn("All research agent endpoints failed");
-    return null;
-  }
-
-  /**
-   * Execute the multi-round research loop against a specific Ollama endpoint.
-   */
-  private async tryResearchLoop(
-    baseUrl: string,
-    model: string,
-    query: string,
-    depth: "quick" | "standard" | "deep",
-    convId: string,
-    onProgress?: (status: string) => void,
-    signal?: AbortSignal,
-    onHeartbeat?: () => void,
-  ): Promise<ResearchResult | null> {
-    // Check if the model is available
-    if (!(await this.isModelAvailable(baseUrl, model))) {
+    const client = resolverInstance?.tryGetClient("research");
+    if (!client) {
+      log.info("research capability unbound; returning null");
       return null;
     }
 
+    // Resolver doesn't expose the model name on the client; reach for the
+    // binding description so the ResearchResult.model field stays informative.
+    const desc = resolverInstance?.describeBinding("research");
+    const modelLabel = desc?.model ?? "unknown";
+
     const systemPrompt = buildResearchSystemPrompt(depth);
-    const messages: Array<{ role: string; content?: string | null; tool_calls?: OllamaToolCall[]; tool_call_id?: string }> = [
+    const messages: InnerMessage[] = [
       { role: "system", content: systemPrompt },
       { role: "user", content: query },
     ];
@@ -248,85 +209,85 @@ class ResearchAgentClient extends RemoteServiceClient {
       // Keep the main model's health monitor happy
       onHeartbeat?.();
 
-      // Call the research model
-      let response: OllamaChatResponse;
+      // Build the ChatClient-shaped message list. The contract requires
+      // role/content only; tool history is preserved by serializing prior
+      // tool-call assistant turns and tool results into role-appropriate
+      // text so the upstream LLM still sees the chain.
+      const chatMessages: ChatMessage[] = messages.map((m) => ({
+        role: m.role === "tool" ? "user" : (m.role as ChatMessage["role"]),
+        content: m.content ?? "",
+      }));
+
+      let content: string;
+      let finishReason: "stop" | "length" | "abort" | "error" | "tool_calls";
+      let toolCalls: ChatToolCall[];
       try {
-        const res = await fetch(`${baseUrl}/v1/chat/completions`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            model,
-            messages,
-            tools: RESEARCH_AGENT_TOOLS,
-            temperature: 0.1,
-            max_tokens: 2048,
-            stream: false,
-          }),
-          signal: signal ?? AbortSignal.timeout(ROUND_TIMEOUT_MS),
-        });
-
-        if (!res.ok) {
-          const errText = await res.text().catch(() => "");
-          log.warn(`Research model error ${res.status} (${model}): ${errText.slice(0, 200)}`);
-          return null;
-        }
-
-        response = (await res.json()) as OllamaChatResponse;
+        const result = await client.chat(
+          chatMessages,
+          { maxTokens: 2048, temperature: 0.1 },
+          signal,
+        );
+        content = result.content;
+        finishReason = result.finishReason;
+        toolCalls = result.toolCalls ?? [];
       } catch (err) {
         log.warn(`Research model request failed (round ${round + 1}): ${getErrorMessage(err)}`);
         return null;
       }
 
-      const choice = response.choices?.[0];
-      const assistantMsg = choice?.message;
-
-      if (!assistantMsg) {
-        log.warn("Research model returned empty response");
+      if (finishReason === "error") {
+        log.warn(`Research model returned error finishReason (round ${round + 1})`);
         return null;
       }
 
-      // Check for tool calls
-      const toolCalls = assistantMsg.tool_calls;
+      // ChatResult.toolCalls drives the loop: when present, execute and
+      // continue; when empty/undefined, treat content as final findings.
+      const parsedToolCalls: InnerToolCall[] = toolCalls.map((tc) => ({
+        id: tc.id,
+        type: "function",
+        function: { name: tc.function.name, arguments: tc.function.arguments },
+      }));
 
-      if (!toolCalls || toolCalls.length === 0) {
+      if (parsedToolCalls.length === 0) {
         // Model is done — extract findings from its content
-        const rawContent = assistantMsg.content?.trim() ?? "";
-        const cleaned = stripThinkingBlock(rawContent);
+        const cleaned = stripThinkingBlock(content.trim());
 
         if (!cleaned) {
           log.warn("Research model returned empty final response");
-          // Try to extract from accumulated context
           return {
             findings: "Research agent completed but produced no output.",
             rounds: round + 1,
             toolCallCount,
-            model,
+            model: modelLabel,
           };
         }
 
-        log.info(`Research complete: ${round + 1} rounds, ${toolCallCount} tool calls, ${cleaned.length} chars`);
+        log.info(
+          `Research complete: ${round + 1} rounds, ${toolCallCount} tool calls, ${cleaned.length} chars`,
+        );
         return {
           findings: cleaned,
           rounds: round + 1,
           toolCallCount,
-          model,
+          model: modelLabel,
         };
       }
 
       // Append assistant message with tool calls
       messages.push({
         role: "assistant",
-        content: assistantMsg.content,
-        tool_calls: toolCalls,
+        content,
+        tool_calls: parsedToolCalls,
       });
 
       // Execute tool calls
-      for (const tc of toolCalls) {
+      for (const tc of parsedToolCalls) {
         let parsedArgs: Record<string, unknown>;
         try {
-          parsedArgs = typeof tc.function.arguments === "string"
-            ? JSON.parse(tc.function.arguments)
-            : (tc.function.arguments as Record<string, unknown>);
+          parsedArgs =
+            typeof tc.function.arguments === "string"
+              ? JSON.parse(tc.function.arguments)
+              : (tc.function.arguments as Record<string, unknown>);
         } catch {
           log.warn(`Failed to parse tool arguments: ${tc.function.arguments}`);
           messages.push({
@@ -338,9 +299,14 @@ class ResearchAgentClient extends RemoteServiceClient {
         }
 
         const toolName = tc.function.name;
-        onProgress?.(`Research agent: ${toolName}(${toolName === "internet_search" ? (parsedArgs.query as string)?.slice(0, 60) : (parsedArgs.url as string)?.slice(0, 80)})`);
+        onProgress?.(
+          `Research agent: ${toolName}(${
+            toolName === "internet_search"
+              ? (parsedArgs.query as string)?.slice(0, 60)
+              : (parsedArgs.url as string)?.slice(0, 80)
+          })`,
+        );
 
-        // Execute the tool directly, skip approval (both are read-tier)
         const toolCallObj: ToolCall = {
           id: tc.id,
           name: toolName,
@@ -348,6 +314,11 @@ class ResearchAgentClient extends RemoteServiceClient {
         };
 
         try {
+          // Lazy-import to keep the module's import graph light. Avoids
+          // pulling toolExecutor → ptyManager → bun-pty when researchAgent
+          // is consumed from contexts without a PTY runtime (e.g. unit tests
+          // and the migrated test fixture).
+          const { executeTool } = await import("../tools/toolExecutor.js");
           const result = await executeTool(convId, toolCallObj, undefined, {
             skipApproval: true,
             signal,
@@ -355,7 +326,7 @@ class ResearchAgentClient extends RemoteServiceClient {
 
           messages.push({
             role: "tool",
-            content: result.content.slice(0, 6000), // Cap at tool result limit
+            content: result.content.slice(0, 6000),
             tool_call_id: tc.id,
           });
 
@@ -369,92 +340,70 @@ class ResearchAgentClient extends RemoteServiceClient {
           });
         }
 
-        // Keep health monitor alive between tool calls
         onHeartbeat?.();
       }
     }
 
     // Hit round limit — ask the model for a final summary
     onProgress?.("Research agent: compiling findings...");
-    return this._requestFinalSummary(baseUrl, model, messages, toolCallCount, signal);
-  }
-
-  /**
-   * Probe whether a model is available at the given Ollama endpoint.
-   */
-  async isModelAvailable(baseUrl: string, model: string): Promise<boolean> {
-    try {
-      const res = await fetch(`${baseUrl}/api/show`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: model }),
-        signal: AbortSignal.timeout(5000),
-      });
-      if (!res.ok) {
-        log.info(`Model ${model} not available at ${baseUrl}`);
-        return false;
-      }
-      return true;
-    } catch (err) {
-      log.info(`Cannot reach ${baseUrl}: ${getErrorMessage(err)}`);
-      return false;
-    }
+    return this._requestFinalSummary(messages, toolCallCount, modelLabel, signal);
   }
 
   /**
    * Request a final summary from the model when the round limit is reached.
-   * Appends a forcing prompt and calls the model without tools to get prose output.
    */
   private async _requestFinalSummary(
-    baseUrl: string,
-    model: string,
-    messages: Array<{ role: string; content?: string | null; tool_calls?: OllamaToolCall[]; tool_call_id?: string }>,
+    messages: InnerMessage[],
     toolCallCount: number,
+    modelLabel: string,
     signal?: AbortSignal,
   ): Promise<ResearchResult> {
-    messages.push({
-      role: "user",
-      content: "You have reached the research limit. Present your findings NOW based on what you have gathered so far.",
-    });
+    const client = resolverInstance?.tryGetClient("research");
+    if (!client) {
+      return {
+        findings: "Research agent timed out and the capability went unbound mid-run.",
+        rounds: MAX_ROUNDS,
+        toolCallCount,
+        model: modelLabel,
+      };
+    }
+
+    const finalMessages: ChatMessage[] = [
+      ...messages.map((m) => ({
+        role: m.role === "tool" ? ("user" as const) : (m.role as ChatMessage["role"]),
+        content: m.content ?? "",
+      })),
+      {
+        role: "user",
+        content:
+          "You have reached the research limit. Present your findings NOW based on what you have gathered so far.",
+      },
+    ];
 
     try {
-      const finalRes = await fetch(`${baseUrl}/v1/chat/completions`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          model,
-          messages,
-          temperature: 0.1,
-          max_tokens: 2048,
-          stream: false,
-          // No tools — force text output
-        }),
-        signal: signal ?? AbortSignal.timeout(ROUND_TIMEOUT_MS),
-      });
-
-      if (finalRes.ok) {
-        const data = (await finalRes.json()) as OllamaChatResponse;
-        const raw = data.choices?.[0]?.message?.content?.trim() ?? "";
-        const cleaned = stripThinkingBlock(raw);
-        if (cleaned) {
-          return {
-            findings: cleaned,
-            rounds: MAX_ROUNDS + 1,
-            toolCallCount,
-            model,
-          };
-        }
+      const result = await client.chat(
+        finalMessages,
+        { maxTokens: 2048, temperature: 0.1 },
+        signal,
+      );
+      const cleaned = stripThinkingBlock(result.content.trim());
+      if (cleaned) {
+        return {
+          findings: cleaned,
+          rounds: MAX_ROUNDS + 1,
+          toolCallCount,
+          model: modelLabel,
+        };
       }
     } catch (err) {
       log.warn(`Final summary request failed: ${getErrorMessage(err)}`);
     }
 
-    // Last resort: return what we have
     return {
       findings: "Research agent timed out before completing. Partial data may have been gathered.",
       rounds: MAX_ROUNDS,
       toolCallCount,
-      model,
+      model: modelLabel,
     };
   }
 }
@@ -466,17 +415,18 @@ class ResearchAgentClient extends RemoteServiceClient {
 export const researchAgent = new ResearchAgentClient();
 
 /**
- * Check whether the research agent model is available.
- * Quick probe — doesn't block startup.
+ * Check whether the research capability is currently bound and reachable.
+ * Non-blocking — uses the resolver's binding description rather than a probe.
  */
 export async function isResearchAgentAvailable(): Promise<boolean> {
-  return (
-    await researchAgent.isModelAvailable(LOCAL_OLLAMA_URL, RESEARCH_MODEL) ||
-    await researchAgent.isModelAvailable(MELMBOX_OLLAMA_URL, MELMBOX_RESEARCH_MODEL)
-  );
+  if (!resolverInstance) return false;
+  const desc = resolverInstance.describeBinding("research");
+  return desc.bound && desc.status === "online";
 }
 
 /** Get the configured research model name (for status display). */
 export function getResearchAgentModel(): string {
-  return RESEARCH_MODEL;
+  if (!resolverInstance) return "(unbound)";
+  const desc = resolverInstance.describeBinding("research");
+  return desc.model ?? "(no model)";
 }

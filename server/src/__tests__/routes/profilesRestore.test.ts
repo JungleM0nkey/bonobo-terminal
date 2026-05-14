@@ -25,7 +25,7 @@ const mockSetOverridesFor = mock((_id: string, _overrides: Record<string, unknow
 const mockSetActivePresetId = mock((_id: string) => {});
 const mockSetProxyUrl = mock((_url: string | null) => {});
 const mockSetActiveVideoModel = mock((_modelId: string) => true);
-const mockSaveAgentOverride = mock((_agentId: string, _model: string) => {});
+const mockSaveLegacyAgentModelOverride = mock((_agentId: string, _model: string) => {});
 
 mock.module("../../services/apiKeyStore.js", () => ({
   saveAll: mockSaveAll,
@@ -64,11 +64,9 @@ mock.module("../../config/videoModels.js", () => ({
   VIDEO_MODELS: [{ id: "test-video", label: "Test Video" }],
 }));
 
-mock.module("../../services/agents/agentConfigService.js", () => ({
-  saveAgentOverride: mockSaveAgentOverride,
-  getAgentOverrides: mock(() => ({})),
-  resetAgentOverride: mock(() => {}),
-  AGENT_DEFS: [{ id: "research", defaultModel: "gpt-4" }],
+mock.module("../../services/agents/legacyAgentBindings.js", () => ({
+  saveLegacyAgentModelOverride: mockSaveLegacyAgentModelOverride,
+  LEGACY_AGENT_ID_TO_CAPABILITY: { research: "research" },
 }));
 
 // ---------------------------------------------------------------------------
@@ -108,7 +106,7 @@ beforeEach(() => {
   mockSetActivePresetId.mockReset();
   mockSetProxyUrl.mockReset();
   mockSetActiveVideoModel.mockReset();
-  mockSaveAgentOverride.mockReset();
+  mockSaveLegacyAgentModelOverride.mockReset();
 });
 
 afterEach(() => {
@@ -271,7 +269,7 @@ describe("POST /api/profiles/:id/restore", () => {
     expect(mockSetActiveVideoModel).toHaveBeenCalledWith("minimax-video-01");
   });
 
-  it("applies agents via saveAgentOverride", async () => {
+  it("applies agents via saveLegacyAgentModelOverride", async () => {
     await app.request("/api/profiles", {
       method: "POST",
       headers: authHeaders(),
@@ -288,7 +286,7 @@ describe("POST /api/profiles/:id/restore", () => {
     });
 
     expect(res.status).toBe(200);
-    expect(mockSaveAgentOverride).toHaveBeenCalledWith("research", "claude-3-opus");
+    expect(mockSaveLegacyAgentModelOverride).toHaveBeenCalledWith("research", "claude-3-opus");
   });
 
   it("returns errors array when applyProfile encounters failures", async () => {

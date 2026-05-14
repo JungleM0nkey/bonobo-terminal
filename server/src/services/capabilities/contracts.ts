@@ -7,9 +7,26 @@ export interface ChatMessage {
   content: string;
 }
 
+/** A tool call surfaced by the chat client from the upstream LLM. The shape
+ *  mirrors OpenAI / Ollama tool-call format: function name + JSON-string
+ *  arguments + provider-assigned id (so multiple parallel calls can be
+ *  correlated with their results). */
+export interface ChatToolCall {
+  id: string;
+  type: "function";
+  function: {
+    name: string;
+    /** JSON-encoded string; callers JSON.parse it. */
+    arguments: string;
+  };
+}
+
 export interface ChatResult {
   content: string;
-  finishReason: "stop" | "length" | "abort" | "error";
+  finishReason: "stop" | "length" | "abort" | "error" | "tool_calls";
+  /** Present when the model decided to invoke tools rather than emit a final
+   *  message. Empty/absent on a plain text completion. */
+  toolCalls?: ChatToolCall[];
 }
 
 export interface VisionClient {

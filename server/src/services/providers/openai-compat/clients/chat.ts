@@ -4,9 +4,17 @@ import type { ServiceHandle } from "../../types.js";
 
 const REQUEST_TIMEOUT_MS = 90_000;
 
+interface ChatCompletionMessage {
+  content?: string;
+  tool_calls?: Array<{
+    id: string;
+    type: "function";
+    function: { name: string; arguments: string };
+  }>;
+}
 interface ChatCompletionResponse {
   choices?: Array<{
-    message?: { content?: string };
+    message?: ChatCompletionMessage;
     finish_reason?: string;
   }>;
 }
@@ -16,6 +24,7 @@ function mapFinish(reason: string | undefined): ChatResult["finishReason"] {
     case "stop": return "stop";
     case "length": return "length";
     case "abort": return "abort";
+    case "tool_calls": return "tool_calls";
     default: return "error";
   }
 }
@@ -44,9 +53,16 @@ export function openaiCompatChatClient(
           { timeoutMs: REQUEST_TIMEOUT_MS },
         );
         const choice = data.choices?.[0];
+        const message = choice?.message;
+        const toolCalls = message?.tool_calls?.map((tc) => ({
+          id: tc.id,
+          type: "function" as const,
+          function: { name: tc.function.name, arguments: tc.function.arguments },
+        }));
         return {
-          content: choice?.message?.content?.trim() ?? "",
+          content: message?.content?.trim() ?? "",
           finishReason: mapFinish(choice?.finish_reason),
+          toolCalls: toolCalls && toolCalls.length > 0 ? toolCalls : undefined,
         };
       } catch (err) {
         if (err instanceof ProviderRequestError) {

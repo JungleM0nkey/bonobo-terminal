@@ -10,34 +10,61 @@ import {
   createHostStore, createBindingStore, createBindingHistory,
   seedHostLocal,
 } from "../services/hosts/index.js";
+import type { HostStore, BindingStore } from "../services/hosts/index.js";
 import { _resetProvidersForTesting } from "../services/providers/registry.js";
+import { runEnvBootstrap } from "./envBootstrap.js";
+import { setVisionResolver } from "../services/agents/visionAgent.js";
+import { setResearchResolver } from "../services/agents/researchAgentService.js";
+import { setSummarizerResolver } from "../services/summarizer/index.js";
 
 type Log = ReturnType<typeof createLogger>;
 
 const DEFAULT_DATA_DIR = new URL("../../data", import.meta.url).pathname;
 
-interface CapabilitiesRuntime {
+const ENV_VARS_THAT_BOOTSTRAP = [
+  "VISION_OLLAMA_URL",
+  "RESEARCH_AGENT_URL", "RESEARCH_AGENT_MELMBOX_URL",
+  "LOCAL_OLLAMA_URL", "SUMMARIZER_MODEL",
+];
+
+export interface CapabilitiesRuntime {
   resolver: Resolver;
+  hosts: HostStore;
+  bindings: BindingStore;
 }
 
 let runtime: CapabilitiesRuntime | null = null;
 
 export function getCapabilitiesRuntime(): CapabilitiesRuntime {
-  if (!runtime) throw new Error("Capabilities runtime not initialized; set CAPABILITIES_BOOT_GATE=1");
+  if (!runtime) throw new Error("Capabilities runtime not initialized");
   return runtime;
 }
 
-/** Phase-A boot init. No-op unless CAPABILITIES_BOOT_GATE=1. */
-export async function initCapabilities(log: Log): Promise<void> {
-  if (process.env.CAPABILITIES_BOOT_GATE !== "1") {
-    log.debug("Capabilities subsystem skipped (CAPABILITIES_BOOT_GATE != 1)");
-    return;
-  }
+/** Decide whether the capabilities subsystem should run on this boot.
+ *  Returns true if:
+ *    - CAPABILITIES_BOOT_GATE=1 (explicit opt-in), OR
+ *    - hosts.json already exists with non-empty content, OR
+ *    - any ENV_VARS_THAT_BOOTSTRAP is set (env-bootstrap will populate hosts.json). */
+function shouldEnable(hostsFileExistsNonEmpty: boolean): boolean {
+  if (process.env.CAPABILITIES_BOOT_GATE === "1") return true;
+  if (hostsFileExistsNonEmpty) return true;
+  return ENV_VARS_THAT_BOOTSTRAP.some((k) => process.env[k]);
+}
 
+export async function initCapabilities(log: Log): Promise<void> {
   const dataDir = process.env.CAPABILITIES_DATA_DIR ?? DEFAULT_DATA_DIR;
   const hostsPath = join(dataDir, "hosts.json");
   const bindingsPath = join(dataDir, "capability-bindings.json");
   const historyPath = join(dataDir, "binding-history.json");
+
+  // Load stores up-front so we can inspect whether hosts.json exists with content.
+  const hosts = createHostStore(hostsPath);
+  const hadHostsAtBoot = hosts.list().length > 0;
+
+  if (!shouldEnable(hadHostsAtBoot)) {
+    log.debug("Capabilities subsystem skipped (no gate, no hosts.json, no env vars)");
+    return;
+  }
 
   // Side-effect import — registers built-in providers. Skip gate is for tests.
   if (process.env.CAPABILITIES_SKIP_PROVIDERS !== "1") {
@@ -46,21 +73,44 @@ export async function initCapabilities(log: Log): Promise<void> {
 
   assertCapabilityCoverage();
 
-  const hosts = createHostStore(hostsPath);
   const history = createBindingHistory(historyPath);
   const bindings = createBindingStore({ bindingsPath, history });
+
+  // Env-var bootstrap: only fires when hosts.json was empty.
+  runEnvBootstrap({ hosts, bindings });
 
   seedHostLocal(hosts);
 
   const breaker = createBreaker();
   const resolver = createResolver({ hosts, bindings, breaker });
 
-  runtime = { resolver };
-  log.info(`Capabilities subsystem initialized (hosts=${hosts.list().length}, bindings=${Object.keys(bindings.getAll()).length})`);
+  runtime = { resolver, hosts, bindings };
+  setVisionResolver(resolver);
+  setResearchResolver(resolver);
+  setSummarizerResolver(resolver);
+  log.info(
+    `Capabilities subsystem initialized (hosts=${hosts.list().length}, bindings=${Object.keys(bindings.getAll()).length})`,
+  );
 }
 
-/** Test-only. Resets the singleton and the provider registry. */
+/** Test-only. Resets the singleton runtime. Does NOT clear the provider
+ *  registry — providers are module-level globals registered via side-effect
+ *  import; clearing them would prevent subsequent `await import(...)` calls
+ *  from re-running registration (ESM module cache). Tests that need an
+ *  empty provider registry must call `_resetProvidersForTesting()` directly. */
 export function _resetCapabilitiesForTesting(): void {
   runtime = null;
-  _resetProvidersForTesting();
 }
+
+/** Test-only. Installs a pre-built runtime so route handlers (e.g.
+ *  `/api/agents`) can call `getCapabilitiesRuntime()` without booting the
+ *  full subsystem. Pass `null` to clear. */
+export function _setCapabilitiesRuntimeForTesting(
+  rt: CapabilitiesRuntime | null,
+): void {
+  runtime = rt;
+}
+
+/** Test-only. Re-export of the provider registry reset for tests that
+ *  intentionally want to exercise the coverage-drift path. */
+export { _resetProvidersForTesting };

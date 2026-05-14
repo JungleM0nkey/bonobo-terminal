@@ -1,7 +1,7 @@
 import { describe, it, expect } from "bun:test";
 import type {
   VisionClient, SummarizeClient, EmbedClient, ChatClient,
-  ChatMessage, ChatResult, EmbedResult,
+  ChatMessage, ChatResult, ChatToolCall, EmbedResult,
 } from "../../../services/capabilities/contracts.js";
 import type { CapabilityClient } from "../../../services/providers/types.js";
 
@@ -36,6 +36,30 @@ describe("capability contracts", () => {
       },
     };
     expect(typeof stub.chat).toBe("function");
+  });
+
+  it("ChatResult can carry structured tool calls", () => {
+    const toolCall: ChatToolCall = {
+      id: "call_1",
+      type: "function",
+      function: {
+        name: "internet_search",
+        arguments: JSON.stringify({ query: "widgets" }),
+      },
+    };
+    const result: ChatResult = {
+      content: "",
+      finishReason: "tool_calls",
+      toolCalls: [toolCall],
+    };
+    expect(result.toolCalls).toHaveLength(1);
+    expect(result.toolCalls?.[0]?.function.name).toBe("internet_search");
+    expect(result.finishReason).toBe("tool_calls");
+  });
+
+  it("ChatResult.toolCalls is optional", () => {
+    const result: ChatResult = { content: "prose", finishReason: "stop" };
+    expect(result.toolCalls).toBeUndefined();
   });
 
   it("CapabilityClient<vision> resolves to VisionClient", () => {
