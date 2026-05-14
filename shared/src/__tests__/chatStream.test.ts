@@ -55,6 +55,36 @@ const fixtures: ChatSseEvent[] = [
   { type: "rate_limit", error: "429 too many", retryAfter: 30 },
   { type: "auth_error", error: "invalid token", status: 401 },
   { type: "error", error: "stream stalled" },
+  { type: "stream_warning", silentMs: 30_000, tier: "soft" },
+  {
+    type: "stream_warning",
+    silentMs: 60_000,
+    tier: "hard",
+    message: "provider unresponsive",
+  },
+  {
+    type: "install_progress",
+    runId: "ir_abc",
+    phase: "downloading",
+    bytesDone: 12_000_000,
+    bytesTotal: 50_000_000,
+    message: "fetching shard 2/4",
+  },
+  { type: "install_progress", runId: "ir_abc", phase: "done" },
+  {
+    type: "install_progress",
+    runId: "ir_def",
+    phase: "awaiting_clarification",
+    candidates: [
+      {
+        repoId: "Qwen/Qwen3-8B-Instruct-GGUF",
+        trustTier: "official",
+        variant: "Q4_K_M",
+        paramsB: 8,
+        fitsAtAll: true,
+      },
+    ],
+  },
 ];
 
 describe("ChatSseEventSchema", () => {

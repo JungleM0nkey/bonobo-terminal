@@ -6,6 +6,7 @@
  */
 
 import { readLLMStream } from "../transport/streamReader.js";
+import { StreamMetricsTracker } from "../transport/streamMetrics.js";
 import { createLogger } from "../../../utils/logger.js";
 import { emitChatEvent } from "../sseEmitter.js";
 import { llamaManager } from "../../llama/index.js";
@@ -48,6 +49,9 @@ export async function executeRound(
     isLocalRequest,
     isRemote,
     stallTimeoutMs,
+    stallWarnSoftMs,
+    stallWarnHardMs,
+    resetRoundTimer,
   } = context;
 
   const toolCtx: RoundToolContext = { conversationId, uploadedImagePath };
@@ -100,6 +104,19 @@ export async function executeRound(
       argDeltaTimer = null;
     }
     argDeltaBuffer.clear();
+  };
+
+  // --- Per-round stream metrics (Phase E1, 2026-05-13). Folded into
+  // currentRound both at end-of-round (success path) and inside the
+  // error catch below so a stalled round still gets metrics. ---
+  const metrics = new StreamMetricsTracker();
+  const foldMetricsIntoRound = (): void => {
+    if (!currentRound) return;
+    const s = metrics.snapshot();
+    currentRound.lastChunkMs = s.lastChunkMs;
+    currentRound.streamByteCount = s.streamByteCount;
+    currentRound.sseEventCount = s.sseEventCount;
+    currentRound.gapsMs = s.gapsMs;
   };
 
   // --- Read the SSE stream via the extracted reader ---
@@ -231,11 +248,43 @@ export async function executeRound(
           : undefined,
       },
       roundAbortCtrl,
-      { startInThinking: context.thinkInTemplate },
+      {
+        startInThinking: context.thinkInTemplate,
+        // Three-tier idle watchdog (Phase A1, 2026-05-13). Both warns
+        // emit a `stream_warning` SSE event with distinct tiers; the UI
+        // renders soft as a subtle "still thinking" cue and hard as an
+        // amber "provider unresponsive" chip.
+        warnTiers:
+          stallWarnSoftMs && stallWarnHardMs &&
+          stallWarnSoftMs > 0 && stallWarnHardMs > 0
+            ? {
+                softMs: stallWarnSoftMs,
+                hardMs: stallWarnHardMs,
+                onIdleTier: async (tier, silentMs) => {
+                  await emitChatEvent(writeSSE, {
+                    type: "stream_warning",
+                    tier,
+                    silentMs,
+                  });
+                  if (currentRound) {
+                    currentRound.stallWarnCount = (currentRound.stallWarnCount ?? 0) + 1;
+                    if (!currentRound.firstStallTier) {
+                      currentRound.firstStallTier = tier;
+                    }
+                  }
+                },
+              }
+            : undefined,
+        // Reset the round-level abort timer on every chunk so a slow-
+        // but-active stream isn't killed by the separate round timeout.
+        onChunkActivity: resetRoundTimer,
+        metrics,
+      },
     );
   } catch (readErr) {
     cancelArgDeltaFlush(); // ensure no orphan timer survives an error
     roundAbortCtrl.abort(readErr); // Actively close the fetch connection on any error
+    foldMetricsIntoRound();
     const errorResult = await classifyAndReportStreamError(
       readErr, state, null, "", isRemote,
       logTag, conversationId, writeSSE,
@@ -245,6 +294,7 @@ export async function executeRound(
     }
     throw readErr;
   }
+  foldMetricsIntoRound();
 
   const finishReason = streamResult.hasToolCalls ? "tool_calls" as const : "stop" as const;
   return {

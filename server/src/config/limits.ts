@@ -21,6 +21,8 @@ interface LimitsDefaults {
   sudoPasswordTtlMs: number;
   localStallTimeoutMs: number;
   remoteStallTimeoutMs: number;
+  remoteStallWarnSoftMs?: number;
+  remoteStallWarnHardMs?: number;
   localRoundTimeoutMs: number;
   remoteRoundTimeoutMs: number;
   maxToolResultChars: number;
@@ -84,6 +86,16 @@ export const LIMITS = {
   // Stall/round timeouts
   localStallTimeoutMs: envNum("LOCAL_STALL_TIMEOUT_MS", defaults.localStallTimeoutMs),
   remoteStallTimeoutMs: envNum("REMOTE_STALL_TIMEOUT_MS", defaults.remoteStallTimeoutMs),
+  // Soft + hard idle warning tiers (Phase A1, 2026-05-13). Optional — fall
+  // back to disabled (0) when missing so a JSON without them is harmless.
+  remoteStallWarnSoftMs: envNum(
+    "REMOTE_STALL_WARN_SOFT_MS",
+    defaults.remoteStallWarnSoftMs ?? 30_000,
+  ),
+  remoteStallWarnHardMs: envNum(
+    "REMOTE_STALL_WARN_HARD_MS",
+    defaults.remoteStallWarnHardMs ?? 60_000,
+  ),
   localRoundTimeoutMs: envNum("LOCAL_ROUND_TIMEOUT_MS", defaults.localRoundTimeoutMs),
   remoteRoundTimeoutMs: envNum("REMOTE_ROUND_TIMEOUT_MS", defaults.remoteRoundTimeoutMs),
 

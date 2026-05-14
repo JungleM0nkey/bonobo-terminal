@@ -89,3 +89,4 @@ import "./models/installModelForHardware.js";
 import "./models/pickOptimalQuant.js";
 import "./models/autoTunePreset.js";
 import "./models/swapActiveModel.js";
+import "./models/resolveModelQuery.js";

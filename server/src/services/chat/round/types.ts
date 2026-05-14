@@ -18,8 +18,14 @@ export interface RoundContext {
   isLocalRequest: boolean;
   isRemote: boolean;
   stallTimeoutMs: number;
+  /** Soft idle tier — emits `stream_warning` tier=soft. 0 = disabled. */
+  stallWarnSoftMs?: number;
+  /** Hard idle tier — emits `stream_warning` tier=hard. 0 = disabled. */
+  stallWarnHardMs?: number;
   /** Reset the round timeout countdown. Called when a long-running tool
-   *  sends a progress heartbeat to prove it's still alive. */
+   *  sends a progress heartbeat to prove it's still alive — and now also
+   *  on every upstream chunk so a chatty-but-slow stream isn't killed
+   *  by the separate round timeout (Phase A1, 2026-05-13). */
   resetRoundTimer?: () => void;
   /** True when the chat template prepends `<think>` and --reasoning-format
    *  is not set. The interceptor starts in thinking mode. */

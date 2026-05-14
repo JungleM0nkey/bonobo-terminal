@@ -75,6 +75,23 @@ export function dispatchSseEvent(event: ChatSseEvent, callbacks: SSECallbacks): 
     case "auth_error":
       callbacks.onAuthError?.({ error: event.error, status: event.status });
       return false;
+    case "stream_warning":
+      callbacks.onStreamWarning?.({
+        tier: event.tier,
+        silentMs: event.silentMs,
+        message: event.message,
+      });
+      return false;
+    case "install_progress":
+      callbacks.onInstallProgress?.({
+        runId: event.runId,
+        phase: event.phase,
+        bytesDone: event.bytesDone ?? null,
+        bytesTotal: event.bytesTotal ?? null,
+        message: event.message,
+        candidates: event.candidates,
+      });
+      return false;
     case "error":
       callbacks.onError(new Error(event.error || "Unknown LLM error"));
       return true;

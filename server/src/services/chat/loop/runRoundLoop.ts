@@ -13,6 +13,7 @@ import {
   startRequest,
   startRound,
   endRound,
+  classifyRoundError,
 } from "../../telemetryCollector.js";
 import type { RoundTelemetry } from "../../telemetryCollector.js";
 import type { SamplingParams } from "../orchestrationPrep.js";
@@ -34,6 +35,7 @@ import { RetryBudget } from "../shared/retryBudget.js";
 import { compressAndTrimContext } from "./compressAndTrimContext.js";
 import { handlePostRoundOutcome } from "./postRoundOutcome.js";
 import { getProgress, formatProgressBlock } from "../progressStore.js";
+import { getStalledRoundLogger } from "../diagnostics/stalledRoundLog.js";
 
 /**
  * Splice the latest `update_progress` block into the system prompt for this
@@ -121,6 +123,7 @@ export interface RoundLoopDeps {
 async function withRoundTelemetry<T>(
   reqTelemetry: ReturnType<typeof startRequest>,
   roundNumber: number,
+  conversationId: string,
   body: (rt: RoundTelemetry) => Promise<{
     value: T;
     finishReason: string;
@@ -128,12 +131,34 @@ async function withRoundTelemetry<T>(
   }>,
 ): Promise<T> {
   const rt = startRound(reqTelemetry, roundNumber);
+  const finalise = (): void => {
+    // Phase E2, 2026-05-13: anything that stalled or hit the watchdog
+    // gets its own NDJSON line + diagnostics event.
+    try {
+      const sink = getStalledRoundLogger();
+      if (sink.shouldRecord(rt)) {
+        sink.record(rt, {
+          convId: conversationId,
+          requestId: reqTelemetry.requestId,
+          presetId: reqTelemetry.presetId,
+          remote: reqTelemetry.remote,
+        });
+      }
+    } catch {
+      // diagnostics sink must never break the chat loop
+    }
+  };
   try {
     const outcome = await body(rt);
     endRound(rt, outcome.usage, outcome.finishReason);
+    finalise();
     return outcome.value;
   } catch (err) {
-    endRound(rt, null, "error");
+    // Phase A3, 2026-05-13: classify rather than collapsing every
+    // mid-stream exception to "error". Lets post-hoc dumps tell a
+    // stall apart from a parser death or a client disconnect.
+    endRound(rt, null, classifyRoundError(err));
+    finalise();
     throw err;
   }
 }
@@ -203,6 +228,7 @@ export async function runRoundLoop(deps: RoundLoopDeps): Promise<LoopOutcome> {
     const bodyValue = await withRoundTelemetry<RoundBodyValue>(
       reqTelemetry,
       roundNumber,
+      conversationId,
       async (currentRound) => {
         // --- Stream configuration for this round ---
         const streamConfig = getStreamConfig(remoteConfig, isFollowUpRound);
@@ -288,6 +314,8 @@ export async function runRoundLoop(deps: RoundLoopDeps): Promise<LoopOutcome> {
           isLocalRequest,
           isRemote: !!remoteConfig,
           stallTimeoutMs: streamConfig.stallTimeoutMs,
+          stallWarnSoftMs: streamConfig.stallWarnSoftMs,
+          stallWarnHardMs: streamConfig.stallWarnHardMs,
           resetRoundTimer,
           thinkInTemplate: preset?.thinkInTemplate,
         };

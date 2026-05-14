@@ -5,6 +5,8 @@ import { useSettingsStore } from "../stores/settingsStore.js";
 import { useRemoteModelsStore } from "../stores/remoteModelsStore.js";
 import { useLiveWriteStore } from "../stores/liveWriteStore.js";
 import { useProjectScriptsStore } from "../stores/projectScriptsStore.js";
+import { useChatInstallRunsStore } from "../stores/chatInstallRunsStore.js";
+import type { SSECallbacks } from "../services/chat/types.js";
 import { storageService } from "../services/storageService";
 import { extractSources } from "@bonobo/ui";
 import { apiFetch } from "../services/api";
@@ -232,6 +234,34 @@ export function createStreamCallbacks(opts: StreamCallbacksOptions) {
       contentLength: number;
     }) => {
       useConversationStore.getState().updateLastMessageMaxRoundsHit(conversationId, data);
+    },
+    onStreamWarning: (data: { tier: "soft" | "hard"; silentMs: number; message?: string }) => {
+      // Phase B (2026-05-13): server-emitted idle warning. Folded into
+      // useUIStore so any chrome (status pill, assistant bubble badge)
+      // can react. The receiver of `state` keeps no local timer state —
+      // future events overwrite this one, and setStreaming(_, false)
+      // clears it.
+      useUIStore.getState().setStreamWarn(conversationId, {
+        tier: data.tier,
+        silentMs: data.silentMs,
+        transport: false,
+      });
+    },
+    onClientStallWarning: (silentMs: number) => {
+      // Phase B1: client-side transport stall — no SSE event has arrived
+      // at all. Distinct from `onStreamWarning` (server-side, model is
+      // slow but stream is alive). Renders with `transport: true` so
+      // the UI can word the message correctly.
+      useUIStore.getState().setStreamWarn(conversationId, {
+        tier: "soft",
+        silentMs,
+        transport: true,
+      });
+    },
+    onInstallProgress: (data: Parameters<NonNullable<SSECallbacks["onInstallProgress"]>>[0]) => {
+      // Phase C3 (2026-05-13): fold into useChatInstallRunsStore so any
+      // inline progress card mounted in the assistant bubble can render.
+      useChatInstallRunsStore.getState().apply(data);
     },
     onFallback: (data: { from: string; reason: string; retryAfter?: number | null }) => {
       const notice = data.reason === "rate_limit"

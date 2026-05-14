@@ -1,31 +1,19 @@
 import { ChatSseEventSchema } from "@bonobo/shared-schemas";
 import { dispatchSseEvent } from "./dispatcher.js";
+import { createClientStallWatchdog } from "./clientStallWatchdog.js";
 import type { SSECallbacks } from "./types.js";
 
 /**
- * Client-side stale detection: if no chunk arrives in 180s, treat as a dead
- * stream. Set high to accommodate long-running tool ops (e.g. ComfyUI startup
- * takes 90-150s with progress heartbeats every ~15s).
+ * Phase B1 (2026-05-13): the single 180s timer became a two-tier ladder so
+ * the UI can render a "still thinking" cue before the hard error chip.
+ * Defaults sit one tier above the server-side thresholds so the SERVER
+ * always fires first (its stream_warning event is more authoritative).
+ *
+ * - softMs default 35_000   — 5s grace past server's 30s soft warn
+ * - hardMs default 200_000  — 20s grace past server's 180s abort
  */
-const STALE_TIMEOUT_MS = 180_000;
-
-/** `reader.read()` racing a stale-stream timer. */
-async function readWithStaleTimeout<T>(
-  reader: ReadableStreamDefaultReader<T>,
-): Promise<ReadableStreamReadResult<T>> {
-  let timerId: ReturnType<typeof setTimeout> | undefined;
-  const staleTimer = new Promise<never>((_, reject) => {
-    timerId = setTimeout(
-      () => reject(new Error("No data from server for 180s — stream may be dead")),
-      STALE_TIMEOUT_MS,
-    );
-  });
-  try {
-    return await Promise.race([reader.read(), staleTimer]);
-  } finally {
-    if (timerId != null) clearTimeout(timerId);
-  }
-}
+const CLIENT_SOFT_MS = 35_000;
+const CLIENT_HARD_MS = 200_000;
 
 /** Parse one SSE `data:` payload + dispatch. Returns true to terminate the loop. */
 function processDataLine(data: string, callbacks: SSECallbacks): "done" | "stop" | "continue" {
@@ -73,18 +61,30 @@ export async function readSSEStream(
 ): Promise<void> {
   const decoder = new TextDecoder();
   let buffer = "";
+  // hardFired short-circuits the read loop after the hard tier triggers.
+  // The watchdog itself only schedules; the reader is responsible for
+  // surfacing the error and closing the stream.
+  let hardFired = false;
+  let hardSilentMs = 0;
+  const watchdog = createClientStallWatchdog(
+    { softMs: CLIENT_SOFT_MS, hardMs: CLIENT_HARD_MS },
+    {
+      onSoftWarn: (silentMs) => callbacks.onClientStallWarning?.(silentMs),
+      onHardError: (silentMs) => { hardFired = true; hardSilentMs = silentMs; },
+    },
+  );
 
   try {
     while (true) {
-      let readResult: ReadableStreamReadResult<Uint8Array>;
-      try {
-        readResult = await readWithStaleTimeout(reader);
-      } catch (staleErr) {
-        callbacks.onError(staleErr instanceof Error ? staleErr : new Error(String(staleErr)));
+      const { done, value } = await reader.read();
+      if (hardFired) {
+        callbacks.onError(
+          new Error(`No data from server for ${Math.round(hardSilentMs / 1000)}s — stream may be dead`),
+        );
         return;
       }
-      const { done, value } = readResult;
       if (done) break;
+      watchdog.noteActivity();
 
       buffer += decoder.decode(value, { stream: true });
 
@@ -106,6 +106,7 @@ export async function readSSEStream(
     }
     callbacks.onError(err instanceof Error ? err : new Error(String(err)));
   } finally {
+    watchdog.dispose();
     // Always release the reader to free the underlying HTTP connection.
     // Without this, aborted streams leak TCP connections and the browser
     // hits its per-origin connection limit after ~6 leaked streams.

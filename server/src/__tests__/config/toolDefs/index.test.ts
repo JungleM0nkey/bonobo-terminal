@@ -5,11 +5,11 @@ import { ALL_TOOL_DEFINITIONS } from "../../../config/toolDefs/index.js";
 describe("tool-definitions.json", () => {
   it("loads via the production loader path (with { type: 'json' })", () => {
     expect(Array.isArray(data.tools)).toBe(true);
-    expect(data.tools.length).toBe(59); // 2026-05-11: +write_files +update_progress
+    expect(data.tools.length).toBe(60); // +write_files +update_progress (2026-05-11) +resolve_model_query (2026-05-13)
   });
 
   it("ALL_TOOL_DEFINITIONS reflects the JSON tools array", () => {
-    expect(ALL_TOOL_DEFINITIONS.length).toBe(59);
+    expect(ALL_TOOL_DEFINITIONS.length).toBe(60);
     expect(ALL_TOOL_DEFINITIONS[0].name).toBe(data.tools[0].name);
   });
 

@@ -26,11 +26,14 @@ const SSE_FAILURE_THRESHOLD = 3;
 /** Backoff schedule used after a clean server close before falling back to polling. */
 const RECONNECT_BACKOFFS_MS = [1_000, 2_000, 4_000] as const;
 
-const TERMINAL_STATUSES: ReadonlySet<InstallRun["status"]> = new Set([
-  "done",
-  "failed",
-  "cancelled",
-]);
+// Phase C4 (2026-05-13): mirror `INSTALL_TERMINAL_PHASES` from shared so
+// the SSE subscription closes promptly for halted-awaiting-clarification
+// runs. Before this, the client kept polling forever for runs the server
+// had already marked terminal.
+import { INSTALL_TERMINAL_PHASES } from "@bonobo/shared-schemas";
+const TERMINAL_STATUSES: ReadonlySet<InstallRun["status"]> = new Set(
+  INSTALL_TERMINAL_PHASES,
+);
 
 export interface UseInstallRunResult {
   run: InstallRun | null;

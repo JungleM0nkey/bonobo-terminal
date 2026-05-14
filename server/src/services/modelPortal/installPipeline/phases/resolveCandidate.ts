@@ -112,36 +112,38 @@ const TRUST_RANK: Record<Candidate["trustTier"], number> = {
   community: 2,
 };
 
-export async function resolveCandidate(
-  ctx: PipelineCtx,
-  signal: AbortSignal,
-): Promise<PhaseResult> {
-  if (ctx.run.candidateRepo) return { kind: "advance" };
+/** Phantom-query threshold (Phase D2, 2026-05-13). When the top candidate
+ *  has fewer downloads than this, the resolver treats the query as a
+ *  phantom (e.g. "qwen3.6") and halts with `no_match` rather than
+ *  producing an ambiguous-candidate list. */
+export const PHANTOM_DOWNLOAD_FLOOR = 500;
 
-  const raw = await searchModels({ q: ctx.run.query, sort: "downloads", limit: 30 });
-  if (signal.aborted) return { kind: "halt", reason: "cancelled" };
-
-  // searchModels already filters to gguf; defensive re-filter on id.
+/** Pure ranker shared by the install pipeline and the read-only
+ *  `resolve_model_query` tool (Phase D1). Given the raw HF search
+ *  results + query, returns the ranked candidate list, the auto-pick
+ *  decision (if any), and the top downloads count for phantom
+ *  detection. No DB or I/O.
+ */
+export function rankCandidatesForQuery(
+  raw: Array<{ id: string; downloads: number }>,
+  query: string,
+): {
+  ranked: Candidate[];
+  autoPick: Candidate | null;
+  topDownloads: number;
+} {
   const ggufOnly = raw.filter((r) => /gguf/i.test(r.id));
   if (ggufOnly.length === 0) {
-    return {
-      kind: "fail",
-      error: new Error(`No GGUF repos found for query "${ctx.run.query}"`),
-    };
+    return { ranked: [], autoPick: null, topDownloads: 0 };
   }
-
-  // Drop specialized variants (Embedding/Reranker/VL/...) unless the query
-  // explicitly asks for them. This stops "qwen3 0.6b" from getting outranked
-  // by Qwen3-Embedding-0.6B-GGUF, which has a categorically different purpose.
-  const candidatePool = filterOutSpecializedVariants(ggufOnly, ctx.run.query);
-
+  const candidatePool = filterOutSpecializedVariants(ggufOnly, query);
   const downloadsByRepo = new Map(candidatePool.map((r) => [r.id, r.downloads]));
 
   const ranked: Candidate[] = candidatePool
     .slice(0, 20)
     .map((r) => ({
       repoId: r.id,
-      trustTier: trustTierOf(r.id, ctx.run.query),
+      trustTier: trustTierOf(r.id, query),
       variant: variantOf(r.id),
       paramsB: paramsBOf(r.id),
       fitsAtAll: true,
@@ -154,32 +156,70 @@ export async function resolveCandidate(
       return ai - bi;
     });
 
+  if (ranked.length === 0) return { ranked: [], autoPick: null, topDownloads: 0 };
   const top = ranked[0];
+  const topDownloads = downloadsByRepo.get(top.repoId) ?? 0;
+
+  // Sole-official-of-variant auto-pick.
   if (top.trustTier === "official") {
     const sameVariantOfficial = ranked.filter(
       (c) => c.trustTier === "official" && c.variant === top.variant,
     );
     if (sameVariantOfficial.length === 1) {
-      return {
-        kind: "advance",
-        patch: { candidateRepo: top.repoId, candidates: ranked.slice(0, 5) },
-      };
+      return { ranked, autoPick: top, topDownloads };
     }
   }
 
-  // Downloads-dominance fallback: when no family-name owner is in the query
-  // (e.g. "8B coder model", "latest reasoning model"), auto-pick if the top
-  // result is a runaway downloader. Prevents always halting for clarification
-  // when one repo is obviously the right pick.
-  const topDl = downloadsByRepo.get(top.repoId) ?? 0;
+  // Downloads-dominance fallback.
   const second = ranked[1];
   const secondDl = second ? downloadsByRepo.get(second.repoId) ?? 0 : 0;
   const DOMINANCE_RATIO = 3;
   const ABS_FLOOR = 10_000;
-  if (topDl >= ABS_FLOOR && (!second || topDl >= secondDl * DOMINANCE_RATIO)) {
+  if (topDownloads >= ABS_FLOOR && (!second || topDownloads >= secondDl * DOMINANCE_RATIO)) {
+    return { ranked, autoPick: top, topDownloads };
+  }
+
+  return { ranked, autoPick: null, topDownloads };
+}
+
+export async function resolveCandidate(
+  ctx: PipelineCtx,
+  signal: AbortSignal,
+): Promise<PhaseResult> {
+  if (ctx.run.candidateRepo) return { kind: "advance" };
+
+  const raw = await searchModels({ q: ctx.run.query, sort: "downloads", limit: 30 });
+  if (signal.aborted) return { kind: "halt", reason: "cancelled" };
+
+  const { ranked, autoPick, topDownloads } = rankCandidatesForQuery(raw, ctx.run.query);
+
+  if (ranked.length === 0) {
+    return {
+      kind: "fail",
+      error: new Error(`No GGUF repos found for query "${ctx.run.query}"`),
+    };
+  }
+
+  // Phantom-query rejection (Phase D2). When the top candidate's downloads
+  // are below the floor, the resolver halts with a specific `no_match`
+  // signal so the LLM sees a clear "did you mean" hint via the failed
+  // run's errorMessage instead of an opaque ambiguous list.
+  if (topDownloads < PHANTOM_DOWNLOAD_FLOOR) {
+    const suggestions = ranked.slice(0, 3).map((c) => c.repoId).join(", ");
+    return {
+      kind: "fail",
+      error: new Error(
+        `query "${ctx.run.query}" didn't match a popular model — try \`resolve_model_query\` first. ` +
+          (suggestions ? `Closest repos: ${suggestions}` : ""),
+      ),
+      patch: { candidates: ranked.slice(0, 5) },
+    };
+  }
+
+  if (autoPick) {
     return {
       kind: "advance",
-      patch: { candidateRepo: top.repoId, candidates: ranked.slice(0, 5) },
+      patch: { candidateRepo: autoPick.repoId, candidates: ranked.slice(0, 5) },
     };
   }
 

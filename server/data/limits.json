@@ -8,6 +8,8 @@
   "sudoPasswordTtlMs": 600000,
   "localStallTimeoutMs": 60000,
   "remoteStallTimeoutMs": 180000,
+  "remoteStallWarnSoftMs": 30000,
+  "remoteStallWarnHardMs": 60000,
   "localRoundTimeoutMs": 120000,
   "remoteRoundTimeoutMs": 300000,
   "maxToolResultChars": 6000,

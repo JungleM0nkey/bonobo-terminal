@@ -1,7 +1,9 @@
 /**
  * Macro tool that drives the full install pipeline. Approval is requested
  * once at the call site (write tier); progress streams via the pipeline's
- * SSE bus to /api/install-runs/:id/sse.
+ * SSE bus to /api/install-runs/:id/sse AND — Phase C2, 2026-05-13 — into
+ * the parent chat SSE stream as `install_progress` events so the chat UI
+ * can render the run inline without a separate subscription.
  *
  * Returns a JSON-encoded result string so callers can parse the status union.
  */
@@ -15,11 +17,26 @@ import {
   getActiveRunId,
   type Quality,
 } from "../../services/modelPortal/installPipeline/index.js";
+import { installPipelineEvents } from "../../services/modelPortal/installPipeline/events.js";
 import { patchInstallRun } from "../../services/modelPortal/installPipeline/store/installRunsDb.js";
 import {
   getInstalledModel,
   listInstalledModels,
 } from "../../services/stores/modelPortalStore.js";
+import type { PipelineEvent, Phase } from "../../services/modelPortal/installPipeline/types.js";
+import type { InstallProgressEvent } from "@bonobo/shared-schemas";
+
+/** Subset of server-side Phase that the chat SSE schema accepts. "pending"
+ *  is internal state and never sent over the wire. */
+type WirePhase = InstallProgressEvent["phase"];
+function toWirePhase(phase: Phase | null): WirePhase | null {
+  if (phase === null || phase === "pending") return null;
+  return phase;
+}
+
+/** Throttle byte-progress events to ~1Hz so a fast download doesn't
+ *  flood the chat SSE channel. Phase + status events are never throttled. */
+const INSTALL_PROGRESS_HZ_MS = 1000;
 
 interface Args {
   query?: string;
@@ -30,7 +47,7 @@ interface Args {
   activate?: boolean;
 }
 
-registerTool("install_model_for_hardware", async (rawArgs) => {
+registerTool("install_model_for_hardware", async (rawArgs, ctx) => {
   const args = (rawArgs ?? {}) as Args;
   if (!args.query || typeof args.query !== "string") {
     throw new Error("install_model_for_hardware: 'query' is required");
@@ -69,7 +86,61 @@ registerTool("install_model_for_hardware", async (rawArgs) => {
   const runId = createInstallRun({ query: args.query, quality, ctxTarget });
   if (args.repoId) patchInstallRun(runId, { candidateRepo: args.repoId });
 
-  await startPipeline(runId);
+  // Phase C2 (2026-05-13): bridge installPipelineEvents → chat SSE.
+  // Byte-progress events are throttled to ~1Hz; phase + log events are
+  // passed through immediately. awaiting_clarification carries the
+  // candidate list so the inline UI can render it without /api/install-runs.
+  let lastByteEmit = 0;
+  let lastWirePhase: WirePhase | null = null;
+  const listener = (evt: PipelineEvent): void => {
+    if (evt.runId !== runId) return;
+    const emit = ctx.emitSse;
+    if (!emit) return;
+    if (evt.type === "phase") {
+      const wire = toWirePhase(evt.phase);
+      if (!wire) return; // skip "pending" — not part of the wire schema
+      lastWirePhase = wire;
+      const payload: InstallProgressEvent = {
+        type: "install_progress",
+        runId,
+        phase: wire,
+      };
+      if (wire === "awaiting_clarification") {
+        const row = getInstallRun(runId);
+        if (row?.candidates) {
+          payload.candidates = row.candidates as InstallProgressEvent["candidates"];
+        }
+      }
+      emit(payload);
+    } else if (evt.type === "progress") {
+      if (!lastWirePhase) return; // wait until we know which phase we're in
+      const now = Date.now();
+      if (now - lastByteEmit < INSTALL_PROGRESS_HZ_MS) return;
+      lastByteEmit = now;
+      emit({
+        type: "install_progress",
+        runId,
+        phase: lastWirePhase,
+        bytesDone: evt.bytesDone,
+        bytesTotal: evt.bytesTotal,
+      });
+    } else if (evt.type === "log" && evt.level !== "info") {
+      if (!lastWirePhase) return;
+      emit({
+        type: "install_progress",
+        runId,
+        phase: lastWirePhase,
+        message: evt.message,
+      });
+    }
+  };
+  installPipelineEvents.on("event", listener);
+
+  try {
+    await startPipeline(runId);
+  } finally {
+    installPipelineEvents.off("event", listener);
+  }
 
   const final = getInstallRun(runId);
   if (!final) return JSON.stringify({ status: "failed", runId, errorMessage: "row vanished" });
