@@ -13,6 +13,7 @@ import {
 import { _resetProvidersForTesting } from "../services/providers/registry.js";
 import { runEnvBootstrap } from "./envBootstrap.js";
 import { setVisionResolver } from "../services/agents/visionAgent.js";
+import { setResearchResolver } from "../services/agents/researchAgentService.js";
 
 type Log = ReturnType<typeof createLogger>;
 
@@ -81,6 +82,7 @@ export async function initCapabilities(log: Log): Promise<void> {
 
   runtime = { resolver };
   setVisionResolver(resolver);
+  setResearchResolver(resolver);
   log.info(
     `Capabilities subsystem initialized (hosts=${hosts.list().length}, bindings=${Object.keys(bindings.getAll()).length})`,
   );
