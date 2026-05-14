@@ -16,6 +16,7 @@ import { downloadCoordinator } from "../../services/downloadCoordinator/index.js
 import { parseYtDlpLine } from "../../services/downloadCoordinator/parsers/ytDlpProgress.js";
 import { statSync } from "fs";
 import { DOWNLOADS_DIR } from "../../config/paths.js";
+import { getCapabilitiesRuntime } from "../../bootstrap/initCapabilities.js";
 
 const log = createLogger("yt-download");
 
@@ -55,14 +56,36 @@ export async function dispatchYoutube(
   const localResult = await tryYtdlp(url, format, playlist, (status) => ctx.onProgress?.(status));
   if (localResult.startsWith("Downloaded")) return localResult;
 
-  // ── Fallback: queue on MeTube (downloads to melmbox, not local) ────
-  log.info(`Local yt-dlp failed (${localResult.slice(0, 80)}), trying MeTube`);
-  ctx.onProgress?.("Queuing on MeTube (remote)...");
+  // ── Fallback: queue on the media-download capability (remote host) ──
+  log.info(`Local yt-dlp failed (${localResult.slice(0, 80)}), trying media-download capability`);
+  ctx.onProgress?.("Queuing on remote media-download host...");
+  const viaResolver = await tryMetubeViaResolver(url, format);
+  if (viaResolver) return viaResolver + " (note: file downloads to the configured media-download host)";
+
+  // ── Legacy MCP fallback when no capability provider is bound ───────
   const metubeResult = await tryMetube(url, format);
-  if (metubeResult) return metubeResult + " (note: file downloads to melmbox, not local)";
+  if (metubeResult) return metubeResult + " (note: file downloads to the configured media-download host)";
 
   // Both failed — return the local yt-dlp error
   return localResult;
+}
+
+/**
+ * Try to queue the download via the media-download capability resolver.
+ * Returns a result string on success, or null when no provider is bound
+ * (or the submit call fails).
+ */
+async function tryMetubeViaResolver(url: string, format: string): Promise<string | null> {
+  try {
+    const rt = getCapabilitiesRuntime();
+    const client = rt.resolver.tryGetClient("media-download");
+    if (!client) return null;
+    const { jobId } = await client.submit(url, { format });
+    return `Submitted to media-download capability (queue id: ${jobId})`;
+  } catch (err) {
+    log.warn(`media-download resolver failed: ${getErrorMessage(err)}`);
+    return null;
+  }
 }
 
 /**
