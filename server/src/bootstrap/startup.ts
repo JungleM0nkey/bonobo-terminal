@@ -6,6 +6,8 @@
 
 import { createLogger } from "../utils/logger.js";
 
+export { initCapabilities } from "./initCapabilities.js";
+
 type Log = ReturnType<typeof createLogger>;
 
 import { initDiagnostics, getEmitter } from "../services/diagnostics/index.js";

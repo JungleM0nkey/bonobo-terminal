@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "hosts.schema.json",
+  "title": "Hosts",
+  "description": "User-managed host store for the capability/provider system.",
+  "type": "object",
+  "required": ["version", "hosts"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "version": { "type": "integer", "minimum": 1 },
+    "hosts": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/Host" }
+    }
+  },
+  "$defs": {
+    "Host": {
+      "type": "object",
+      "required": ["id", "label", "hostname", "createdAt", "services"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string" },
+        "label": { "type": "string" },
+        "hostname": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "bootstrappedFromEnv": { "type": "boolean" },
+        "services": { "type": "array", "items": { "$ref": "#/$defs/HostService" } }
+      }
+    },
+    "HostService": {
+      "type": "object",
+      "required": ["providerId", "port", "enabled", "auth"],
+      "additionalProperties": false,
+      "properties": {
+        "providerId": { "type": "string" },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "enabled": { "type": "boolean" },
+        "auth": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/AuthSpec" }] },
+        "lastProbe": { "$ref": "#/$defs/LastProbe" }
+      }
+    },
+    "AuthSpec": {
+      "oneOf": [
+        { "type": "object", "required": ["kind", "token"], "additionalProperties": false,
+          "properties": { "kind": { "const": "bearer" }, "token": { "type": "string" } } },
+        { "type": "object", "required": ["kind", "tokenEnv"], "additionalProperties": false,
+          "properties": { "kind": { "const": "bearer" }, "tokenEnv": { "type": "string" } } },
+        { "type": "object", "required": ["kind", "name", "value"], "additionalProperties": false,
+          "properties": { "kind": { "const": "header" }, "name": { "type": "string" }, "value": { "type": "string" } } },
+        { "type": "object", "required": ["kind", "name", "valueEnv"], "additionalProperties": false,
+          "properties": { "kind": { "const": "header" }, "name": { "type": "string" }, "valueEnv": { "type": "string" } } }
+      ]
+    },
+    "LastProbe": {
+      "type": "object",
+      "required": ["at", "ok", "latencyMs"],
+      "additionalProperties": false,
+      "properties": {
+        "at": { "type": "string", "format": "date-time" },
+        "ok": { "type": "boolean" },
+        "latencyMs": { "type": "number", "minimum": 0 },
+        "discovered": { "type": "object", "additionalProperties": true }
+      }
+    }
+  }
+}

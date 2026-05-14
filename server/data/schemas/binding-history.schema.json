@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "binding-history.schema.json",
+  "title": "Binding History",
+  "description": "Append-only audit log of capability binding changes (cap 50).",
+  "type": "object",
+  "required": ["version", "events"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "version": { "type": "integer", "minimum": 1 },
+    "events": {
+      "type": "array",
+      "maxItems": 50,
+      "items": { "$ref": "#/$defs/BindingHistoryEvent" }
+    }
+  },
+  "$defs": {
+    "BindingHistoryEvent": {
+      "type": "object",
+      "required": ["at", "capability", "from", "to"],
+      "additionalProperties": false,
+      "properties": {
+        "at": { "type": "string" },
+        "capability": { "type": "string" },
+        "from": { "oneOf": [{ "type": "null" }, { "$ref": "capability-bindings.schema.json#/$defs/BindingRecord" }] },
+        "to":   { "oneOf": [{ "type": "null" }, { "$ref": "capability-bindings.schema.json#/$defs/BindingRecord" }] }
+      }
+    }
+  }
+}

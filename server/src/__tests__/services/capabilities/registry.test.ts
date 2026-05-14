@@ -1,0 +1,141 @@
+import { describe, it, expect } from "bun:test";
+import {
+  CAPABILITIES,
+  getCapability,
+  assertCapabilityCoverage,
+} from "../../../services/capabilities/registry.js";
+import {
+  registerProvider,
+  _resetProvidersForTesting,
+} from "../../../services/providers/registry.js";
+import type { CapabilityProvider } from "../../../services/providers/types.js";
+
+function makeStub(id: string, offers: CapabilityProvider["offers"]): CapabilityProvider {
+  return {
+    id,
+    label: id,
+    defaultPort: 0,
+    offers,
+    meta: {},
+    async probe() {
+      return null;
+    },
+    async listResources() {
+      return [];
+    },
+    client() {
+      return null as unknown;
+    },
+  };
+}
+
+describe("capability registry", () => {
+  it("contains all 10 capabilities", () => {
+    const ids = CAPABILITIES.map((c) => c.id).sort();
+    expect(ids).toEqual([
+      "embed",
+      "media-download",
+      "research",
+      "search-index",
+      "summarize",
+      "summarize.fast",
+      "vector-store",
+      "video-gen",
+      "vision",
+      "web-fetch",
+    ]);
+  });
+
+  it("each capability has a positive SLO and at least one require", () => {
+    for (const cap of CAPABILITIES) {
+      expect(cap.slo.probeMs).toBeGreaterThan(0);
+      expect(cap.slo.requestMs).toBeGreaterThan(0);
+      expect(cap.slo.freshnessMs).toBeGreaterThan(0);
+      expect(cap.requires.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("getCapability returns the def for a known id", () => {
+    expect(getCapability("vision")?.id).toBe("vision");
+  });
+
+  it("getCapability returns undefined for an unknown id", () => {
+    // @ts-expect-error — testing runtime guard
+    expect(getCapability("nope")).toBeUndefined();
+  });
+
+  it("summarize.fast is marked optional", () => {
+    expect(getCapability("summarize.fast")?.optional).toBe(true);
+  });
+});
+
+describe("assertCapabilityCoverage", () => {
+  it("passes when every CapabilityDef.requires is satisfied by some provider", () => {
+    _resetProvidersForTesting();
+    registerProvider(
+      makeStub("p1", [
+        "chat",
+        "vision-input",
+        "embeddings",
+        "tool-loop",
+        "vector-search",
+        "text-search",
+        "url-fetch",
+        "video-gen",
+        "media-download",
+      ]),
+    );
+    expect(() => assertCapabilityCoverage()).not.toThrow();
+  });
+
+  it("throws when a required offer is missing from all providers", () => {
+    _resetProvidersForTesting();
+    // chat covered, vision-input missing → vision capability uncovered
+    registerProvider(
+      makeStub("p1", [
+        "chat",
+        "embeddings",
+        "tool-loop",
+        "vector-search",
+        "text-search",
+        "url-fetch",
+        "video-gen",
+        "media-download",
+      ]),
+    );
+    expect(() => assertCapabilityCoverage()).toThrow(/vision/);
+  });
+});
+
+describe("integration: stub provider covers all capabilities", () => {
+  it("registering the stub manually covers all required offers", () => {
+    _resetProvidersForTesting();
+    registerProvider({
+      id: "_phase-a-stub-test",
+      label: "Phase A stub",
+      defaultPort: 0,
+      offers: [
+        "chat",
+        "vision-input",
+        "embeddings",
+        "tool-loop",
+        "vector-search",
+        "text-search",
+        "url-fetch",
+        "video-gen",
+        "media-download",
+      ],
+      meta: {},
+      async probe() {
+        return null;
+      },
+      async listResources() {
+        return [];
+      },
+      client() {
+        throw new Error("stub");
+      },
+    });
+    expect(() => assertCapabilityCoverage()).not.toThrow();
+  });
+});
