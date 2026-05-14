@@ -114,6 +114,9 @@ export function createResolver(opts: ResolverOptions): Resolver {
       if (!binding) return { capability, bound: false, status: "unbound" };
       const host = opts.hosts.get(binding.hostId);
       if (!host) return { capability, bound: true, hostId: binding.hostId, providerId: binding.providerId, model: binding.model, status: "offline" };
+      // Intentional: unlike resolveProvider, we DON'T filter by service.enabled here
+      // so a disabled service still surfaces as "offline" instead of being treated
+      // as if the binding referenced a missing provider.
       const service = host.services.find((s) => s.providerId === binding.providerId);
       const breakerState = opts.breaker.state(binding.hostId, binding.providerId);
       let status: BindingDescription["status"] = "online";
