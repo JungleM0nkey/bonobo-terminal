@@ -2,7 +2,7 @@
  * Tests for ConfigProfiles.applyProfile() — the profile restore mechanism.
  *
  * These tests mock the side-effectful dependencies (apiKeyStore, presetOverrides,
- * proxyConfig, videoModels, agentConfigService) so we can verify applyProfile()
+ * proxyConfig, videoModels, legacyAgentBindings) so we can verify applyProfile()
  * calls them correctly without actually writing to disk for those subsystems.
  */
 import { describe, it, expect, beforeEach, afterEach, mock } from "bun:test";
@@ -20,7 +20,7 @@ const mockSetOverridesFor = mock((_id: string, _overrides: Record<string, unknow
 const mockSetActivePresetId = mock((_id: string) => {});
 const mockSetProxyUrl = mock((_url: string | null) => {});
 const mockSetActiveVideoModel = mock((_modelId: string) => {});
-const mockSaveAgentOverride = mock((_agentId: string, _model: string) => {});
+const mockSaveLegacyAgentModelOverride = mock((_agentId: string, _model: string) => {});
 
 mock.module("../../services/apiKeyStore.js", () => ({
   saveAll: mockSaveAll,
@@ -59,11 +59,9 @@ mock.module("../../config/videoModels.js", () => ({
   VIDEO_MODELS: [{ id: "test-video", label: "Test Video" }],
 }));
 
-mock.module("../../services/agents/agentConfigService.js", () => ({
-  saveAgentOverride: mockSaveAgentOverride,
-  getAgentOverrides: mock(() => ({})),
-  resetAgentOverride: mock(() => {}),
-  AGENT_DEFS: [{ id: "research", defaultModel: "gpt-4" }],
+mock.module("../../services/agents/legacyAgentBindings.js", () => ({
+  saveLegacyAgentModelOverride: mockSaveLegacyAgentModelOverride,
+  LEGACY_AGENT_ID_TO_CAPABILITY: { research: "research" },
 }));
 
 // ---------------------------------------------------------------------------
@@ -94,7 +92,7 @@ beforeEach(() => {
   mockSetActivePresetId.mockReset();
   mockSetProxyUrl.mockReset();
   mockSetActiveVideoModel.mockReset();
-  mockSaveAgentOverride.mockReset();
+  mockSaveLegacyAgentModelOverride.mockReset();
 });
 
 afterEach(() => {
@@ -231,7 +229,7 @@ describe("ConfigProfiles.applyProfile", () => {
     expect(mockSetActiveVideoModel).not.toHaveBeenCalled();
   });
 
-  it("calls saveAgentOverride for each agent entry", () => {
+  it("calls saveLegacyAgentModelOverride for each agent entry", () => {
     ConfigProfiles.createProfile("test-profile", {
       name: "Test",
       agents: { research: "gpt-4", coding: "claude-3-opus" },
@@ -239,18 +237,18 @@ describe("ConfigProfiles.applyProfile", () => {
 
     ConfigProfiles.applyProfile("test-profile");
 
-    expect(mockSaveAgentOverride).toHaveBeenCalledWith("research", "gpt-4");
-    expect(mockSaveAgentOverride).toHaveBeenCalledWith("coding", "claude-3-opus");
+    expect(mockSaveLegacyAgentModelOverride).toHaveBeenCalledWith("research", "gpt-4");
+    expect(mockSaveLegacyAgentModelOverride).toHaveBeenCalledWith("coding", "claude-3-opus");
   });
 
-  it("does not call saveAgentOverride when agents is absent", () => {
+  it("does not call saveLegacyAgentModelOverride when agents is absent", () => {
     ConfigProfiles.createProfile("test-profile", {
       name: "Test",
     });
 
     ConfigProfiles.applyProfile("test-profile");
 
-    expect(mockSaveAgentOverride).not.toHaveBeenCalled();
+    expect(mockSaveLegacyAgentModelOverride).not.toHaveBeenCalled();
   });
 
   it("returns builtinTools and externalSources and infrastructure in ApplyResult", () => {

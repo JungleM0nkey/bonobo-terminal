@@ -5,7 +5,7 @@ import { createLogger } from "../utils/logger.js";
 import { setOverridesFor, setActivePresetId } from "./presetOverrides.js";
 import { setProxyUrl } from "./proxyConfig.js";
 import { setActiveVideoModel } from "./videoModels.js";
-import { saveAgentOverride } from "../services/agents/agentConfigService.js";
+import { saveLegacyAgentModelOverride } from "../services/agents/legacyAgentBindings.js";
 import { saveAll as saveAllApiKeys } from "../services/apiKeyStore.js";
 
 const log = createLogger("config-profiles");
@@ -283,7 +283,7 @@ export class ConfigProfiles {
     if (profile.agents) {
       for (const [agentId, model] of Object.entries(profile.agents)) {
         try {
-          saveAgentOverride(agentId, model);
+          saveLegacyAgentModelOverride(agentId, model);
         } catch (err) {
           errors.push({ field: `agent:${agentId}`, message: String(err) });
         }
