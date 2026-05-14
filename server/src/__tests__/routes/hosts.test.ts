@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { EventEmitter } from "node:events";
 import { Hono } from "hono";
 
 import { hostRoutes } from "../../routes/system/hosts.js";
@@ -55,7 +56,12 @@ function buildRuntime(): CapabilitiesRuntime {
   });
   const breaker = createBreaker({ now: () => 0 });
   const resolver = createResolver({ hosts, bindings, breaker });
-  return { resolver, hosts, bindings };
+  return {
+    resolver, hosts, bindings,
+    hostHealthEmitter: new EventEmitter(),
+    circuitStateEmitter: new EventEmitter(),
+    monitor: null,
+  };
 }
 
 beforeEach(() => {

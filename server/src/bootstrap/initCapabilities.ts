@@ -1,16 +1,20 @@
 import { join } from "node:path";
+import { EventEmitter } from "node:events";
 import { createLogger } from "../utils/logger.js";
 import {
   assertCapabilityCoverage,
   createBreaker,
   createResolver,
   type Resolver,
+  type BreakerState,
 } from "../services/capabilities/index.js";
 import {
   createHostStore, createBindingStore, createBindingHistory,
-  seedHostLocal,
+  createHostHealthMonitor, seedHostLocal,
 } from "../services/hosts/index.js";
-import type { HostStore, BindingStore } from "../services/hosts/index.js";
+import type {
+  HostStore, BindingStore, HostHealthMonitor, HostHealthTransition,
+} from "../services/hosts/index.js";
 import { _resetProvidersForTesting } from "../services/providers/registry.js";
 import { runEnvBootstrap } from "./envBootstrap.js";
 import { setVisionResolver } from "../services/agents/visionAgent.js";
@@ -27,10 +31,25 @@ const ENV_VARS_THAT_BOOTSTRAP = [
   "LOCAL_OLLAMA_URL", "SUMMARIZER_MODEL",
 ];
 
+/** Payload pushed onto `circuitStateEmitter` on every breaker transition. */
+export interface CircuitStateTransition {
+  hostId: string;
+  providerId: string;
+  state: BreakerState;
+}
+
 export interface CapabilitiesRuntime {
   resolver: Resolver;
   hosts: HostStore;
   bindings: BindingStore;
+  /** Emits "transition" events of shape `HostHealthTransition` whenever the
+   *  background monitor observes a service flipping ok→fail or fail→ok. */
+  hostHealthEmitter: EventEmitter;
+  /** Emits "transition" events of shape `CircuitStateTransition` on every
+   *  breaker state change (deduped — see breaker.ts). */
+  circuitStateEmitter: EventEmitter;
+  /** Background host health monitor. May be null when no hosts exist at boot. */
+  monitor: HostHealthMonitor | null;
 }
 
 let runtime: CapabilitiesRuntime | null = null;
@@ -81,24 +100,54 @@ export async function initCapabilities(log: Log): Promise<void> {
 
   seedHostLocal(hosts);
 
-  const breaker = createBreaker();
+  // EventEmitters that broadcast monitor + breaker state to SSE subscribers.
+  // Created BEFORE the breaker so we can wire onTransition on construction.
+  const hostHealthEmitter = new EventEmitter();
+  const circuitStateEmitter = new EventEmitter();
+  // Unbounded subscriber set — SSE clients come and go.
+  hostHealthEmitter.setMaxListeners(0);
+  circuitStateEmitter.setMaxListeners(0);
+
+  const breaker = createBreaker({
+    onTransition: (hostId, providerId, state) => {
+      const payload: CircuitStateTransition = { hostId, providerId, state };
+      circuitStateEmitter.emit("transition", payload);
+    },
+  });
   const resolver = createResolver({ hosts, bindings, breaker });
 
-  runtime = { resolver, hosts, bindings };
+  const monitor = createHostHealthMonitor(hosts, {
+    onTransition: (event: HostHealthTransition) => {
+      hostHealthEmitter.emit("transition", event);
+    },
+  });
+
+  runtime = {
+    resolver, hosts, bindings,
+    hostHealthEmitter, circuitStateEmitter, monitor,
+  };
   setVisionResolver(resolver);
   setResearchResolver(resolver);
   setSummarizerResolver(resolver);
+
+  // Start the monitor only when we have at least one host to probe.
+  if (hosts.list().length > 0) {
+    monitor.start();
+  }
+
   log.info(
     `Capabilities subsystem initialized (hosts=${hosts.list().length}, bindings=${Object.keys(bindings.getAll()).length})`,
   );
 }
 
-/** Test-only. Resets the singleton runtime. Does NOT clear the provider
+/** Test-only. Resets the singleton runtime. Stops the background monitor (if
+ *  any) to avoid leaking timers across tests. Does NOT clear the provider
  *  registry — providers are module-level globals registered via side-effect
  *  import; clearing them would prevent subsequent `await import(...)` calls
  *  from re-running registration (ESM module cache). Tests that need an
  *  empty provider registry must call `_resetProvidersForTesting()` directly. */
 export function _resetCapabilitiesForTesting(): void {
+  if (runtime?.monitor) runtime.monitor.stop();
   runtime = null;
 }
 
