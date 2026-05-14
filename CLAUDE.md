@@ -48,6 +48,8 @@ Tests mirror source under `server/src/__tests__/` (e.g. `services/chat/chatOrche
 **Static config** (`server/data/` — JSON files have schemas in `schemas/`, loaded by `server/src/config/`; `shellIntegration/` ships bash + zsh OSC 633 hooks sourced by the PTY at spawn):
 - `model-presets.json` — local presets only (`$base` inheritance + `${HOME}` interpolation). Remote provider presets (synthetic/deepinfra/minimax) live in the `remote_models` SQLite table; the runtime list is fetched dynamically via `/api/remote-models/*` and surfaced through `getEnabledRemotePresets()` in `services/remoteModels/presetBridge.ts`.
 - `tool-definitions.json` — flat 42-tool array; entries carry `title`, `category` (10-bucket enum), `riskTier`, optional `annotations` + `deprecated`
+- `builtin-tools.json` — explicit DISABLED list of built-in tool names. Empty = all enabled. Read by `config/builtinToolState.ts` (in-memory cache, reload-on-write); served + edited via `GET/PUT /api/toolbox/builtin-tools`.
+- `mcp-tools-disabled.json` — explicit DISABLED list of `serverName::toolName` keys for per-MCP-tool gating. Empty = all enabled. Read by `config/mcpToolState.ts` (mirror of `builtinToolState.ts`); served + edited via `GET/PUT /api/mcp/tools-state`. The disabled set is honoured by `getMcpTools()` in `services/mcp/mcpToolAdapter.ts` so disabled tools never reach the LLM tool list.
 - `network-hosts.json`, `limits.json`, `language-map.json`, `video-models.json`, `task-patterns.json`, `preset-overrides.json`
 
 **Services** (`server/src/services/`, organized by domain):
@@ -93,7 +95,7 @@ Files are grouped by domain bucket. The bucket folder is the second path segment
 | `/api/synthetic` | models/remote/synthetic.ts | remote API status/quota |
 | `/api/agents` | models/agents/agents.ts | sub-agent model config |
 | `/api/huggingface`, `/api/hf-presets` | models/_deprecated/{huggingface,hfPresets}.ts | 308 redirect shims, slated for removal next deploy |
-| `/api/mcp` | tools/mcp.ts | MCP config + discovery |
+| `/api/mcp` | tools/mcp.ts | MCP config + discovery; `/mcp/tools-state` (GET/PUT) holds the explicit per-tool disabled list (`serverName::toolName` keys); `/mcp/config/:name` (PATCH) accepts `trustAnnotations` |
 | `/api/cli-tools` | tools/cliTools.ts | ocli/mcp2cli profiles |
 | `/api/knowledge` | tools/knowledge.ts | RAG ingestion |
 | `/api/toolbox` | tools/toolbox.ts | tools catalog, disabled list, profiles |
