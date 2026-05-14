@@ -15,4 +15,7 @@ export type {
 export type {
   VisionClient, SummarizeClient, EmbedClient, ChatClient,
   ChatMessage, ChatResult, ChatToolCall, EmbedResult,
+  VectorStoreClient, SearchIndexClient, WebFetchClient,
+  VideoGenClient, MediaDownloadClient,
+  WebFetchResult, VideoGenJob,
 } from "./contracts.js";

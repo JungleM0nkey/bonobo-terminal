@@ -10,10 +10,14 @@ import { createLogger } from "../../utils/logger.js";
 // collide with route tests (routes/capabilities.test.ts,
 // routes/hosts.test.ts) that already register `ollamaProvider` at
 // module load. Instead we rely on `registerProvider` being idempotent
-// for these two built-ins (see services/providers/ollama/index.ts and
-// services/providers/openai-compat/index.ts).
+// (see services/providers/*/index.ts).
 import { ollamaProvider } from "../../services/providers/ollama/provider.js";
 import { openaiCompatProvider } from "../../services/providers/openai-compat/provider.js";
+import { qdrantProvider } from "../../services/providers/qdrant/provider.js";
+import { meilisearchProvider } from "../../services/providers/meilisearch/provider.js";
+import { crawl4aiProvider } from "../../services/providers/crawl4ai/provider.js";
+import { comfyuiProvider } from "../../services/providers/comfyui/provider.js";
+import { metubeProvider } from "../../services/providers/metube/provider.js";
 import { registerProvider } from "../../services/providers/registry.js";
 
 const log = createLogger("init-test");
@@ -23,16 +27,24 @@ describe("initCapabilities", () => {
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), "init-"));
     _resetCapabilitiesForTesting();
-    // Reset provider registry to a clean baseline, then re-register
-    // the two built-ins. Other test files (routes/capabilities.test.ts,
+    // Reset provider registry to a clean baseline, then re-register all
+    // 7 built-ins. Other test files (routes/capabilities.test.ts,
     // routes/hosts.test.ts) leave the registry populated from their own
     // direct registerProvider calls; resetting here guarantees we start
-    // with exactly { ollama, openai-compat } regardless of run order.
+    // with exactly the 7-provider set regardless of run order.
     // initCapabilities' internal `await import("./providers/index.js")`
-    // is idempotent (see services/providers/{ollama,openai-compat}/index.ts).
+    // is a no-op after the first call (ESM cache), so we cannot rely on
+    // the barrel to re-register after a reset. PB1-8: vector-store /
+    // search-index / web-fetch / video-gen / media-download are no longer
+    // optional, so coverage requires all 7 providers.
     _resetProvidersForTesting();
     registerProvider(ollamaProvider);
     registerProvider(openaiCompatProvider);
+    registerProvider(qdrantProvider);
+    registerProvider(meilisearchProvider);
+    registerProvider(crawl4aiProvider);
+    registerProvider(comfyuiProvider);
+    registerProvider(metubeProvider);
     // Clean any env vars that could trigger env-var bootstrap.
     for (const k of [
       "VISION_OLLAMA_URL", "VISION_MODEL",

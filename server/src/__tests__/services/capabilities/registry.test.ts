@@ -67,6 +67,18 @@ describe("capability registry", () => {
   it("summarize.fast is marked optional", () => {
     expect(getCapability("summarize.fast")?.optional).toBe(true);
   });
+
+  it("vector-store / search-index / web-fetch / video-gen / media-download are NOT optional", () => {
+    for (const id of [
+      "vector-store",
+      "search-index",
+      "web-fetch",
+      "video-gen",
+      "media-download",
+    ] as const) {
+      expect(getCapability(id)?.optional).toBeFalsy();
+    }
+  });
 });
 
 describe("assertCapabilityCoverage", () => {
@@ -141,18 +153,31 @@ describe("integration: stub provider covers all capabilities", () => {
 });
 
 describe("integration: real providers cover non-optional capabilities", () => {
-  it("after registering ollama + openai-compat, assertCapabilityCoverage passes", async () => {
+  it("after registering all 7 providers, assertCapabilityCoverage passes", async () => {
     // Import the provider objects directly. The barrel (providers/index.js)
     // has side-effect register() calls, but ESM caches modules across the
     // test run, so a dynamic import after _resetProvidersForTesting() won't
-    // re-execute those side effects. Re-register explicitly here.
+    // re-execute those side effects. Re-register explicitly here. Providers'
+    // own registerProvider() calls are idempotent (PB1-3+), so this is safe.
     _resetProvidersForTesting();
     const { ollamaProvider } = await import("../../../services/providers/ollama/provider.js");
     const { openaiCompatProvider } = await import(
       "../../../services/providers/openai-compat/provider.js"
     );
+    const { qdrantProvider } = await import("../../../services/providers/qdrant/provider.js");
+    const { meilisearchProvider } = await import(
+      "../../../services/providers/meilisearch/provider.js"
+    );
+    const { crawl4aiProvider } = await import("../../../services/providers/crawl4ai/provider.js");
+    const { comfyuiProvider } = await import("../../../services/providers/comfyui/provider.js");
+    const { metubeProvider } = await import("../../../services/providers/metube/provider.js");
     registerProvider(ollamaProvider);
     registerProvider(openaiCompatProvider);
+    registerProvider(qdrantProvider);
+    registerProvider(meilisearchProvider);
+    registerProvider(crawl4aiProvider);
+    registerProvider(comfyuiProvider);
+    registerProvider(metubeProvider);
     expect(() => assertCapabilityCoverage()).not.toThrow();
   });
 });

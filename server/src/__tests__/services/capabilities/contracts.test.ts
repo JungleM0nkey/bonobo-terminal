@@ -2,6 +2,8 @@ import { describe, it, expect } from "bun:test";
 import type {
   VisionClient, SummarizeClient, EmbedClient, ChatClient,
   ChatMessage, ChatResult, ChatToolCall, EmbedResult,
+  VectorStoreClient, SearchIndexClient, WebFetchClient,
+  VideoGenClient, MediaDownloadClient,
 } from "../../../services/capabilities/contracts.js";
 import type { CapabilityClient } from "../../../services/providers/types.js";
 
@@ -74,5 +76,50 @@ describe("capability contracts", () => {
       async summarize(_msgs) { return ""; },
     };
     expect(typeof s.summarize).toBe("function");
+  });
+
+  it("VectorStoreClient.upsert accepts points + vector", () => {
+    const stub: VectorStoreClient = {
+      async ensureCollection() {},
+      async upsert() {},
+      async search() { return []; },
+      async delete() {},
+      async stats() { return null; },
+    };
+    expect(typeof stub.upsert).toBe("function");
+  });
+
+  it("SearchIndexClient.search returns SearchHits", () => {
+    const stub: SearchIndexClient = {
+      async ensureIndex() {},
+      async upsertDocuments() {},
+      async search() { return []; },
+      async delete() {},
+    };
+    expect(typeof stub.search).toBe("function");
+  });
+
+  it("WebFetchClient.fetch returns WebFetchResult", () => {
+    const stub: WebFetchClient = {
+      async fetch(url) { return { url, markdown: "" }; },
+      async crawl() { return []; },
+    };
+    expect(typeof stub.fetch).toBe("function");
+  });
+
+  it("VideoGenClient.submit returns jobId", () => {
+    const stub: VideoGenClient = {
+      async submit() { return { jobId: "abc" }; },
+      async getJob() { return { id: "abc", status: "queued" }; },
+    };
+    expect(typeof stub.submit).toBe("function");
+  });
+
+  it("MediaDownloadClient.submit returns jobId", () => {
+    const stub: MediaDownloadClient = {
+      async submit() { return { jobId: "abc" }; },
+      async getJob() { return { id: "abc", status: "pending" }; },
+    };
+    expect(typeof stub.submit).toBe("function");
   });
 });
