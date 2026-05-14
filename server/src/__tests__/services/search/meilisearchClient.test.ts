@@ -1,8 +1,27 @@
-import { describe, it, expect, beforeEach } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { EventEmitter } from "node:events";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { SearchService } from "../../../services/search/meilisearchClient.js";
+import {
+  _setCapabilitiesRuntimeForTesting,
+  type CapabilitiesRuntime,
+} from "../../../bootstrap/initCapabilities.js";
+import { createResolver } from "../../../services/capabilities/resolver.js";
+import { createBreaker } from "../../../services/capabilities/breaker.js";
+import { createHostStore } from "../../../services/hosts/hostStore.js";
+import { createBindingHistory } from "../../../services/hosts/bindingHistory.js";
+import { createBindingStore } from "../../../services/hosts/bindingStore.js";
 
 // Tests for URL construction, auth headers, error handling, and response
 // parsing. Uses Bun.serve for mock servers -- no live Meilisearch needed.
+//
+// Phase C+1 (2026-05-14): default URL resolves via the capabilities
+// runtime (`resolveCapabilityBaseUrl("search-index")`) instead of
+// `MELMBOX_HOST`. Without a runtime or env override, the URL is "" and
+// `isAvailable()` returns false (graceful degrade).
 
 describe("SearchService", () => {
   let service: SearchService;
@@ -12,23 +31,60 @@ describe("SearchService", () => {
   });
 
   describe("configuration", () => {
-    it("uses default Meilisearch URL when env var is not set", () => {
-      const url = service.buildUrl("/health");
-      expect(url).toBe("http://192.168.30.50:7700/health");
+    it("uses empty URL by default (no env, no runtime → consumer degrades)", () => {
+      _setCapabilitiesRuntimeForTesting(null);
+      const svc = new SearchService();
+      const url = svc.buildUrl("/health");
+      expect(url).toBe("/health");
+      _setCapabilitiesRuntimeForTesting(null);
     });
 
-    it("builds correct URL for search endpoint", () => {
-      const url = service.buildUrl("/indexes/web_content/search");
-      expect(url).toBe(
-        "http://192.168.30.50:7700/indexes/web_content/search"
-      );
-    });
+    describe("with a bound search-index capability", () => {
+      let dir: string;
 
-    it("builds correct URL for documents endpoint", () => {
-      const url = service.buildUrl("/indexes/web_content/documents");
-      expect(url).toBe(
-        "http://192.168.30.50:7700/indexes/web_content/documents"
-      );
+      beforeEach(() => {
+        dir = mkdtempSync(join(tmpdir(), "meili-default-"));
+        const hosts = createHostStore(join(dir, "hosts.json"));
+        hosts.upsert({
+          id: "h1",
+          label: "fixture",
+          hostname: "fixturehost",
+          createdAt: "1",
+          services: [
+            { providerId: "meilisearch", port: 7700, enabled: true, auth: null },
+          ],
+        });
+        const bindings = createBindingStore({
+          bindingsPath: join(dir, "bindings.json"),
+          history: createBindingHistory(join(dir, "history.json")),
+        });
+        bindings.set("search-index", { hostId: "h1", providerId: "meilisearch" });
+        const breaker = createBreaker({ now: () => 0 });
+        const resolver = createResolver({ hosts, bindings, breaker });
+        const runtime: CapabilitiesRuntime = {
+          resolver, hosts, bindings,
+          hostHealthEmitter: new EventEmitter(),
+          circuitStateEmitter: new EventEmitter(),
+          monitor: null,
+        };
+        _setCapabilitiesRuntimeForTesting(runtime);
+      });
+
+      afterEach(() => {
+        _setCapabilitiesRuntimeForTesting(null);
+        rmSync(dir, { recursive: true, force: true });
+      });
+
+      it("builds URLs against the bound host when no env override", () => {
+        const svc = new SearchService();
+        expect(svc.buildUrl("/health")).toBe("http://fixturehost:7700/health");
+        expect(svc.buildUrl("/indexes/web_content/search")).toBe(
+          "http://fixturehost:7700/indexes/web_content/search"
+        );
+        expect(svc.buildUrl("/indexes/web_content/documents")).toBe(
+          "http://fixturehost:7700/indexes/web_content/documents"
+        );
+      });
     });
 
     it("includes Bearer auth header with configured key", async () => {

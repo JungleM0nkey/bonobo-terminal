@@ -9,9 +9,15 @@
 import { RemoteServiceClient } from "../../utils/RemoteServiceClient.js";
 import { getErrorMessage } from "../../utils/errorMessage.js";
 import { createLogger } from "../../utils/logger.js";
-import { MELMBOX_HOST } from "../../config/networkRegistry.js";
+import { resolveCapabilityBaseUrl } from "../capabilities/resolveUrl.js";
 
 const log = createLogger("search");
+
+function defaultBaseUrl(): string {
+  // Precedence: explicit env var → bound `search-index` capability → empty
+  // (RemoteServiceClient.isAvailable() returns false, consumers degrade).
+  return process.env.MEILISEARCH_URL ?? resolveCapabilityBaseUrl("search-index") ?? "";
+}
 
 export interface SearchResult {
   id: string;
@@ -34,7 +40,7 @@ class SearchService extends RemoteServiceClient {
     const apiKey = process.env.MEILISEARCH_KEY ?? "";
     super({
       name: "Meilisearch",
-      baseUrl: process.env.MEILISEARCH_URL ?? `http://${MELMBOX_HOST}:7700`,
+      baseUrl: defaultBaseUrl(),
       timeoutMs: Number(process.env.MEILISEARCH_TIMEOUT_MS) || 5000,
       defaultHeaders: {
         Authorization: `Bearer ${apiKey}`,
@@ -161,4 +167,34 @@ class SearchService extends RemoteServiceClient {
 }
 
 export { SearchService };
-export const searchService = new SearchService();
+
+/**
+ * Lazy singleton accessor. The underlying `SearchService` captures its
+ * `baseUrl` at construction (via `RemoteServiceClient`), so we defer the
+ * first instantiation until after `initCapabilities()` has populated the
+ * capability runtime. If the resolved URL changes between calls
+ * (env mutated, binding flipped) we rebuild.
+ */
+let _instance: SearchService | null = null;
+let _instanceUrl = "";
+export function getSearchService(): SearchService {
+  const target = defaultBaseUrl();
+  if (!_instance || _instanceUrl !== target) {
+    _instance = new SearchService();
+    _instanceUrl = target;
+  }
+  return _instance;
+}
+
+/**
+ * @deprecated Use `getSearchService()` so the client picks up bound
+ * capabilities after `initCapabilities()` runs. Direct access keeps
+ * working but freezes the URL at module-load time.
+ */
+export const searchService = new Proxy({} as SearchService, {
+  get(_t, prop) {
+    const svc = getSearchService();
+    const value = (svc as unknown as Record<PropertyKey, unknown>)[prop as PropertyKey];
+    return typeof value === "function" ? (value as Function).bind(svc) : value;
+  },
+});
