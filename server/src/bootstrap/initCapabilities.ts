@@ -10,6 +10,7 @@ import {
   createHostStore, createBindingStore, createBindingHistory,
   seedHostLocal,
 } from "../services/hosts/index.js";
+import type { HostStore, BindingStore } from "../services/hosts/index.js";
 import { _resetProvidersForTesting } from "../services/providers/registry.js";
 import { runEnvBootstrap } from "./envBootstrap.js";
 import { setVisionResolver } from "../services/agents/visionAgent.js";
@@ -26,8 +27,10 @@ const ENV_VARS_THAT_BOOTSTRAP = [
   "LOCAL_OLLAMA_URL", "SUMMARIZER_MODEL",
 ];
 
-interface CapabilitiesRuntime {
+export interface CapabilitiesRuntime {
   resolver: Resolver;
+  hosts: HostStore;
+  bindings: BindingStore;
 }
 
 let runtime: CapabilitiesRuntime | null = null;
@@ -81,7 +84,7 @@ export async function initCapabilities(log: Log): Promise<void> {
   const breaker = createBreaker();
   const resolver = createResolver({ hosts, bindings, breaker });
 
-  runtime = { resolver };
+  runtime = { resolver, hosts, bindings };
   setVisionResolver(resolver);
   setResearchResolver(resolver);
   setSummarizerResolver(resolver);
@@ -97,6 +100,15 @@ export async function initCapabilities(log: Log): Promise<void> {
  *  empty provider registry must call `_resetProvidersForTesting()` directly. */
 export function _resetCapabilitiesForTesting(): void {
   runtime = null;
+}
+
+/** Test-only. Installs a pre-built runtime so route handlers (e.g.
+ *  `/api/agents`) can call `getCapabilitiesRuntime()` without booting the
+ *  full subsystem. Pass `null` to clear. */
+export function _setCapabilitiesRuntimeForTesting(
+  rt: CapabilitiesRuntime | null,
+): void {
+  runtime = rt;
 }
 
 /** Test-only. Re-export of the provider registry reset for tests that
