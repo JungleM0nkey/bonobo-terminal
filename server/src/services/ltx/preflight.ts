@@ -1,7 +1,7 @@
 import { createLogger } from "../../utils/logger.js";
 import {
+  getLtxHost,
   HEAVY_CONTAINERS,
-  LTX_HOST,
   OLLAMA_PORT,
   RAM_MIN_AVAILABLE_MB,
   VRAM_MAX_AFTER_UNLOAD_MB,
@@ -70,12 +70,17 @@ export async function checkVram(): Promise<void> {
   // Attempt to unload Ollama models
   log.info("VRAM above threshold, requesting Ollama model unload");
   try {
-    await fetch(`http://${LTX_HOST}:${OLLAMA_PORT}/api/generate`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ model: "", keep_alive: 0 }),
-      signal: AbortSignal.timeout(5000),
-    });
+    const ltxHost = getLtxHost();
+    if (ltxHost) {
+      await fetch(`http://${ltxHost}:${OLLAMA_PORT}/api/generate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ model: "", keep_alive: 0 }),
+        signal: AbortSignal.timeout(5000),
+      });
+    } else {
+      log.warn("video-gen capability unbound — skipping Ollama unload");
+    }
   } catch {
     log.warn("Ollama unload request failed (service may be down)");
   }

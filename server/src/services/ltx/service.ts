@@ -3,10 +3,10 @@ import { createLogger } from "../../utils/logger.js";
 import { getErrorMessage } from "../../utils/errorMessage.js";
 import {
   FAILURE_WINDOW_MS,
+  getLtxBaseUrl,
   HEALTH_POLL_INTERVAL_MS,
   HEALTH_POLL_TIMEOUT_MS,
   IDLE_TIMEOUT_MS,
-  LTX_BASE_URL,
   LTX_DIR,
   MAX_FAILURES,
   SSH_PROCESS_TIMEOUT_MS,
@@ -37,7 +37,7 @@ export class LtxService {
   }
 
   get baseUrl(): string {
-    return LTX_BASE_URL;
+    return getLtxBaseUrl();
   }
 
   // ---- State management ---------------------------------------------------
@@ -85,7 +85,9 @@ export class LtxService {
    */
   async checkHealth(): Promise<LtxHealth | null> {
     try {
-      const res = await fetch(`${LTX_BASE_URL}/system_stats`, {
+      const baseUrl = getLtxBaseUrl();
+      if (!baseUrl) return null;
+      const res = await fetch(`${baseUrl}/system_stats`, {
         signal: AbortSignal.timeout(5000),
       });
       if (!res.ok) return null;

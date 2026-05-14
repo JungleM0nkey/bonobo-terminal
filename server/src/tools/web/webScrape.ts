@@ -6,8 +6,33 @@ import { getSessionState } from "../../services/sessionState.js";
 import { extractMcpText } from "../../utils/mcpHelpers.js";
 import { getProxyForUrl } from "../../config/proxyConfig.js";
 import { createLogger } from "../../utils/logger.js";
+import { getCapabilitiesRuntime } from "../../bootstrap/initCapabilities.js";
 
 const log = createLogger("web-scrape");
+
+/**
+ * Resolver-first path: when a `web-fetch` capability is bound (typically via
+ * Hosts → Crawl4AI provider), use the typed client. Returns the extracted
+ * markdown, or `null` to signal "fall back to the legacy MCP path".
+ *
+ * We swallow errors and resolver misses identically — both translate into a
+ * null return so the caller can transparently try the legacy MCP path before
+ * giving up.
+ */
+async function scrapeViaResolver(url: string): Promise<string | null> {
+  try {
+    const rt = getCapabilitiesRuntime();
+    const client = rt.resolver.tryGetClient("web-fetch");
+    if (!client) return null;
+    const result = await client.fetch(url);
+    const md = result.markdown?.trim() ?? "";
+    if (md.length < 20) return null;
+    return md;
+  } catch (err) {
+    log.debug(`web-fetch resolver failed for ${url}: ${err}`);
+    return null;
+  }
+}
 
 /** Threshold above which intent-driven filtering is applied. */
 const FILTER_THRESHOLD = 8000;
@@ -94,10 +119,11 @@ registerTool("web_scrape", async (args, context) => {
     return "Error: URL must start with http:// or https://";
   }
 
-  // --- Primary path: Crawl4AI ---
-  let text: string | null = null;
+  // --- Preferred path: web-fetch capability resolver (typed client) ---
+  let text: string | null = await scrapeViaResolver(url);
 
-  if (mcpClient.isConnected("crawl4ai")) {
+  // --- Primary path: Crawl4AI MCP (legacy / unbound-resolver fallback) ---
+  if (!text && mcpClient.isConnected("crawl4ai")) {
     try {
       const result = await mcpClient.callTool("crawl4ai", "md", { url });
       const rawText = extractMcpText(result);

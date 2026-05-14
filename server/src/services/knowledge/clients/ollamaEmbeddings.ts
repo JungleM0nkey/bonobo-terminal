@@ -8,13 +8,16 @@
  */
 
 import { RemoteServiceClient } from "../../../utils/RemoteServiceClient.js";
-import { MELMBOX_HOST } from "../../../config/networkRegistry.js";
+import { resolveCapabilityBaseUrl } from "../../capabilities/resolveUrl.js";
 import type { EmbeddingProvider } from "../ports/EmbeddingProvider.js";
 import type { EmbeddingInfo } from "../ports/types.js";
 
 // ── Defaults pulled from env (match original embeddingService.ts) ────────────
 
-const DEFAULT_BASE_URL = process.env.EMBEDDING_BASE_URL ?? `http://${MELMBOX_HOST}:11434`;
+function defaultBaseUrl(): string {
+  // Precedence: explicit env var → bound `embed` capability → empty (consumer degrades).
+  return process.env.EMBEDDING_BASE_URL ?? resolveCapabilityBaseUrl("embed") ?? "";
+}
 const DEFAULT_MODEL = process.env.EMBEDDING_MODEL ?? "argus-ai/pplx-embed-v1-0.6b:q8_0";
 const DEFAULT_TIMEOUT_MS = Number(process.env.EMBEDDING_TIMEOUT_MS) || 5000;
 const DEFAULT_CACHE_SIZE = 500;
@@ -111,7 +114,7 @@ export class OllamaEmbeddings extends RemoteServiceClient implements EmbeddingPr
   constructor(config: OllamaEmbeddingsConfig = {}) {
     super({
       name: "OllamaEmbeddings",
-      baseUrl: config.baseUrl ?? DEFAULT_BASE_URL,
+      baseUrl: config.baseUrl ?? defaultBaseUrl(),
       timeoutMs: config.timeoutMs ?? DEFAULT_TIMEOUT_MS,
     });
     this._model = config.model ?? DEFAULT_MODEL;

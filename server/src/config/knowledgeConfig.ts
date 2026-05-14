@@ -5,7 +5,15 @@
  *   1. `server/data/knowledge-config.json` (gitignored, runtime-mutable)
  *   2. Env vars: QDRANT_URL, QDRANT_COLLECTION, EMBEDDING_BASE_URL,
  *      EMBEDDING_MODEL, EMBEDDING_TIMEOUT_MS
- *   3. Built-in defaults resolved through `networkRegistry.MELMBOX_HOST`
+ *   3. Capabilities runtime — resolve the URL from the bound provider's host
+ *      via `resolveCapabilityBaseUrl(capability)`. Returns empty string when
+ *      neither env vars nor a binding exists; consumers' `isAvailable()` then
+ *      returns false and the caller degrades.
+ *
+ * The runtime-resolution step replaces the legacy `networkRegistry.MELMBOX_HOST`
+ * fallback (Phase C+1, 2026-05-14). Behavior on the dev box is unchanged
+ * because env-bootstrap synthesizes a binding at init time before
+ * `loadKnowledgeConfig()` is called.
  *
  * Validation is hand-rolled (matches `modelPresets.ts` / `limits.ts` pattern —
  * Ajv is only a transitive dep). Bad shape → `process.exit(78)` before HTTP bind.
@@ -15,7 +23,7 @@ import { existsSync, readFileSync } from "fs";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 import { saveJson } from "../utils/jsonFileStore.js";
-import { MELMBOX_HOST } from "./networkRegistry.js";
+import { resolveCapabilityBaseUrl } from "../services/capabilities/resolveUrl.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const DEFAULT_DATA_PATH = join(__dirname, "../../data/knowledge-config.json");
@@ -57,25 +65,42 @@ export interface KnowledgeConfig {
 }
 
 // ── Built-in defaults ───────────────────────────────────────────────────────
+//
+// URL defaults come from the capabilities runtime via `resolveCapabilityBaseUrl`
+// (see resolution below). Everything else is a true constant.
 
-const BUILTIN: KnowledgeConfig = {
-  vectorStore: {
-    provider: "qdrant",
-    url: `http://${MELMBOX_HOST}:6333`,
-    collection: "memories",
-    apiKey: null,
-    timeoutMs: 5000,
-  },
-  embeddings: {
-    provider: "ollama",
-    baseUrl: `http://${MELMBOX_HOST}:11434`,
-    model: "argus-ai/pplx-embed-v1-0.6b:q8_0",
-    dimensions: 1024,
-    timeoutMs: 5000,
-    cacheSize: 500,
-    maxInputTokens: 512,
-  },
+const BUILTIN_VECTOR_STORE: Omit<VectorStoreConfig, "url"> = {
+  provider: "qdrant",
+  collection: "memories",
+  apiKey: null,
+  timeoutMs: 5000,
 };
+
+const BUILTIN_EMBEDDINGS: Omit<EmbeddingsConfig, "baseUrl"> = {
+  provider: "ollama",
+  model: "argus-ai/pplx-embed-v1-0.6b:q8_0",
+  dimensions: 1024,
+  timeoutMs: 5000,
+  cacheSize: 500,
+  maxInputTokens: 512,
+};
+
+/**
+ * Resolve the qdrant URL from the bound `vector-store` capability.
+ * Empty string when no binding exists — consumers' `isAvailable()` returns
+ * false and the caller degrades.
+ */
+function defaultVectorStoreUrl(): string {
+  return resolveCapabilityBaseUrl("vector-store") ?? "";
+}
+
+/**
+ * Resolve the ollama embeddings base URL from the bound `embed` capability.
+ * Empty string when no binding exists.
+ */
+function defaultEmbeddingsBaseUrl(): string {
+  return resolveCapabilityBaseUrl("embed") ?? "";
+}
 
 // ── Validation ──────────────────────────────────────────────────────────────
 
@@ -178,19 +203,19 @@ export function resolveKnowledgeConfig(
   return {
     vectorStore: {
       provider: "qdrant",
-      url: fileVS.url ?? envQdrantUrl ?? BUILTIN.vectorStore.url,
-      collection: fileVS.collection ?? envQdrantCollection ?? BUILTIN.vectorStore.collection,
-      apiKey: fileVS.apiKey === undefined ? BUILTIN.vectorStore.apiKey : fileVS.apiKey,
-      timeoutMs: fileVS.timeoutMs ?? BUILTIN.vectorStore.timeoutMs,
+      url: fileVS.url ?? envQdrantUrl ?? defaultVectorStoreUrl(),
+      collection: fileVS.collection ?? envQdrantCollection ?? BUILTIN_VECTOR_STORE.collection,
+      apiKey: fileVS.apiKey === undefined ? BUILTIN_VECTOR_STORE.apiKey : fileVS.apiKey,
+      timeoutMs: fileVS.timeoutMs ?? BUILTIN_VECTOR_STORE.timeoutMs,
     },
     embeddings: {
       provider: "ollama",
-      baseUrl: fileEM.baseUrl ?? envEmbedBase ?? BUILTIN.embeddings.baseUrl,
-      model: fileEM.model ?? envEmbedModel ?? BUILTIN.embeddings.model,
-      dimensions: fileEM.dimensions === undefined ? BUILTIN.embeddings.dimensions : fileEM.dimensions,
-      timeoutMs: fileEM.timeoutMs ?? envEmbedTimeout ?? BUILTIN.embeddings.timeoutMs,
-      cacheSize: fileEM.cacheSize ?? BUILTIN.embeddings.cacheSize,
-      maxInputTokens: fileEM.maxInputTokens ?? BUILTIN.embeddings.maxInputTokens,
+      baseUrl: fileEM.baseUrl ?? envEmbedBase ?? defaultEmbeddingsBaseUrl(),
+      model: fileEM.model ?? envEmbedModel ?? BUILTIN_EMBEDDINGS.model,
+      dimensions: fileEM.dimensions === undefined ? BUILTIN_EMBEDDINGS.dimensions : fileEM.dimensions,
+      timeoutMs: fileEM.timeoutMs ?? envEmbedTimeout ?? BUILTIN_EMBEDDINGS.timeoutMs,
+      cacheSize: fileEM.cacheSize ?? BUILTIN_EMBEDDINGS.cacheSize,
+      maxInputTokens: fileEM.maxInputTokens ?? BUILTIN_EMBEDDINGS.maxInputTokens,
     },
   };
 }

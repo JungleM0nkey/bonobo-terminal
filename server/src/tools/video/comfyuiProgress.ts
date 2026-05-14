@@ -115,7 +115,7 @@ export async function monitorComfyUIProgress(
             const statusStr = entry.status?.status_str;
             if (statusStr === "error") {
               ltxService.scheduleShutdown();
-              throw new Error("ComfyUI workflow execution failed. Check ComfyUI logs on melmbox.");
+              throw new Error("ComfyUI workflow execution failed. Check ComfyUI logs on the video-gen host.");
             }
 
             const outputs = entry.outputs ?? {};
