@@ -1,6 +1,11 @@
 import { probeOllama } from "./probe.js";
 import { listOllamaResources } from "./modelTags.js";
-import type { CapabilityProvider } from "../types.js";
+import { ollamaVisionClient } from "./clients/vision.js";
+import { ollamaSummarizeClient } from "./clients/summarize.js";
+import { ollamaEmbedClient } from "./clients/embed.js";
+import { ollamaChatClient } from "./clients/chat.js";
+import type { CapabilityProvider, CapabilityClient } from "../types.js";
+import type { CapabilityId } from "../../capabilities/types.js";
 
 export const ollamaProvider: CapabilityProvider = {
   id: "ollama",
@@ -10,8 +15,19 @@ export const ollamaProvider: CapabilityProvider = {
   meta: { docsUrl: "https://github.com/ollama/ollama" },
   probe: probeOllama,
   listResources: listOllamaResources,
-  client(_handle, _capability, _binding) {
-    // Filled in by PB-6..PB-9.
-    throw new Error("Ollama clients not implemented yet (Phase B in progress)");
+  client<C extends CapabilityId>(handle, capability: C, binding): CapabilityClient<C> {
+    const model = binding.model;
+    if (!model) {
+      throw new Error(`Ollama provider requires a model on binding for capability "${capability}"`);
+    }
+    switch (capability) {
+      case "vision":          return ollamaVisionClient(handle, { model }) as CapabilityClient<C>;
+      case "summarize":
+      case "summarize.fast":  return ollamaSummarizeClient(handle, { model }) as CapabilityClient<C>;
+      case "embed":           return ollamaEmbedClient(handle, { model }) as CapabilityClient<C>;
+      case "research":        return ollamaChatClient(handle, { model }) as CapabilityClient<C>;
+      default:
+        throw new Error(`Ollama provider does not implement capability "${capability}"`);
+    }
   },
 };
