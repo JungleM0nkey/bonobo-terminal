@@ -1,10 +1,13 @@
-/* src/styles/treeBranchVars.module.css
+/* src/styles/treeBranchVars.css
  *
  * Shared geometry for the application's tree-branch pattern (Settings KB
  * sections, RemoteProviderGroup, ModelPanel, and the 3D Memory Graph
- * context sidebar). Import as a CSS module side-effect from any module
- * that needs the trunk/branch geometry — these :global vars are the single
- * source of truth.
+ * context sidebar). Imported once for side effects from src/main.tsx —
+ * these :root vars are the single source of truth.
+ *
+ * Plain .css (not .module.css) so Vite ships the :root rule to the page
+ * without CSS-modules scoping; CSS-module consumers reference the vars
+ * via var(--tree-*) on the document root.
  *
  * Anchors:
  *   --tree-trunk-x          x-position of the trunk relative to the row container
@@ -16,7 +19,7 @@
  *   --tree-line-color       opacity-mixed color for trunks + branch stubs
  */
 
-:global(:root) {
+:root {
   --tree-trunk-x: 17px;
   --tree-branch-stub: 9px;
   --tree-row-gutter: 26px;
