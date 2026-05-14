@@ -1,6 +1,6 @@
 import { probeOllama } from "./probe.js";
+import { listOllamaResources } from "./modelTags.js";
 import type { CapabilityProvider } from "../types.js";
-import type { CapabilityId } from "../../capabilities/types.js";
 
 export const ollamaProvider: CapabilityProvider = {
   id: "ollama",
@@ -9,10 +9,7 @@ export const ollamaProvider: CapabilityProvider = {
   offers: ["chat", "vision-input", "embeddings", "tool-loop"],
   meta: { docsUrl: "https://github.com/ollama/ollama" },
   probe: probeOllama,
-  async listResources(_handle, _capability: CapabilityId) {
-    // Filled in by PB-5 (modelTags).
-    return [];
-  },
+  listResources: listOllamaResources,
   client(_handle, _capability, _binding) {
     // Filled in by PB-6..PB-9.
     throw new Error("Ollama clients not implemented yet (Phase B in progress)");
