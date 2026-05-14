@@ -34,6 +34,7 @@ __pycache__/
 **/*.tsbuildinfo
 **/.vite/
 src/.__mf__temp/
+src/__mf__temp/
 
 # Test & e2e artifacts
 test-results/
