@@ -38,20 +38,19 @@ export interface ResourceDescriptor {
 
 /** Discriminated client union. Call sites MUST pass `C` as a string literal
  *  for TS to narrow to the concrete client type. Concrete client interfaces
- *  live in `services/capabilities/contracts.ts`. Capabilities whose providers
- *  haven't landed yet (vector-store, search-index, web-fetch, video-gen,
- *  media-download) keep `unknown` until Phase B+1. */
+ *  live in `services/capabilities/contracts.ts`. All 10 capabilities now map
+ *  to their concrete client contracts (Phase B+1 PB1-2). */
 export type CapabilityClient<C extends CapabilityId> =
   C extends "vision"          ? import("../capabilities/contracts.js").VisionClient :
   C extends "summarize"       ? import("../capabilities/contracts.js").SummarizeClient :
   C extends "summarize.fast"  ? import("../capabilities/contracts.js").SummarizeClient :
   C extends "embed"           ? import("../capabilities/contracts.js").EmbedClient :
   C extends "research"        ? import("../capabilities/contracts.js").ChatClient :
-  C extends "vector-store"    ? unknown : // Phase B+1 (Qdrant provider lands later)
-  C extends "search-index"    ? unknown : // Phase B+1 (Meilisearch)
-  C extends "web-fetch"       ? unknown : // Phase B+1 (Crawl4AI)
-  C extends "video-gen"       ? unknown : // Phase B+1 (ComfyUI)
-  C extends "media-download"  ? unknown : // Phase B+1 (MeTube)
+  C extends "vector-store"    ? import("../capabilities/contracts.js").VectorStoreClient :
+  C extends "search-index"    ? import("../capabilities/contracts.js").SearchIndexClient :
+  C extends "web-fetch"       ? import("../capabilities/contracts.js").WebFetchClient :
+  C extends "video-gen"       ? import("../capabilities/contracts.js").VideoGenClient :
+  C extends "media-download"  ? import("../capabilities/contracts.js").MediaDownloadClient :
   never;
 
 export interface CapabilityProvider {
