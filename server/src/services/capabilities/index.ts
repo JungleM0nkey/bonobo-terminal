@@ -12,3 +12,7 @@ export type {
   CapabilityId, CapabilityDef, CapabilitySlo,
   ProviderOffer, BindingRecord, BindingDescription,
 } from "./types.js";
+export type {
+  VisionClient, SummarizeClient, EmbedClient, ChatClient,
+  ChatMessage, ChatResult, EmbedResult,
+} from "./contracts.js";

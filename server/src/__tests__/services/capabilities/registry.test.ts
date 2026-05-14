@@ -139,3 +139,20 @@ describe("integration: stub provider covers all capabilities", () => {
     expect(() => assertCapabilityCoverage()).not.toThrow();
   });
 });
+
+describe("integration: real providers cover non-optional capabilities", () => {
+  it("after registering ollama + openai-compat, assertCapabilityCoverage passes", async () => {
+    // Import the provider objects directly. The barrel (providers/index.js)
+    // has side-effect register() calls, but ESM caches modules across the
+    // test run, so a dynamic import after _resetProvidersForTesting() won't
+    // re-execute those side effects. Re-register explicitly here.
+    _resetProvidersForTesting();
+    const { ollamaProvider } = await import("../../../services/providers/ollama/provider.js");
+    const { openaiCompatProvider } = await import(
+      "../../../services/providers/openai-compat/provider.js"
+    );
+    registerProvider(ollamaProvider);
+    registerProvider(openaiCompatProvider);
+    expect(() => assertCapabilityCoverage()).not.toThrow();
+  });
+});

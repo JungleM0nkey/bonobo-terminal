@@ -59,6 +59,10 @@ export interface BindingDescription {
   providerId?: string;
   model?: string;
   /** Most recent probe state for the bound service, if any. */
+  // "stale" is emitted by the Phase D UI layer when lastProbeAt + freshnessMs < now,
+  // not by the resolver (the resolver only knows current breaker / probe state).
+  // TODO(phase-d): wire the staleness check into describeBinding once the health
+  // monitor lands.
   status: "online" | "stale" | "offline" | "circuit-open" | "unbound";
   lastProbeAt?: string;
 }

@@ -27,7 +27,7 @@ export function createBreaker(opts: BreakerOptions = {}): Breaker {
   const entries = new Map<string, Entry>();
 
   function key(hostId: string, providerId: string): string {
-    return `${hostId} ${providerId}`;
+    return `${hostId}${providerId}`;
   }
 
   function getEntry(k: string): Entry {

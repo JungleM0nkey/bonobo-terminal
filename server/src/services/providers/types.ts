@@ -38,10 +38,21 @@ export interface ResourceDescriptor {
 
 /** Discriminated client union. Call sites MUST pass `C` as a string literal
  *  for TS to narrow to the concrete client type. Concrete client interfaces
- *  live in `services/capabilities/contracts.ts` (added in Phase B). For
- *  Phase A this is just `unknown` so the resolver can be built without
- *  committing to client shapes. */
-export type CapabilityClient<_C extends CapabilityId> = unknown;
+ *  live in `services/capabilities/contracts.ts`. Capabilities whose providers
+ *  haven't landed yet (vector-store, search-index, web-fetch, video-gen,
+ *  media-download) keep `unknown` until Phase B+1. */
+export type CapabilityClient<C extends CapabilityId> =
+  C extends "vision"          ? import("../capabilities/contracts.js").VisionClient :
+  C extends "summarize"       ? import("../capabilities/contracts.js").SummarizeClient :
+  C extends "summarize.fast"  ? import("../capabilities/contracts.js").SummarizeClient :
+  C extends "embed"           ? import("../capabilities/contracts.js").EmbedClient :
+  C extends "research"        ? import("../capabilities/contracts.js").ChatClient :
+  C extends "vector-store"    ? unknown : // Phase B+1 (Qdrant provider lands later)
+  C extends "search-index"    ? unknown : // Phase B+1 (Meilisearch)
+  C extends "web-fetch"       ? unknown : // Phase B+1 (Crawl4AI)
+  C extends "video-gen"       ? unknown : // Phase B+1 (ComfyUI)
+  C extends "media-download"  ? unknown : // Phase B+1 (MeTube)
+  never;
 
 export interface CapabilityProvider {
   readonly id: string;
