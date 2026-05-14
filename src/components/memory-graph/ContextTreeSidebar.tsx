@@ -3,14 +3,22 @@
  * Unified top-left context sidebar for the 3D Memory Graph. Replaces the
  * previous `<ConversationSummaryPanel>` + `<MemoryDetailPanel>` split.
  *
- * Tree shape: pure chronological flat tree built by `useChronologicalTree`.
- * Selection IS expansion — only the row whose node matches
- * `selectedNodeId` is expanded. No independent open/closed state.
+ * Tree shape: chronological flat tree built by `useChronologicalTree`,
+ * where memories sharing a parent assistant turn collapse under a single
+ * `<ContextTreeMemoryGroup>` row (plus one trailing "Unlinked memories"
+ * group for orphan memory nodes) so the sidebar stays compact.
+ *
+ * Group open state is local (not persisted) and derived: a group is
+ * effectively open if the user toggled it open OR if its contents include
+ * the currently-selected memory. Selection therefore "auto-opens" the
+ * containing group with no effect/state-write round-trip.
  */
 
+import { useState } from "react";
 import type { MemoryGraphNode, MemoryGraphLink } from "./memoryGraphData";
 import { useChronologicalTree } from "../../hooks/system/useChronologicalTree";
 import { ContextTreeRow } from "./ContextTreeRow";
+import { ContextTreeMemoryGroup } from "./ContextTreeMemoryGroup";
 import classes from "./ContextTreeSidebar.module.css";
 
 export interface ContextTreeSidebarProps {
@@ -26,13 +34,22 @@ export function ContextTreeSidebar({
   selectedNodeId,
   onNodeSelect,
 }: ContextTreeSidebarProps) {
-  // `useChronologicalTree` is named for spec consistency but is a pure
-  // function — call directly. The sort is O(n log n) over the conversation
-  // node set (typically < 200), cheap to redo per render. `useMemo` is
-  // omitted to avoid eslint-react-hooks false positives on the
-  // hook-named-but-not-a-hook util.
-  const rows = useChronologicalTree({ nodes, links });
-  if (rows.length === 0) return null;
+  const items = useChronologicalTree({ nodes, links });
+
+  // Manual open state per memory-group. Combined with selection-derived
+  // open below — selection wins, but the explicit toggle persists across
+  // selection changes once set.
+  const [groupOpen, setGroupOpen] = useState<Map<string, boolean>>(() => new Map());
+
+  const toggleGroup = (groupId: string) => {
+    setGroupOpen((prev) => {
+      const next = new Map(prev);
+      next.set(groupId, !next.get(groupId));
+      return next;
+    });
+  };
+
+  if (items.length === 0) return null;
 
   return (
     <aside className={classes.panel} aria-label="Conversation context">
@@ -41,16 +58,37 @@ export function ContextTreeSidebar({
         <span className={classes.headerTitle}>Context</span>
       </header>
       <ul className={classes.list}>
-        {rows.map((row) => (
-          <ContextTreeRow
-            key={row.node.id}
-            row={row}
-            expanded={row.node.id === selectedNodeId}
-            onSelect={onNodeSelect}
-            allNodes={nodes}
-            allLinks={links}
-          />
-        ))}
+        {items.map((item) => {
+          if (item.kind === "node") {
+            return (
+              <ContextTreeRow
+                key={item.row.node.id}
+                row={item.row}
+                expanded={item.row.node.id === selectedNodeId}
+                onSelect={onNodeSelect}
+                allNodes={nodes}
+                allLinks={links}
+              />
+            );
+          }
+          const manualOpen = !!groupOpen.get(item.groupId);
+          const containsSelected =
+            selectedNodeId !== null &&
+            item.memories.some((m) => m.node.id === selectedNodeId);
+          const open = manualOpen || containsSelected;
+          return (
+            <ContextTreeMemoryGroup
+              key={`group:${item.groupId}`}
+              group={item}
+              open={open}
+              onToggle={toggleGroup}
+              selectedNodeId={selectedNodeId}
+              onSelect={onNodeSelect}
+              allNodes={nodes}
+              allLinks={links}
+            />
+          );
+        })}
       </ul>
     </aside>
   );

@@ -1,0 +1,128 @@
+/* src/components/memory-graph/ContextTreeMemoryGroup.module.css */
+
+.row {
+  position: relative;
+}
+
+.row::before {
+  content: "";
+  position: absolute;
+  left: calc(-1 * var(--tree-branch-stub));
+  top: calc(-1 * var(--tree-segment-overlap));
+  bottom: calc(-1 * var(--tree-segment-overlap));
+  width: 1px;
+  background: var(--tree-line-color);
+  pointer-events: none;
+}
+
+.row::after {
+  content: "";
+  position: absolute;
+  left: calc(-1 * var(--tree-branch-stub));
+  top: var(--tree-branch-anchor-y);
+  width: var(--tree-branch-stub);
+  height: 1px;
+  background: var(--tree-line-color);
+  pointer-events: none;
+}
+
+.row:last-of-type::before {
+  bottom: calc(100% - var(--tree-branch-anchor-y));
+}
+
+.row:first-of-type::before {
+  top: 0;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: var(--tree-row-header-height);
+  padding: 0 8px;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  color: var(--bonobo-color-gray-3);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--duration-base, 80ms) var(--ease-default, ease);
+}
+
+.header:hover {
+  background: color-mix(in srgb, var(--bonobo-color-text) 6%, transparent);
+}
+
+.header:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--bonobo-color-text) 35%, transparent);
+  outline-offset: -2px;
+}
+
+.row.open > .header {
+  background: color-mix(in srgb, var(--bonobo-color-text) 6%, transparent);
+}
+
+.chevron {
+  display: inline-flex;
+  align-items: center;
+  color: var(--bonobo-color-dimmed);
+  transition: transform var(--duration-base, 80ms) var(--ease-default, ease);
+}
+
+.chevron[data-open] { transform: rotate(90deg); }
+
+.icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--bonobo-color-dimmed);
+  flex-shrink: 0;
+}
+
+.label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+}
+
+.metaChips {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.chip {
+  font-size: 9px;
+  color: var(--bonobo-color-dimmed);
+  padding: 1px 4px;
+  border: 1px solid color-mix(in srgb, var(--bonobo-color-text) 14%, transparent);
+  border-radius: 2px;
+}
+
+.trimmedChip {
+  font-size: 9px;
+  color: color-mix(in srgb, var(--bonobo-color-text) 45%, transparent);
+  padding: 1px 4px;
+  font-style: italic;
+}
+
+.row.trimmed > .header {
+  opacity: 0.55;
+}
+
+/* Nested child list (memories rendered inside the open group). */
+.children {
+  list-style: none;
+  margin: 4px 0 6px 0;
+  padding: 0 0 0 var(--tree-row-gutter);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  position: relative;
+}

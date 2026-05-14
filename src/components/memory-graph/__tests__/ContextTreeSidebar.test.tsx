@@ -2,7 +2,7 @@
 import { describe, it, expect } from "bun:test";
 import { renderToString } from "react-dom/server";
 import { ContextTreeSidebar } from "../ContextTreeSidebar";
-import type { MemoryGraphNode } from "../memoryGraphData";
+import type { MemoryGraphNode, MemoryGraphLink } from "../memoryGraphData";
 
 function n(partial: Partial<MemoryGraphNode> & Pick<MemoryGraphNode, "id" | "type">): MemoryGraphNode {
   return {
@@ -14,6 +14,10 @@ function n(partial: Partial<MemoryGraphNode> & Pick<MemoryGraphNode, "id" | "typ
     groupIndex: 0,
     ...partial,
   } as MemoryGraphNode;
+}
+
+function link(source: string, target: string, type: MemoryGraphLink["type"], similarity = 0.5): MemoryGraphLink {
+  return { source, target, similarity, type };
 }
 
 describe("<ContextTreeSidebar>", () => {
@@ -43,9 +47,7 @@ describe("<ContextTreeSidebar>", () => {
     const html = renderToString(
       <ContextTreeSidebar nodes={nodes} links={[]} selectedNodeId="u1" onNodeSelect={() => {}} />,
     );
-    // Selected row's body content is in the DOM.
     expect(html).toContain("SECOND_BODY");
-    // Non-selected row's body is not.
     expect(html).not.toContain("FIRST_BODY");
   });
 
@@ -54,5 +56,33 @@ describe("<ContextTreeSidebar>", () => {
       <ContextTreeSidebar nodes={[]} links={[]} selectedNodeId="ghost" onNodeSelect={() => {}} />,
     );
     expect(html).toBe("");
+  });
+
+  it("collapses memories into a single 'Memories (N)' group row instead of inlining them", () => {
+    const nodes = [
+      n({ id: "u0", type: "user", messageIndex: 0 }),
+      n({ id: "a1", type: "assistant", messageIndex: 1 }),
+      n({ id: "m1", type: "memory", pointId: "1", label: "INDIVIDUAL_MEM_LABEL" } as MemoryGraphNode),
+      n({ id: "m2", type: "memory", pointId: "2" } as MemoryGraphNode),
+    ];
+    const links = [link("a1", "m1", "memory-link"), link("a1", "m2", "memory-link")];
+    const html = renderToString(
+      <ContextTreeSidebar nodes={nodes} links={links} selectedNodeId={null} onNodeSelect={() => {}} />,
+    );
+    expect(html).toContain("Memories (2)");
+    // Individual memory labels are hidden while the group is closed.
+    expect(html).not.toContain("INDIVIDUAL_MEM_LABEL");
+  });
+
+  it("auto-opens the group when one of its memories is selected", () => {
+    const nodes = [
+      n({ id: "a1", type: "assistant", messageIndex: 1 }),
+      n({ id: "m1", type: "memory", pointId: "1", label: "REVEAL_ME", fullContent: "REVEAL_BODY" } as MemoryGraphNode),
+    ];
+    const links = [link("a1", "m1", "memory-link")];
+    const html = renderToString(
+      <ContextTreeSidebar nodes={nodes} links={links} selectedNodeId="m1" onNodeSelect={() => {}} />,
+    );
+    expect(html).toContain("REVEAL_ME");
   });
 });
