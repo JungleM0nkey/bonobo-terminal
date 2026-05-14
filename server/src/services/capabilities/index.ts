@@ -2,6 +2,7 @@ export { CAPABILITIES, getCapability, assertCapabilityCoverage } from "./registr
 export { createResolver } from "./resolver.js";
 export type { Resolver, ResolverOptions } from "./resolver.js";
 export { createBreaker } from "./breaker.js";
+export { resolveCapabilityBaseUrl } from "./resolveUrl.js";
 export type { Breaker, BreakerState, BreakerOptions } from "./breaker.js";
 export {
   CapabilityUnboundError,

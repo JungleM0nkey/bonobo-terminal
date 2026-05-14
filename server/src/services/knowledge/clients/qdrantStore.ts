@@ -12,7 +12,7 @@
  */
 
 import { QdrantClient } from "@qdrant/js-client-rest";
-import { MELMBOX_HOST } from "../../../config/networkRegistry.js";
+import { resolveCapabilityBaseUrl } from "../../capabilities/resolveUrl.js";
 import { getErrorMessage } from "../../../utils/errorMessage.js";
 import { createLogger } from "../../../utils/logger.js";
 import type { VectorStore } from "../ports/VectorStore.js";
@@ -29,7 +29,10 @@ const log = createLogger("knowledge:qdrant");
 
 // ── Defaults ──────────────────────────────────────────────────────────────────
 
-const DEFAULT_URL = process.env.QDRANT_URL ?? `http://${MELMBOX_HOST}:6333`;
+function defaultUrl(): string {
+  // Precedence: explicit env var → bound vector-store capability → empty (consumer degrades).
+  return process.env.QDRANT_URL ?? resolveCapabilityBaseUrl("vector-store") ?? "";
+}
 const DEFAULT_COLLECTION = process.env.QDRANT_COLLECTION ?? "memories";
 const DEFAULT_VECTOR_SIZE = 1024; // pplx-embed-v1-0.6b output dimensions
 const DEFAULT_TIMEOUT_MS = 5000;
@@ -101,7 +104,7 @@ export class DimensionMismatchError extends Error {
 }
 
 export interface QdrantStoreConfig {
-  /** Qdrant base URL. Defaults to env QDRANT_URL or http://${MELMBOX_HOST}:6333. */
+  /** Qdrant base URL. Defaults to env QDRANT_URL, then the bound `vector-store` capability. */
   url?: string;
   /** Collection name. Defaults to env QDRANT_COLLECTION or "memories". */
   collectionName?: string;
@@ -129,7 +132,7 @@ export class QdrantStore implements VectorStore {
   readonly url: string;
 
   constructor(config: QdrantStoreConfig = {}, client?: QdrantClient) {
-    this.url = config.url ?? DEFAULT_URL;
+    this.url = config.url ?? defaultUrl();
     this.collectionName = config.collectionName ?? DEFAULT_COLLECTION;
     this.vectorSize = config.vectorSize ?? DEFAULT_VECTOR_SIZE;
     this.timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
