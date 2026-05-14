@@ -17,6 +17,7 @@ import type {
 } from "../services/hosts/index.js";
 import { _resetProvidersForTesting } from "../services/providers/registry.js";
 import { runEnvBootstrap } from "./envBootstrap.js";
+import { migrateNetworkHosts } from "./migrateNetworkHosts.js";
 import { setVisionResolver } from "../services/agents/visionAgent.js";
 import { setResearchResolver } from "../services/agents/researchAgentService.js";
 import { setSummarizerResolver } from "../services/summarizer/index.js";
@@ -94,6 +95,11 @@ export async function initCapabilities(log: Log): Promise<void> {
 
   const history = createBindingHistory(historyPath);
   const bindings = createBindingStore({ bindingsPath, history });
+
+  // One-shot legacy migration: translate network-hosts.json → hosts.json
+  // before env-bootstrap, so operators with a prior topology preserve it.
+  const legacyNetworkHostsPath = join(dataDir, "network-hosts.json");
+  migrateNetworkHosts(hosts, legacyNetworkHostsPath);
 
   // Env-var bootstrap: only fires when hosts.json was empty.
   runEnvBootstrap({ hosts, bindings });

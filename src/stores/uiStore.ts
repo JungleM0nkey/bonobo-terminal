@@ -57,7 +57,6 @@ export interface UIStore {
   streamingSpeed: number;
   contextUsed: number;
   contextMax: number;
-  melmboxOnline: boolean | null;
   terminalHasNewOutput: boolean;
   resourcesOpen: boolean;
   recording: boolean;
@@ -195,7 +194,6 @@ export interface UIStore {
   clearStreamWarn: (conversationId: string) => void;
   setActiveTools: (tools: string[]) => void;
   setStreamingStats: (stats: { tokens?: number; speed?: number; contextUsed?: number; contextMax?: number }) => void;
-  setMelmboxOnline: (online: boolean | null) => void;
   setTerminalHasNewOutput: (has: boolean) => void;
   setActiveRightTab: (tab: string) => void;
   setLlamaStatus: (status: "stopped" | "starting" | "running" | "stopping" | "error", error?: string | null) => void;
@@ -282,7 +280,6 @@ export const useUIStore = create<UIStore>()(
     streamingSpeed: 0,
     contextUsed: 0,
     contextMax: 0,
-    melmboxOnline: null,
     terminalHasNewOutput: false,
     resourcesOpen: false,
     recording: false,
@@ -367,7 +364,6 @@ export const useUIStore = create<UIStore>()(
         return { streamWarnByConv: next };
       }),
     setActiveTools: (tools) => set({ activeTools: tools }),
-    setMelmboxOnline: (online) => set({ melmboxOnline: online }),
     setTerminalHasNewOutput: (has) => set({ terminalHasNewOutput: has }),
     setActiveRightTab: (tab) => set({ activeRightTab: tab, ...(tab === "terminal" ? { terminalHasNewOutput: false } : {}) }),
     setStreamingStats: (stats) =>

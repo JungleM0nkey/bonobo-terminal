@@ -29,7 +29,7 @@ bun run build                              # frontend; server runs from source
 
 Monorepo, three Bun workspaces:
 - `server/` — Bun + Hono + TypeScript. Entry: `server/src/index.ts`
-- `src/` — React 19 + Mantine 8 + Vite 6. Entry: `src/main.tsx`
+- `src/` — React 19 + `@bonobo/ui` + Vite 6. Entry: `src/main.tsx` (Mantine 8 is a transitive peer dep inside `@bonobo/ui`; the host imports `@bonobo/ui` directly)
 - `shared/` — `@bonobo/shared-schemas` (workspace-local). Zod schemas + live HF fixtures for the modelPortal API surface. See `shared/README.md`.
 
 `@bonobo/ui` lives in its own Gitea repo (`http://192.168.20.2:3032/m0nkey/bonobo-ui`); built into the host from Verdaccio (`@bonobo/ui@^1.4.0`) and proxied at runtime via `/api/bonobo-ui/*` for the `/components` federation viewer.
