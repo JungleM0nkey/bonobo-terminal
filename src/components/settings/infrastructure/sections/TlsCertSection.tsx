@@ -12,6 +12,7 @@ import {
   ConfigSection,
   configSectionClasses,
 } from "../../shared/ConfigSection.js";
+import { SettingsSkeleton } from "../../shared/SettingsSkeleton.js";
 import { TreeServiceRow } from "../../shared/TreeServiceRow.js";
 import type { PulseStatus } from "../../shared/StatusPulse.js";
 import type { TlsStatusPayload } from "../../../../hooks/infrastructure/useTlsStatus.js";
@@ -117,7 +118,7 @@ export function TlsCertSection({
       {error ? (
         <div className={classes.empty}>Failed to load: {error}</div>
       ) : loading && !data ? (
-        <div className={classes.empty}>Reading cert…</div>
+        <SettingsSkeleton noPadding rows={3} label="Reading cert" />
       ) : !data ? (
         <div className={classes.empty}>No TLS info available</div>
       ) : (

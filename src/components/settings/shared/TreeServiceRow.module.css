@@ -19,6 +19,32 @@
   border-color: color-mix(in srgb, var(--bonobo-color-text) 25%, transparent);
 }
 
+/* ── Divider variant ─────────────────────────────────────
+   Flush-list look used by the toolbox sections. Strips the card chrome and
+   adds a 1px bottom separator. The parent <ConfigSection>'s
+   `serviceListFlush` modifier sets `gap: 0` so rows stack flush, and hides
+   the last-row divider via `:last-child > [data-variant="divider"]`. */
+.row[data-variant="divider"] {
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--bonobo-color-border);
+  border-radius: 0;
+}
+
+.row[data-variant="divider"][data-expanded] {
+  background: color-mix(in srgb, var(--bonobo-color-text) 3%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--bonobo-color-text) 18%, transparent);
+}
+
+/* The card variant's 1px left border visually terminates the horizontal
+   branch stub. Without that border in divider mode, the stub would end in
+   empty space 10px left of the chevron — breaking the tree alignment the
+   user expects. Zero the header's left padding so the chevron's left edge
+   sits flush with the branch stub's right edge (both at row x=0). */
+.row[data-variant="divider"] .header {
+  padding-left: 0;
+}
+
 .header {
   display: flex;
   align-items: center;
@@ -80,17 +106,49 @@
   margin: 0 -2px 0 -4px;
 }
 
+/* Leading chip slot — placed between the pulse and the label so chips that
+   describe what the row IS (risk tier, tools count, access level) read as
+   part of the identity cluster instead of trailing meta. */
+.leadingChips {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+/* labelCol stacks label + optional subtext vertically. The header's
+   `align-items: center` keeps the column visually centered when there's
+   no subtext (single-line behaves identically to the old layout). */
+.labelCol {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  flex-shrink: 1;
+  max-width: 60%;
+}
+
 .label {
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 600;
   color: var(--bonobo-color-text);
-  flex-shrink: 0;
   letter-spacing: 0.02em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 40%;
+}
+
+.subtext {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--bonobo-color-dimmed);
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+  margin-top: 1px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .metaList {

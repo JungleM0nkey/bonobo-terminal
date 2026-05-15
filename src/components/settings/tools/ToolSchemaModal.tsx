@@ -5,7 +5,7 @@ import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cmCombinedTheme, cmMinimap } from "../../../utils/codeMirrorViewer";
-import type { EnrichedTool } from "./ToolRow.js";
+import type { EnrichedTool } from "./types.js";
 import { AVAIL_LABELS } from "./toolLabels.js";
 import classes from "./ToolSchemaModal.module.css";
 

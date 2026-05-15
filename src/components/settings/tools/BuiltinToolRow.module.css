@@ -1,0 +1,104 @@
+/*
+ * Tool-row body styles. Header chrome lives entirely in TreeServiceRow.
+ * Body is mounted only when expanded.
+ */
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.title {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--bonobo-color-text);
+  letter-spacing: 0.02em;
+}
+
+.description {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--bonobo-color-dimmed);
+}
+
+.badgeRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.badge {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--bonobo-color-dimmed);
+  padding: 1px 6px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--bonobo-color-text) 15%, transparent);
+  background: transparent;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.badgeDanger {
+  color: var(--bonobo-color-red-5);
+  border-color: color-mix(in srgb, var(--bonobo-color-red-5) 35%, transparent);
+}
+
+.badgeDeprecated {
+  color: var(--bonobo-color-yellow-7);
+  border-color: color-mix(in srgb, var(--bonobo-color-yellow-6) 50%, transparent);
+}
+
+.badgeTrigger {
+  color: var(--bonobo-color-cyan-5);
+  border-color: color-mix(in srgb, var(--bonobo-color-cyan-5) 30%, transparent);
+  opacity: 0.7;
+}
+
+.tokenCost {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--bonobo-color-dimmed);
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--bonobo-color-text) 6%, transparent);
+  letter-spacing: 0.02em;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.schemaButton {
+  align-self: flex-start;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--bonobo-color-text);
+  background: transparent;
+  border: 1px solid var(--bonobo-color-border);
+  border-radius: 4px;
+  padding: 4px 10px;
+  cursor: pointer;
+  transition:
+    background var(--duration-base, 80ms) var(--ease-default, ease),
+    border-color var(--duration-base, 80ms) var(--ease-default, ease);
+}
+
+.schemaButton:hover {
+  background: color-mix(in srgb, var(--bonobo-color-text) 6%, transparent);
+  border-color: color-mix(in srgb, var(--bonobo-color-text) 25%, transparent);
+}
+
+.toggleError {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--bonobo-color-red-6);
+  margin-left: 6px;
+  white-space: nowrap;
+}
+
+.lockIcon {
+  color: var(--bonobo-color-dimmed);
+}

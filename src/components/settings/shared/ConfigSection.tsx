@@ -30,9 +30,10 @@ interface ConfigSectionProps {
  * from `RemoteProviderGroup` but stripped of model-domain props. KB is the
  * first non-remote-models consumer.
  *
- * The header is intentionally non-interactive aside from the chevron — there
- * is no whole-row click action. Future consumers needing a configure-click
- * affordance can extend the props (mirror `RemoteProviderGroup.onConfigure`).
+ * The entire header bar is the toggle target (button semantics on the outer
+ * element), so the user can click anywhere on the strip — title, pulse, or
+ * chevron — to expand/collapse. `headerActions` stops propagation so action
+ * buttons don't accidentally toggle.
  */
 export function ConfigSection({
   icon,
@@ -46,10 +47,14 @@ export function ConfigSection({
 }: ConfigSectionProps) {
   return (
     <div className={classes.section}>
-      <div
+      <button
+        type="button"
         className={classes.groupLabel}
         data-expanded={!collapsed || undefined}
         data-has-subtext={(!collapsed && subtitle) || undefined}
+        onClick={onToggleCollapse}
+        aria-label={collapsed ? `Expand ${title}` : `Collapse ${title}`}
+        aria-expanded={!collapsed}
       >
         <span className={classes.groupLabelLeft}>
           <span className={classes.icon}>{icon}</span>
@@ -66,21 +71,15 @@ export function ConfigSection({
               {headerActions}
             </span>
           )}
-          <button
-            type="button"
-            className={classes.chevronButton}
-            onClick={onToggleCollapse}
-            aria-label={collapsed ? `Expand ${title}` : `Collapse ${title}`}
-            aria-expanded={!collapsed}
-          >
+          <span className={classes.chevronIcon} aria-hidden="true">
             <IconChevronDown
               size={10}
               className={classes.groupChevron}
               data-open={!collapsed || undefined}
             />
-          </button>
+          </span>
         </span>
-      </div>
+      </button>
 
       {!collapsed && subtitle && (
         <div className={classes.subtitle}>{subtitle}</div>
@@ -98,6 +97,10 @@ export function ConfigSection({
 export const configSectionClasses = {
   /** Outermost wrapper around the rows — opens the 26px tree gutter. */
   serviceList: classes.serviceList,
+  /** Flush-list modifier — pairs with `<TreeServiceRow variant="divider">`.
+   *  Strips the 8px inter-row gap so rows stack with shared 1px dividers,
+   *  and hides the last-row bottom divider. Use ALONGSIDE `.serviceList`. */
+  serviceListFlush: classes.serviceListFlush,
   /** Per-row wrapper — paints the trunk slice + 9px branch stub. */
   treeRow: classes.treeRow,
 };

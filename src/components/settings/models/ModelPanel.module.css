@@ -181,12 +181,17 @@
   gap: 8px;
 }
 
-/* Inactive (not-running) cards fade back so the active card + ResourceBar
-   read as the focal row. Hover/focus-within restores full opacity to
-   confirm the card is still interactive (clicking activates it). */
+/* Inactive cards fade back ONLY while the active provider is actually
+   running, so the live ResourceBar/active card reads as the focal row.
+   When llama is stopped/starting/error/no-active, all cards stay at full
+   opacity — there's no focal row to compete with. Hover/focus-within
+   always restores full opacity. */
 .inactiveGroupInner > * {
-  opacity: 0.55;
   transition: opacity 120ms ease-out;
+}
+
+.inactiveGroupInner[data-running] > * {
+  opacity: 0.55;
 }
 
 .inactiveGroupInner > *:hover,

@@ -1,0 +1,167 @@
+/*
+ * Shared chrome for the three external-source ConfigSections (MCP / CLI-API
+ * / CLI-MCP). All visual conventions copy SshHostsSection's sshSections.module.css
+ * so the toolbox tree style matches the Network tab exactly.
+ */
+
+.iconBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  color: var(--bonobo-color-dimmed);
+  cursor: pointer;
+  transition:
+    color var(--duration-base, 80ms) var(--ease-default, ease),
+    border-color var(--duration-base, 80ms) var(--ease-default, ease),
+    background var(--duration-base, 80ms) var(--ease-default, ease);
+}
+
+.iconBtn:hover {
+  color: var(--bonobo-color-text);
+  border-color: var(--bonobo-color-border);
+  background: color-mix(in srgb, var(--bonobo-color-text) 6%, transparent);
+}
+
+.iconBtnDanger:hover {
+  color: var(--bonobo-color-red-5);
+  border-color: color-mix(in srgb, var(--bonobo-color-red-5) 35%, transparent);
+}
+
+.empty {
+  composes: empty from "../../../styles/utilities.module.css";
+  padding: 16px 12px;
+}
+
+/* ── Server expand body ─────────────────────────────────── */
+
+.serverBody {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.controlRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--bonobo-color-text) 6%, transparent);
+}
+
+.controlLabel {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--bonobo-color-text);
+  cursor: pointer;
+}
+
+.controlHint {
+  font-family: var(--font-sans);
+  font-size: 10px;
+  color: var(--bonobo-color-dimmed);
+  font-weight: normal;
+  line-height: 1.4;
+  max-width: 360px;
+}
+
+/* ── Tool list (per-server children) ────────────────────── */
+
+.toolList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.toolRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.toolNameCol {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.toolName {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--bonobo-color-text);
+}
+
+.toolDesc {
+  font-family: var(--font-sans);
+  font-size: 10px;
+  color: var(--bonobo-color-dimmed);
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.emptyToolList {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--bonobo-color-dimmed);
+  font-style: italic;
+  padding: 4px 0;
+}
+
+.actionLink {
+  align-self: flex-start;
+  background: none;
+  border: none;
+  padding: 0;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--bonobo-color-blue-4);
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.actionLink:hover {
+  color: var(--bonobo-color-blue-3);
+}
+
+/* ── Detail grid (CLI-API / CLI-MCP expand body) ────────── */
+
+.detailGrid {
+  display: grid;
+  grid-template-columns: 90px 1fr;
+  gap: 4px 12px;
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.detailGrid dt {
+  color: var(--bonobo-color-dimmed);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-size: 9px;
+}
+
+.detailGrid dd {
+  color: var(--bonobo-color-text);
+  margin: 0;
+  word-break: break-all;
+}

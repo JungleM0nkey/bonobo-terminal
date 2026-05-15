@@ -43,7 +43,7 @@ export function ModelPanel({ mode }: ModelPanelProps) {
   const setRemoteModelOrder = useSettingsStore((s) => s.setRemoteModelOrder);
   // Lazy-load the remote provider catalog the first time the user opens the
   // Providers tab so `<ProviderAvatar>` can resolve a brand favicon for each
-  // section header. Mirrors the pattern in `ModelStatusPill`.
+  // section header.
   const remoteProviders = useRemoteModelsStore((s) => s.providers);
   const loadRemoteProviders = useRemoteModelsStore((s) => s.loadProviders);
   const openModelsRemoteForProvider = useUIStore(
@@ -243,6 +243,7 @@ export function ModelPanel({ mode }: ModelPanelProps) {
                     ids={orderedIds}
                     onReorder={setLocalPresetOrder}
                     className={classes.inactiveGroupInner}
+                    data-running={llamaStatus === "running" || undefined}
                   >
                     {inactiveGroups.map(({ preset, files }) => (
                       <DraggableCardRow
@@ -434,13 +435,16 @@ interface DraggableCardListProps {
   onReorder: (ids: string[]) => void;
   className?: string;
   children: ReactNode;
+  /** Forwarded to the wrapper div so callers can drive CSS state (e.g.
+   *  `data-running` on the local inactive stack to gate the fade-back). */
+  "data-running"?: true | undefined;
 }
 
-function DraggableCardList({ ids, onReorder, className, children }: DraggableCardListProps) {
+function DraggableCardList({ ids, onReorder, className, children, ...rest }: DraggableCardListProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const drag = useVerticalCardDrag({ ids, onReorder, containerRef });
   return (
-    <div ref={containerRef} className={className}>
+    <div ref={containerRef} className={className} {...rest}>
       <DragContext.Provider value={drag}>{children}</DragContext.Provider>
     </div>
   );

@@ -1,19 +1,20 @@
 import { useEffect, useState, useRef, useCallback } from "react";
-import { Alert, Drawer } from "@bonobo/ui";
+import { Alert, Drawer, Tabs } from "@bonobo/ui";
 import {
   IconSettings,
-  IconPlus,
-  IconCloud,
   IconTools,
   IconBrain,
+  IconCloud,
   IconDatabase,
+  IconList,
   IconNetwork,
   IconBolt,
   IconActivity,
   IconServer,
   IconStack2,
+  IconHeart,
 } from "@tabler/icons-react";
-import { ModelPanel } from "./models/ModelPanel";
+import { ProvidersPanel } from "./models/ProvidersPanel.js";
 import { OverflowPillAffordance } from "../shared/OverflowPillAffordance";
 import { ExternalSourceSettings } from "./knowledge/ExternalSourceSettings";
 import { InfrastructureSettings } from "./infrastructure/InfrastructureSettings";
@@ -23,10 +24,10 @@ import { AgentsPanel } from "./agents/AgentsPanel";
 import { HostsPanel } from "./hosts/HostsPanel";
 import { CapabilitiesPanel } from "./capabilities/CapabilitiesPanel";
 import { GeneralSettingsTab } from "./GeneralSettingsTab";
+import { AboutPanel } from "./about/AboutPanel";
 import { KbPanel } from "./knowledge/KbPanel";
 import { LogViewer } from "./diagnostics/LogViewer";
 import { DiagnosticsShell } from "./diagnostics/DiagnosticsShell";
-import { SettingSection, SettingSectionAddBtn } from "./SettingSection";
 import { ProfilesFooter } from "./profiles/ProfilesFooter.js";
 import { ProfilesModal } from "./profiles/ProfilesModal.js";
 import { useUIStore, isSettingsTab, type SettingsTab } from "../../stores/uiStore.js";
@@ -36,73 +37,31 @@ import { apiFetch } from "../../services/api.js";
 import { useProfileSnapshot } from "../../hooks/projects/useProfileSnapshot.js";
 import classes from "./SettingsDrawer.module.css";
 
-/** A rail entry is either a clickable item, a group parent (also clickable —
- *  navigates to a default child), or a non-interactive section header. */
+/** Flat rail item — single navigation row, optionally deprecated.
+ *  Providers + Toolbox group their sub-tabs inside the panel via
+ *  `<Tabs variant="subtle">` (matching the Network tab), so the rail is
+ *  purely flat with no group/child hierarchy. */
 type RailItem = {
-  kind: "item";
   id: string;
   label: string;
-  /** Top-level items have an icon; nested children intentionally don't —
-   *  their tree connector takes the visual role of the icon. */
-  icon?: React.ReactNode;
+  icon: React.ReactNode;
   tab: SettingsTab;
-  /** When set, navigating here also forces the toolbox scope filter. */
-  scope?: ToolsFilterScope;
-  indent?: boolean;
   /** Soft-deprecation marker — shows a "(legacy)" suffix and dims the row.
    *  Used while a tab is kept for one release before removal. */
   deprecated?: boolean;
 };
-type RailGroup = {
-  kind: "group";
-  id: string;
-  label: string;
-  icon: React.ReactNode;
-  /** Tab the parent row maps to when clicked. */
-  tab: SettingsTab;
-  scope?: ToolsFilterScope;
-  children: RailItem[];
-};
-type RailEntry = RailItem | RailGroup;
 
-const RAIL: RailEntry[] = [
-  {
-    kind: "group",
-    id: "providers",
-    label: "Providers",
-    icon: <IconBolt size={13} />,
-    tab: "local",
-    children: [
-      { kind: "item", id: "local", label: "Local", tab: "local", indent: true },
-      { kind: "item", id: "remote", label: "Remote", tab: "remote", indent: true },
-    ],
-  },
-  {
-    kind: "group",
-    id: "toolbox",
-    label: "Toolbox",
-    icon: <IconTools size={13} />,
-    tab: "toolbox",
-    scope: "all",
-    children: [
-      { kind: "item", id: "toolbox-builtin", label: "Built-in", tab: "toolbox", scope: "builtin", indent: true },
-      { kind: "item", id: "toolbox-external", label: "External", tab: "toolbox", scope: "external", indent: true },
-    ],
-  },
-  { kind: "item", id: "network", label: "Network", icon: <IconNetwork size={13} />, tab: "network" },
-  { kind: "item", id: "hosts", label: "Hosts", icon: <IconServer size={13} />, tab: "hosts" },
-  { kind: "item", id: "capabilities", label: "Capabilities", icon: <IconStack2 size={13} />, tab: "capabilities" },
-  {
-    kind: "item",
-    id: "agents",
-    label: "Agents",
-    icon: <IconBrain size={13} />,
-    tab: "agents",
-    deprecated: true,
-  },
-  { kind: "item", id: "kb", label: "KB", icon: <IconDatabase size={13} />, tab: "kb" },
-  { kind: "item", id: "diagnostics", label: "Diagnostics", icon: <IconActivity size={13} />, tab: "diagnostics" },
-  { kind: "item", id: "general", label: "General", icon: <IconSettings size={13} />, tab: "general" },
+const RAIL: RailItem[] = [
+  { id: "providers", label: "Providers", icon: <IconBolt size={13} />, tab: "local" },
+  { id: "toolbox", label: "Toolbox", icon: <IconTools size={13} />, tab: "toolbox" },
+  { id: "network", label: "Network", icon: <IconNetwork size={13} />, tab: "network" },
+  { id: "hosts", label: "Hosts", icon: <IconServer size={13} />, tab: "hosts" },
+  { id: "capabilities", label: "Capabilities", icon: <IconStack2 size={13} />, tab: "capabilities" },
+  { id: "agents", label: "Agents", icon: <IconBrain size={13} />, tab: "agents", deprecated: true },
+  { id: "kb", label: "KB", icon: <IconDatabase size={13} />, tab: "kb" },
+  { id: "diagnostics", label: "Diagnostics", icon: <IconActivity size={13} />, tab: "diagnostics" },
+  { id: "general", label: "General", icon: <IconSettings size={13} />, tab: "general" },
+  { id: "about", label: "About", icon: <IconHeart size={13} />, tab: "about" },
 ];
 
 export function SettingsDrawer() {
@@ -129,36 +88,38 @@ export function SettingsDrawer() {
     useUIStore.getState().setLastSettingsTab(tab);
   }, []);
 
+  // Resolve the virtual "providers" rail/request key to a concrete inference
+  // tab: prefer the currently-active preset's mode, fall back to whatever
+  // local/remote was persisted last.
+  const resolveProvidersTab = useCallback((): SettingsTab => {
+    const ui = useUIStore.getState();
+    const activeModelId = useSettingsStore.getState().model;
+    if (activeModelId) return ui.presetIsRemote ? "remote" : "local";
+    return ui.lastSettingsTab === "remote" ? "remote" : "local";
+  }, []);
+
   useEffect(() => {
     if (!settingsOpen || !settingsRequestedTab) return;
 
-    // Special virtual key "providers" — auto-pick local/remote from the currently-active preset.
     if (settingsRequestedTab === "providers") {
-      const ui = useUIStore.getState();
-      const activeModelId = useSettingsStore.getState().model;
-      let nextTab: SettingsTab;
-      if (activeModelId) {
-        nextTab = ui.presetIsRemote ? "remote" : "local";
-      } else {
-        // No active preset — fall back to the persisted tab when it's an inference tab.
-        nextTab = ui.lastSettingsTab === "remote" ? "remote" : "local";
-      }
-      selectTab(nextTab);
+      selectTab(resolveProvidersTab());
     } else if (isSettingsTab(settingsRequestedTab)) {
       selectTab(settingsRequestedTab);
     } else {
       console.warn("[SettingsDrawer] Unknown settingsRequestedTab:", settingsRequestedTab);
     }
     useUIStore.setState({ settingsRequestedTab: null });
-  }, [settingsOpen, settingsRequestedTab, selectTab]);
+  }, [settingsOpen, settingsRequestedTab, selectTab, resolveProvidersTab]);
 
-  const [sourceModalOpen, setSourceModalOpen] = useState(false);
   const [activeTriggers, setActiveTriggers] = useState<string[]>([]);
   const [builtinToolsRefreshKey, setBuiltinToolsRefreshKey] = useState(0);
+  // Mirrors builtinToolsRefreshKey for the External sources panel — bumped
+  // when a profile restore writes /api/mcp/tools-state so ExternalSourceSettings
+  // refetches its server list (which carries each tool's `enabled` flag).
+  const [externalRefreshKey, setExternalRefreshKey] = useState(0);
   // Top-level toolbox filter — owned here so both BuiltinToolsSection and
-  // ExternalSourceSettings read the same query/scope. Rail rows for
-  // Built-in / External force this scope; the inner ToolsTabFilter Select
-  // remains the source of truth and stays in sync.
+  // ExternalSourceSettings read the same query/scope. The scope is driven
+  // by the inner `<Tabs.List>` sub-tab bar at the top of the Toolbox panel.
   const [toolsFilterQuery, setToolsFilterQuery] = useState("");
   const [toolsFilterScope, setToolsFilterScope] = useState<ToolsFilterScope>("all");
 
@@ -205,6 +166,7 @@ export function SettingsDrawer() {
   const applyProfileToFrontend = useCallback(async (result: {
     frontend?: { terminalTheme?: string; terminalFontSize?: number; codeWordWrap?: boolean; hiddenTabs?: string[] };
     builtinTools?: string[];
+    mcpToolsDisabled?: string[];
     externalSources?: Array<{ id: string; type: string; url: string }>;
     infrastructure?: Array<{ id: string; type: string; host: string }>;
   }) => {
@@ -228,6 +190,23 @@ export function SettingsDrawer() {
         setProfileError("Profile restore partially failed: tool list could not be saved.");
       } else {
         setBuiltinToolsRefreshKey((k) => k + 1);
+      }
+    }
+    if (result.mcpToolsDisabled) {
+      // PUT silently strips entries pointing at unknown servers, so a
+      // partial restore is the expected behavior when an MCP server has been
+      // removed since the snapshot was taken.
+      const res = await apiFetch("/api/mcp/tools-state", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ disabled: result.mcpToolsDisabled }),
+      });
+      if (!res.ok) {
+        setProfileError(
+          (prev) => prev ?? "Profile restore partially failed: MCP tool list could not be saved.",
+        );
+      } else {
+        setExternalRefreshKey((k) => k + 1);
       }
     }
     if (result.externalSources) {
@@ -317,29 +296,23 @@ export function SettingsDrawer() {
   }, [handleSaveProfile, loadProfiles, handleLoadProfile]);
 
   // ── Rail click handler ───────────────────────────────────
-  // Rail rows are tab+scope composites. Built-in/External force the
-  // toolbox scope; everything else clears it implicitly (the scope only
-  // matters while activeTab === "toolbox").
-  const handleRailSelect = useCallback((tab: SettingsTab, scope?: ToolsFilterScope) => {
-    selectTab(tab);
-    if (tab === "toolbox" && scope !== undefined) {
-      setToolsFilterScope(scope);
+  // Providers is a virtual rail item (no `"providers"` SettingsTab value);
+  // route through the resolver so the click lands on local/remote based on
+  // the active preset.
+  const handleRailSelect = useCallback((item: RailItem) => {
+    if (item.id === "providers") {
+      selectTab(resolveProvidersTab());
+      return;
     }
-  }, [selectTab]);
+    selectTab(item.tab);
+  }, [selectTab, resolveProvidersTab]);
 
   // ── Active row derivation ────────────────────────────────
-  // For toolbox children: active only when the inner scope matches.
-  // When scope is "all", neither child highlights — only the parent does.
+  // Providers rail row highlights for either local or remote (its two
+  // inner sub-tabs). All other rows are 1:1 with their `tab`.
   const isRailItemActive = useCallback((item: RailItem): boolean => {
-    if (item.tab !== activeTab) return false;
-    if (activeTab === "toolbox") return item.scope === toolsFilterScope;
-    return true;
-  }, [activeTab, toolsFilterScope]);
-
-  const isRailGroupActive = useCallback((group: RailGroup): boolean => {
-    if (group.id === "providers") return activeTab === "local" || activeTab === "remote";
-    if (group.id === "toolbox") return activeTab === "toolbox";
-    return false;
+    if (item.id === "providers") return activeTab === "local" || activeTab === "remote";
+    return item.tab === activeTab;
   }, [activeTab]);
 
   const contentRef = useRef<HTMLDivElement>(null);
@@ -397,58 +370,25 @@ export function SettingsDrawer() {
       <div className={classes.shell}>
         {/* ── Vertical rail ──────────────────────────────── */}
         <nav className={classes.rail} aria-label="Settings sections">
-          {RAIL.map((entry) => {
-            if (entry.kind === "item") {
-              return (
-                <button
-                  key={entry.id}
-                  type="button"
-                  className={classes.railItem}
-                  data-active={isRailItemActive(entry) || undefined}
-                  data-deprecated={entry.deprecated || undefined}
-                  title={entry.deprecated ? "Legacy — superseded by Hosts + Capabilities" : undefined}
-                  onClick={() => handleRailSelect(entry.tab, entry.scope)}
-                >
-                  {entry.icon && <span className={classes.railIcon}>{entry.icon}</span>}
-                  {entry.label}
-                  {entry.deprecated && (
-                    <span style={{ opacity: 0.55, fontSize: "0.85em", marginLeft: 4 }}>
-                      (legacy)
-                    </span>
-                  )}
-                </button>
-              );
-            }
-            const groupActive = isRailGroupActive(entry);
-            const lastIdx = entry.children.length - 1;
-            return (
-              <div key={entry.id} className={classes.railGroup}>
-                <button
-                  type="button"
-                  className={classes.railParent}
-                  data-active={groupActive || undefined}
-                  onClick={() => handleRailSelect(entry.tab, entry.scope)}
-                >
-                  <span className={classes.railIcon}>{entry.icon}</span>
-                  {entry.label}
-                </button>
-                {entry.children.map((child, idx) => (
-                  <button
-                    key={child.id}
-                    type="button"
-                    className={classes.railItem}
-                    data-active={isRailItemActive(child) || undefined}
-                    data-indent
-                    data-last={idx === lastIdx || undefined}
-                    onClick={() => handleRailSelect(child.tab, child.scope)}
-                  >
-                    {child.icon && <span className={classes.railIcon}>{child.icon}</span>}
-                    {child.label}
-                  </button>
-                ))}
-              </div>
-            );
-          })}
+          {RAIL.map((entry) => (
+            <button
+              key={entry.id}
+              type="button"
+              className={classes.railItem}
+              data-active={isRailItemActive(entry) || undefined}
+              data-deprecated={entry.deprecated || undefined}
+              title={entry.deprecated ? "Legacy — superseded by Hosts + Capabilities" : undefined}
+              onClick={() => handleRailSelect(entry)}
+            >
+              <span className={classes.railIcon}>{entry.icon}</span>
+              {entry.label}
+              {entry.deprecated && (
+                <span style={{ opacity: 0.55, fontSize: "0.85em", marginLeft: 4 }}>
+                  (legacy)
+                </span>
+              )}
+            </button>
+          ))}
         </nav>
 
         {/* ── Tab content ──────────────────────────────────── */}
@@ -461,8 +401,9 @@ export function SettingsDrawer() {
           }
           style={{ position: "relative" }}
         >
-          {activeTab === "local" && <ModelPanel mode="local" />}
-          {activeTab === "remote" && <ModelPanel mode="remote" />}
+          {(activeTab === "local" || activeTab === "remote") && (
+            <ProvidersPanel activeTab={activeTab} onChange={selectTab} />
+          )}
 
           {activeTab === "toolbox" && (
             <>
@@ -474,16 +415,39 @@ export function SettingsDrawer() {
                 </div>
               )}
 
+              {/* Sub-tab bar — promoted from the previous in-`ToolsTabFilter`
+                  Select dropdown. Mirrors the Network tab's `<Tabs variant="subtle">`
+                  chrome. Behaviour identical to the old dropdown: switching
+                  scope toggles which of the two sub-panels render below. */}
+              <Tabs
+                value={toolsFilterScope}
+                onChange={(v) => v && setToolsFilterScope(v as ToolsFilterScope)}
+                variant="subtle"
+              >
+                <Tabs.List>
+                  <Tabs.Tab value="all" leftSection={<IconList size={12} />}>
+                    All
+                  </Tabs.Tab>
+                  <Tabs.Tab value="builtin" leftSection={<IconTools size={12} />}>
+                    Built-in
+                  </Tabs.Tab>
+                  <Tabs.Tab value="external" leftSection={<IconCloud size={12} />}>
+                    External
+                  </Tabs.Tab>
+                </Tabs.List>
+              </Tabs>
+
               <ToolsTabFilter
                 query={toolsFilterQuery}
-                scope={toolsFilterScope}
                 onQueryChange={setToolsFilterQuery}
-                onScopeChange={setToolsFilterScope}
               />
 
-              {/* Sections render based on the filter scope. A section is
-                   rendered `tight` when something else is visible directly
-                   above it so adjacent sections stack flush. */}
+              {/* Both sub-sections render their own ConfigSection cards (10
+                  for built-in, 3 for external) and stack flush via the
+                  shared tree pattern. Per-scope hidden flags suppress the
+                  inactive half (no Tabs.Panel — the scope flag here is the
+                  source of truth, and using panels would require duplicating
+                  the JSX for the "all" case). */}
               {(() => {
                 const showBuiltin = toolsFilterScope !== "external";
                 const showExternal = toolsFilterScope !== "builtin";
@@ -495,26 +459,13 @@ export function SettingsDrawer() {
                       onTriggersLoaded={handleTriggersLoaded}
                       filterQuery={toolsFilterQuery}
                       hidden={!showBuiltin}
-                      tight
                     />
 
                     {showExternal && (
-                      <SettingSection
-                        icon={<IconCloud size={12} />}
-                        title="External Sources"
-                        tight
-                        action={
-                          <SettingSectionAddBtn onClick={() => setSourceModalOpen(true)} title="Add tool source">
-                            <IconPlus size={12} />
-                          </SettingSectionAddBtn>
-                        }
-                      >
-                        <ExternalSourceSettings
-                          addModalOpen={sourceModalOpen}
-                          onCloseAddModal={() => setSourceModalOpen(false)}
-                          filterQuery={toolsFilterQuery}
-                        />
-                      </SettingSection>
+                      <ExternalSourceSettings
+                        filterQuery={toolsFilterQuery}
+                        refreshKey={externalRefreshKey}
+                      />
                     )}
                   </>
                 );
@@ -539,6 +490,8 @@ export function SettingsDrawer() {
           )}
 
           {activeTab === "general" && <GeneralSettingsTab />}
+
+          {activeTab === "about" && <AboutPanel />}
 
           {/* Bottom-of-list affordance — hides the native scrollbar, fades
               the bottom edge, and shows a sticky pill when content sits below

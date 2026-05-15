@@ -1,0 +1,12 @@
+/*
+ * Providers panel chrome. Unlike Network's sub-tabs, both sub-panels here
+ * render `<ModelPanel>` (identical content shape), so we let the outer
+ * `.content` element be the single scroll container. This keeps the
+ * `OverflowPillAffordance` mounted by SettingsDrawer measuring against the
+ * same element it scrolls.
+ */
+
+.tabPanel {
+  padding: 0;
+  margin: 0;
+}

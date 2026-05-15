@@ -1,0 +1,48 @@
+/* Shared loading-skeleton primitive for the Settings drawer.
+   Mirrors the toolbox skeleton (`BuiltinToolsSection`): a vertical stack of
+   plain rectangles with a 1px gap (the wrapper's background bleeds through
+   as a row divider). The `pulse` animation (composed from canonical
+   `animations.module.css`) fades opacity 100% ⇄ 30% over 1.2s. */
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  background: var(--bonobo-color-border);
+  padding: 8px 0;
+}
+
+/* `noPadding` drops the outer vertical padding so the skeleton fits cleanly
+   inside a section body that already provides its own padding. */
+.flush {
+  padding: 0;
+}
+
+.card {
+  composes: pulse from "../../../styles/animations.module.css";
+  background: light-dark(
+    var(--bonobo-color-white),
+    var(--bonobo-color-dark-7)
+  );
+}
+
+/* Visually-hidden label for screen readers. Mirrors the pattern in
+   `PanelLoading.module.css`. */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    animation: none;
+    opacity: 0.6;
+  }
+}

@@ -1,65 +1,12 @@
-/* ── Collapsible filter (sits in section-header action slot) ── */
-.filterWrap {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-}
-
-/* 18px icon button — composes the canonical .headerAddBtn from
-   SettingSection.module.css (same border, hover, transition). No delta
-   rules needed; the shared primitive already matches this use. */
-.filterIconBtn {
-  composes: headerAddBtn from "../SettingSection.module.css";
-}
-
-/* Input slot — 0 width collapsed, ~180px expanded. Width + opacity
-   animate via shared duration/ease tokens. */
-.filterInputSlot {
-  overflow: hidden;
-  width: 0;
-  opacity: 0;
-  transition: width var(--duration-slow, 120ms) var(--ease-default, ease),
-    opacity var(--duration-slow, 120ms) var(--ease-default, ease);
-}
-
-.filterWrap[data-expanded] .filterInputSlot {
-  width: 180px;
-  opacity: 1;
-}
-
-/* ── Category list (1px-seam between category cards) ───────
-   Each ToolCategoryCard paints its own surface; we keep the 1px tinted
-   gap so adjacent categories stay visually delineated without each card
-   needing its own border. */
-.categoryList {
+/* ── Outer wrapper ─────────────────────────────────────────
+   Sibling ConfigSections stack flush via their own border-top:none rule
+   (see SettingSection.module.css). The wrapper exists so the budget bar
+   sits above the first category and the skeleton/error states have a
+   container to live in.
+*/
+.root {
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  background: var(--bonobo-color-border);
-  /* Don't let a long tool name inside ToolCategoryCard stretch this list
-     wider than its section body. Children already clip via their own
-     text-overflow: ellipsis on .label. */
-  min-width: 0;
-  max-width: 100%;
-  overflow: hidden;
-}
-
-/* ── Loading skeleton ─────────────────────────────────────── */
-.skeletonList {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  background: var(--bonobo-color-border);
-  padding: 8px 0;
-}
-
-.skeletonCard {
-  composes: pulse from "../../../styles/animations.module.css";
-  height: 36px;
-  background: light-dark(
-    var(--bonobo-color-white),
-    var(--bonobo-color-dark-7)
-  );
 }
 
 /* ── Error state ─────────────────────────────────────────── */
@@ -89,9 +36,6 @@
 }
 
 /* ── Empty state ─────────────────────────────────────────── */
-/* Composed base provides mono/11px/dimmed/centered; we override only
-   padding to give the empty placeholder more breathing room inside the
-   filled section body. */
 .empty {
   composes: empty from "../../../styles/utilities.module.css";
   padding: 16px 12px;

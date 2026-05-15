@@ -31,15 +31,9 @@
   overflow-x: hidden;
 }
 
-.railGroup {
-  display: flex;
-  flex-direction: column;
-}
-
 /* Shared button base for rail rows. Same width, same left-aligned layout,
    same hit area — only data-attributes differentiate state. Every row
    carries a faint bottom separator so the list reads as a clear stack. */
-.railParent,
 .railItem {
   display: flex;
   align-items: center;
@@ -64,19 +58,16 @@
   }
 }
 
-/* Full-row treatment — applied to parent rows AND top-level items
-   (everything except indented children). Active = blue left border +
-   subtle background fill + bright text. Hover gets a lighter fill. */
-.railParent:hover,
-.railItem:not([data-indent]):hover {
+/* Active = blue left border + subtle background fill + bright text.
+   Hover gets a lighter fill. */
+.railItem:hover {
   background: light-dark(
     var(--bonobo-color-dark-1),
     color-mix(in srgb, white 3%, transparent)
   );
 }
 
-.railParent[data-active],
-.railItem:not([data-indent])[data-active] {
+.railItem[data-active] {
   color: var(--bonobo-color-text);
   border-left-color: var(--bonobo-color-blue-6);
   background: light-dark(
@@ -85,81 +76,13 @@
   );
 }
 
-/* Group parents read slightly stronger so the hierarchy is visible at
-   a glance even when no child is active. */
-.railParent {
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
-
-/* Child rows indent past the parent label and render their tree
-   connector via ::before / ::after. The connector — not a row
-   background — is what marks "this child is active". */
-.railItem[data-indent] {
-  position: relative;
-  padding-left: 32px;
-  font-weight: 400;
-  /* Drop the inherited bottom separator on child rows — the tree connector
-     on the left already groups them visually, so a horizontal line between
-     children just adds noise. The parent row's own bottom border still
-     anchors the top of the group. */
-  border-bottom: none;
-
-  /* Vertical trunk: 1px line at left: 18px. For non-last children it
-     spans the full row height so it stitches into the next sibling's
-     trunk. The last child caps it at the row mid-point so the branch
-     terminates cleanly (└ shape). */
-  &::before {
-    content: "";
-    position: absolute;
-    left: 18px;
-    top: 0;
-    bottom: 0;
-    width: 1px;
-    background: var(--bonobo-color-border);
-    transition: background 40ms ease;
-  }
-
-  &[data-last]::before {
-    bottom: auto;
-    height: 50%;
-  }
-
-  /* Horizontal arm: short stub from the trunk to where the text starts. */
-  &::after {
-    content: "";
-    position: absolute;
-    left: 18px;
-    top: 50%;
-    width: 9px;
-    height: 1px;
-    background: var(--bonobo-color-border);
-    transition: background 40ms ease;
-  }
-
-  /* Active child: ONLY the tree connector tints blue + text brightens.
-     Explicitly null out the parent button rules (no border-left, no
-     background) so the row sits flush with its siblings. */
-  &[data-active] {
-    color: var(--bonobo-color-text);
-    background: none;
-    border-left-color: transparent;
-  }
-
-  &[data-active]::before,
-  &[data-active]::after {
-    background: var(--bonobo-color-blue-6);
-  }
-}
-
 .railIcon {
   display: flex;
   align-items: center;
   color: inherit;
   opacity: 0.7;
 
-  .railParent[data-active] &,
-  .railItem:not([data-indent])[data-active] & {
+  .railItem[data-active] & {
     opacity: 1;
   }
 }

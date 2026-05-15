@@ -1,5 +1,5 @@
 import { Button } from "@bonobo/ui";
-import { Loader, Tooltip } from "@bonobo/ui";
+import { Tooltip } from "@bonobo/ui";
 import {
   IconCheck,
   IconDownload,
@@ -8,6 +8,7 @@ import {
 } from "@tabler/icons-react";
 import { useUpdateState } from "./useUpdateState";
 import { formatBytes } from "@bonobo/ui";
+import { SettingsSkeleton } from "../shared/SettingsSkeleton.js";
 import { BuildList } from "./BuildList";
 import { ConfirmPanel } from "./ConfirmPanel";
 import { InstallProgress } from "./InstallProgress";
@@ -56,11 +57,7 @@ export function UpdatePanel() {
 
   /* ── Loading state ── */
   if (phase === "loading") {
-    return (
-      <div className={classes.loadingContainer}>
-        <Loader size="sm" />
-      </div>
-    );
+    return <SettingsSkeleton label="Checking for updates" />;
   }
 
   return (

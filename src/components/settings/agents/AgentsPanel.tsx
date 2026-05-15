@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useAgents } from "../../../hooks/agents/useAgents.js";
+import { SettingsSkeleton } from "../shared/SettingsSkeleton.js";
 import { AgentHostSection } from "./sections/AgentHostSection.js";
 import classes from "./AgentsPanel.module.css";
 
@@ -20,7 +21,7 @@ export function AgentsPanel() {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
 
   if (loading) {
-    return <div className={classes.loading}>Loading agents…</div>;
+    return <SettingsSkeleton label="Loading agents" />;
   }
 
   if (groups.length === 0) {

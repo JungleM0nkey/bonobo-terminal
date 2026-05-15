@@ -8,6 +8,7 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import { useKnowledgeConfig } from "../../../hooks/knowledge/useKnowledgeConfig.js";
+import { SettingsSkeleton } from "../shared/SettingsSkeleton.js";
 import { VectorStoreSection } from "./sections/VectorStoreSection.js";
 import { EmbeddingsSection } from "./sections/EmbeddingsSection.js";
 import type {
@@ -123,7 +124,7 @@ export function KnowledgeConfigPanel() {
   const emProbe = useSectionProbe(kb.form, kb.runProbe, "embeddings");
 
   if (kb.loading) {
-    return <div className={classes.loading}>Loading…</div>;
+    return <SettingsSkeleton label="Loading KB config" />;
   }
 
   if (kb.loadError || !kb.form) {

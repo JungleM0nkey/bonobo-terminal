@@ -1,0 +1,66 @@
+/* Combined add-source modal (MCP + CLI). Migrated from the old
+ * ExternalSourceSettings.module.css when the modal was extracted. */
+
+.modalBody {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+}
+
+.modalError {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--bonobo-color-red-6);
+  padding: 6px 8px;
+  border: 1px solid
+    light-dark(
+      var(--bonobo-color-red-2),
+      color-mix(in srgb, var(--bonobo-color-red-5) 20%, transparent)
+    );
+  background: light-dark(
+    var(--bonobo-color-red-0),
+    color-mix(in srgb, var(--bonobo-color-red-5) 5%, transparent)
+  );
+}
+
+.typeToggle {
+  display: flex;
+  border: var(--border-default);
+}
+
+.typeToggleBtn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 12px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--bonobo-color-dimmed);
+  transition:
+    color var(--duration-fast, 40ms) var(--ease-default, ease),
+    border-color var(--duration-fast, 40ms) var(--ease-default, ease),
+    background var(--duration-fast, 40ms) var(--ease-default, ease);
+}
+
+.typeToggleBtn:hover {
+  color: var(--bonobo-color-text);
+  background: light-dark(
+    var(--bonobo-color-dark-1),
+    color-mix(in srgb, white 3%, transparent)
+  );
+}
+
+.typeToggleBtn[data-active] {
+  color: var(--bonobo-color-text);
+  border-bottom-color: var(--bonobo-color-blue-6);
+}

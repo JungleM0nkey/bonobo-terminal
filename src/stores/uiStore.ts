@@ -12,7 +12,8 @@ export type SettingsTab =
   | "agents"
   | "kb"
   | "diagnostics"
-  | "general";
+  | "general"
+  | "about";
 
 const SETTINGS_TAB_VALUES: readonly SettingsTab[] = [
   "local",
@@ -25,6 +26,7 @@ const SETTINGS_TAB_VALUES: readonly SettingsTab[] = [
   "kb",
   "diagnostics",
   "general",
+  "about",
 ];
 
 export function isSettingsTab(value: unknown): value is SettingsTab {

@@ -11,6 +11,7 @@
  */
 import { useCapabilities } from "../../../hooks/hosts/useCapabilities.js";
 import { useHosts } from "../../../hooks/hosts/useHosts.js";
+import { SettingsSkeleton } from "../shared/SettingsSkeleton.js";
 import { CapabilityRow } from "./CapabilityRow.js";
 import classes from "./CapabilitiesPanel.module.css";
 
@@ -19,7 +20,7 @@ export function CapabilitiesPanel() {
   const { hosts } = useHosts();
 
   if (loading) {
-    return <div className={classes.loading}>Loading capabilities…</div>;
+    return <SettingsSkeleton label="Loading capabilities" />;
   }
 
   const bound = capabilities.filter((c) => c.bound);

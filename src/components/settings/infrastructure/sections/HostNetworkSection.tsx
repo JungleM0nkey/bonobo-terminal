@@ -8,6 +8,7 @@ import {
   ConfigSection,
   configSectionClasses,
 } from "../../shared/ConfigSection.js";
+import { SettingsSkeleton } from "../../shared/SettingsSkeleton.js";
 import type { PulseStatus } from "../../shared/StatusPulse.js";
 import type { HostNetworkPayload } from "../../../../hooks/infrastructure/useHostNetwork.js";
 import classes from "./sshSections.module.css";
@@ -78,7 +79,7 @@ export function HostNetworkSection({
       {error ? (
         <div className={classes.empty}>Failed to load: {error}</div>
       ) : loading && !data ? (
-        <div className={classes.empty}>Reading interfaces…</div>
+        <SettingsSkeleton noPadding rows={2} label="Reading interfaces" />
       ) : !hasAnyContent ? (
         <div className={classes.empty}>No network info available</div>
       ) : (

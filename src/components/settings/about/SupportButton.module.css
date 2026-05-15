@@ -1,0 +1,47 @@
+/* "Buy me a coffee" support button — hand-styled to match BMaC brand
+   (data-color #40DCA5 / data-font-color #ffffff) without loading their
+   external CDN script. Opens buymeacoffee.com in the system browser. */
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px;
+  background: #40dca5;
+  color: #ffffff;
+  border: 1px solid #000000;
+  border-radius: 6px;
+  font-family: "Inter", system-ui, sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    transform var(--duration-fast, 40ms) var(--ease-out, ease-out),
+    box-shadow var(--duration-base, 80ms) var(--ease-out, ease-out),
+    background var(--duration-base, 80ms) var(--ease-out, ease-out);
+  user-select: none;
+}
+
+.button:hover {
+  background: #34c794;
+  box-shadow: 0 4px 12px rgba(64, 220, 165, 0.35);
+  transform: translateY(-1px);
+}
+
+.button:active {
+  transform: translateY(0);
+  box-shadow: 0 2px 6px rgba(64, 220, 165, 0.25);
+}
+
+.button:focus-visible {
+  outline: 2px solid #40dca5;
+  outline-offset: 2px;
+}
+
+/* Coffee cup glyph. data-coffee-color from BMaC = #FFDD00. */
+.coffee {
+  font-size: 16px;
+  line-height: 1;
+  filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.15));
+}

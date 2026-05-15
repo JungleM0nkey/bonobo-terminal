@@ -4,11 +4,6 @@
   padding: 16px;
 }
 
-.loading {
-  padding: 16px;
-  color: var(--bonobo-color-dimmed);
-}
-
 .summary {
   font-size: 12px;
   color: var(--bonobo-color-dimmed);

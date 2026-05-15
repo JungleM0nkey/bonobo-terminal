@@ -29,6 +29,24 @@
   user-select: none;
   width: 100%;
   position: relative;
+  /* Native <button> reset — the entire header strip is the collapse toggle. */
+  border: none;
+  margin: 0;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    color var(--duration-base, 80ms) var(--ease-default, ease),
+    background var(--duration-base, 80ms) var(--ease-default, ease);
+}
+
+.groupLabel:hover {
+  color: var(--bonobo-color-text);
+  background: color-mix(in srgb, var(--bonobo-color-text) 6%, var(--bonobo-surface-elevated));
+}
+
+.groupLabel:focus-visible {
+  outline: 1px solid var(--bonobo-color-text);
+  outline-offset: -1px;
 }
 
 .groupLabel[data-has-subtext] {
@@ -98,26 +116,19 @@
   gap: 2px;
 }
 
-.chevronButton {
+/* Decorative wrapper around the chevron glyph. The entire `.groupLabel`
+   button drives the toggle; this is purely visual. */
+.chevronIcon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 14px;
   height: 14px;
-  padding: 0;
-  background: transparent;
-  border: none;
-  border-radius: 2px;
   color: var(--bonobo-color-dimmed);
-  cursor: pointer;
-  transition:
-    color var(--duration-base, 80ms) var(--ease-default, ease),
-    background var(--duration-base, 80ms) var(--ease-default, ease);
 }
 
-.chevronButton:hover {
+.groupLabel:hover .chevronIcon {
   color: var(--bonobo-color-text);
-  background: color-mix(in srgb, var(--bonobo-color-text) 10%, transparent);
 }
 
 .groupChevron {
@@ -226,7 +237,20 @@
   top: 0;
 }
 
+/* ── Flush list modifier (toolbox divider variant) ──────
+   Compose with `.serviceList`. Rows lose their 8px gap so adjacent
+   TreeServiceRow `[data-variant="divider"]` cards stack flush with shared
+   1px dividers between siblings. The last row's bottom divider is hidden
+   via attribute selector so the section's natural padding takes over. */
+.serviceListFlush {
+  gap: 0;
+}
+
+.serviceListFlush > .treeRow:last-child > [data-variant="divider"] {
+  border-bottom: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .chevronButton { transition: none; }
+  .groupLabel { transition: none; }
   .groupChevron { transition: none; }
 }

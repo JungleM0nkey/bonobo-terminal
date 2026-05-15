@@ -3,6 +3,7 @@ import { Button, Modal } from "@bonobo/ui";
 import { IconPlus } from "@tabler/icons-react";
 import { useHosts } from "../../../hooks/hosts/useHosts.js";
 import { useHostHealth } from "../../../hooks/hosts/useHostHealth.js";
+import { SettingsSkeleton } from "../shared/SettingsSkeleton.js";
 import { HostCard } from "./HostCard.js";
 import { AddHostWizard } from "./AddHostWizard.js";
 import classes from "./HostsPanel.module.css";
@@ -41,7 +42,7 @@ export function HostsPanel() {
   }
 
   if (loading) {
-    return <div className={classes.loading}>Loading hosts…</div>;
+    return <SettingsSkeleton label="Loading hosts" />;
   }
 
   async function handleRefresh() {

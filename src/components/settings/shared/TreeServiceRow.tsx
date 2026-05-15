@@ -44,6 +44,18 @@ interface TreeServiceRowProps {
   /** Force the initial expand state (e.g. open-by-default for the first
    *  unreachable host so the user sees the failure reason). Optional. */
   defaultExpanded?: boolean;
+  /** Visual style — `"card"` (default) keeps the bordered/rounded card used
+   *  by SSH/Knowledge sections; `"divider"` strips the row chrome and adds a
+   *  bottom 1px divider so the section reads as a flush list. Toolbox-only. */
+  variant?: "card" | "divider";
+  /** Status-style chips rendered BEFORE the label (between the pulse and the
+   *  label text). Visually identical to `metaChips` — kept separate so the
+   *  caller controls placement. Use for badges that describe what the row IS
+   *  (risk tier, access level, tool count) vs metaChips for properties. */
+  leadingChips?: MetaChip[];
+  /** Dim 2nd-line subtitle under the label. Currently used by toolbox MCP /
+   *  CLI-MCP rows to surface the transport (sse / stdio / streamable-http). */
+  subtext?: string;
 }
 
 /**
@@ -64,12 +76,19 @@ export function TreeServiceRow({
   trailingActions,
   children,
   defaultExpanded = false,
+  variant = "card",
+  leadingChips = [],
+  subtext,
 }: TreeServiceRowProps) {
   const [expanded, setExpanded] = useState(defaultExpanded);
   const expandable = children !== undefined;
 
   return (
-    <div className={classes.row} data-expanded={expanded || undefined}>
+    <div
+      className={classes.row}
+      data-expanded={expanded || undefined}
+      data-variant={variant}
+    >
       <button
         type="button"
         className={classes.header}
@@ -88,7 +107,24 @@ export function TreeServiceRow({
         {statusPulse && (
           <StatusPulse status={statusPulse} className={classes.pulse} />
         )}
-        <span className={classes.label}>{label}</span>
+        {leadingChips.length > 0 && (
+          <span className={classes.leadingChips}>
+            {leadingChips.map((chip) => (
+              <span
+                key={chip.key}
+                className={classes.metaChip}
+                data-tone={chip.tone}
+                title={chip.title}
+              >
+                {chip.text}
+              </span>
+            ))}
+          </span>
+        )}
+        <span className={classes.labelCol}>
+          <span className={classes.label}>{label}</span>
+          {subtext && <span className={classes.subtext}>{subtext}</span>}
+        </span>
         <span className={classes.metaList}>
           {warning && (
             <span
