@@ -23,4 +23,5 @@ export * from "./src/wsApproval.js";
 export * from "./src/system.js";
 export * from "./src/synthetic.js";
 export * from "./src/remoteModels.js";
+export * from "./src/onboarding.js";
 
