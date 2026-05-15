@@ -1,26 +1,13 @@
 import { useEffect, useState } from "react";
 import { AvatarInitials } from "./AuthorAvatar.js";
 import classes from "./AuthorAvatar.module.css";
-import type { ProviderId, RemoteProvider } from "@bonobo/shared-schemas";
+import type { RemoteProvider } from "@bonobo/shared-schemas";
+import { PROVIDER_DOMAINS, providerLogoUrl } from "./providerIcons.js";
 
 interface ProviderAvatarProps {
   provider: RemoteProvider;
   size?: number;
   className?: string;
-}
-
-/** Public domain for each provider. Clearbit's logo CDN keys off this. */
-const PROVIDER_DOMAINS: Record<ProviderId, string> = {
-  synthetic: "synthetic.new",
-  deepinfra: "deepinfra.com",
-  minimax: "minimaxi.com",
-};
-
-/** DuckDuckGo's favicon proxy. Returns ~48px square favicons for any
- *  reachable domain, no key needed. We tried Clearbit first but it 404s
- *  even on canonical domains — DDG is the more reliable public source. */
-function providerLogoUrl(domain: string): string {
-  return `https://icons.duckduckgo.com/ip3/${domain}.ico`;
 }
 
 /** Sticky failure cache: once an `<img>` for a given provider 404s, every

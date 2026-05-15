@@ -101,20 +101,15 @@
   color: var(--bonobo-color-blue-5);
 }
 
-/* ── Capability tags ─────────────────────────────────────────────
-   Mirrors the icon-only pill style from ModelPanel.module.css's
-   .tagThinking / .tagCoding etc. so the visual matches the existing
-   PresetCard mode="local" rendering. Greyscale at rest, full color
-   on card hover (the wrapper :hover hits because the tag is non-
-   interactive and inherits the wrapper hover state). */
-.tag {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 17px;
-  border: 1px solid currentColor;
-  color: var(--bonobo-color-dimmed);
+/* ── Capability icons ───────────────────────────────────────────
+   Icon visuals (size, border, per-tone color) live on <CapabilityIcon>
+   in capabilityBadge.tsx — shared with all other model surfaces.
+   What's local here is the greyscale-at-rest treatment: capability
+   icons fade out unless the card is hovered or active, so the dense
+   settings list reads as quiet bands until you engage with a row.
+   Targets the inner `[data-tone]` span via attribute selector so we
+   don't have to import the source module's hashed class name. */
+.wrapper [data-tone] {
   filter: grayscale(1);
   opacity: 0.5;
   transition:
@@ -122,20 +117,11 @@
     opacity var(--duration-base, 80ms) var(--ease-default, ease);
 }
 
-.wrapper:hover .tag,
-.wrapper[data-active] .tag {
+.wrapper:hover [data-tone],
+.wrapper[data-active] [data-tone] {
   filter: none;
   opacity: 1;
 }
-
-.tag[data-tone="violet"] { color: var(--bonobo-color-violet-5); }
-.tag[data-tone="green"]  { color: var(--bonobo-color-green-5); }
-.tag[data-tone="orange"] { color: var(--bonobo-color-orange-5); }
-.tag[data-tone="cyan"]   { color: var(--bonobo-color-cyan-5); }
-.tag[data-tone="pink"]   { color: var(--bonobo-color-pink-5); }
-.tag[data-tone="red"]    { color: var(--bonobo-color-red-5); }
-.tag[data-tone="yellow"] { color: var(--bonobo-color-yellow-5); }
-.tag[data-tone="teal"]   { color: var(--bonobo-color-teal-5); }
 
 /* ── Loading bar (Settings, swapping/starting/stopping) ─────────
    Full-width flowing-gradient bar that pulses energy across the bottom
@@ -171,5 +157,5 @@
 
 @media (prefers-reduced-motion: reduce) {
   .loadingBar { animation: none; }
-  .tag { transition: none; }
+  .wrapper [data-tone] { transition: none; }
 }

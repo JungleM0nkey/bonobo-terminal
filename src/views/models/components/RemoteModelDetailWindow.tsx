@@ -8,7 +8,6 @@ import {
 } from "@bonobo/ui";
 import {
   IconAlertTriangle,
-  IconCircleCheckFilled,
   IconCoin,
   IconExternalLink,
   IconGauge,
@@ -24,6 +23,7 @@ import {
   type RemoteProvider,
 } from "@bonobo/shared-schemas";
 import { useRemoteModelsStore } from "../../../stores/remoteModelsStore.js";
+import { bottomLeftMinimizedAnchor } from "../../../utils/floatingWindow.js";
 import { AuthorAvatar } from "./AuthorAvatar.js";
 import { ProviderAvatar } from "./ProviderAvatar.js";
 import { CapabilityIcon, TAG_LABEL } from "./capabilityBadge.js";
@@ -31,20 +31,6 @@ import { ContextBadge } from "../../../components/shared/ContextBadge.js";
 import { PanelLoading } from "../../../components/shared/PanelLoading.js";
 import { extractHfOwner, formatPricing } from "./remoteModelUtils.js";
 import classes from "./RemoteModelDetailWindow.module.css";
-
-const CAPABILITY_SOURCE_LABEL: Record<RemoteModel["capabilitySource"], string> = {
-  provider: "Provider-declared",
-  "static-override": "Static override",
-  fallback: "Inferred from name",
-};
-
-const CAPABILITY_SOURCE_TOOLTIP: Record<RemoteModel["capabilitySource"], string> = {
-  provider: "Capability values came directly from the provider's catalog response.",
-  "static-override":
-    "Capability values came from server/data/remote-capability-overrides.json — used to patch fields a provider doesn't expose.",
-  fallback:
-    "No provider data; capabilities heuristically inferred from the model name. Treat with caution.",
-};
 
 /** Mounted in FloatingWindowsHost. Renders nothing when no model is selected. */
 export function RemoteModelDetailWindow() {
@@ -171,6 +157,7 @@ function RemoteModelDetailWindowBody({ providerId, modelId, onClose }: BodyProps
       minHeight={360}
       defaultWidth="min(720px, 100vw - 40px)"
       defaultHeight="min(580px, 100vh - 120px)"
+      minimizedAnchor={bottomLeftMinimizedAnchor}
       headerExtras={
         provider?.docsUrl ? (
           <Anchor
@@ -196,7 +183,6 @@ function RemoteModelDetailWindowBody({ providerId, modelId, onClose }: BodyProps
           <>
             <div className={classes.header}>
               <div className={classes.headerText}>
-                <code className={classes.modelId}>{model.modelId}</code>
                 <div className={classes.providerRow}>
                   {provider && (
                     <span className={classes.providerChip}>
@@ -226,12 +212,14 @@ function RemoteModelDetailWindowBody({ providerId, modelId, onClose }: BodyProps
               className={classes.scrollBody}
               style={{ flex: 1, minHeight: 0 }}
             >
-              {model.description && (
-                <section className={classes.section}>
-                  <div className={classes.sectionTitle}>Description</div>
+              <section className={classes.section}>
+                <div className={classes.sectionTitle}>Description</div>
+                {model.description ? (
                   <p className={classes.description}>{model.description}</p>
-                </section>
-              )}
+                ) : (
+                  <p className={classes.descriptionEmpty}>n/a</p>
+                )}
+              </section>
 
               <section className={classes.section}>
                 <div className={classes.sectionTitle}>Capabilities</div>
@@ -265,28 +253,10 @@ function RemoteModelDetailWindowBody({ providerId, modelId, onClose }: BodyProps
                   )}
                   {tags.map((tag) => (
                     <Tooltip key={tag} label={TAG_LABEL[tag]}>
-                      <span className={classes.capChip}>
-                        <CapabilityIcon tag={tag} size={11} />
-                      </span>
+                      <CapabilityIcon tag={tag} size={11} />
                     </Tooltip>
                   ))}
                 </div>
-              </section>
-
-              <section className={classes.section}>
-                <div className={classes.sectionTitle}>Data quality</div>
-                <Tooltip label={CAPABILITY_SOURCE_TOOLTIP[model.capabilitySource]}>
-                  <span
-                    className={
-                      model.capabilitySource === "fallback"
-                        ? `${classes.qualityChip} ${classes.qualityFallback}`
-                        : classes.qualityChip
-                    }
-                  >
-                    <IconCircleCheckFilled size={11} />
-                    {CAPABILITY_SOURCE_LABEL[model.capabilitySource]}
-                  </span>
-                </Tooltip>
               </section>
 
               {model.deprecated && model.replacedBy && (

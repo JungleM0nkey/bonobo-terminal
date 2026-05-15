@@ -74,6 +74,7 @@ export {
   getAuthorAvatar,
   type AuthorAvatarResult,
 } from "./hf/avatar.js";
+export { getRepoReadme } from "./hf/readme.js";
 export {
   validateToken,
   type WhoamiResult,

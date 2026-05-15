@@ -1,30 +1,8 @@
-/* Capability tag pills — visual mirrors components/shared/LocalModelCard
-   .tag (icon-only square with currentColor border). HF browse/detail cards
-   show pills at full color always; the local-card greyscale-until-hover
-   behavior was tied to the dense settings list and would just look broken
-   here. */
+/* Layout-only — icon visuals (size, border, per-tone color) live in
+ * capabilityBadge.module.css and are owned by <CapabilityIcon>. */
 .row {
   display: inline-flex;
   flex-wrap: wrap;
   gap: 4px;
   align-items: center;
 }
-
-.tag {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 17px;
-  border: 1px solid currentColor;
-  color: var(--bonobo-color-dimmed);
-}
-
-.tag[data-tone="violet"] { color: var(--bonobo-color-violet-5); }
-.tag[data-tone="green"]  { color: var(--bonobo-color-green-5); }
-.tag[data-tone="orange"] { color: var(--bonobo-color-orange-5); }
-.tag[data-tone="cyan"]   { color: var(--bonobo-color-cyan-5); }
-.tag[data-tone="pink"]   { color: var(--bonobo-color-pink-5); }
-.tag[data-tone="red"]    { color: var(--bonobo-color-red-5); }
-.tag[data-tone="yellow"] { color: var(--bonobo-color-yellow-5); }
-.tag[data-tone="teal"]   { color: var(--bonobo-color-teal-5); }

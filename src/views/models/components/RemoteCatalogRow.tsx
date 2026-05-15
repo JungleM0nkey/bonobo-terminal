@@ -245,9 +245,7 @@ export function RemoteCatalogRow({
           )}
           {tags.map((tag) => (
             <Tooltip key={tag} label={TAG_LABEL[tag]}>
-              <span className={classes.capChip}>
-                <CapabilityIcon tag={tag} size={11} />
-              </span>
+              <CapabilityIcon tag={tag} size={11} />
             </Tooltip>
           ))}
           {isInferred && !compact && (

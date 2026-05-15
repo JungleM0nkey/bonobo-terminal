@@ -15,7 +15,7 @@ export type { PortalResult } from "./http.js";
 
 // Endpoint groups
 export { apiSearch, type SearchParams } from "./search.js";
-export { apiGetRepo, apiGetRepoTree, apiGetAuthor } from "./repo.js";
+export { apiGetRepo, apiGetRepoReadme, apiGetRepoTree, apiGetAuthor } from "./repo.js";
 export { apiInspect } from "./inspect.js";
 export {
   apiStartDownload,
@@ -38,6 +38,7 @@ export type {
   HFSearchResult,
   InstalledModel,
   RepoDetail,
+  RepoReadme,
   RepoTreeFile,
   InspectResponse,
   StartDownloadResponse,

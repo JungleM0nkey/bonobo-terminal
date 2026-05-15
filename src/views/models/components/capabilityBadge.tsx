@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { forwardRef, type ReactNode } from "react";
 import {
   IconBrain,
   IconBulb,
@@ -58,14 +58,24 @@ export const TAG_LABEL: Record<PresetTag, string> = {
 };
 
 /** Render the tinted icon for a tag — used in sidebar facet rows as the
- *  visual anchor that links a checkbox to the badge shown on cards. */
-export function CapabilityIcon({ tag, size = 11 }: { tag: PresetTag; size?: number }) {
+ *  visual anchor that links a checkbox to the badge shown on cards.
+ *  Forwards refs so callers can use it as a `<Tooltip>` target without an
+ *  extra wrapping `<span>`. */
+export const CapabilityIcon = forwardRef<
+  HTMLSpanElement,
+  { tag: PresetTag; size?: number }
+>(function CapabilityIcon({ tag, size = 11 }, ref) {
   return (
-    <span className={classes.icon} data-tone={TAG_TONE[tag]} aria-hidden="true">
+    <span
+      ref={ref}
+      className={classes.icon}
+      data-tone={TAG_TONE[tag]}
+      aria-hidden="true"
+    >
       {ICON_FACTORY[tag]({ size })}
     </span>
   );
-}
+});
 
 /** Convert a row's structured capabilities → the Set of tags it exposes —
  *  used by tab views to compute the union of caps present across all items

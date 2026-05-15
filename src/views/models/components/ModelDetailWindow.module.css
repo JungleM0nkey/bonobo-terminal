@@ -38,6 +38,38 @@
   word-break: break-word;
 }
 
+/* HuggingFace model card. Streamdown owns prose typography; the wrapper
+ * just constrains images / tables / code blocks so HF banners and wide
+ * benchmark tables don't blow out the floating window. */
+.modelCard {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--bonobo-color-text);
+  word-break: break-word;
+}
+
+.modelCard img {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin: 8px 0;
+  border-radius: 4px;
+}
+
+/* Tables in HF cards (benchmark grids, comparison matrices) get scroll-x
+ * rather than overflowing the window. */
+.modelCard table {
+  display: block;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+/* HF cards often inline raw <video>/<iframe>. Same containment rule. */
+.modelCard video,
+.modelCard iframe {
+  max-width: 100%;
+}
+
 .metaRow {
   display: flex;
   align-items: center;
@@ -80,17 +112,31 @@
   margin-top: 16px;
 }
 
-/* Tabs host: keep tabs flush with the existing 16px section spacing above
-   so the boundary between Repository stats and Quantizations/Tuning reads
-   as a single transition rather than a tab strip popping out of the layout. */
-.tabs {
-  margin-top: 16px;
+/* Header-pinned tabs root. Lives between the meta header and the Scrollbar
+   so the tab strip stays visible while the panel scrolls. Vertical flex so
+   the inner Scrollbar can claim flex:1 of the remaining height. */
+.tabsRoot {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
-/* Tab panels carry no extra padding — the inner content (QuantizationsList
-   or InferenceTuning headless body) already supplies its own rhythm. */
+/* Pinned tab strip directly under the meta header. The 1px bottom border
+   merges with the section bg below, mirroring the .header strip above for
+   a balanced double-row header. */
+.tabsList {
+  flex-shrink: 0;
+  padding: 0 20px;
+  background: var(--bonobo-color-dark-7);
+  border-bottom: 1px solid var(--bonobo-color-border);
+}
+
+/* Quants / Tuning panels need a small top pad so their first row doesn't
+   kiss the tab strip. The Overview panel deliberately omits this — its
+   first `<section>` already supplies a 16px top margin. */
 .tabPanel {
-  padding-top: 12px;
+  padding-top: 8px;
 }
 
 .sectionTitle {

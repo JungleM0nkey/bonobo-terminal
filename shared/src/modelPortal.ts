@@ -106,6 +106,22 @@ export const RepoDetailSchema = HFSearchResultSchema.extend({
 export type RepoDetail = z.infer<typeof RepoDetailSchema>;
 
 // ──────────────────────────────────────────────────────────────────
+// GET /api/models/repo/:owner/:repo/readme
+// ──────────────────────────────────────────────────────────────────
+
+/**
+ * Full HuggingFace model-card markdown for the repo. `content` is `null`
+ * when HF has no README.md at all (404). Backend strips YAML frontmatter
+ * and rewrites relative image URLs to absolute HF resolve URLs before
+ * returning, so the frontend can pass the string straight to Streamdown.
+ */
+export const RepoReadmeSchema = z.object({
+  repoId: z.string(),
+  content: z.string().nullable(),
+});
+export type RepoReadme = z.infer<typeof RepoReadmeSchema>;
+
+// ──────────────────────────────────────────────────────────────────
 // GET /api/models/repo/:owner/:repo/tree
 // ──────────────────────────────────────────────────────────────────
 

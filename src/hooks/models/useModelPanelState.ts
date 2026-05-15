@@ -29,7 +29,7 @@ export function useModelPanelState() {
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
   const [swapping, setSwapping] = useState(false);
   const [swapError, setSwapError] = useState<string | null>(null);
-  const [localCollapsed, setLocalCollapsed] = useState(true);
+  const [localCollapsed, setLocalCollapsed] = useState(false);
   const resources = useVram();
 
   // Inference config

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import {
   ActionIcon,
   PresetCard,
@@ -7,26 +7,18 @@ import {
 } from "@bonobo/ui";
 import { ActivationConfirm } from "./ActivationConfirm.js";
 import {
-  IconBrain,
-  IconBulb,
-  IconCode,
-  IconEye,
-  IconExclamationCircle,
   IconInfoCircle,
-  IconLayersIntersect,
   IconPlayerPlayFilled,
-  IconRobot,
-  IconTool,
   IconTrash,
 } from "@tabler/icons-react";
 import type { InstalledModel } from "@bonobo/shared-schemas";
 import {
   extractTags,
   type ModelPreset,
-  type PresetTag,
 } from "../settings/models/modelPanelTypes.js";
 import { ModelAvatar } from "./ModelAvatar.js";
 import { ContextBadge } from "./ContextBadge.js";
+import { CapabilityIcon } from "../../views/models/components/capabilityBadge.js";
 import { totalBytes, primaryRepoId } from "./localModelGroups.js";
 import classes from "./LocalModelCard.module.css";
 
@@ -62,28 +54,6 @@ interface Props {
    *  confirmation modal where the card is purely a preview. */
   hideDelete?: boolean;
 }
-
-const TAG_ICON: Record<PresetTag, ReactNode> = {
-  thinking: <IconBrain size={11} stroke={1.6} />,
-  coding: <IconCode size={11} stroke={1.6} />,
-  reasoning: <IconBulb size={11} stroke={1.6} />,
-  "tool use": <IconTool size={11} stroke={1.6} />,
-  agentic: <IconRobot size={11} stroke={1.6} />,
-  uncensored: <IconExclamationCircle size={11} stroke={1.6} />,
-  moe: <IconLayersIntersect size={11} stroke={1.6} />,
-  vision: <IconEye size={11} stroke={1.6} />,
-};
-
-const TAG_TONE: Record<PresetTag, string> = {
-  thinking: "violet",
-  coding: "green",
-  reasoning: "orange",
-  "tool use": "cyan",
-  agentic: "pink",
-  uncensored: "red",
-  moe: "yellow",
-  vision: "teal",
-};
 
 /** Stop click + pointerdown bubbling so action icons don't briefly transfer
  *  focus to the wrapper (Mantine ActionIcon focuses on mousedown). */
@@ -273,14 +243,7 @@ export function LocalModelCard({
           <PresetCard.Tags>
             {ctxValue !== undefined && <ContextBadge value={ctxValue} />}
             {tags.map((t) => (
-              <span
-                key={t}
-                className={classes.tag}
-                data-tone={TAG_TONE[t]}
-                title={t}
-              >
-                {TAG_ICON[t]}
-              </span>
+              <CapabilityIcon key={t} tag={t} />
             ))}
           </PresetCard.Tags>
         )}

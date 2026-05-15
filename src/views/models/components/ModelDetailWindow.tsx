@@ -37,9 +37,12 @@ import { useVram } from "../../../hooks/models/useVram.js";
 import { usePresetForRepo } from "../../../hooks/models/usePresetForRepo.js";
 import {
   apiGetRepo,
+  apiGetRepoReadme,
   apiGetRepoTree,
 } from "../../../services/modelPortalApi.js";
 import { apiUpdatePreset } from "../../../services/llamaPresetApi.js";
+import { bottomLeftMinimizedAnchor } from "../../../utils/floatingWindow.js";
+import { StreamingMarkdown } from "../../../components/chat/messages/StreamingMarkdown.js";
 import { AuthorAvatar } from "./AuthorAvatar.js";
 import { ModelAvatar } from "../../../components/shared/ModelAvatar.js";
 import { QuantPickerRow } from "./QuantPickerRow.js";
@@ -136,24 +139,35 @@ function ModelDetailWindowBody({ repoId, onClose }: BodyProps) {
     (HFSearchResult & { description?: string }) | null
   >(seedResult);
   const [tree, setTree] = useState<RepoTreeFile[] | null>(null);
+  const [readme, setReadme] = useState<string | null>(null);
+  const [readmeLoading, setReadmeLoading] = useState(true);
   const [loading, setLoading] = useState(!seedResult);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(!seedResult);
+    setReadmeLoading(true);
     // Always refresh repo info: download counts may have moved since search,
-    // and for Installed/Updates tabs we have no seed.
+    // and for Installed/Updates tabs we have no seed. README fans out in the
+    // same batch so the section appears alongside repo metadata; failures
+    // (no model card, rate-limit, etc.) silently fall back to the truncated
+    // cardData description on the repo response.
     (async () => {
       try {
-        const [repoResp, treeResp] = await Promise.allSettled([
+        const [repoResp, treeResp, readmeResp] = await Promise.allSettled([
           apiGetRepo(repoId),
           apiGetRepoTree(repoId),
+          apiGetRepoReadme(repoId),
         ]);
         if (cancelled) return;
         if (repoResp.status === "fulfilled") setResult(repoResp.value.data);
         if (treeResp.status === "fulfilled") setTree(treeResp.value.data);
+        if (readmeResp.status === "fulfilled") setReadme(readmeResp.value.data.content);
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+          setReadmeLoading(false);
+        }
       }
     })();
     return () => { cancelled = true; };
@@ -192,10 +206,14 @@ function ModelDetailWindowBody({ repoId, onClose }: BodyProps) {
   const lastMod = result?.lastModified ? new Date(result.lastModified).getTime() : null;
 
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
-  // Tabs are only rendered when matchedPreset is non-null; the value sticks
-  // for the lifetime of the open window (closing+reopening resets to "quants"
-  // because ModelDetailWindowBody is keyed by repoId).
-  const [tab, setTab] = useState<"quants" | "tuning">("quants");
+  // Header-pinned tabs. "Overview" is always available; "Tuning" only renders
+  // when `matchedPreset` is non-null. The value sticks for the lifetime of the
+  // open window (closing+reopening resets to "overview" because the body is
+  // keyed by repoId). If the user is on Tuning and the preset disappears
+  // mid-session (last quant uninstalled), `activeTab` clamps back to Overview.
+  type DetailTab = "overview" | "quants" | "tuning";
+  const [tab, setTab] = useState<DetailTab>("overview");
+  const activeTab: DetailTab = tab === "tuning" && !matchedPreset ? "overview" : tab;
   const sortedSiblings = useMemo(() => {
     return [...siblings].sort((a, b) => {
       const sa = a.size ?? sizesByFilename[a.rfilename];
@@ -224,6 +242,7 @@ function ModelDetailWindowBody({ repoId, onClose }: BodyProps) {
       minHeight={420}
       defaultWidth="min(900px, 100vw - 40px)"
       defaultHeight="min(680px, 100vh - 120px)"
+      minimizedAnchor={bottomLeftMinimizedAnchor}
       headerExtras={
         <Anchor
           href={`https://huggingface.co/${repoId}`}
@@ -242,8 +261,8 @@ function ModelDetailWindowBody({ repoId, onClose }: BodyProps) {
             <div className={classes.titleRow}>
               {hasUpdate && <PresetCard.Badge color="yellow">UPDATE AVAILABLE</PresetCard.Badge>}
               {isGated && <PresetCard.Badge color="gray">GATED</PresetCard.Badge>}
-              {capabilityTags.length > 0 && <CapabilityTags tags={capabilityTags} />}
             </div>
+            {capabilityTags.length > 0 && <CapabilityTags tags={capabilityTags} />}
             {result && (
               <div className={classes.metaRow}>
                 <span className={classes.metaItem}>
@@ -272,180 +291,170 @@ function ModelDetailWindowBody({ repoId, onClose }: BodyProps) {
           )}
         </div>
 
-        <Scrollbar
-          variant="thin"
-          className={classes.scrollBody}
-          style={{ flex: 1, minHeight: 0 }}
+        {/* Header-pinned tabs. The Tabs.List sits directly under the meta
+            header (badges + capability tags + download counts) so it reads
+            as a second header row, not a buried section. The active panel
+            owns the scrollable body below. Tuning is gated on `matchedPreset`
+            and elided from both the tab strip and panel set when absent. */}
+        <Tabs
+          value={activeTab}
+          onChange={(v) => v && setTab(v as DetailTab)}
+          variant="subtle"
+          className={classes.tabsRoot}
         >
-          {result?.description && (
-            <section className={classes.section}>
-              <div className={classes.sectionTitle}>Description</div>
-              <p className={classes.description}>{result.description}</p>
-            </section>
-          )}
-          {anyInstalled && (
-            <section className={classes.section}>
-              <div className={classes.sectionTitle}>
-                <IconCircleCheckFilled size={12} className={classes.installedIcon} />
-                <span>Installed</span>
-              </div>
-              <div className={classes.installedList}>
-                {installedGroups.flatMap(({ preset, files }) =>
-                  files.map((f) => (
-                    <div key={f.modelPath} className={classes.installedItem} title={f.modelPath}>
-                      <code className={classes.installedPath}>{f.modelPath}</code>
-                      <span className={classes.installedSize}>{formatBytes(f.sizeBytes)}</span>
-                      <Button
-                        variant="subtle"
-                        size="compact-xs"
-                        color="danger"
-                        aria-label={`Uninstall ${f.filename}`}
-                        title={`Uninstall ${f.filename}`}
-                        onClick={() => requestDelete({ preset, files: [f] })}
-                      >
-                        <IconTrash size={12} />
-                      </Button>
+          <Tabs.List className={classes.tabsList}>
+            <Tabs.Tab value="overview" leftSection={<IconFiles size={12} />}>
+              Overview
+            </Tabs.Tab>
+            <Tabs.Tab value="quants" leftSection={<IconStack2 size={12} />}>
+              Quantizations{siblings.length > 0 ? ` (${siblings.length})` : ""}
+            </Tabs.Tab>
+            {matchedPreset && (
+              <Tabs.Tab value="tuning" leftSection={<IconAdjustmentsAlt size={12} />}>
+                Tuning
+              </Tabs.Tab>
+            )}
+          </Tabs.List>
+
+          <Scrollbar
+            variant="thin"
+            className={classes.scrollBody}
+            style={{ flex: 1, minHeight: 0 }}
+          >
+            <Tabs.Panel value="overview">
+              {(readme || result?.description || readmeLoading) && (
+                <section className={classes.section}>
+                  <div className={classes.sectionTitle}>
+                    {readme ? "Model card" : "Description"}
+                  </div>
+                  {readme ? (
+                    <div className={classes.modelCard}>
+                      <StreamingMarkdown content={readme} isStreaming={false} />
                     </div>
-                  )),
-                )}
-              </div>
-            </section>
-          )}
-          {matchedPreset && (
-            <section className={classes.section}>
-              <div className={classes.sectionTitle}>
-                <IconSettings size={12} />
-                <span>Preferences</span>
-              </div>
-              <div className={classes.prefsList}>
-                <label className={classes.prefRow}>
-                  <span className={classes.prefLabel}>
-                    Visible in provider selection
-                  </span>
-                  <SquareToggle
-                    checked={visibleLocal}
-                    onChange={(e) => void toggleVisible(e.currentTarget.checked)}
-                    aria-label="Visible in provider selection"
-                    disabled={prefsBusy === "visible"}
-                  />
-                </label>
-                <label className={classes.prefRow}>
-                  <span className={classes.prefLabel}>Default startup model</span>
-                  <SquareToggle
-                    checked={isDefaultLocal}
-                    onChange={(e) => void toggleDefault(e.currentTarget.checked)}
-                    aria-label="Default startup model"
-                    disabled={prefsBusy === "default"}
-                  />
-                </label>
-              </div>
-            </section>
-          )}
-          {result && result.tags.length > 0 && (
-            <section className={classes.section}>
-              <div className={classes.sectionTitle}>
-                <IconTags size={12} />
-                <span>Tags</span>
-              </div>
-              <div className={classes.tagList}>
-                {result.tags.map((t) => (
-                  <span key={t} className={classes.tag}>{t}</span>
-                ))}
-              </div>
-            </section>
-          )}
+                  ) : readmeLoading ? (
+                    <p className={classes.description}>{result?.description ?? "Loading model card…"}</p>
+                  ) : result?.description ? (
+                    <p className={classes.description}>{result.description}</p>
+                  ) : null}
+                </section>
+              )}
+              {anyInstalled && (
+                <section className={classes.section}>
+                  <div className={classes.sectionTitle}>
+                    <IconCircleCheckFilled size={12} className={classes.installedIcon} />
+                    <span>Installed</span>
+                  </div>
+                  <div className={classes.installedList}>
+                    {installedGroups.flatMap(({ preset, files }) =>
+                      files.map((f) => (
+                        <div key={f.modelPath} className={classes.installedItem} title={f.modelPath}>
+                          <code className={classes.installedPath}>{f.modelPath}</code>
+                          <span className={classes.installedSize}>{formatBytes(f.sizeBytes)}</span>
+                          <Button
+                            variant="subtle"
+                            size="compact-xs"
+                            color="danger"
+                            aria-label={`Uninstall ${f.filename}`}
+                            title={`Uninstall ${f.filename}`}
+                            onClick={() => requestDelete({ preset, files: [f] })}
+                          >
+                            <IconTrash size={12} />
+                          </Button>
+                        </div>
+                      )),
+                    )}
+                  </div>
+                </section>
+              )}
+              {matchedPreset && (
+                <section className={classes.section}>
+                  <div className={classes.sectionTitle}>
+                    <IconSettings size={12} />
+                    <span>Preferences</span>
+                  </div>
+                  <div className={classes.prefsList}>
+                    <label className={classes.prefRow}>
+                      <span className={classes.prefLabel}>
+                        Visible in provider selection
+                      </span>
+                      <SquareToggle
+                        checked={visibleLocal}
+                        onChange={(e) => void toggleVisible(e.currentTarget.checked)}
+                        aria-label="Visible in provider selection"
+                        disabled={prefsBusy === "visible"}
+                      />
+                    </label>
+                    <label className={classes.prefRow}>
+                      <span className={classes.prefLabel}>Default startup model</span>
+                      <SquareToggle
+                        checked={isDefaultLocal}
+                        onChange={(e) => void toggleDefault(e.currentTarget.checked)}
+                        aria-label="Default startup model"
+                        disabled={prefsBusy === "default"}
+                      />
+                    </label>
+                  </div>
+                </section>
+              )}
+              {result && result.tags.length > 0 && (
+                <section className={classes.section}>
+                  <div className={classes.sectionTitle}>
+                    <IconTags size={12} />
+                    <span>Tags</span>
+                  </div>
+                  <div className={classes.tagList}>
+                    {result.tags.map((t) => (
+                      <span key={t} className={classes.tag}>{t}</span>
+                    ))}
+                  </div>
+                </section>
+              )}
 
-          <section className={classes.section}>
-            <div className={classes.sectionTitle}>
-              <IconBrandGit size={12} />
-              <span>Repository</span>
-            </div>
-            <div className={classes.statsGrid}>
-              <div className={classes.stat}>
-                <span className={classes.statLabel}>
-                  <IconUser size={11} className={classes.statIcon} />
-                  Owner
-                </span>
-                <a
-                  href={`https://huggingface.co/${ownerName}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className={classes.ownerLink}
-                  title={`Open ${ownerName} on Hugging Face`}
-                >
-                  <AuthorAvatar author={ownerName} size={16} />
-                  <span className={classes.statValue}>{ownerName}</span>
-                </a>
-              </div>
-              <div className={classes.stat}>
-                <span className={classes.statLabel}>
-                  <IconClock size={11} className={classes.statIcon} />
-                  Last modified
-                </span>
-                <span className={classes.statValue}>
-                  {lastMod ? formatRelativeTime(lastMod) : "—"}
-                </span>
-              </div>
-              <div className={classes.stat}>
-                <span className={classes.statLabel}>
-                  <IconDatabase size={11} className={classes.statIcon} />
-                  Total GGUF size
-                </span>
-                <span className={classes.statValue}>
-                  {totalBytes > 0 ? formatBytes(totalBytes) : "—"}
-                </span>
-              </div>
-            </div>
-          </section>
+              <section className={classes.section}>
+                <div className={classes.sectionTitle}>
+                  <IconBrandGit size={12} />
+                  <span>Repository</span>
+                </div>
+                <div className={classes.statsGrid}>
+                  <div className={classes.stat}>
+                    <span className={classes.statLabel}>
+                      <IconUser size={11} className={classes.statIcon} />
+                      Owner
+                    </span>
+                    <a
+                      href={`https://huggingface.co/${ownerName}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className={classes.ownerLink}
+                      title={`Open ${ownerName} on Hugging Face`}
+                    >
+                      <AuthorAvatar author={ownerName} size={16} />
+                      <span className={classes.statValue}>{ownerName}</span>
+                    </a>
+                  </div>
+                  <div className={classes.stat}>
+                    <span className={classes.statLabel}>
+                      <IconClock size={11} className={classes.statIcon} />
+                      Last modified
+                    </span>
+                    <span className={classes.statValue}>
+                      {lastMod ? formatRelativeTime(lastMod) : "—"}
+                    </span>
+                  </div>
+                  <div className={classes.stat}>
+                    <span className={classes.statLabel}>
+                      <IconDatabase size={11} className={classes.statIcon} />
+                      Total GGUF size
+                    </span>
+                    <span className={classes.statValue}>
+                      {totalBytes > 0 ? formatBytes(totalBytes) : "—"}
+                    </span>
+                  </div>
+                </div>
+              </section>
+            </Tabs.Panel>
 
-          {/* Quantizations and Tuning live in tabs when both are relevant.
-              Tuning is gated on `matchedPreset` (= model is installed AND has
-              a preset) — for HF-search-only repos we drop the tabs UI and
-              show the file list directly. */}
-          {matchedPreset ? (
-            <Tabs
-              value={tab}
-              onChange={(v) => v && setTab(v as "quants" | "tuning")}
-              variant="subtle"
-              className={classes.tabs}
-            >
-              <Tabs.List>
-                <Tabs.Tab value="quants" leftSection={<IconStack2 size={12} />}>
-                  Quantizations{siblings.length > 0 ? ` (${siblings.length})` : ""}
-                </Tabs.Tab>
-                <Tabs.Tab value="tuning" leftSection={<IconAdjustmentsAlt size={12} />}>
-                  Tuning
-                </Tabs.Tab>
-              </Tabs.List>
-              <Tabs.Panel value="quants" className={classes.tabPanel}>
-                <QuantizationsList
-                  loading={loading}
-                  hasResult={!!result}
-                  siblings={siblings}
-                  sortedSiblings={sortedSiblings}
-                  sortDir={sortDir}
-                  onToggleSort={() =>
-                    setSortDir((d) => (d === "asc" ? "desc" : "asc"))
-                  }
-                  repoId={repoId}
-                  freeVramMB={freeVramMB}
-                  sizesByFilename={sizesByFilename}
-                />
-              </Tabs.Panel>
-              <Tabs.Panel value="tuning" className={classes.tabPanel}>
-                <InferenceTuning
-                  presetId={matchedPreset.id}
-                  isRemote={false}
-                  isRunning={false}
-                  headless
-                />
-              </Tabs.Panel>
-            </Tabs>
-          ) : (
-            <section className={classes.section}>
-              <div className={classes.sectionTitle}>
-                Quantizations ({siblings.length})
-              </div>
+            <Tabs.Panel value="quants" className={classes.tabPanel}>
               <QuantizationsList
                 loading={loading}
                 hasResult={!!result}
@@ -459,9 +468,20 @@ function ModelDetailWindowBody({ repoId, onClose }: BodyProps) {
                 freeVramMB={freeVramMB}
                 sizesByFilename={sizesByFilename}
               />
-            </section>
-          )}
-        </Scrollbar>
+            </Tabs.Panel>
+
+            {matchedPreset && (
+              <Tabs.Panel value="tuning" className={classes.tabPanel}>
+                <InferenceTuning
+                  presetId={matchedPreset.id}
+                  isRemote={false}
+                  isRunning={false}
+                  headless
+                />
+              </Tabs.Panel>
+            )}
+          </Scrollbar>
+        </Tabs>
       </div>
       {deleteModal}
     </FloatingWindow>

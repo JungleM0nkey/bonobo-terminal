@@ -5,6 +5,7 @@ import type { ContentfulStatusCode } from "hono/utils/http-status";
 import {
   HFSearchResponseSchema,
   RepoDetailSchema,
+  RepoReadmeSchema,
   RepoTreeResponseSchema,
   InspectResponseSchema,
   StartDownloadResponseSchema,
@@ -22,6 +23,7 @@ import {
   searchModels,
   getRepoInfo,
   getRepoTree,
+  getRepoReadme,
   getAuthorAvatar,
   inspectGgufRemote,
   HFAuthError,
@@ -207,6 +209,23 @@ modelRoutes.get("/models/repo/:owner/:repo/tree", async (c) => {
   try {
     const tree = await getRepoTree(repoId, rev);
     return jsonValidated(c, RepoTreeResponseSchema, tree);
+  } catch (err) {
+    return respondError(c, err);
+  }
+});
+
+// GET /api/models/repo/:owner/:repo/readme — model-card markdown.
+// Backend strips YAML frontmatter and rewrites relative image URLs to
+// absolute HF resolve URLs. `content` is null when HF returns 404 (no
+// README); auth/rate-limit failures surface as the matching HTTP status.
+modelRoutes.get("/models/repo/:owner/:repo/readme", async (c) => {
+  const owner = c.req.param("owner");
+  const repo = c.req.param("repo");
+  const repoId = `${owner}/${repo}`;
+
+  try {
+    const content = await getRepoReadme(repoId);
+    return jsonValidated(c, RepoReadmeSchema, { repoId, content });
   } catch (err) {
     return respondError(c, err);
   }
