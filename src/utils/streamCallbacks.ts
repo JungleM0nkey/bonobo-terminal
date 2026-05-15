@@ -271,6 +271,9 @@ export function createStreamCallbacks(opts: StreamCallbacksOptions) {
       state.contentDirty = true;
       scheduleFlush();
     },
+    onRoundUsage: (data: { round: number; promptTokens: number; completionTokens: number; ms: number }) => {
+      useConversationStore.getState().appendLastMessageRoundUsage(conversationId, data);
+    },
     onUsage: (usage: { prompt_tokens: number; completion_tokens: number; total_tokens: number }) => {
       const elapsed = (Date.now() - streamStart) / 1000;
       const speed = elapsed > 0 ? usage.completion_tokens / elapsed : 0;

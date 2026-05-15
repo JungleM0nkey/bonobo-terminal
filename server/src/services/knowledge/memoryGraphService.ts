@@ -38,6 +38,22 @@ export interface GraphNode {
   /** For assistant nodes: wall-clock duration and tool-round count for the turn. */
   generationMs?: number;
   stepCount?: number;
+  /** Assistant nodes: model name + HF avatar key captured at creation time, so
+   *  the sidebar can render <ModelAvatar> + a "which model answered" label
+   *  without joining back through conversation state. */
+  model?: string;
+  modelAvatarAuthor?: string | null;
+  /** Assistant nodes: completion-token count and average tokens/sec for the
+   *  turn (sourced from the SSE `usage` event, persisted in Dexie). */
+  tokensTotal?: number;
+  tokensPerSec?: number;
+  /** Assistant nodes: per-tool-round usage breakdown (multi-round turns only). */
+  roundUsage?: Array<{
+    round: number;
+    promptTokens: number;
+    completionTokens: number;
+    ms: number;
+  }>;
   /** Memory nodes only: the Qdrant point ID used to resolve the full body via
    *  GET /api/system/memory/:id. Same as `id` today, but kept as a separate
    *  field so the frontend doesn't conflate "graph node identifier" with
@@ -221,11 +237,21 @@ export async function buildMemoryGraph(
     // message in the group carries timing, fall back to that.
     let generationMs: number | undefined;
     let stepCount: number | undefined;
+    let model: string | undefined;
+    let modelAvatarAuthor: string | null | undefined;
+    let tokensTotal: number | undefined;
+    let tokensPerSec: number | undefined;
+    let roundUsage: GraphNode["roundUsage"];
     let nodeTimestamp: number | undefined = firstMsg.timestamp;
     if (role === "assistant") {
       for (const m of g.messages) {
         if (m.generationMs !== undefined) generationMs = m.generationMs;
         if (m.stepCount !== undefined) stepCount = m.stepCount;
+        if (m.model !== undefined) model = m.model;
+        if (m.modelAvatarAuthor !== undefined) modelAvatarAuthor = m.modelAvatarAuthor;
+        if (m.tokensTotal !== undefined) tokensTotal = m.tokensTotal;
+        if (m.tokensPerSec !== undefined) tokensPerSec = m.tokensPerSec;
+        if (m.roundUsage !== undefined && m.roundUsage.length > 0) roundUsage = m.roundUsage;
         if (m.timestamp !== undefined && nodeTimestamp === undefined) nodeTimestamp = m.timestamp;
       }
     }
@@ -243,6 +269,11 @@ export async function buildMemoryGraph(
       messageIndex: groupStartIndices[i],
       generationMs,
       stepCount,
+      ...(model !== undefined ? { model } : {}),
+      ...(modelAvatarAuthor !== undefined ? { modelAvatarAuthor } : {}),
+      ...(tokensTotal !== undefined ? { tokensTotal } : {}),
+      ...(tokensPerSec !== undefined ? { tokensPerSec } : {}),
+      ...(roundUsage !== undefined ? { roundUsage } : {}),
     });
   }
 

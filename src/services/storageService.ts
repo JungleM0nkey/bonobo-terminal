@@ -52,6 +52,16 @@ interface StoredMessage {
   /** Assistant-turn timing surfaced in the 3D memory-graph link detail. */
   generationMs?: number;
   stepCount?: number;
+  /** Assistant-turn token totals from the SSE `usage` event. Flattened from
+   *  `ChatMessage.tokenStats` so the 3D context-tree sidebar can show
+   *  completion-tokens + tokens/sec on reloaded conversations. Null on
+   *  legacy rows; the sidebar renders nothing for absent values. */
+  tokensTotal?: number;
+  tokensPerSec?: number;
+  /** Per-tool-round usage snapshots, JSON-serialized. Only populated for
+   *  multi-round turns (single-round turns inline everything in tokensTotal).
+   *  Legacy rows hydrate as undefined. */
+  roundUsage?: string;
   /** Phase D: serialized `max_rounds_hit` SSE payload. When present, the
    *  ChatMessage renders a Continue-CTA banner. JSON-encoded so legacy rows
    *  without the column simply hydrate as undefined. */
@@ -170,6 +180,17 @@ export const storageService = {
           // Corrupt row — drop the banner gracefully.
         }
       }
+      let roundUsage: ChatMessage["roundUsage"] | undefined;
+      if (m.roundUsage) {
+        try {
+          const parsed = JSON.parse(m.roundUsage);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            roundUsage = parsed as ChatMessage["roundUsage"];
+          }
+        } catch {
+          // Corrupt row — drop the breakdown gracefully.
+        }
+      }
       return {
         id: m.id,
         role: m.role,
@@ -185,6 +206,14 @@ export const storageService = {
         modelRepoId: m.modelRepoId,
         generationMs: m.generationMs,
         stepCount: m.stepCount,
+        tokenStats:
+          m.tokensTotal != null || m.tokensPerSec != null
+            ? {
+                totalTokens: m.tokensTotal ?? 0,
+                tokensPerSecond: m.tokensPerSec ?? 0,
+              }
+            : undefined,
+        roundUsage,
         maxRoundsHit,
       };
     });
@@ -206,6 +235,12 @@ export const storageService = {
       modelRepoId: message.modelRepoId,
       generationMs: message.generationMs,
       stepCount: message.stepCount,
+      tokensTotal: message.tokenStats?.totalTokens,
+      tokensPerSec: message.tokenStats?.tokensPerSecond,
+      roundUsage:
+        message.roundUsage && message.roundUsage.length > 0
+          ? JSON.stringify(message.roundUsage)
+          : undefined,
       maxRoundsHit: message.maxRoundsHit ? JSON.stringify(message.maxRoundsHit) : undefined,
     });
 

@@ -139,6 +139,14 @@ export function useMemoryGraphData(): UseMemoryGraphDataReturn {
         timestamp: m.timestamp,
         generationMs: m.generationMs,
         stepCount: m.stepCount,
+        // Metadata for the 3D context-tree sidebar: model name + avatar key
+        // and per-turn token stats. Persisted in Dexie via storageService;
+        // survives reloads.
+        model: m.model,
+        modelAvatarAuthor: m.modelAvatarAuthor,
+        tokensTotal: m.tokenStats?.totalTokens,
+        tokensPerSec: m.tokenStats?.tokensPerSecond,
+        roundUsage: m.roundUsage,
       }));
 
       let currentMessage: string | undefined;

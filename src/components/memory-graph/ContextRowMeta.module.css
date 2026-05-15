@@ -1,0 +1,109 @@
+/* src/components/memory-graph/ContextRowMeta.module.css */
+
+/* ── Collapsed-header chips ────────────────────────────────── */
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 9px;
+  color: var(--bonobo-color-dimmed);
+  padding: 1px 4px;
+  border: 1px solid color-mix(in srgb, var(--bonobo-color-text) 14%, transparent);
+  border-radius: 2px;
+  white-space: nowrap;
+}
+
+.chipAvatar {
+  flex-shrink: 0;
+  display: inline-flex;
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+/* Wraps a bare avatar in the collapsed header — no chip border, just
+   alignment + a tooltip target via title. */
+.chipAvatarBare {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+/* ── Expanded footer ───────────────────────────────────────── */
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--bonobo-color-dimmed);
+  letter-spacing: 0.02em;
+}
+
+.footerGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.footerSeparator {
+  opacity: 0.4;
+  user-select: none;
+}
+
+.modelLabel {
+  color: color-mix(in srgb, var(--bonobo-color-text) 70%, transparent);
+  font-weight: 500;
+  /* Keep long preset labels from pushing siblings off the row. */
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.footerAvatar {
+  flex-shrink: 0;
+  display: inline-flex;
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.numeric {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Footer wrapper + per-round breakdown ─────────────────── */
+
+.footerWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.roundList {
+  list-style: none;
+  margin: 0;
+  padding: 4px 0 0 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-left: 1px solid color-mix(in srgb, var(--bonobo-color-text) 10%, transparent);
+}
+
+.round {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--bonobo-color-dimmed);
+  letter-spacing: 0.02em;
+}
+
+.roundLabel {
+  color: color-mix(in srgb, var(--bonobo-color-text) 55%, transparent);
+  font-weight: 500;
+  min-width: 22px;
+}

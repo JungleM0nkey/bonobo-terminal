@@ -70,6 +70,13 @@ export interface ConversationStore {
    *  deltas arrive BEFORE the eventual tool_calls SSE event. */
   updateToolCallStreamingArg: (conversationId: string, toolCallId: string, name: string, argName: string, partial: string) => void;
   updateLastMessageTokenStats: (conversationId: string, stats: TokenStats) => void;
+  /** Append a per-tool-round usage snapshot to the last assistant message.
+   *  Fired live from the SSE `round_usage` handler; persisted at end-of-turn
+   *  via the existing `persistLastAssistantMessage` path. */
+  appendLastMessageRoundUsage: (
+    conversationId: string,
+    round: { round: number; promptTokens: number; completionTokens: number; ms: number },
+  ) => void;
   updateLastMessageSources: (conversationId: string, sources: SourceCitation[]) => void;
   updateLastMessageTiming: (
     conversationId: string,
@@ -412,6 +419,19 @@ export const useConversationStore = create<ConversationStore>()(
       ),
     updateLastMessageTokenStats: (conversationId, stats) =>
       set((s) => applyLastMsgMutation(s, conversationId, (m) => ({ ...m, tokenStats: stats }))),
+    appendLastMessageRoundUsage: (conversationId, round) =>
+      set((s) =>
+        applyLastMsgMutation(s, conversationId, (m) => {
+          // Replace if a snapshot for this round already exists (e.g. retry),
+          // otherwise append.
+          const prev = m.roundUsage ?? [];
+          const idx = prev.findIndex((r) => r.round === round.round);
+          const next = idx >= 0
+            ? [...prev.slice(0, idx), round, ...prev.slice(idx + 1)]
+            : [...prev, round];
+          return { ...m, roundUsage: next };
+        }),
+      ),
     updateLastMessageSources: (conversationId, sources) =>
       set((s) => applyLastMsgMutation(s, conversationId, (m) => ({ ...m, sources }))),
     updateLastMessageTiming: (conversationId, timing) =>

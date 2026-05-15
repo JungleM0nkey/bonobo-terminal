@@ -28,6 +28,16 @@ export interface SSECallbacks {
     completion_tokens: number;
     total_tokens: number;
   }) => void;
+  /** Per-tool-round usage snapshot. Fires once after each round completes;
+   *  the frontend appends to the assistant message's `roundUsage` array so
+   *  the 3D context-tree sidebar can render a per-round breakdown. The
+   *  end-of-turn `usage` event still carries cumulative totals. */
+  onRoundUsage?: (data: {
+    round: number;
+    promptTokens: number;
+    completionTokens: number;
+    ms: number;
+  }) => void;
   onFallback?: (data: { from: string; reason: string; retryAfter?: number | null }) => void;
   onContentRollback?: (chars: number) => void;
   onRateLimit?: (data: { error: string; retryAfter?: number | null }) => void;

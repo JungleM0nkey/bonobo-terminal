@@ -59,6 +59,14 @@ export function dispatchSseEvent(event: ChatSseEvent, callbacks: SSECallbacks): 
         total_tokens: event.usage.total_tokens,
       });
       return false;
+    case "round_usage":
+      callbacks.onRoundUsage?.({
+        round: event.round,
+        promptTokens: event.promptTokens,
+        completionTokens: event.completionTokens,
+        ms: event.ms,
+      });
+      return false;
     case "fallback":
       callbacks.onFallback?.({
         from: event.from,

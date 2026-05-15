@@ -23,6 +23,7 @@ import {
   attemptLLMRequest,
 } from "../fallbackRouter.js";
 import { executeRound } from "../round/executeRound.js";
+import { emitChatEvent } from "../sseEmitter.js";
 import type { RoundContext } from "../round/types.js";
 import { RoundStateStore } from "../round/roundState.js";
 import { MAX_ROUNDS } from "../shared/orchestratorConstants.js";
@@ -210,6 +211,11 @@ export async function runRoundLoop(deps: RoundLoopDeps): Promise<LoopOutcome> {
   for (let roundNumber = 1; roundNumber <= roundCap; roundNumber++) {
     if (roundState.isStreamClosed()) return { kind: "aborted" };
 
+    // Per-round wall-clock anchor. Captured here (before context compression
+    // + LLM request) so the `ms` field reported in `round_usage` reflects the
+    // operator-visible turn latency, not just generation time.
+    const roundStartMs = Date.now();
+
     roundState.setRoundNumber(roundNumber);
     roundState.setMessages(currentMessages);
     roundState.setFollowUpRound(isFollowUpRound);
@@ -348,6 +354,16 @@ export async function runRoundLoop(deps: RoundLoopDeps): Promise<LoopOutcome> {
           accumulatedUsage.prompt_tokens += roundUsage.prompt_tokens;
           accumulatedUsage.completion_tokens += roundUsage.completion_tokens;
           accumulatedUsage.total_tokens += roundUsage.total_tokens;
+
+          // Per-round telemetry for the 3D context-tree sidebar. Best-effort:
+          // a closed stream short-circuits writeSSE silently.
+          await emitChatEvent(writeSSE, {
+            type: "round_usage",
+            round: roundNumber,
+            promptTokens: roundUsage.prompt_tokens,
+            completionTokens: roundUsage.completion_tokens,
+            ms: Date.now() - roundStartMs,
+          });
         }
 
         return {

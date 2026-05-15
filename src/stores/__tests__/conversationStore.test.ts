@@ -92,3 +92,33 @@ describe("conversationStore — body cache invariant for active conv", () => {
     expect(useConversationStore.getState().activeMessages).toHaveLength(1);
   });
 });
+
+describe("conversationStore — appendLastMessageRoundUsage", () => {
+  it("appends new rounds and replaces by round number", () => {
+    const convId = "c1";
+    const store = useConversationStore.getState();
+    store.addConversation(makeConv(convId));
+    store.setActiveConversation(convId);
+    store.addMessage(convId, assistantMsg("a1", ""));
+
+    store.appendLastMessageRoundUsage(convId, {
+      round: 1, promptTokens: 100, completionTokens: 50, ms: 1200,
+    });
+    store.appendLastMessageRoundUsage(convId, {
+      round: 2, promptTokens: 220, completionTokens: 80, ms: 1500,
+    });
+
+    const msg = useConversationStore.getState().activeMessages[0];
+    expect(msg.roundUsage).toHaveLength(2);
+    expect(msg.roundUsage?.[0].round).toBe(1);
+    expect(msg.roundUsage?.[1].completionTokens).toBe(80);
+
+    // Replay round 1 (e.g. retry path) — should replace, not duplicate.
+    store.appendLastMessageRoundUsage(convId, {
+      round: 1, promptTokens: 110, completionTokens: 55, ms: 1300,
+    });
+    const updated = useConversationStore.getState().activeMessages[0];
+    expect(updated.roundUsage).toHaveLength(2);
+    expect(updated.roundUsage?.[0].promptTokens).toBe(110);
+  });
+});

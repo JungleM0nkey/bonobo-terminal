@@ -74,6 +74,22 @@ export interface ChatMessage {
   timestamp?: number;
   generationMs?: number;
   stepCount?: number;
+  /** Assistant-message metadata forwarded by the memory-graph endpoint so
+   *  the 3D context-tree sidebar can surface model name+icon and per-turn
+   *  token stats without a second round-trip. Server only consumes these in
+   *  buildMemoryGraph(); chat orchestration ignores them. */
+  model?: string;
+  modelAvatarAuthor?: string | null;
+  tokensTotal?: number;
+  tokensPerSec?: number;
+  /** Per-tool-round usage snapshots forwarded so the memory-graph node can
+   *  render a per-round breakdown in the context-tree sidebar. */
+  roundUsage?: Array<{
+    round: number;
+    promptTokens: number;
+    completionTokens: number;
+    ms: number;
+  }>;
 }
 
 export interface SSEChunk {

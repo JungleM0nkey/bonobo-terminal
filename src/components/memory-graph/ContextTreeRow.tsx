@@ -23,6 +23,7 @@ import type { MemoryGraphNode, MemoryGraphLink } from "./memoryGraphData";
 import type { TreeRow } from "../../hooks/system/useChronologicalTree";
 import { useMemoryBody } from "./useMemoryBody.js";
 import { ContextTreeConnections } from "./ContextTreeConnections";
+import { ContextRowChips, ContextRowFooter } from "./ContextRowMeta";
 import classes from "./ContextTreeRow.module.css";
 
 export interface ContextTreeRowProps {
@@ -48,15 +49,6 @@ function previewLabel(node: MemoryGraphNode): string {
   const max = 70;
   const text = node.label || "";
   return text.length > max ? text.slice(0, max) + "…" : text;
-}
-
-function formatRelative(ms: number | undefined): string {
-  if (ms == null) return "";
-  const delta = Date.now() - ms;
-  if (delta < 60_000) return "now";
-  if (delta < 3_600_000) return `${Math.floor(delta / 60_000)}m`;
-  if (delta < 86_400_000) return `${Math.floor(delta / 3_600_000)}h`;
-  return `${Math.floor(delta / 86_400_000)}d`;
 }
 
 export function ContextTreeRow({ row, expanded, onSelect, allNodes, allLinks }: ContextTreeRowProps) {
@@ -109,25 +101,14 @@ export function ContextTreeRow({ row, expanded, onSelect, allNodes, allLinks }: 
         <span className={classes.icon}>{typeIcon(node.type)}</span>
         <span className={classes.label} title={node.label}>{previewLabel(node)}</span>
         <span className={classes.metaChips}>
-          {unlinked && <span className={classes.unlinkedChip}>unlinked</span>}
-          {node.type === "memory" && typeof (node as { score?: unknown }).score === "number" && (
-            <span className={classes.chip}>
-              {((node as unknown as { score: number }).score).toFixed(2)}
-            </span>
-          )}
-          {node.type === "assistant" && node.generationMs != null && (
-            <span className={classes.chip}>{Math.round(node.generationMs)}ms</span>
-          )}
-          {node.timestamp != null && (
-            <span className={classes.chip}>{formatRelative(node.timestamp)}</span>
-          )}
+          <ContextRowChips node={node} unlinked={unlinked} />
         </span>
       </button>
 
       {expanded && (
         <div className={classes.body} data-expanded-body id={bodyId}>
           {renderBody(node, memBody)}
-          {renderMetaFooter(node)}
+          <ContextRowFooter node={node} />
           <ContextTreeConnections
             node={node}
             nodes={allNodes}
@@ -157,21 +138,6 @@ function renderBody(node: MemoryGraphNode, memBody: ReturnType<typeof useMemoryB
   }
   // system
   return <BodyText text={node.fullContent || node.label} mono />;
-}
-
-function renderMetaFooter(node: MemoryGraphNode): ReactNode {
-  const parts: string[] = [];
-  if (node.type === "assistant") {
-    if (node.generationMs != null) parts.push(`gen ${Math.round(node.generationMs)}ms`);
-    if (node.stepCount != null) parts.push(`step ${node.stepCount}`);
-  }
-  if (node.type === "memory") {
-    const pid = (node as { pointId?: string }).pointId;
-    if (pid) parts.push(`id ${pid.slice(0, 8)}`);
-  }
-  if (node.timestamp != null) parts.push(new Date(node.timestamp).toLocaleString());
-  if (parts.length === 0) return null;
-  return <div className={classes.metaFooter}>{parts.join(" · ")}</div>;
 }
 
 function BodyText({ text, dim = false, mono = false }: { text: string; dim?: boolean; mono?: boolean }) {

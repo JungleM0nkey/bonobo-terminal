@@ -152,6 +152,23 @@ export const UsageEventSchema = z
   .passthrough();
 export type UsageEvent = z.infer<typeof UsageEventSchema>;
 
+/** Per-tool-round usage snapshot. Emitted after each round completes (one
+ *  event per `roundNumber`). The frontend appends to the assistant message's
+ *  `roundUsage` array; the totals at end-of-turn are still carried by the
+ *  single `usage` event. */
+export const RoundUsageEventSchema = z
+  .object({
+    type: z.literal("round_usage"),
+    /** 1-based round index within the assistant turn. */
+    round: z.number().int().positive(),
+    promptTokens: z.number().int().nonnegative(),
+    completionTokens: z.number().int().nonnegative(),
+    /** Wall-clock ms from round start to round-end SSE finalization. */
+    ms: z.number().int().nonnegative(),
+  })
+  .passthrough();
+export type RoundUsageEvent = z.infer<typeof RoundUsageEventSchema>;
+
 /** Remote-to-local fallback notice. */
 export const FallbackEventSchema = z
   .object({
@@ -304,6 +321,7 @@ export const ChatSseEventSchema = z.discriminatedUnion("type", [
   ToolExecutingEventSchema,
   ToolResultEventSchema,
   UsageEventSchema,
+  RoundUsageEventSchema,
   FallbackEventSchema,
   RateLimitEventSchema,
   AuthErrorEventSchema,

@@ -100,21 +100,6 @@
   flex-shrink: 0;
 }
 
-.chip {
-  font-size: 9px;
-  color: var(--bonobo-color-dimmed);
-  padding: 1px 4px;
-  border: 1px solid color-mix(in srgb, var(--bonobo-color-text) 14%, transparent);
-  border-radius: 2px;
-}
-
-.unlinkedChip {
-  font-size: 9px;
-  color: color-mix(in srgb, var(--bonobo-color-text) 50%, transparent);
-  padding: 1px 4px;
-  font-style: italic;
-}
-
 .trimmed > .header {
   opacity: 0.55;
   text-decoration: line-through;
@@ -150,11 +135,4 @@
 .bodyDim {
   color: var(--bonobo-color-dimmed);
   font-style: italic;
-}
-
-.metaFooter {
-  font-family: var(--font-mono);
-  font-size: 9px;
-  color: var(--bonobo-color-dimmed);
-  letter-spacing: 0.02em;
 }

@@ -59,4 +59,39 @@ describe("<ContextTreeRow>", () => {
     expect(html.toLowerCase()).toContain("unlinked");
     expect(html).toContain('data-unlinked="true"');
   });
+
+  it("renders human-readable duration instead of raw ms", () => {
+    const r = row({ id: "a1", type: "assistant", label: "answer", generationMs: 1234 });
+    const html = renderToString(
+      <ContextTreeRow row={r} expanded={false} onSelect={() => {}} allNodes={[r.node]} allLinks={[]} />,
+    );
+    expect(html).toContain("1.2s");
+    expect(html).not.toContain("1234ms");
+  });
+
+  it("surfaces model + tokens + t/s in the expanded footer", () => {
+    const r = row({
+      id: "a1",
+      type: "assistant",
+      label: "answer",
+      fullContent: "body",
+      generationMs: 5000,
+      stepCount: 2,
+      // Extra fields pass through MemoryGraphNode's open index.
+      model: "qwen3.5-9b",
+      modelAvatarAuthor: "Qwen",
+      tokensTotal: 1234,
+      tokensPerSec: 42.7,
+    } as Partial<MemoryGraphNode> & Pick<MemoryGraphNode, "id" | "type">);
+    // React server-side renders adjacent text nodes with <!-- --> markers
+    // between them; strip those so substring checks are stable.
+    const html = renderToString(
+      <ContextTreeRow row={r} expanded={true} onSelect={() => {}} allNodes={[r.node]} allLinks={[]} />,
+    ).replace(/<!--[\s\S]*?-->/g, "");
+    expect(html).toContain("qwen3.5-9b");
+    expect(html).toContain("5.0s");
+    expect(html).toContain("2 steps");
+    expect(html).toContain("1.2k tok");
+    expect(html).toContain("42.7 t/s");
+  });
 });

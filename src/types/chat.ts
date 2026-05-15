@@ -1,9 +1,10 @@
 // Types used locally — import for use + re-export
-import type { ContentPart as _ContentPart, InlineToolCall as _InlineToolCall, SourceCitation as _SourceCitation, McpServerCardData as _McpServerCardData } from "@bonobo/ui";
+import type { ContentPart as _ContentPart, InlineToolCall as _InlineToolCall, SourceCitation as _SourceCitation, McpServerCardData as _McpServerCardData, RoundUsage as _RoundUsage } from "@bonobo/ui";
 export type ContentPart = _ContentPart;
 export type InlineToolCall = _InlineToolCall;
 export type SourceCitation = _SourceCitation;
 export type McpServerCardData = _McpServerCardData;
+export type RoundUsage = _RoundUsage;
 
 // Types only re-exported (not used in this file)
 export type { TextContentPart, ImageContentPart, InlineToolCallStatus, ChatSidebarItem } from "@bonobo/ui";
@@ -39,6 +40,11 @@ export interface ChatMessage {
   generationMs?: number;
   /** Number of tool rounds executed during the turn (0 = no tools). */
   stepCount?: number;
+  /** Per-tool-round usage breakdown (one entry per round). Appended live
+   *  from `round_usage` SSE events; persisted to Dexie as a JSON column so
+   *  the breakdown survives reloads. Multi-round turns only — single-round
+   *  turns are fully described by the `usage` totals. */
+  roundUsage?: RoundUsage[];
   /** Phase D: payload of the `max_rounds_hit` SSE event for this turn.
    *  When present, `<ChatMessage>` renders a Continue-CTA banner. */
   maxRoundsHit?: {

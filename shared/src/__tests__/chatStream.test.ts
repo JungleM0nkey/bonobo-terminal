@@ -51,6 +51,13 @@ const fixtures: ChatSseEvent[] = [
       total_tokens: 150,
     },
   },
+  {
+    type: "round_usage",
+    round: 1,
+    promptTokens: 100,
+    completionTokens: 50,
+    ms: 1234,
+  },
   { type: "fallback", from: "kimi-k2", reason: "rate_limit", retryAfter: 60 },
   { type: "rate_limit", error: "429 too many", retryAfter: 30 },
   { type: "auth_error", error: "invalid token", status: 401 },
