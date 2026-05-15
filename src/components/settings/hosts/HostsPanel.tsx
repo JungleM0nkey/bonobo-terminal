@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { Button, Modal } from "@bonobo/ui";
+import { Button } from "@bonobo/ui";
 import { IconPlus } from "@tabler/icons-react";
 import { useHosts } from "../../../hooks/hosts/useHosts.js";
 import { useHostHealth } from "../../../hooks/hosts/useHostHealth.js";
 import { SettingsSkeleton } from "../shared/SettingsSkeleton.js";
 import { HostCard } from "./HostCard.js";
-import { AddHostWizard } from "./AddHostWizard.js";
+import { AddHostModal } from "../../onboarding/AddHostModal.js";
 import classes from "./HostsPanel.module.css";
 
 /**
@@ -14,10 +14,10 @@ import classes from "./HostsPanel.module.css";
  * Populated state lists one `<HostCard>` per host with a compact
  * "+ Add host" button at the bottom.
  *
- * The "+ Add host" CTA opens an in-panel `<AddHostWizard>` modal. The
- * wizard is internally owned (rather than driven by a parent
- * `onOpenWizard` prop) so callers don't have to plumb extra state through
- * the Settings drawer.
+ * The "+ Add host" CTA opens `<AddHostModal>`, which wraps the new
+ * `<OnboardingFlow>` in add-host mode. The modal is internally owned
+ * (rather than driven by a parent `onOpenWizard` prop) so callers don't
+ * have to plumb extra state through the Settings drawer.
  *
  * Live status pulses come from `useHostHealth`, which subscribes to
  * `/api/system/host-health` SSE. The hook handles reconnect on its own.
@@ -77,19 +77,7 @@ export function HostsPanel() {
             Add host
           </Button>
         </div>
-        {wizardOpen && (
-          <Modal
-            opened
-            onClose={closeWizard}
-            title="Add host"
-            size="lg"
-          >
-            <AddHostWizard
-              onClose={closeWizard}
-              onComplete={onWizardComplete}
-            />
-          </Modal>
-        )}
+        <AddHostModal opened={wizardOpen} onClose={closeWizard} onHostAdded={onWizardComplete} />
       </>
     );
   }
@@ -122,14 +110,7 @@ export function HostsPanel() {
           Add host
         </Button>
       </div>
-      {wizardOpen && (
-        <Modal opened onClose={closeWizard} title="Add host" size="lg">
-          <AddHostWizard
-            onClose={closeWizard}
-            onComplete={onWizardComplete}
-          />
-        </Modal>
-      )}
+      <AddHostModal opened={wizardOpen} onClose={closeWizard} onHostAdded={onWizardComplete} />
     </div>
   );
 }
