@@ -145,6 +145,27 @@ export function reducer(state: OnboardingState, action: OnboardingAction): Onboa
         },
       };
     }
+    case "TOGGLE_SERVICE": {
+      if (state.step.kind !== "discover") return state;
+      const enabled = new Set(state.step.enabledKeys);
+      if (action.on) enabled.add(action.key);
+      else enabled.delete(action.key);
+      return { ...state, step: { ...state.step, enabledKeys: enabled } };
+    }
+    case "HOST_COMMITTED": {
+      if (state.step.kind !== "discover") return state;
+      return {
+        ...state,
+        history: [...state.history, state.step],
+        step: {
+          kind: "bind",
+          hostId: action.hostId,
+          suggestions: [],
+          accepted: new Set(),
+          failures: {},
+        },
+      };
+    }
     default:
       // Other actions implemented in subsequent tasks
       return state;

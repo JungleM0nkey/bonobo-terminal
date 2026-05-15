@@ -152,3 +152,40 @@ describe("reducer — probe handling", () => {
     expect(next).toEqual(base);
   });
 });
+
+describe("reducer — discover toggles + commit", () => {
+  function discoverState(): OnboardingState {
+    return {
+      ...initialOnboardingState("first-run", true),
+      step: {
+        kind: "discover",
+        hostname: "localhost",
+        probing: false,
+        requestId: "rq1",
+        results: [],
+        enabledKeys: new Set(["ollama:11434"]),
+      },
+    };
+  }
+
+  it("TOGGLE_SERVICE on adds to enabledKeys", () => {
+    const next = reducer(discoverState(), { type: "TOGGLE_SERVICE", key: "qdrant:6333", on: true });
+    if (next.step.kind !== "discover") throw new Error();
+    expect(next.step.enabledKeys.has("qdrant:6333")).toBe(true);
+    expect(next.step.enabledKeys.has("ollama:11434")).toBe(true);
+  });
+
+  it("TOGGLE_SERVICE off removes from enabledKeys", () => {
+    const next = reducer(discoverState(), { type: "TOGGLE_SERVICE", key: "ollama:11434", on: false });
+    if (next.step.kind !== "discover") throw new Error();
+    expect(next.step.enabledKeys.has("ollama:11434")).toBe(false);
+  });
+
+  it("HOST_COMMITTED advances from discover to bind", () => {
+    const next = reducer(discoverState(), { type: "HOST_COMMITTED", hostId: "h-new" });
+    expect(next.step.kind).toBe("bind");
+    if (next.step.kind !== "bind") throw new Error();
+    expect(next.step.hostId).toBe("h-new");
+    expect(next.history[next.history.length - 1].kind).toBe("discover");
+  });
+});
