@@ -3,8 +3,13 @@
  *
  * Gathers CPU, RAM, GPU, disk, network, and temperature data from:
  * - The local machine (via /proc, nvidia-smi, Bun.spawn)
- * - Melmbox (via a lazy singleton SSH connection)
- * - Any active SSH connections in the pool
+ * - Every non-local host registered in the capabilities runtime
+ * - Any active SSH connections in the pool not already covered above
+ *
+ * Phase F (2026-05-14): the previous private melmbox singleton was replaced
+ * with a per-host SSH connection map driven by `hostStore.list()`. The
+ * collector emits `host.id` alongside `label` so the frontend can key network
+ * rate deltas on a stable identifier that survives operator-renamed labels.
  */
 
 import os from "node:os";
@@ -12,6 +17,9 @@ import { sshManager } from "../ssh/sshManager.js";
 import { getErrorMessage } from "../../utils/errorMessage.js";
 import { trackedTask } from "../../utils/trackedTask.js";
 import { createLogger } from "../../utils/logger.js";
+import { getCapabilitiesRuntime } from "../../bootstrap/initCapabilities.js";
+import { HOST_LOCAL_ID } from "../hosts/seedHostLocal.js";
+import type { Host } from "../hosts/types.js";
 import {
   parseLoadAvg,
   parseCpuCount,
@@ -37,6 +45,11 @@ export interface ProcessInfo {
 }
 
 export interface HostMetrics {
+  /** Stable host id from the capabilities runtime (e.g. HOST_LOCAL_ID or
+   *  an operator-defined host id). Preferred over `label` for React keys
+   *  and rate-delta maps. Optional for backward-compat with hosts surfaced
+   *  from the SSH pool outside the host registry. */
+  id?: string;
   label: string;
   hostname?: string;
   ip?: string;
@@ -154,7 +167,13 @@ async function getRemoteIp(run: RunFn): Promise<string | undefined> {
 
 type RunFn = (cmd: string) => Promise<string>;
 
-async function collectMetrics(run: RunFn, label: string, hostname?: string, ip?: string): Promise<HostMetrics> {
+async function collectMetrics(
+  run: RunFn,
+  label: string,
+  hostname?: string,
+  ip?: string,
+  id?: string,
+): Promise<HostMetrics> {
   const [loadRaw, cpuCountRaw, memRaw, gpuRaw, dfRaw, netRaw, thermalRaw] =
     await Promise.all([
       run("cat /proc/loadavg"),
@@ -170,6 +189,7 @@ async function collectMetrics(run: RunFn, label: string, hostname?: string, ip?:
   const cores = parseCpuCount(cpuCountRaw);
 
   return {
+    id,
     label,
     hostname,
     ip,
@@ -208,63 +228,75 @@ export async function collectLocal(): Promise<HostMetrics> {
   const hostname = os.hostname();
   const ip = getLocalIp();
   try {
-    const metrics = await collectMetrics(runLocal, "local", hostname, ip);
+    const metrics = await collectMetrics(runLocal, "local", hostname, ip, HOST_LOCAL_ID);
     await enrichWithProcesses(metrics, runLocal);
     return metrics;
   } catch (err) {
-    return { label: "local", hostname, ip, error: getErrorMessage(err), collectedAt: Date.now() };
+    return {
+      id: HOST_LOCAL_ID,
+      label: "local",
+      hostname,
+      ip,
+      error: getErrorMessage(err),
+      collectedAt: Date.now(),
+    };
   }
 }
 
-async function collectRemote(connId: string, label: string, hostname?: string): Promise<HostMetrics> {
+async function collectRemote(
+  connId: string,
+  label: string,
+  hostname?: string,
+  id?: string,
+): Promise<HostMetrics> {
   const run: RunFn = (cmd) => runRemote(connId, cmd);
   const ip = await getRemoteIp(run);
   try {
-    const metrics = await collectMetrics(run, label, hostname, ip);
+    const metrics = await collectMetrics(run, label, hostname, ip, id);
     await enrichWithProcesses(metrics, run);
     return metrics;
   } catch (err) {
-    return { label, hostname, ip, error: getErrorMessage(err), collectedAt: Date.now() };
+    return { id, label, hostname, ip, error: getErrorMessage(err), collectedAt: Date.now() };
   }
 }
 
 // ---------------------------------------------------------------------------
-// Melmbox singleton SSH connection
+// Per-host SSH connection cache
 // ---------------------------------------------------------------------------
 
-let melmboxConnId: string | null = null;
+const sshConnByHostId = new Map<string, string>();
 
-const MELMBOX_HOST = process.env.MELMBOX_HOST ?? "melmbox";
-
-async function getMelmboxConnId(): Promise<string | null> {
-  // Check if existing connection is still alive
-  if (melmboxConnId) {
-    const conns = sshManager.listConnections();
-    const existing = conns.find((c) => c.id === melmboxConnId);
-    if (existing?.state === "connected") return melmboxConnId;
-    melmboxConnId = null;
+async function getOrCreateSshConnForHost(host: Host): Promise<string | null> {
+  // Check existing connection liveness.
+  const cached = sshConnByHostId.get(host.id);
+  if (cached) {
+    const existing = sshManager.listConnections().find((c) => c.id === cached);
+    if (existing?.state === "connected") return cached;
+    sshConnByHostId.delete(host.id);
   }
 
-  // Try to connect
+  const target = host.sshAlias ?? host.hostname;
+  if (!target) return null;
+
   try {
-    melmboxConnId = await sshManager.connect({
-      host: MELMBOX_HOST,
-      authMethod: "agent",
-    });
-    return melmboxConnId;
+    const connId = await sshManager.connect({ host: target, authMethod: "agent" });
+    sshConnByHostId.set(host.id, connId);
+    return connId;
   } catch (agentErr) {
-    log.debug(`melmbox agent auth failed: ${getErrorMessage(agentErr)}`);
-    // Try key-based auth as fallback
+    log.debug(`${host.id} agent auth failed: ${getErrorMessage(agentErr)}`);
     try {
-      const keyPath = process.env.MELMBOX_SSH_KEY_PATH ?? `${process.env.HOME}/.ssh/id_rsa`;
-      melmboxConnId = await sshManager.connect({
-        host: MELMBOX_HOST,
+      // BONOBO_SSH_KEY_PATH overrides the default agent-less fallback path.
+      const keyPath = process.env.BONOBO_SSH_KEY_PATH
+        ?? `${process.env.HOME}/.ssh/id_rsa`;
+      const connId = await sshManager.connect({
+        host: target,
         authMethod: "key",
         privateKeyPath: keyPath,
       });
-      return melmboxConnId;
+      sshConnByHostId.set(host.id, connId);
+      return connId;
     } catch (keyErr) {
-      log.debug(`melmbox key auth also failed: ${getErrorMessage(keyErr)}`);
+      log.debug(`${host.id} key auth also failed: ${getErrorMessage(keyErr)}`);
       return null;
     }
   }
@@ -275,13 +307,14 @@ async function getMelmboxConnId(): Promise<string | null> {
 // ---------------------------------------------------------------------------
 
 /**
- * Disconnect the melmbox SSH singleton. Called during graceful shutdown.
+ * Disconnect every cached per-host SSH connection. Called during graceful
+ * shutdown.
  */
-export function destroyResourceCollector(): void {
-  if (melmboxConnId) {
-    trackedTask(sshManager.disconnect(melmboxConnId), "melmbox:disconnect");
-    melmboxConnId = null;
+export function destroyHostSshConns(): void {
+  for (const [hostId, connId] of sshConnByHostId) {
+    trackedTask(sshManager.disconnect(connId), `${hostId}:disconnect`);
   }
+  sshConnByHostId.clear();
 }
 
 // ---------------------------------------------------------------------------
@@ -340,19 +373,54 @@ export async function getProcessMemory(pid: number): Promise<{
 // Main entry point
 // ---------------------------------------------------------------------------
 
+/** Snapshot the registered non-local hosts from the capabilities runtime, or
+ *  return [] when the subsystem is dormant (CAPABILITIES_BOOT_GATE off). The
+ *  caller then degrades to local-only metrics. */
+function listRegisteredRemoteHosts(): Host[] {
+  try {
+    const rt = getCapabilitiesRuntime();
+    return rt.hosts.list().filter((h) => h.id !== HOST_LOCAL_ID);
+  } catch {
+    return [];
+  }
+}
+
 export async function collectAllMetrics(): Promise<SystemResourcesPayload> {
-  // Build list of collection promises
   const promises: Promise<HostMetrics>[] = [collectLocal()];
 
-  // Melmbox
-  const melmboxId = await getMelmboxConnId();
-  if (melmboxId) {
-    promises.push(collectRemote(melmboxId, "melmbox", MELMBOX_HOST));
+  // Track which hostnames we've already collected so the SSH-pool fan-out
+  // below doesn't duplicate them.
+  const seenHostnames = new Set<string>();
+
+  for (const host of listRegisteredRemoteHosts()) {
+    const promise = (async (h: Host): Promise<HostMetrics> => {
+      const connId = await getOrCreateSshConnForHost(h);
+      if (!connId) {
+        return {
+          id: h.id,
+          label: h.label,
+          hostname: h.hostname,
+          error: "ssh connect failed",
+          collectedAt: Date.now(),
+        };
+      }
+      return collectRemote(connId, h.label, h.hostname, h.id);
+    })(host);
+    promises.push(promise);
+    if (host.hostname) seenHostnames.add(host.hostname);
+    if (host.sshAlias) seenHostnames.add(host.sshAlias);
   }
 
-  // Active SSH connections (exclude the melmbox one to avoid duplication)
+  // Active SSH connections not already covered by the registry. Deduped by
+  // resolved hostname so an ad-hoc connection to the same box doesn't get
+  // collected twice.
+  const registeredConnIds = new Set(sshConnByHostId.values());
   const activeConns = sshManager.listConnections().filter(
-    (c) => c.state === "connected" && c.id !== melmboxConnId,
+    (c) =>
+      c.state === "connected" &&
+      !registeredConnIds.has(c.id) &&
+      !seenHostnames.has(c.host) &&
+      !seenHostnames.has(c.hostname),
   );
   const hostCounts = new Map<string, number>();
   for (const conn of activeConns) {
@@ -365,7 +433,7 @@ export async function collectAllMetrics(): Promise<SystemResourcesPayload> {
   const results = await Promise.allSettled(promises);
   const hosts: HostMetrics[] = results.map((r, i) => {
     if (r.status === "fulfilled") return r.value;
-    const label = i === 0 ? "local" : i === 1 && melmboxId ? "melmbox" : `host-${i}`;
+    const label = i === 0 ? "local" : `host-${i}`;
     return { label, error: r.reason?.message ?? "Unknown error", collectedAt: Date.now() };
   });
 
