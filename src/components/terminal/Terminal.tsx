@@ -19,7 +19,7 @@ export function TerminalView({ conversationId, distro = "unknown" }: TerminalPro
     searchRef,
     blockOverlayRef,
     terminalRef,
-    viewportY,
+    viewportYStore,
     cellMetrics,
     hostElement,
   } = useTerminalHeadless({ conversationId });
@@ -79,7 +79,7 @@ export function TerminalView({ conversationId, distro = "unknown" }: TerminalPro
           term={term}
           overlay={overlay}
           metrics={cellMetrics}
-          viewportY={viewportY}
+          viewportYStore={viewportYStore}
           hostElement={hostElement}
         />
       )}

@@ -8,6 +8,19 @@
   pointer-events: none;
   overflow: hidden;
   z-index: 5;
+  /* Confine layout / paint invalidations to this subtree — keeps cards-
+     translating-on-scroll from invalidating the rest of the page. */
+  contain: layout paint;
+}
+
+/* The .scroller wrapper carries the viewport translateY. Children position
+   absolutely at their buffer-absolute Y so this single transform shifts them
+   all as a composited unit. No React render fires per scroll. */
+.scroller {
+  position: absolute;
+  inset: 0;
+  transform: translateY(0);
+  will-change: transform;
 }
 
 /* ----- Hover chip (copy / copy-as-md) ----- */

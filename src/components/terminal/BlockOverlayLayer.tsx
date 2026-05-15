@@ -7,10 +7,11 @@ import {
 } from "react";
 import type { Terminal as HeadlessTerminal } from "@xterm/headless";
 import type { BlockOverlay, BlockMarker } from "./renderer/blockOverlay.js";
+import type { ViewportYStore } from "./renderer/viewportStore.js";
 import { useToolStore } from "../../stores/toolStore.js";
 import classes from "./BlockOverlayLayer.module.css";
 
-/** Cell metrics + viewport position the renderer reports each frame. */
+/** Cell metrics the renderer reports. Stable between font/DPR changes. */
 export interface CellMetrics {
   cellWidth: number;
   cellHeight: number;
@@ -20,8 +21,9 @@ export interface BlockOverlayLayerProps {
   term: HeadlessTerminal;
   overlay: BlockOverlay;
   metrics: CellMetrics;
-  /** Buffer-Y of the topmost visible row. Re-rendered on scroll only. */
-  viewportY: number;
+  /** Pub/sub for the topmost visible row. The layer subscribes imperatively
+   *  and translates a single wrapper element — no React render per scroll. */
+  viewportYStore: ViewportYStore;
   /** Container offset within the terminal panel (matches canvas position). */
   hostElement: HTMLElement | null;
 }
@@ -31,6 +33,10 @@ export interface BlockOverlayLayerProps {
  *   - Hover chip with `[copy]` and `[as md]` over the hovered block
  *   - Inline approval card with [Approve] / [Deny] buttons over pending blocks
  *
+ * Positioning: children sit at buffer-absolute y (`block.start.line * cellHeight`)
+ * inside a `.scroller` wrapper. The wrapper translates by `-viewportY * ch`
+ * via an imperative subscription, so scroll events never reach React.
+ *
  * Pointer-events on the layer container are off so it doesn't steal canvas
  * mouse events; individual interactive children re-enable them.
  */
@@ -38,7 +44,7 @@ export function BlockOverlayLayer({
   term,
   overlay,
   metrics,
-  viewportY,
+  viewportYStore,
   hostElement,
 }: BlockOverlayLayerProps) {
   // Re-render when blocks change.
@@ -49,32 +55,47 @@ export function BlockOverlayLayer({
   );
 
   const [hoverId, setHoverId] = useState<string | null>(null);
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
 
-  // Stable refs so the mousemove listener doesn't tear down on every scroll
-  // tick (viewportY changes ~60Hz under heavy shell output).
-  const viewportYRef = useRef(viewportY);
-  const cellHeightRef = useRef(metrics.cellHeight);
+  // Imperative scroll sync — writes `transform: translateY(...)` directly to
+  // the wrapper. Subscribes once per mount (or when cellHeight changes); no
+  // React render fires on scroll.
   useEffect(() => {
-    viewportYRef.current = viewportY;
-  }, [viewportY]);
-  useEffect(() => {
-    cellHeightRef.current = metrics.cellHeight;
-  }, [metrics.cellHeight]);
+    const apply = (v: number) => {
+      const el = scrollerRef.current;
+      if (!el) return;
+      el.style.transform = `translateY(${-v * metrics.cellHeight}px)`;
+    };
+    apply(viewportYStore.get());
+    return viewportYStore.subscribe(apply);
+  }, [viewportYStore, metrics.cellHeight]);
 
+  // Cached host rect for the hover-row check. Invalidated on resize/scroll
+  // so we don't pay a forced layout per mousemove (terminal panel doesn't
+  // move during scroll, so the cache holds 99% of the time).
   useEffect(() => {
     if (!hostElement) return;
+    let rectCache: DOMRect = hostElement.getBoundingClientRect();
+    const refreshRect = () => {
+      rectCache = hostElement.getBoundingClientRect();
+    };
+    const ro = new ResizeObserver(refreshRect);
+    ro.observe(hostElement);
+    window.addEventListener("scroll", refreshRect, true);
+    window.addEventListener("resize", refreshRect);
+
     const onMove = (e: MouseEvent) => {
-      const rect = hostElement.getBoundingClientRect();
+      const rect = rectCache;
       const px = e.clientX - rect.left;
       const py = e.clientY - rect.top;
       if (px < 0 || py < 0 || px > rect.width || py > rect.height) {
         setHoverId(null);
         return;
       }
-      const ch = cellHeightRef.current;
+      const ch = metrics.cellHeight;
       if (ch <= 0) return;
       const row = Math.floor(py / ch);
-      const bufferY = viewportYRef.current + row;
+      const bufferY = viewportYStore.get() + row;
       const block = overlay.findAtBufferY(bufferY);
       setHoverId(block ? block.id : null);
     };
@@ -82,10 +103,13 @@ export function BlockOverlayLayer({
     hostElement.addEventListener("mousemove", onMove);
     hostElement.addEventListener("mouseleave", onLeave);
     return () => {
+      ro.disconnect();
+      window.removeEventListener("scroll", refreshRect, true);
+      window.removeEventListener("resize", refreshRect);
       hostElement.removeEventListener("mousemove", onMove);
       hostElement.removeEventListener("mouseleave", onLeave);
     };
-  }, [hostElement, overlay]);
+  }, [hostElement, overlay, viewportYStore, metrics.cellHeight]);
 
   const approvalBlocks = blocks.filter(
     (b) => b.kind === "approval" && b.approvalState === "pending",
@@ -93,50 +117,48 @@ export function BlockOverlayLayer({
 
   return (
     <div className={classes.layer}>
-      {hoverId &&
-        (() => {
-          const b = blocks.find((x) => x.id === hoverId);
-          if (!b) return null;
-          if (b.kind === "approval") return null; // approval card has its own actions
-          return (
-            <BlockHoverChip
-              key={b.id}
-              block={b}
-              term={term}
-              metrics={metrics}
-              viewportY={viewportY}
-            />
-          );
-        })()}
+      <div ref={scrollerRef} className={classes.scroller}>
+        {hoverId &&
+          (() => {
+            const b = blocks.find((x) => x.id === hoverId);
+            if (!b) return null;
+            if (b.kind === "approval") return null; // approval card has its own actions
+            return (
+              <BlockHoverChip
+                key={b.id}
+                block={b}
+                term={term}
+                metrics={metrics}
+              />
+            );
+          })()}
 
-      {approvalBlocks.map((b) => (
-        <ApprovalCard
-          key={b.id}
-          block={b}
-          metrics={metrics}
-          viewportY={viewportY}
-        />
-      ))}
+        {approvalBlocks.map((b) => (
+          <ApprovalCard
+            key={b.id}
+            block={b}
+            metrics={metrics}
+          />
+        ))}
+      </div>
     </div>
   );
 }
 
 // ---------------------------------------------------------------------------
 // Hover chip — top-right of the hovered block; copy / copy-as-md actions.
+// Positioned at the block's buffer-absolute Y; the parent .scroller handles
+// the viewport offset.
 // ---------------------------------------------------------------------------
 
 interface ChipProps {
   block: BlockMarker;
   term: HeadlessTerminal;
   metrics: CellMetrics;
-  viewportY: number;
 }
 
-function BlockHoverChip({ block, term, metrics, viewportY }: ChipProps) {
-  const top = (block.start.line - viewportY) * metrics.cellHeight;
-  // Hide only when the block is fully outside the viewport. Allow one cell of
-  // partial visibility at the top so the chip doesn't pop off prematurely.
-  if (top < -metrics.cellHeight || top > term.rows * metrics.cellHeight) return null;
+function BlockHoverChip({ block, term, metrics }: ChipProps) {
+  const top = block.start.line * metrics.cellHeight;
 
   const onCopy = () => {
     void navigator.clipboard.writeText(blockText(block, term));
@@ -170,15 +192,13 @@ function BlockHoverChip({ block, term, metrics, viewportY }: ChipProps) {
 interface ApprovalCardProps {
   block: BlockMarker;
   metrics: CellMetrics;
-  viewportY: number;
 }
 
-function ApprovalCard({ block, metrics, viewportY }: ApprovalCardProps) {
+function ApprovalCard({ block, metrics }: ApprovalCardProps) {
   const pending = useToolStore((s) => s.pendingApprovals.get(block.id) ?? null);
   if (!pending) return null;
 
-  const top = (block.start.line - viewportY) * metrics.cellHeight;
-  if (top < -metrics.cellHeight * 4) return null;
+  const top = block.start.line * metrics.cellHeight;
 
   const onApprove = () => pending.resolve("tool:approve");
   const onDeny = () => pending.resolve("tool:deny");

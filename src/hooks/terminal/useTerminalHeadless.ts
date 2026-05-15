@@ -10,6 +10,7 @@ import {
   CanvasRenderer,
   BlockOverlay,
   TerminalSearch,
+  ViewportYStore,
   paletteFromXtermTheme,
   encodeKey,
   encodePaste,
@@ -46,8 +47,11 @@ export function useTerminalHeadless({ conversationId }: UseTerminalHeadlessOptio
   const blockOverlayRef = useRef<BlockOverlay | null>(null);
   const searchRef = useRef<TerminalSearch | null>(null);
   const [detectedDistro, setDetectedDistro] = useState<DistroId | null>(null);
-  /** Mirrored React state for the BlockOverlayLayer to position widgets. */
-  const [viewportY, setViewportY] = useState(0);
+  /** ViewportY pub/sub. NOT React state — the BlockOverlayLayer subscribes
+   *  imperatively and writes one DOM transform per change, so scroll events
+   *  never trigger React reconciliation. Reused across the hook's lifetime. */
+  const viewportYStoreRef = useRef<ViewportYStore | null>(null);
+  if (!viewportYStoreRef.current) viewportYStoreRef.current = new ViewportYStore();
   const [cellMetrics, setCellMetrics] = useState({ cellWidth: 0, cellHeight: 0 });
   const [hostElement, setHostElement] = useState<HTMLElement | null>(null);
 
@@ -147,15 +151,13 @@ export function useTerminalHeadless({ conversationId }: UseTerminalHeadlessOptio
     const dataDisposable = term.onData((d) => ws.send(d));
     /** Last cursor row we painted; used to clean the previous cursor on move. */
     let prevCursorY = term.buffer.active.cursorY;
-    /** Last viewportY pushed to React; only re-publish on actual change so
-     *  heavy `cat`/htop output doesn't trigger a re-render per parsed chunk. */
-    let prevPublishedViewportY = term.buffer.active.viewportY;
+    /** Push the current viewportY into the store. The store dedupes
+     *  no-op writes, so heavy `cat`/htop output doesn't fan out per parsed
+     *  chunk. Cheap (one method call + Set iteration) — no React render. */
+    const viewportYStore = viewportYStoreRef.current!;
+    viewportYStore.set(term.buffer.active.viewportY);
     const publishViewportYIfChanged = () => {
-      const v = term.buffer.active.viewportY;
-      if (v !== prevPublishedViewportY) {
-        prevPublishedViewportY = v;
-        setViewportY(v);
-      }
+      viewportYStore.set(term.buffer.active.viewportY);
     };
     const writeParsedDispose = term.onWriteParsed(() => {
       const cy = term.buffer.active.cursorY;
@@ -601,7 +603,7 @@ export function useTerminalHeadless({ conversationId }: UseTerminalHeadlessOptio
     detectedDistro,
     searchRef,
     blockOverlayRef,
-    viewportY,
+    viewportYStore: viewportYStoreRef.current,
     cellMetrics,
     hostElement,
   };

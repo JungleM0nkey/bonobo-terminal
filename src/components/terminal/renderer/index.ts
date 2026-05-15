@@ -28,3 +28,4 @@ export {
 export { BlockOverlay, type BlockMarker, type BlockKind, blockGutterColor } from "./blockOverlay.js";
 export { TerminalSearch, type SearchMatch, type SearchOptions } from "./search.js";
 export { GlyphAtlas, styleKey } from "./glyphAtlas.js";
+export { ViewportYStore } from "./viewportStore.js";
