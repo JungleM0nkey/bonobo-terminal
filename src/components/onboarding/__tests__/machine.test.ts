@@ -1,7 +1,8 @@
 import { describe, it, expect } from "bun:test";
-import { initialOnboardingState, initialStep, reducer } from "../machine.js";
+import { initialOnboardingState, initialStep, reducer, suggestionKey } from "../machine.js";
 import type { OnboardingState, Step } from "../machine.js";
 import type { ServiceProbeResult } from "../../../types/capabilities.js";
+import type { BindingSuggestion } from "@bonobo/shared-schemas";
 
 describe("initialStep", () => {
   it("returns auth when first-run and no token", () => {
@@ -187,5 +188,80 @@ describe("reducer — discover toggles + commit", () => {
     if (next.step.kind !== "bind") throw new Error();
     expect(next.step.hostId).toBe("h-new");
     expect(next.history[next.history.length - 1].kind).toBe("discover");
+  });
+});
+
+describe("reducer — bind step", () => {
+  function bindState(suggestions: BindingSuggestion[] = []): OnboardingState {
+    return {
+      ...initialOnboardingState("first-run", true),
+      step: {
+        kind: "bind",
+        hostId: "h-new",
+        suggestions,
+        accepted: new Set(),
+        failures: {},
+      },
+    };
+  }
+
+  const SUG_EMBED: BindingSuggestion = {
+    capability: "embed",
+    hostId: "h-new",
+    providerId: "ollama",
+    port: 11434,
+  };
+
+  it("SUGGESTIONS_LOADED pre-checks unbound suggestions", () => {
+    const next = reducer(bindState(), {
+      type: "SUGGESTIONS_LOADED",
+      suggestions: [SUG_EMBED],
+    });
+    if (next.step.kind !== "bind") throw new Error();
+    expect(next.step.suggestions).toHaveLength(1);
+    expect(next.step.accepted.has(suggestionKey(SUG_EMBED))).toBe(true);
+  });
+
+  it("SUGGESTIONS_LOADED does NOT pre-check already-bound suggestions", () => {
+    const bound: BindingSuggestion = {
+      ...SUG_EMBED,
+      currentBinding: { hostId: "h-other", providerId: "ollama", label: "melmbox" },
+    };
+    const next = reducer(bindState(), {
+      type: "SUGGESTIONS_LOADED",
+      suggestions: [bound],
+    });
+    if (next.step.kind !== "bind") throw new Error();
+    expect(next.step.accepted.has(suggestionKey(bound))).toBe(false);
+  });
+
+  it("SUGGESTIONS_LOADED empty auto-advances to models", () => {
+    const next = reducer(bindState(), { type: "SUGGESTIONS_LOADED", suggestions: [] });
+    expect(next.step.kind).toBe("models");
+  });
+
+  it("TOGGLE_SUGGESTION mutates accepted set", () => {
+    const s = bindState([SUG_EMBED]);
+    // pre-load
+    const loaded = reducer(s, { type: "SUGGESTIONS_LOADED", suggestions: [SUG_EMBED] });
+    const off = reducer(loaded, { type: "TOGGLE_SUGGESTION", key: suggestionKey(SUG_EMBED), on: false });
+    if (off.step.kind !== "bind") throw new Error();
+    expect(off.step.accepted.has(suggestionKey(SUG_EMBED))).toBe(false);
+  });
+
+  it("BINDINGS_COMMITTED with no failures advances to models", () => {
+    const s = bindState([SUG_EMBED]);
+    const next = reducer(s, { type: "BINDINGS_COMMITTED", failures: {} });
+    expect(next.step.kind).toBe("models");
+  });
+
+  it("BINDINGS_COMMITTED with failures stays on bind and records them", () => {
+    const s = bindState([SUG_EMBED]);
+    const next = reducer(s, {
+      type: "BINDINGS_COMMITTED",
+      failures: { [suggestionKey(SUG_EMBED)]: "permission denied" },
+    });
+    if (next.step.kind !== "bind") throw new Error();
+    expect(next.step.failures[suggestionKey(SUG_EMBED)]).toBe("permission denied");
   });
 });

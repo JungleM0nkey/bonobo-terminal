@@ -166,6 +166,58 @@ export function reducer(state: OnboardingState, action: OnboardingAction): Onboa
         },
       };
     }
+    case "SUGGESTIONS_LOADED": {
+      if (state.step.kind !== "bind") return state;
+      if (action.suggestions.length === 0) {
+        return {
+          ...state,
+          history: [...state.history, state.step],
+          step: {
+            kind: "models",
+            hostId: state.step.hostId,
+            gaps: [],
+            installRunIds: {},
+            hiddenGapKeys: new Set(),
+          },
+        };
+      }
+      const accepted = new Set<string>();
+      for (const s of action.suggestions) {
+        if (!s.currentBinding) accepted.add(suggestionKey(s));
+      }
+      return {
+        ...state,
+        step: { ...state.step, suggestions: action.suggestions, accepted },
+      };
+    }
+    case "TOGGLE_SUGGESTION": {
+      if (state.step.kind !== "bind") return state;
+      const accepted = new Set(state.step.accepted);
+      if (action.on) accepted.add(action.key);
+      else accepted.delete(action.key);
+      return { ...state, step: { ...state.step, accepted } };
+    }
+    case "BINDINGS_COMMITTED": {
+      if (state.step.kind !== "bind") return state;
+      const failureCount = Object.keys(action.failures).length;
+      if (failureCount === 0) {
+        return {
+          ...state,
+          history: [...state.history, state.step],
+          step: {
+            kind: "models",
+            hostId: state.step.hostId,
+            gaps: [],
+            installRunIds: {},
+            hiddenGapKeys: new Set(),
+          },
+        };
+      }
+      return {
+        ...state,
+        step: { ...state.step, failures: action.failures },
+      };
+    }
     default:
       // Other actions implemented in subsequent tasks
       return state;
