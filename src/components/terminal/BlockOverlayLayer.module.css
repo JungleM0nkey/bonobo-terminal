@@ -14,11 +14,22 @@
 }
 
 /* The .scroller wrapper carries the viewport translateY. Children position
-   absolutely at their buffer-absolute Y so this single transform shifts them
-   all as a composited unit. No React render fires per scroll. */
+   absolutely at their buffer-absolute Y (which routinely exceeds the visible
+   viewport's height, e.g. a block at line 200 sits at top: 3200px). The
+   parent `.layer` is `overflow: hidden` and does the clipping — `.scroller`
+   must NOT constrain its own height (`top/left/right: 0` only, no `bottom`),
+   or absolutely-positioned children past the visible area get clipped by the
+   wrapper before they reach the `.layer` overflow boundary.
+
+   `will-change: transform` is intentional. The wrapper is updated on every
+   scroll tick (potentially per onWriteParsed in heavy output), so the
+   permanent compositor-layer promotion is the right tradeoff vs. paying
+   first-frame promotion cost on each scroll burst. */
 .scroller {
   position: absolute;
-  inset: 0;
+  top: 0;
+  left: 0;
+  right: 0;
   transform: translateY(0);
   will-change: transform;
 }

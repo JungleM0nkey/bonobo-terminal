@@ -23,6 +23,11 @@ export class ViewportYStore {
   set(v: number): void {
     if (v === this.value) return;
     this.value = v;
+    // Note: a throwing subscriber halts iteration — subsequent listeners are
+    // NOT notified for this tick. Kept un-caught to keep the hot path cheap;
+    // since the BlockOverlayLayer's `transform: translateY` write is itself
+    // the load-bearing subscriber, this is acceptable. See the matching test
+    // case in __tests__/viewportStore.test.ts.
     for (const cb of this.listeners) cb(v);
   }
 

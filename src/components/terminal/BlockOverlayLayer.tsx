@@ -6,8 +6,7 @@ import {
   useCallback,
 } from "react";
 import type { Terminal as HeadlessTerminal } from "@xterm/headless";
-import type { BlockOverlay, BlockMarker } from "./renderer/blockOverlay.js";
-import type { ViewportYStore } from "./renderer/viewportStore.js";
+import type { BlockOverlay, BlockMarker, ViewportYStore } from "./renderer/index.js";
 import { useToolStore } from "../../stores/toolStore.js";
 import classes from "./BlockOverlayLayer.module.css";
 

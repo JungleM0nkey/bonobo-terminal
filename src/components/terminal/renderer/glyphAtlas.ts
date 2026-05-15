@@ -136,9 +136,15 @@ export class GlyphAtlas {
 
   /** Walk linearly from `nextIdx`, evicting any occupant in our path, until
    *  we find `stride` contiguous same-row slots. Approximates LRU since
-   *  older entries cluster at lower indices. */
+   *  older entries cluster at lower indices.
+   *
+   *  Termination bound: each distinct nextIdx position is visited at most
+   *  twice (one eviction iteration + one success iteration), plus up to
+   *  ATLAS_ROWS row-end skips for the wide case. 2 × MAX_SLOTS + ATLAS_ROWS
+   *  is therefore a strict upper bound. */
   private allocSlot(stride: 1 | 2): number {
-    for (let attempts = 0; attempts <= MAX_SLOTS; attempts++) {
+    const budget = MAX_SLOTS * 2 + ATLAS_ROWS;
+    for (let attempts = 0; attempts < budget; attempts++) {
       // Row-end skip for wide: a wide glyph can't straddle a row boundary
       // because rasterize uses fillText (single contiguous run).
       if (stride === 2 && (this.nextIdx % ATLAS_COLS) + 2 > ATLAS_COLS) {
@@ -160,7 +166,7 @@ export class GlyphAtlas {
         this.nextIdx = (idx + stride) % MAX_SLOTS;
         return idx;
       }
-      // Conflict resolved by eviction; retry at same `nextIdx`.
+      // Conflict resolved by eviction; retry at same `nextIdx` (will succeed).
     }
     throw new Error("atlas: slot allocation failed (cache invariant broken)");
   }

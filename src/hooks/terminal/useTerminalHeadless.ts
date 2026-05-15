@@ -184,7 +184,9 @@ export function useTerminalHeadless({ conversationId }: UseTerminalHeadlessOptio
       publishViewportYIfChanged();
     });
     const lineFeedDispose = term.onLineFeed(() => {
-      renderer.schedule();
+      // onWriteParsed already schedules a paint for the chunk that produced
+      // this line. Only viewportY publishing needs to happen here — the
+      // store dedupes when viewportY didn't actually move.
       publishViewportYIfChanged();
     });
 
