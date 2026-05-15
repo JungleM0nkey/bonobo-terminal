@@ -48,8 +48,9 @@ export class CanvasRenderer {
   /** Per-row dirty flags. Cleared after each paint. */
   private dirtyRows: Uint8Array;
   private allDirty = true;
-  /** Buffer-Y the previous frame painted at viewport start (for dirty diffing). */
-  private prevViewportY = -1;
+  /** Viewport-Y the previous frame actually painted at. -1 sentinels "first frame";
+   *  used by the scroll-and-blit optimization to compute delta. */
+  private prevPaintedViewportY = -1;
   private prevBufferType: "normal" | "alternate" = "normal";
   private rafId = 0;
   private destroyed = false;
@@ -171,16 +172,49 @@ export class CanvasRenderer {
     const viewportY = buffer.viewportY;
     const baseY = buffer.baseY;
 
-    // Buffer type or viewport changed → repaint everything.
-    if (
-      buffer.type !== this.prevBufferType ||
-      viewportY !== this.prevViewportY ||
-      this.dirtyRows.length !== rows
-    ) {
+    // Resize / alt-screen flip → full repaint, no blit possible.
+    if (buffer.type !== this.prevBufferType || this.dirtyRows.length !== rows) {
       this.allDirty = true;
       this.prevBufferType = buffer.type;
-      this.prevViewportY = viewportY;
       if (this.dirtyRows.length !== rows) this.dirtyRows = new Uint8Array(rows);
+    }
+
+    // Scroll-and-blit: when only viewportY changed (no external markAllDirty,
+    // no active selection drag) and the shift is smaller than a full screen,
+    // copy existing pixels by Δ rows and repaint only the newly-revealed strip.
+    // This drops a scroll tick from "rows × cols cell paints" to "one drawImage
+    // + |Δ|×cols cell paints" — typically 5–10× cheaper.
+    const delta = viewportY - this.prevPaintedViewportY;
+    const canBlit =
+      !this.allDirty &&
+      this.prevPaintedViewportY >= 0 &&
+      delta !== 0 &&
+      Math.abs(delta) < rows &&
+      !this.selection;
+
+    if (canBlit) {
+      // Self-blit: source and destination are the same canvas. The Canvas2D
+      // spec mandates an internal copy buffer for this case, so self-overlap
+      // is well-defined. The ctx is in CSS pixel space (transform = dpr,...),
+      // so dy is in CSS pixels and the source dimensions auto-scale via the
+      // transform when drawn back.
+      this.ctx.drawImage(this.canvas, 0, -delta * this.cellHeight);
+      if (delta > 0) {
+        // Scrolled forward — bottom |delta| rows revealed.
+        for (let y = rows - delta; y < rows; y++) this.dirtyRows[y] = 1;
+      } else {
+        // Scrolled back — top |delta| rows revealed.
+        for (let y = 0; y < -delta; y++) this.dirtyRows[y] = 1;
+      }
+      // The cursor is viewport-relative (stays at buffer.cursorY across
+      // scrolls), so its pre-blit pixels are now shifted to a wrong row.
+      // Mark the cursor row dirty so the row-bg fill erases the ghost before
+      // paintCursor draws fresh.
+      if (this.cursorVisible) this.dirtyRows[buffer.cursorY] = 1;
+    } else if (viewportY !== this.prevPaintedViewportY) {
+      // Viewport moved but blit isn't feasible (first frame, active selection,
+      // or |Δ| ≥ rows). Fall back to full repaint.
+      this.allDirty = true;
     }
 
     if (this.allDirty) {
@@ -275,6 +309,7 @@ export class CanvasRenderer {
       this.paintBlockGutters(viewportY, rows);
     }
 
+    this.prevPaintedViewportY = viewportY;
     this.dirtyRows.fill(0);
   }
 

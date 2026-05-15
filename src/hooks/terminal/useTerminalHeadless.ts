@@ -176,12 +176,12 @@ export function useTerminalHeadless({ conversationId }: UseTerminalHeadlessOptio
       renderer.schedule();
     });
     const scrollDispose = term.onScroll(() => {
-      renderer.markAllDirty();
+      // No markAllDirty — paint() detects the viewportY shift and routes
+      // through the scroll-and-blit fast path.
       renderer.schedule();
       publishViewportYIfChanged();
     });
     const lineFeedDispose = term.onLineFeed(() => {
-      renderer.markAllDirty();
       renderer.schedule();
       publishViewportYIfChanged();
     });
@@ -461,11 +461,11 @@ export function useTerminalHeadless({ conversationId }: UseTerminalHeadlessOptio
         return;
       }
 
-      // Normal buffer + no tracking → scroll the viewport.
+      // Normal buffer + no tracking → scroll the viewport. term.scrollLines
+      // synchronously fires onScroll, which schedules the paint via the
+      // blit path — no need to mark dirty here.
       e.preventDefault();
       term.scrollLines(lines);
-      renderer.markAllDirty();
-      renderer.schedule();
     };
 
     const onContextMenu = (e: MouseEvent) => {
