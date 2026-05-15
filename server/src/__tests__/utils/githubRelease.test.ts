@@ -148,7 +148,80 @@ describe("matchAsset", () => {
       avx: "avx512",
     };
 
+    // 11.8 < 12.8 (only available) — no compatible asset
     expect(matchAsset(variant, SAMPLE_ASSETS)).toBeNull();
+  });
+
+  // ---- CUDA backward compatibility (driver ceiling, not exact match) -------
+
+  it("matches highest CUDA version <= variant when exact missing (cuda-13.2 → cuda-13.1)", () => {
+    // Real-world: host driver supports CUDA 13.2 but Thireus stopped shipping
+    // 13.2 builds after b4670. cuda-13.1 binaries run fine on a 13.2 driver.
+    const variant: BinaryVariant = {
+      backend: "cuda",
+      cudaVersion: "13.2",
+      cudart: true,
+      avx: "avx512_vnni_vbmi_bf16",
+    };
+    const assets: GitHubAsset[] = [
+      makeAsset("ik_llama-cudart-main-b4727-43f3889-bin-ubuntu-cuda-12.8-x64-avx512_vnni_vbmi_bf16.zip"),
+      makeAsset("ik_llama-cudart-main-b4727-43f3889-bin-ubuntu-cuda-13.1-x64-avx512_vnni_vbmi_bf16.zip"),
+    ];
+
+    const result = matchAsset(variant, assets);
+    expect(result).not.toBeNull();
+    expect(result!.name).toContain("cuda-13.1");
+  });
+
+  it("prefers exact CUDA match over older compatible versions", () => {
+    const variant: BinaryVariant = {
+      backend: "cuda",
+      cudaVersion: "13.1",
+      cudart: true,
+      avx: "avx512",
+    };
+    const assets: GitHubAsset[] = [
+      makeAsset("ik_llama-cudart-bin-ubuntu-cuda-12.8-x64-avx512.zip"),
+      makeAsset("ik_llama-cudart-bin-ubuntu-cuda-13.1-x64-avx512.zip"),
+    ];
+
+    const result = matchAsset(variant, assets);
+    expect(result).not.toBeNull();
+    expect(result!.name).toContain("cuda-13.1");
+  });
+
+  it("returns null when all asset CUDA versions exceed variant ceiling", () => {
+    const variant: BinaryVariant = {
+      backend: "cuda",
+      cudaVersion: "12.0",
+      cudart: false,
+      avx: "avx512",
+    };
+    const assets: GitHubAsset[] = [
+      makeAsset("ik_llama-bin-ubuntu-cuda-12.8-x64-avx512.zip"),
+      makeAsset("ik_llama-bin-ubuntu-cuda-13.1-x64-avx512.zip"),
+    ];
+
+    // Driver too old for any available CUDA build
+    expect(matchAsset(variant, assets)).toBeNull();
+  });
+
+  it("picks highest compatible across multiple major versions", () => {
+    const variant: BinaryVariant = {
+      backend: "cuda",
+      cudaVersion: "13.5",
+      cudart: false,
+      avx: "avx512",
+    };
+    const assets: GitHubAsset[] = [
+      makeAsset("ik_llama-bin-ubuntu-cuda-12.8-x64-avx512.zip"),
+      makeAsset("ik_llama-bin-ubuntu-cuda-13.1-x64-avx512.zip"),
+      makeAsset("ik_llama-bin-ubuntu-cuda-13.3-x64-avx512.zip"),
+    ];
+
+    const result = matchAsset(variant, assets);
+    expect(result).not.toBeNull();
+    expect(result!.name).toContain("cuda-13.3");
   });
 
   it("rejects cudart asset when variant.cudart is false", () => {

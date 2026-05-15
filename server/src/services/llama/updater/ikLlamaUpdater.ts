@@ -162,6 +162,7 @@ export class IkLlamaUpdater extends EventEmitter {
 
       let bestRelease: { build: number; commit: string; tag: string; publishedAt: string; releaseNotes: string | null } | null = null;
       let bestAsset: AssetInfo | null = null;
+      let newerScanned = 0;
 
       for (const release of releases) {
         let parsed: ReturnType<typeof parseRelease>;
@@ -171,6 +172,7 @@ export class IkLlamaUpdater extends EventEmitter {
           continue;
         }
         if (parsed.build <= currentBuild) continue;
+        newerScanned++;
 
         const asset = matchAsset(variant, parsed.assets);
         if (asset && (!bestRelease || parsed.build > bestRelease.build)) {
@@ -184,6 +186,20 @@ export class IkLlamaUpdater extends EventEmitter {
           };
           bestAsset = asset;
         }
+      }
+
+      // Surface the silent-stall case: newer releases exist but none ship an
+      // asset matching this host's variant. Without this log, an upstream
+      // matrix change (e.g. dropping cuda-13.2 builds) leaves the updater
+      // returning "no updates" indefinitely with zero diagnostic trail.
+      if (!bestRelease && newerScanned > 0) {
+        const variantStr = variant.backend === "cuda"
+          ? `cuda-${variant.cudaVersion}${variant.cudart ? "-cudart" : ""}-${variant.avx}`
+          : `${variant.backend}-${variant.avx}`;
+        log.warn(
+          `no asset matches variant ${variantStr} across ${newerScanned} newer release(s); ` +
+          `upstream may have dropped this variant`,
+        );
       }
 
       writeVersionMetadata(this.baseDir, {
