@@ -1,8 +1,9 @@
 /**
  * Files tab — lists every file under the project cwd merged with tracking
- * status, rendered as a collapsible tree. Folders collapse/expand; file rows
- * surface four actions (open in editor, copy path, untrack/add, reveal in
- * file manager).
+ * status, rendered as a collapsible tree using the app's shared tree-branch
+ * pattern (├── trunk + branch stub via `--tree-*` vars). Folders
+ * collapse/expand; file rows surface four actions (open in editor, copy
+ * path, untrack/add, reveal in file manager).
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -21,7 +22,6 @@ import {
   IconFolderOpen,
   IconFile,
   IconChevronRight,
-  IconChevronDown,
   IconCopy,
   IconStar,
   IconStarOff,
@@ -217,19 +217,20 @@ export function ProjectFilesTab({ project, refreshKey }: Props) {
           </Text>
         </div>
       )}
-      {tree.map((node) => (
-        <TreeNodeView
-          key={node.path}
-          node={node}
-          depth={0}
-          expanded={expanded}
-          onToggleFolder={toggleFolder}
-          onOpen={handleOpen}
-          onCopyPath={handleCopyPath}
-          onToggleTrack={handleToggleTrack}
-          onReveal={handleReveal}
-        />
-      ))}
+      <ul className={classes.treeList}>
+        {tree.map((node) => (
+          <TreeNodeView
+            key={node.path}
+            node={node}
+            expanded={expanded}
+            onToggleFolder={toggleFolder}
+            onOpen={handleOpen}
+            onCopyPath={handleCopyPath}
+            onToggleTrack={handleToggleTrack}
+            onReveal={handleReveal}
+          />
+        ))}
+      </ul>
     </div>
   );
 }
@@ -240,7 +241,6 @@ export function ProjectFilesTab({ project, refreshKey }: Props) {
 
 interface NodeProps {
   node: TreeNode;
-  depth: number;
   expanded: Set<string>;
   onToggleFolder: (path: string) => void;
   onOpen: (entry: ProjectFileEntry) => void;
@@ -250,52 +250,50 @@ interface NodeProps {
 }
 
 function TreeNodeView(props: NodeProps) {
-  const { node, depth, expanded } = props;
-  const indent = depth * 14;
+  const { node, expanded } = props;
 
   if (node.kind === "folder") {
     const isOpen = expanded.has(node.path);
     const childCount = node.children.length;
     return (
-      <>
-        <div
+      <li className={classes.treeRow}>
+        <button
+          type="button"
           className={classes.folderNode}
-          style={{ paddingLeft: 8 + indent }}
           onClick={() => props.onToggleFolder(node.path)}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              props.onToggleFolder(node.path);
-            }
-          }}
+          aria-expanded={isOpen}
+          aria-label={`${isOpen ? "Collapse" : "Expand"} ${node.name}`}
         >
-          {isOpen ? <IconChevronDown size={12} /> : <IconChevronRight size={12} />}
+          <span className={classes.folderChevron} data-open={isOpen || undefined} aria-hidden="true">
+            <IconChevronRight size={11} />
+          </span>
           {isOpen
             ? <IconFolderOpen size={13} color="var(--bonobo-color-blue-4)" />
             : <IconFolder size={13} color="var(--bonobo-color-blue-4)" />}
           <Text size="xs" fw={500} className={classes.fileName}>{node.name}</Text>
-          <Text size="xs" c="dimmed" component="span">{childCount}</Text>
-        </div>
-        {isOpen && node.children.map((c) => (
-          <TreeNodeView key={c.path} {...props} node={c} depth={depth + 1} />
-        ))}
-      </>
+          <span className={classes.folderCount}>{childCount}</span>
+        </button>
+        {isOpen && (
+          <ul className={classes.treeList}>
+            {node.children.map((c) => (
+              <TreeNodeView key={c.path} {...props} node={c} />
+            ))}
+          </ul>
+        )}
+      </li>
     );
   }
 
-  return <FileRow {...props} node={node} indent={indent} />;
+  return <FileRow {...props} node={node} />;
 }
 
 function FileRow({
   node,
-  indent,
   onOpen,
   onCopyPath,
   onToggleTrack,
   onReveal,
-}: NodeProps & { node: FileNode; indent: number }) {
+}: NodeProps & { node: FileNode }) {
   const { entry } = node;
   const FileTypeIcon = getFileIcon(node.name, false);
   const typeColor = getFileTypeColor(getFileExtension(node.name));
@@ -305,57 +303,58 @@ function FileRow({
     ? `var(--bonobo-color-${typeColor}-5)`
     : "var(--bonobo-color-dimmed)";
   return (
-    <div
-      className={classes.fileNode}
-      style={{ paddingLeft: 8 + indent }}
-      onClick={() => onOpen(entry)}
-      role="button"
-      tabIndex={0}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") onOpen(entry);
-      }}
-      data-tracked={entry.tracked ? "true" : undefined}
-    >
-      <FileTypeIcon size={14} stroke={1.5} color={iconColor} />
-      <div className={classes.fileInfo}>
-        <Text size="xs" className={classes.fileName} truncate>{node.name}</Text>
-        <div className={classes.fileMeta}>
-          {entry.language && <span className={classes.langPill}>{entry.language}</span>}
-          <Text size="xs" c="dimmed" component="span">{formatSize(entry.sizeBytes)}</Text>
-          {entry.mtimeMs > 0 && (
-            <Text size="xs" c="dimmed" component="span">
-              &middot; modified {formatDate(entry.mtimeMs)}
-            </Text>
-          )}
-          {entry.birthtimeMs > 0 && (
-            <Text size="xs" c="dimmed" component="span">
-              &middot; created {formatDate(entry.birthtimeMs)}
-            </Text>
-          )}
+    <li className={classes.treeRow}>
+      <div
+        className={classes.fileNode}
+        onClick={() => onOpen(entry)}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") onOpen(entry);
+        }}
+        data-tracked={entry.tracked ? "true" : undefined}
+      >
+        <FileTypeIcon size={14} stroke={1.5} color={iconColor} />
+        <div className={classes.fileInfo}>
+          <Text size="xs" className={classes.fileName} truncate>{node.name}</Text>
+          <div className={classes.fileMeta}>
+            {entry.language && <span className={classes.langPill}>{entry.language}</span>}
+            <Text size="xs" c="dimmed" component="span">{formatSize(entry.sizeBytes)}</Text>
+            {entry.mtimeMs > 0 && (
+              <Text size="xs" c="dimmed" component="span">
+                &middot; modified {formatDate(entry.mtimeMs)}
+              </Text>
+            )}
+            {entry.birthtimeMs > 0 && (
+              <Text size="xs" c="dimmed" component="span">
+                &middot; created {formatDate(entry.birthtimeMs)}
+              </Text>
+            )}
+          </div>
+        </div>
+        <div className={classes.fileActions} onClick={(e) => e.stopPropagation()}>
+          <Tooltip label="Open in editor">
+            <ActionIcon variant="subtle" size="xs" onClick={() => onOpen(entry)}>
+              <IconEdit size={12} />
+            </ActionIcon>
+          </Tooltip>
+          <Tooltip label="Copy path">
+            <ActionIcon variant="subtle" size="xs" onClick={() => onCopyPath(entry)}>
+              <IconCopy size={12} />
+            </ActionIcon>
+          </Tooltip>
+          <Tooltip label={entry.tracked ? "Untrack file" : "Track file"}>
+            <ActionIcon variant="subtle" size="xs" onClick={() => onToggleTrack(entry)}>
+              {entry.tracked ? <IconStarOff size={12} /> : <IconStar size={12} />}
+            </ActionIcon>
+          </Tooltip>
+          <Tooltip label="Reveal in file manager">
+            <ActionIcon variant="subtle" size="xs" onClick={() => onReveal(entry)}>
+              <IconExternalLink size={12} />
+            </ActionIcon>
+          </Tooltip>
         </div>
       </div>
-      <div className={classes.fileActions} onClick={(e) => e.stopPropagation()}>
-        <Tooltip label="Open in editor">
-          <ActionIcon variant="subtle" size="xs" onClick={() => onOpen(entry)}>
-            <IconEdit size={12} />
-          </ActionIcon>
-        </Tooltip>
-        <Tooltip label="Copy path">
-          <ActionIcon variant="subtle" size="xs" onClick={() => onCopyPath(entry)}>
-            <IconCopy size={12} />
-          </ActionIcon>
-        </Tooltip>
-        <Tooltip label={entry.tracked ? "Untrack file" : "Track file"}>
-          <ActionIcon variant="subtle" size="xs" onClick={() => onToggleTrack(entry)}>
-            {entry.tracked ? <IconStarOff size={12} /> : <IconStar size={12} />}
-          </ActionIcon>
-        </Tooltip>
-        <Tooltip label="Reveal in file manager">
-          <ActionIcon variant="subtle" size="xs" onClick={() => onReveal(entry)}>
-            <IconExternalLink size={12} />
-          </ActionIcon>
-        </Tooltip>
-      </div>
-    </div>
+    </li>
   );
 }

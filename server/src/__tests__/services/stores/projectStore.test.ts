@@ -105,3 +105,49 @@ describe("findScriptByPath", () => {
     expect(findScriptByPath("")).toBeNull();
   });
 });
+
+describe("createProject — tmpdir pollution guard", () => {
+  // Defense-in-depth: when no test override is active (overridePath===null),
+  // refuse cwds under $TMPDIR so a test that forgot __setDbPathForTest can't
+  // accumulate rows in the production ~/.bonobo-terminal/projects.db. See the
+  // 2026-05-13 incident where ~456 fixture rows leaked.
+  const guardRoot = mkdtempSync(join(tmpdir(), "projectstore-guard-"));
+
+  beforeEach(() => {
+    __setDbPathForTest(null);
+  });
+
+  afterAll(() => {
+    __setDbPathForTest(null);
+    rmSync(guardRoot, { recursive: true, force: true });
+  });
+
+  it("rejects cwd under tmpdir() when no DB override is active", () => {
+    const tmpCwd = mkdtempSync(join(tmpdir(), "createproject-guard-"));
+    try {
+      expect(() => createProject({ name: "leaky", cwd: tmpCwd })).toThrow(
+        /__setDbPathForTest/,
+      );
+    } finally {
+      rmSync(tmpCwd, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects exact tmpdir() cwd", () => {
+    expect(() => createProject({ name: "leaky", cwd: tmpdir() })).toThrow(
+      /__setDbPathForTest/,
+    );
+  });
+
+  it("allows tmpdir cwd when override is active (normal test flow)", () => {
+    const dir = mkdtempSync(join(guardRoot, "db-allow-"));
+    __setDbPathForTest(join(dir, "projects.db"));
+    const tmpCwd = mkdtempSync(join(tmpdir(), "createproject-allow-"));
+    try {
+      const proj = createProject({ name: "fixture", cwd: tmpCwd });
+      expect(proj.cwd).toBe(tmpCwd);
+    } finally {
+      rmSync(tmpCwd, { recursive: true, force: true });
+    }
+  });
+});

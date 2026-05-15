@@ -8,12 +8,19 @@
 
 import { join, relative as pathRelative, extname } from "path";
 import { existsSync, statSync, readdirSync, lstatSync } from "fs";
+import { tmpdir } from "os";
 import { extToLanguage } from "../../config/languageMap.js";
 import { USER_DATA_DIR } from "../../config/paths.js";
 import { createSqliteStore } from "./sqliteStore.js";
 import type { Database } from "bun:sqlite";
 
 const DB_PATH = join(USER_DATA_DIR, "projects.db");
+
+// Cached prefix-compare for the tmpdir pollution guard. See createProject().
+const TMPDIR_PREFIX = (() => {
+  const t = tmpdir();
+  return t.endsWith("/") ? t : `${t}/`;
+})();
 
 let overridePath: string | null = null;
 /** Test-only helper — isolates the DB per test. Subsequent getDb() re-opens. */
@@ -265,6 +272,20 @@ export function createProject(data: {
   tags?: string[];
   autoDetected?: boolean;
 }): Project {
+  // Defense-in-depth: if a test forgets to call __setDbPathForTest(), refuse
+  // tmpdir cwds outright instead of silently leaking rows into the prod
+  // ~/.bonobo-terminal/projects.db. The 2026-05-13 incident dumped ~456 fixture
+  // rows this way. The projectTracker auto-detect path has a similar guard
+  // (services/stores/projectTracker.ts:59) — this catches direct callers.
+  if (overridePath === null) {
+    if (data.cwd === tmpdir() || data.cwd.startsWith(TMPDIR_PREFIX)) {
+      throw new Error(
+        `projectStore: refusing to create project with cwd under $TMPDIR (${data.cwd}) ` +
+          `against the production DB. Tests must call __setDbPathForTest() before createProject().`,
+      );
+    }
+  }
+
   const db = getDb();
   const id = crypto.randomUUID();
   const now = Date.now();

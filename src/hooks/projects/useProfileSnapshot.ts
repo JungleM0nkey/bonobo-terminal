@@ -18,6 +18,9 @@ export interface SnapshotState {
   };
   agents: Record<string, string>;
   builtinTools: string[];
+  /** Per-MCP-tool DISABLED list, `serverName::toolName` keys. Mirrors
+   *  `builtinTools`. Empty = all enabled. */
+  mcpToolsDisabled: string[];
   externalSources: Array<{ id: string; type: string; url: string }>;
   infrastructure: Array<{ id: string; type: string; host: string }>;
 }
@@ -39,6 +42,10 @@ interface ToolboxBuiltinToolsResponse {
   builtinTools: string[];
 }
 
+interface McpToolsStateResponse {
+  disabled: string[];
+}
+
 interface ToolboxMcpSourcesResponse {
   externalSources: Array<{ id: string; type: string; url: string }>;
 }
@@ -56,6 +63,7 @@ export function useProfileSnapshot() {
       videoData,
       agentsData,
       builtinToolsData,
+      mcpToolsStateData,
       mcpSourcesData,
       infraData,
     ] = await Promise.all([
@@ -63,6 +71,7 @@ export function useProfileSnapshot() {
       fetchJson<VideoModelResponse>("/api/system/video-model"),
       fetchJson<AgentsResponse>("/api/agents"),
       fetchJson<ToolboxBuiltinToolsResponse>("/api/toolbox/builtin-tools"),
+      fetchJson<McpToolsStateResponse>("/api/mcp/tools-state"),
       fetchJson<ToolboxMcpSourcesResponse>("/api/mcp/sources"),
       fetchJson<ToolboxInfrastructureResponse>("/api/infrastructure"),
     ]);
@@ -107,6 +116,7 @@ export function useProfileSnapshot() {
       },
       agents,
       builtinTools: builtinToolsData?.builtinTools ?? [],
+      mcpToolsDisabled: mcpToolsStateData?.disabled ?? [],
       externalSources: mcpSourcesData?.externalSources ?? [],
       infrastructure: infraData?.infrastructure ?? [],
     };

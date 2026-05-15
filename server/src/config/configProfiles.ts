@@ -63,6 +63,9 @@ export interface Profile {
   videoModel?: VideoModelSettings;
   agents?: Record<string, string>;
   builtinTools?: string[];
+  /** Per-MCP-tool DISABLED list as `serverName::toolName` keys — mirrors
+   *  the shape of `builtinTools`. Empty array = all MCP tools enabled. */
+  mcpToolsDisabled?: string[];
   externalSources?: ExternalSource[];
   infrastructure?: InfrastructureServer[];
 }
@@ -76,6 +79,7 @@ export interface ConfigProfilesData {
 export interface ApplyResult {
   frontend?: FrontendSettings;
   builtinTools?: string[];
+  mcpToolsDisabled?: string[];
   externalSources?: ExternalSource[];
   infrastructure?: InfrastructureServer[];
   errors: Array<{ field: string; message: string }>;
@@ -293,6 +297,7 @@ export class ConfigProfiles {
     return {
       frontend: profile.frontend,
       builtinTools: profile.builtinTools,
+      mcpToolsDisabled: profile.mcpToolsDisabled,
       externalSources: profile.externalSources,
       infrastructure: profile.infrastructure,
       errors,

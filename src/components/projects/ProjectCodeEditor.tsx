@@ -21,6 +21,7 @@ import {
 } from "@tabler/icons-react";
 import { getFileIcon, getFileExtension, getFileTypeColor, FloatingWindow } from "@bonobo/ui";
 import { cmCombinedTheme, cmMinimap, useLanguageExtension } from "../../utils/codeMirrorViewer";
+import { bottomLeftMinimizedAnchor } from "../../utils/floatingWindow.js";
 import classes from "./ProjectCodeEditor.module.css";
 import utilClasses from "../../styles/utilities.module.css";
 
@@ -287,6 +288,7 @@ export function ProjectCodeEditor({
       defaultWidth="min(640px, calc(100vw - 40px))"
       defaultHeight="min(480px, calc(100vh - 120px))"
       onClose={handleClose}
+      minimizedAnchor={bottomLeftMinimizedAnchor}
       headerExtras={
         <>
           {isLiveWrite && liveWriting && (

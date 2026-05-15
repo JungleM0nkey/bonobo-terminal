@@ -261,42 +261,130 @@
   background: color-mix(in srgb, var(--bonobo-color-yellow-9) 8%, transparent);
 }
 
+/* ── Tree-branch list (recursive) ─────────────────────────
+   Each level opens a 26px gutter on the left so per-row trunks/branches
+   paint outside the row's opaque background, mirroring the pattern used
+   by ConfigSection / ContextTreeMemoryGroup. The geometry vars live in
+   src/styles/treeBranchVars.css. */
+.treeList {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 var(--tree-row-gutter);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+.treeList:first-child {
+  /* Top-level list keeps a hair of breathing room from the truncated
+     banner / tab bar above. Nested lists stack flush against their parent
+     row so the trunk reads continuously. */
+  padding-top: 4px;
+}
+
+/* ── Per-row trunk + branch ──────────────────────────────
+   Paints ├── for each row; `:last-of-type::before` clamps the trunk at
+   the branch midline so the last sibling renders as └──. The ±4px
+   overlap on top/bottom fuses adjacent slices across the natural
+   inter-row spacing. Branch anchors at 14px from row top — for the
+   multi-line file row this lands on the filename baseline. */
+.treeRow {
+  position: relative;
+}
+
+.treeRow::before {
+  content: "";
+  position: absolute;
+  left: calc(-1 * var(--tree-branch-stub));
+  top: calc(-1 * var(--tree-segment-overlap));
+  bottom: calc(-1 * var(--tree-segment-overlap));
+  width: 1px;
+  background: var(--tree-line-color);
+  pointer-events: none;
+}
+
+.treeRow::after {
+  content: "";
+  position: absolute;
+  left: calc(-1 * var(--tree-branch-stub));
+  top: var(--tree-branch-anchor-y);
+  width: var(--tree-branch-stub);
+  height: 1px;
+  background: var(--tree-line-color);
+  pointer-events: none;
+}
+
+.treeRow:last-of-type::before {
+  bottom: calc(100% - var(--tree-branch-anchor-y));
+}
+
+.treeRow:first-of-type::before {
+  top: 0;
+}
+
+/* ── Folder header (button) ──────────────────────────────
+   Fixed 28px height so the parent row's branch stub anchors cleanly at
+   midline. Native <button> reset + hover tint matches ConfigSection. */
 .folderNode {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 12px;
+  width: 100%;
+  height: var(--tree-row-header-height);
+  padding: 0 8px;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  color: inherit;
+  text-align: left;
   cursor: pointer;
   user-select: none;
   transition: background 40ms ease;
+}
 
-  &:hover {
-    background: light-dark(
-      var(--bonobo-color-dark-0),
-      var(--bonobo-color-dark-5)
-    );
-  }
+.folderNode:hover {
+  background: color-mix(in srgb, var(--bonobo-color-text) 6%, transparent);
+}
 
-  &:focus-visible {
-    outline: 1px solid var(--bonobo-color-primary);
-    outline-offset: -1px;
-  }
+.folderNode:focus-visible {
+  outline: 1px solid var(--bonobo-color-primary);
+  outline-offset: -1px;
+}
+
+.folderChevron {
+  display: inline-flex;
+  align-items: center;
+  color: var(--bonobo-color-dimmed);
+  transition: transform var(--duration-base, 80ms) var(--ease-default, ease);
+}
+
+.folderChevron[data-open] {
+  transform: rotate(90deg);
+}
+
+.folderCount {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--bonobo-color-dimmed);
+  padding: 1px 5px;
+  border: 1px solid color-mix(in srgb, var(--bonobo-color-text) 14%, transparent);
+  border-radius: 2px;
+  flex-shrink: 0;
 }
 
 .fileNode {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding: 6px 12px;
+  padding: 6px 8px;
   cursor: pointer;
   user-select: none;
+  border-radius: 4px;
   transition: background 40ms ease;
 
   &:hover {
-    background: light-dark(
-      var(--bonobo-color-dark-0),
-      var(--bonobo-color-dark-5)
-    );
+    background: color-mix(in srgb, var(--bonobo-color-text) 6%, transparent);
   }
 
   &:hover .fileActions {
