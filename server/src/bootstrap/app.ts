@@ -34,6 +34,7 @@ import { vpnGatewayRoutes } from "../routes/system/vpnGateway.js";
 import { bonoboUiRoutes } from "../routes/system/bonoboUi.js";
 import { hostRoutes } from "../routes/system/hosts.js";
 import { capabilityRoutes } from "../routes/system/capabilities.js";
+import { onboardingRoutes } from "../routes/system/onboarding.js";
 import { hostHealthSseRoutes } from "../routes/system/hostHealthSse.js";
 import { buildDiagnosticsRoutes } from "../routes/system/diagnostics.js";
 import { projectRoutes } from "../routes/projects/projects.js";
@@ -123,6 +124,7 @@ export function buildApp(): Hono {
   app.route("/api", agentRoutes);
   app.route("/api", hostRoutes);
   app.route("/api", capabilityRoutes);
+  app.route("/api", onboardingRoutes);
   app.route("/api", hostHealthSseRoutes);
   app.route("/api", projectRoutes);
   app.route("/api", bonoboUiRoutes);
