@@ -80,6 +80,84 @@ export function gapKey(g: ModelGap): string {
 
 export const CACHE_FRESH_MS = 60_000;
 
+export const PERSIST_VERSION = 1;
+
+interface PersistedState {
+  version: 1;
+  mode: OnboardingMode;
+  step: unknown;
+  history: unknown[];
+  cachedProbes: Record<string, ProbeCacheEntry>;
+  dismissed: boolean;
+}
+
+function serializeStep(s: Step): unknown {
+  switch (s.kind) {
+    case "discover":
+      return { ...s, enabledKeys: Array.from(s.enabledKeys) };
+    case "bind":
+      return { ...s, accepted: Array.from(s.accepted) };
+    case "models":
+      return { ...s, hiddenGapKeys: Array.from(s.hiddenGapKeys) };
+    default:
+      return s;
+  }
+}
+
+function deserializeStep(s: unknown): Step | null {
+  if (!s || typeof s !== "object" || !("kind" in s)) return null;
+  const o = s as Record<string, unknown>;
+  switch (o.kind) {
+    case "auth":
+    case "welcome":
+    case "identity":
+    case "done":
+      return s as Step;
+    case "discover":
+      return { ...(s as object), enabledKeys: new Set(o.enabledKeys as string[]) } as Step;
+    case "bind":
+      return { ...(s as object), accepted: new Set(o.accepted as string[]) } as Step;
+    case "models":
+      return { ...(s as object), hiddenGapKeys: new Set(o.hiddenGapKeys as string[]) } as Step;
+    default:
+      return null;
+  }
+}
+
+export function serializeState(state: OnboardingState): string {
+  const payload: PersistedState = {
+    version: PERSIST_VERSION,
+    mode: state.mode,
+    step: serializeStep(state.step),
+    history: state.history.map(serializeStep),
+    cachedProbes: state.cachedProbes,
+    dismissed: state.dismissed,
+  };
+  return JSON.stringify(payload);
+}
+
+export function deserializeState(json: string): OnboardingState | null {
+  try {
+    const parsed = JSON.parse(json) as Partial<PersistedState>;
+    if (parsed.version !== PERSIST_VERSION) return null;
+    if (parsed.mode !== "first-run" && parsed.mode !== "add-host") return null;
+    const step = deserializeStep(parsed.step);
+    if (!step) return null;
+    const history = ((parsed.history as unknown[]) ?? [])
+      .map(deserializeStep)
+      .filter((s): s is Step => s !== null);
+    return {
+      mode: parsed.mode,
+      step,
+      history,
+      cachedProbes: parsed.cachedProbes ?? {},
+      dismissed: !!parsed.dismissed,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export type OnboardingAction =
   | { type: "ENTER_STEP"; step: Step }
   | { type: "BACK" }

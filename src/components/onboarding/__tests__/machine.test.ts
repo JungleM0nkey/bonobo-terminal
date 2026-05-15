@@ -1,5 +1,5 @@
 import { describe, it, expect } from "bun:test";
-import { initialOnboardingState, initialStep, reducer, suggestionKey, gapKey } from "../machine.js";
+import { initialOnboardingState, initialStep, reducer, suggestionKey, gapKey, serializeState, deserializeState, PERSIST_VERSION } from "../machine.js";
 import type { OnboardingState, Step } from "../machine.js";
 import type { ModelGap } from "@bonobo/shared-schemas";
 import type { ServiceProbeResult } from "../../../types/capabilities.js";
@@ -385,5 +385,41 @@ describe("reducer — SKIP per-step", () => {
       step: { kind: "done", hostId: "h", bindingsCount: 0 },
     };
     expect(reducer(base, { type: "SKIP" })).toEqual(base);
+  });
+});
+
+describe("persistence", () => {
+  it("serialize → deserialize roundtrips Sets as arrays", () => {
+    const state: OnboardingState = {
+      ...initialOnboardingState("first-run", true),
+      step: {
+        kind: "discover",
+        hostname: "h",
+        probing: false,
+        requestId: "rq",
+        results: [],
+        enabledKeys: new Set(["a:1", "b:2"]),
+      },
+    };
+    const json = serializeState(state);
+    expect(typeof json).toBe("string");
+    const back = deserializeState(json);
+    expect(back).not.toBeNull();
+    if (back!.step.kind !== "discover") throw new Error();
+    expect(back!.step.enabledKeys.has("a:1")).toBe(true);
+    expect(back!.step.enabledKeys.has("b:2")).toBe(true);
+  });
+
+  it("deserialize returns null on version mismatch", () => {
+    const json = JSON.stringify({ version: 999, mode: "first-run", step: { kind: "welcome" } });
+    expect(deserializeState(json)).toBeNull();
+  });
+
+  it("deserialize returns null on malformed JSON", () => {
+    expect(deserializeState("{not json")).toBeNull();
+  });
+
+  it("PERSIST_VERSION is 1", () => {
+    expect(PERSIST_VERSION).toBe(1);
   });
 });
