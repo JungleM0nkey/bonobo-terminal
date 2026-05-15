@@ -1,0 +1,19 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.78);
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px;
+}
+.panel {
+  background: var(--bonobo-background, #0f0f0f);
+  border: 1px solid var(--bonobo-divider, rgba(255, 255, 255, 0.1));
+  border-radius: 10px;
+  width: min(720px, 100%);
+  height: min(640px, 100%);
+  display: flex;
+  flex-direction: column;
+}
