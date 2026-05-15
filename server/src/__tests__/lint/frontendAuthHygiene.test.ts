@@ -39,6 +39,7 @@ const STREAMING_FETCH_ALLOWLIST = new Set<string>([
   "hooks/modelPortal/useInstallRun.ts",        // GET /api/install-runs/:id/events (SSE)
   "hooks/projects/useProjectFilesWatcher.ts",  // GET /api/projects/:id/files/watch (SSE)
   "hooks/hosts/useHostHealth.ts",              // GET /api/system/host-health (SSE)
+  "hooks/onboarding/useAuthBootstrapStatus.ts", // GET /api/system/auth-bootstrap-status (public, no auth)
 ]);
 
 interface FrontendFile {
