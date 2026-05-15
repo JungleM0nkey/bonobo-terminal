@@ -1,0 +1,47 @@
+/* Brutalist 3-button segmented control. Square corners, single 1px border
+ * around the group with internal dividers between buttons. Active button
+ * inverts its background to match the surface-active token. */
+
+.group {
+  display: inline-flex;
+  border: 1px solid var(--bonobo-color-border);
+  border-radius: 0;
+  flex-shrink: 0;
+}
+
+.btn {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 4px 10px;
+  background: transparent;
+  color: var(--bonobo-color-dimmed);
+  border: none;
+  border-right: 1px solid var(--bonobo-color-border);
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    color var(--duration-base, 80ms) var(--ease-default, ease),
+    background var(--duration-base, 80ms) var(--ease-default, ease);
+}
+
+.btn:last-child {
+  border-right: none;
+}
+
+.btn:hover {
+  color: var(--bonobo-color-text);
+  background: color-mix(in srgb, var(--bonobo-color-text) 6%, transparent);
+}
+
+.btn[data-active] {
+  color: var(--bonobo-color-text);
+  background: color-mix(in srgb, var(--bonobo-color-text) 12%, transparent);
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--bonobo-color-blue-6);
+  outline-offset: -2px;
+}

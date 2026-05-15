@@ -9,6 +9,13 @@ import {
   removeServerOverride,
   isBuiltIn,
 } from "../../config/mcpServers.js";
+import { saveJson } from "../../utils/jsonFileStore.js";
+import {
+  MCP_TOOLS_PATH,
+  getDisabledMcpTools,
+  reloadDisabledMcpTools,
+  disabledKey,
+} from "../../config/mcpToolState.js";
 
 const mcpRoutes = new Hono();
 
@@ -48,11 +55,19 @@ const mcpServerPatchSchema = z.object({
   enabled: z.boolean().optional(),
   autoReconnect: z.boolean().optional(),
   maxReconnectAttempts: z.number().int().min(0).optional(),
+  // `null` is the explicit "revert to transport-derived default" signal;
+  // undefined means "leave alone". See patchServerOverride() in
+  // mcpServersStore.ts for the delete-key semantics.
+  trustAnnotations: z.boolean().nullable().optional(),
   url: z.string().url().optional(),
   command: z.string().min(1).optional(),
   args: z.array(z.string()).optional(),
   env: z.record(z.string()).optional(),
   cwd: z.string().optional(),
+});
+
+const mcpToolStatePutSchema = z.object({
+  disabled: z.array(z.string().min(1)),
 });
 
 // ---------------------------------------------------------------------------
@@ -65,6 +80,7 @@ mcpRoutes.get("/mcp/servers", (c) => {
   const tools = mcpClient.getCachedTools();
   const configs = mcpClient.getServerConfigs();
   const configMap = new Map(configs.map((cfg) => [cfg.name, cfg]));
+  const disabled = getDisabledMcpTools();
 
   const servers = connected.map((name) => {
     const cfg = configMap.get(name);
@@ -73,14 +89,65 @@ mcpRoutes.get("/mcp/servers", (c) => {
       connected: true,
       transport: cfg?.transport,
       url: cfg?.url,
+      // trustAnnotations is surfaced so the frontend can render the
+      // per-server toggle without a separate /api/mcp/config round-trip.
+      // Falls back to undefined when no override is set; the UI renders an
+      // indeterminate state in that case.
+      trustAnnotations: cfg?.trustAnnotations,
       tools: tools.filter((t) => t.serverName === name).map((t) => ({
         name: t.name,
         description: t.description,
+        enabled: !disabled.has(disabledKey(name, t.name)),
       })),
     };
   });
 
   return c.json(servers);
+});
+
+// ---------------------------------------------------------------------------
+// Per-tool enable/disable persistence
+// ---------------------------------------------------------------------------
+
+/** GET /api/mcp/tools-state — explicit disabled list ("server::tool" keys). */
+mcpRoutes.get("/mcp/tools-state", (c) => {
+  return c.json({ disabled: [...getDisabledMcpTools()] });
+});
+
+/** PUT /api/mcp/tools-state — replace the disabled list. Strips entries
+ *  whose SERVER is unknown (deleted from config) so the file doesn't
+ *  accumulate ghosts; entries for a *configured* server are preserved
+ *  even when that server is currently disconnected, so the user's
+ *  preferences survive restarts and network blips. */
+mcpRoutes.put("/mcp/tools-state", async (c) => {
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "Invalid JSON body" }, 400);
+  }
+  const parsed = mcpToolStatePutSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json(
+      { error: "Invalid body", details: parsed.error.flatten() },
+      400,
+    );
+  }
+
+  // The "known server" set is derived from the configured-servers list, NOT
+  // from the currently-connected pool. A user who disabled a tool on a server
+  // that's temporarily offline must not lose that preference on save.
+  const knownServers = new Set(getAllMcpServerEntries().map((e) => e.name));
+  const cleaned = [...new Set(parsed.data.disabled)].filter((k) => {
+    const idx = k.indexOf("::");
+    if (idx <= 0) return false;
+    return knownServers.has(k.slice(0, idx));
+  });
+
+  saveJson(MCP_TOOLS_PATH, { disabled: cleaned });
+  reloadDisabledMcpTools();
+
+  return c.json({ disabled: cleaned });
 });
 
 // POST /api/mcp/servers — connect to a new MCP server

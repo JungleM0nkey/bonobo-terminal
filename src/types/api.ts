@@ -15,7 +15,19 @@ export type { ProcessInfo, CpuInfo, MemoryInfo, GpuInfo, DiskInfo, NetworkInfo, 
 export interface McpServerInfo {
   name: string;
   connected: boolean;
-  tools: Array<{ name: string; description?: string }>;
+  /** Effective trustAnnotations value (config override OR transport default).
+   *  undefined when no override is set and transport default has not been
+   *  resolved yet — render as indeterminate in the UI. */
+  trustAnnotations?: boolean;
+  transport?: McpTransportType;
+  url?: string;
+  tools: Array<{
+    name: string;
+    description?: string;
+    /** false when the user has explicitly disabled this tool via
+     *  `PUT /api/mcp/tools-state`. Defaults to true. */
+    enabled: boolean;
+  }>;
 }
 
 export type McpTransportType = "sse" | "stdio" | "streamable-http";

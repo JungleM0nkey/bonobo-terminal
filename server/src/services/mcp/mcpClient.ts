@@ -318,17 +318,20 @@ export class McpClientService {
    * Return the config for a connected server, or all connected servers.
    * Safe to expose: strips internal fields, returns only name/transport/url.
    */
-  getServerConfigs(serverName?: string): Array<Pick<McpServerConfig, "name" | "transport" | "url">> {
+  getServerConfigs(
+    serverName?: string,
+  ): Array<Pick<McpServerConfig, "name" | "transport" | "url" | "trustAnnotations">> {
     if (serverName !== undefined) {
       const entry = this.servers.get(serverName);
       if (!entry) return [];
-      const { name, transport, url } = entry.config;
-      return [{ name, transport, url }];
+      const { name, transport, url, trustAnnotations } = entry.config;
+      return [{ name, transport, url, trustAnnotations }];
     }
     return [...this.servers.values()].map(({ config }) => ({
       name: config.name,
       transport: config.transport,
       url: config.url,
+      trustAnnotations: config.trustAnnotations,
     }));
   }
 

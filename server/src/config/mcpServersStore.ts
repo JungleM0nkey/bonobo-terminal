@@ -235,12 +235,27 @@ export function upsertServerOverride(server: McpServerConfig): void {
   invalidateCache();
 }
 
-/** Partially update an existing server override. */
-export function patchServerOverride(name: string, patch: Partial<McpServerConfig>): boolean {
+/** Partially update an existing server override.
+ *
+ * Patch semantics: `undefined` leaves the existing value alone; `null`
+ * DELETES the key (collapsing the field back to its config-default or, for
+ * `trustAnnotations`, the transport-derived default in `effectiveTrust()`).
+ * Any other value replaces the existing one.
+ */
+export function patchServerOverride(
+  name: string,
+  patch: Partial<{ [K in keyof McpServerConfig]: McpServerConfig[K] | null }>,
+): boolean {
   const overrides = loadOverrides();
   const idx = overrides.findIndex((o) => o.name === name);
   if (idx < 0) return false;
-  overrides[idx] = { ...overrides[idx], ...patch };
+  const next: Record<string, unknown> = { ...overrides[idx] };
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === undefined) continue;
+    if (value === null) delete next[key];
+    else next[key] = value;
+  }
+  overrides[idx] = next as (typeof overrides)[number];
   saveJson(OVERRIDE_DATA_PATH, overrides);
   invalidateCache();
   return true;

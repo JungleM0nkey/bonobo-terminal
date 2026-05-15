@@ -3,6 +3,7 @@ import { mcpClient } from "./mcpClient.js";
 import type { McpToolInfo } from "./mcpClient.js";
 import { mcpAnnotationTier } from "./mcpAnnotationTier.js";
 import { MCP_UNKNOWN_DEFAULT_TIER } from "../tools/commandRisk.js";
+import { getDisabledMcpTools } from "../../config/mcpToolState.js";
 
 // ---------------------------------------------------------------------------
 // Dynamic MCP tool injection
@@ -106,7 +107,12 @@ export function getMcpTools(message: string, _client: McpClientForAdapter = mcpC
   const webMatch =
     MCP_WEB_PATTERN.test(message) || MCP_TOOL_PATTERN.test(message);
 
+  // Honor the user's per-tool disable list before routing — disabled tools
+  // never reach the LLM definition list. See server/src/config/mcpToolState.ts.
+  const disabled = getDisabledMcpTools();
+
   return cached
+    .filter((t) => !disabled.has(`${t.serverName}::${t.name}`))
     .map((t) => mcpToolToDefinition(t, _client))
     .filter((t) => {
       // Airis meta-tools are always available
