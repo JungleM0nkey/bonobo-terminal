@@ -17,7 +17,7 @@ import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 
 import type { McpServerConfig } from "../services/mcp/mcpClient.js";
-import { MELMBOX_HOST, RAIDBOX_HOST } from "./networkRegistry.js";
+import { resolveMelmboxHostname, resolveRaidboxHostname } from "./networkRegistry.js";
 import { loadJson, saveJson } from "../utils/jsonFileStore.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -78,42 +78,50 @@ function applyEnvOverrides(servers: McpServerConfig[]): McpServerConfig[] {
 // Base defaults (fallback)
 // ---------------------------------------------------------------------------
 
-const DEFAULT_MCP_SERVERS_BUILTIN: McpServerConfig[] = [
-  {
-    name: "crawl4ai",
-    transport: "sse",
-    url: `http://${MELMBOX_HOST}:11235/mcp/sse`,
-    enabled: true,
-    autoReconnect: true,
-    maxReconnectAttempts: 3,
-  },
-  {
-    name: "airis",
-    transport: "sse",
-    url: `http://${MELMBOX_HOST}:9400/sse`,
-    enabled: true,
-    autoReconnect: true,
-    maxReconnectAttempts: 5,
-  },
-  {
-    name: "searxng",
-    transport: "streamable-http",
-    url: `http://${RAIDBOX_HOST}:3000/mcp`,
-    enabled: true,
-    autoReconnect: true,
-    maxReconnectAttempts: 3,
-  },
-  {
-    name: "metube",
-    transport: "stdio",
-    command: "uvx",
-    args: ["--from", `${HOME}/metube-mcp`, "metube-mcp"],
-    env: { METUBE_URL: `http://${MELMBOX_HOST}:8081` },
-    enabled: true,
-    autoReconnect: true,
-    maxReconnectAttempts: 3,
-  },
-];
+// Built-in fallback used when data/mcp-servers.json is absent. Hostnames are
+// resolved per-call so a capability binding flip propagates to the URLs on the
+// next cache flush. Resolvers return the registry constants when the
+// capabilities runtime is dormant, preserving pre-Phase-F behavior.
+function defaultMcpServersBuiltin(): McpServerConfig[] {
+  const melmbox = resolveMelmboxHostname();
+  const raidbox = resolveRaidboxHostname();
+  return [
+    {
+      name: "crawl4ai",
+      transport: "sse",
+      url: `http://${melmbox}:11235/mcp/sse`,
+      enabled: true,
+      autoReconnect: true,
+      maxReconnectAttempts: 3,
+    },
+    {
+      name: "airis",
+      transport: "sse",
+      url: `http://${melmbox}:9400/sse`,
+      enabled: true,
+      autoReconnect: true,
+      maxReconnectAttempts: 5,
+    },
+    {
+      name: "searxng",
+      transport: "streamable-http",
+      url: `http://${raidbox}:3000/mcp`,
+      enabled: true,
+      autoReconnect: true,
+      maxReconnectAttempts: 3,
+    },
+    {
+      name: "metube",
+      transport: "stdio",
+      command: "uvx",
+      args: ["--from", `${HOME}/metube-mcp`, "metube-mcp"],
+      env: { METUBE_URL: `http://${melmbox}:8081` },
+      enabled: true,
+      autoReconnect: true,
+      maxReconnectAttempts: 3,
+    },
+  ];
+}
 
 // ---------------------------------------------------------------------------
 // Merge
@@ -168,20 +176,26 @@ const ENABLED_BY_DEFAULT = new Set(
   (process.env.MCP_ENABLED_SERVERS ?? "crawl4ai,airis,searxng,metube").split(","),
 );
 
-const _vars = { MELMBOX_HOST, RAIDBOX_HOST, HOME };
+function buildInterpolationVars(): Record<string, string> {
+  return {
+    MELMBOX_HOST: resolveMelmboxHostname(),
+    RAIDBOX_HOST: resolveRaidboxHostname(),
+    HOME,
+  };
+}
 
 function loadBaseServers(): { servers: McpServerConfig[]; source: "builtin" | "base" } {
   if (!existsSync(BASE_DATA_PATH)) {
-    return { servers: DEFAULT_MCP_SERVERS_BUILTIN, source: "builtin" };
+    return { servers: defaultMcpServersBuiltin(), source: "builtin" };
   }
   try {
     const raw = readFileSync(BASE_DATA_PATH, "utf-8");
     const { servers } = JSON.parse(raw) as { servers: McpServerConfig[] };
-    const interpolated = interpolate(servers, _vars);
+    const interpolated = interpolate(servers, buildInterpolationVars());
     return { servers: applyEnvOverrides(interpolated as McpServerConfig[]), source: "base" };
   } catch (err) {
     console.warn(`[mcpServers] Failed to load ${BASE_DATA_PATH}: ${err}`);
-    return { servers: DEFAULT_MCP_SERVERS_BUILTIN, source: "builtin" };
+    return { servers: defaultMcpServersBuiltin(), source: "builtin" };
   }
 }
 
@@ -265,4 +279,11 @@ export function isBuiltIn(entry: McpServerEntry): boolean {
 /** Whether a server entry came from user override. */
 export function isOverridden(entry: McpServerEntry): boolean {
   return entry._source === "override";
+}
+
+/** Test-only: force cache rebuild on the next read. Lets tests observe
+ *  hostname changes that landed via _setCapabilitiesRuntimeForTesting() after
+ *  module load (when the eager DEFAULT_MCP_SERVERS warmed the cache). */
+export function _invalidateMcpServersCacheForTesting(): void {
+  invalidateCache();
 }
