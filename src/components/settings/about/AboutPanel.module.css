@@ -107,3 +107,21 @@
   color: var(--bonobo-text-dim, #8a8a8a);
   max-width: 380px;
 }
+
+/* Side-by-side: crypto card on the left, BMC button slot on the right.
+   `align-items: center` keeps the (shorter) BMC button vertically aligned
+   to the card's mid-height. The pair is centered within the panel. */
+.supportStack {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  max-width: 100%;
+}
+
+.supportPrimary {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}

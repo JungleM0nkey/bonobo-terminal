@@ -1,0 +1,84 @@
+/* Crypto donation card. One bordered container groups all rails — visually
+   reads as a single alternative to the BMC button above it. Each row is its
+   own button (copies on click) but rendered borderless inside the card; a
+   thin divider line separates rows.
+
+   The card stretches to the parent flex container's cross-axis width, so
+   sibling `align-self: stretch` siblings end up at the same width.
+
+   Per-row `--accent` is set from the component's iconColor prop and drives
+   the leading-icon hue + focus-ring color (so Lightning gets one color, BTC
+   gets another, etc.). */
+
+.card {
+  display: flex;
+  flex-direction: column;
+  /* Width fits the longest natural row (Lightning address in monospace +
+     icons + padding). Fixed so the BMC button sitting to its right has a
+     stable layout neighbor. */
+  width: 260px;
+  background: var(--bonobo-surface, #1c1c1e);
+  border: 1px solid var(--bonobo-border, #2a2a2c);
+  border-radius: 6px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: transparent;
+  color: var(--bonobo-text-dim, #b0b0b0);
+  border: none;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 12px;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    color var(--duration-base, 80ms) var(--ease-out, ease-out),
+    background var(--duration-base, 80ms) var(--ease-out, ease-out);
+}
+
+/* Internal divider between rows — single 1px line that picks up the card's
+   border color so the visual separation matches the outer border. */
+.row + .row {
+  border-top: 1px solid var(--bonobo-border, #2a2a2c);
+}
+
+.row:hover {
+  color: var(--bonobo-text, #e6e6e6);
+  background: var(--bonobo-surface-hover, #232326);
+}
+
+.row:focus-visible {
+  outline: 2px solid var(--accent, #f7931a);
+  outline-offset: -2px;
+  /* Negative offset keeps the focus ring inside the card border so the
+     bordered card edges stay clean while still showing strong focus. */
+}
+
+.icon {
+  color: var(--accent, #f7931a);
+  flex-shrink: 0;
+}
+
+.label {
+  flex: 1;
+  text-align: left;
+  letter-spacing: 0.01em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.copy,
+.check {
+  margin-left: 2px;
+  flex-shrink: 0;
+}
+
+.check {
+  color: #4ec9b0; /* Matches the green confirmation chips elsewhere. */
+}

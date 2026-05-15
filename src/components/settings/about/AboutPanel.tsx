@@ -1,7 +1,48 @@
-import { IconWorld, IconLicense, IconMail, IconHeart } from "@tabler/icons-react";
+import {
+  IconWorld,
+  IconLicense,
+  IconMail,
+  IconHeart,
+  IconBolt,
+  IconCurrencyBitcoin,
+} from "@tabler/icons-react";
 import pkg from "../../../package.json";
 import { SupportButton } from "./SupportButton";
+import { CryptoAddressCard, type CryptoEntry } from "./CryptoAddressCard";
 import classes from "./AboutPanel.module.css";
+
+const LN_ADDRESS = "legitm0nkey@shakepay.me";
+const BTC_ADDRESS = "bc1qjjn5tgzf079e8nxlt33swex2fyutsth52y5jetqqushscut7uj0s9vfqtv";
+// Bech32 mainnet addresses are 62 chars — truncate the middle so the row fits
+// the shared card width without horizontal scroll. Both ends are diagnostic
+// enough that users can eyeball-verify a paste against this label.
+const BTC_DISPLAY = `${BTC_ADDRESS.slice(0, 10)}…${BTC_ADDRESS.slice(-8)}`;
+
+// Per-rail accents. Lightning gets a brighter electric yellow ("bolt" energy);
+// on-chain BTC keeps the canonical Bitcoin orange. Distinct colors at a
+// glance reduce the risk of pasting into the wrong wallet form.
+const LN_YELLOW = "#fbbf24";
+const BTC_ORANGE = "#f7931a";
+
+const DONATION_ENTRIES: CryptoEntry[] = [
+  {
+    id: "lightning",
+    network: "Bitcoin via Lightning Network",
+    address: LN_ADDRESS,
+    Icon: IconBolt,
+    iconColor: LN_YELLOW,
+    hint: "Lightning only — do not send on-chain BTC to this address.",
+  },
+  {
+    id: "btc-onchain",
+    network: "Bitcoin (BTC) on-chain",
+    address: BTC_ADDRESS,
+    display: BTC_DISPLAY,
+    Icon: IconCurrencyBitcoin,
+    iconColor: BTC_ORANGE,
+    hint: "BTC mainnet only — sending BCH or any other coin will result in lost funds.",
+  },
+];
 
 const HOMEPAGE_URL = "https://bonobo.sh";
 const LICENSE_URL = "https://bonobo.sh/license";
@@ -69,7 +110,12 @@ export function AboutPanel() {
         premium.
       </p>
 
-      <SupportButton />
+      <div className={classes.supportStack}>
+        <CryptoAddressCard entries={DONATION_ENTRIES} />
+        <div className={classes.supportPrimary}>
+          <SupportButton />
+        </div>
+      </div>
     </div>
   );
 }
