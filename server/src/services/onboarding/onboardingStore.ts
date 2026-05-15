@@ -47,3 +47,18 @@ const DEFAULT_PATH = resolve(
 );
 
 export const defaultOnboardingStore = createOnboardingStore(DEFAULT_PATH);
+
+/**
+ * Test-only: override the store instance used by `getOnboardingStore()`.
+ * Pass `null` to restore the default singleton.
+ */
+let _testStore: OnboardingStore | null = null;
+
+export function _setOnboardingStoreForTesting(store: OnboardingStore | null): void {
+  _testStore = store;
+}
+
+/** Returns the active store — test override if set, otherwise the default singleton. */
+export function getOnboardingStore(): OnboardingStore {
+  return _testStore ?? defaultOnboardingStore;
+}

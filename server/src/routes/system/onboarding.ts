@@ -16,6 +16,7 @@ import {
   defaultListOllamaTags,
 } from "../../services/onboarding/modelGapDetector.js";
 import { findPreset } from "../../config/modelPresets.js";
+import { getOnboardingStore } from "../../services/onboarding/onboardingStore.js";
 
 export const onboardingRoutes = new Hono();
 
@@ -83,4 +84,18 @@ onboardingRoutes.post("/onboarding/model-gaps", async (c) => {
     hostId ? { hostId } : {},
   );
   return c.json({ data: gaps });
+});
+
+onboardingRoutes.post("/onboarding/dismiss", async (c) => {
+  const body = (await c.req.json().catch(() => null)) as { dismissed?: unknown } | null;
+  if (!body || typeof body.dismissed !== "boolean") {
+    return c.json({ error: "validation: { dismissed: boolean } required" }, 400);
+  }
+  const store = getOnboardingStore();
+  store.dismiss(body.dismissed);
+  return c.json({ data: store.read() });
+});
+
+onboardingRoutes.get("/onboarding/state", (c) => {
+  return c.json({ data: getOnboardingStore().read() });
 });

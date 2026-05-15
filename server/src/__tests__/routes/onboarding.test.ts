@@ -13,6 +13,11 @@ import { join } from "node:path";
 import { EventEmitter } from "node:events";
 import { Hono } from "hono";
 
+import {
+  createOnboardingStore,
+  _setOnboardingStoreForTesting,
+} from "../../services/onboarding/onboardingStore.js";
+
 import { onboardingRoutes } from "../../routes/system/onboarding.js";
 import {
   _setCapabilitiesRuntimeForTesting,
@@ -163,5 +168,55 @@ describe("POST /api/onboarding/model-gaps", () => {
     expect(res.status).toBe(200);
     const data = (await res.json()) as { data: Array<{ hostId: string }> };
     for (const g of data.data) expect(g.hostId).toBe("h-test");
+  });
+});
+
+describe("/api/onboarding/dismiss + /state", () => {
+  let storeTmpDir: string;
+
+  beforeEach(() => {
+    storeTmpDir = mkdtempSync(join(tmpdir(), "ob-route-"));
+    _setOnboardingStoreForTesting(
+      createOnboardingStore(join(storeTmpDir, "state.json")),
+    );
+  });
+
+  afterEach(() => {
+    _setOnboardingStoreForTesting(null);
+    rmSync(storeTmpDir, { recursive: true, force: true });
+  });
+
+  it("POST dismiss true → GET state shows ISO timestamp", async () => {
+    const set = await app.request("/api/onboarding/dismiss", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ dismissed: true }),
+    });
+    expect(set.status).toBe(200);
+
+    const get = await app.request("/api/onboarding/state");
+    expect(get.status).toBe(200);
+    const data = (await get.json()) as { data: { dismissedAt: string | null } };
+    expect(data.data.dismissedAt).toMatch(/T.*Z$/);
+  });
+
+  it("POST dismiss false → GET state shows null", async () => {
+    await app.request("/api/onboarding/dismiss", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ dismissed: false }),
+    });
+    const get = await app.request("/api/onboarding/state");
+    const data = (await get.json()) as { data: { dismissedAt: string | null } };
+    expect(data.data.dismissedAt).toBeNull();
+  });
+
+  it("POST dismiss invalid body → 400", async () => {
+    const res = await app.request("/api/onboarding/dismiss", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ dismissed: "yes" }),
+    });
+    expect(res.status).toBe(400);
   });
 });
