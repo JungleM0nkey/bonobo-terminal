@@ -50,18 +50,44 @@ type Step =
       suggestions: BindingSuggestion[];
       accepted: Set<string> }                          // "capability:hostId:providerId:port"
   | { kind: "models"; gaps: ModelGap[];
-      installRunIds: Record<string, string> }          // gapKey → runId
+      installRunIds: Record<string, string>;            // gapKey → runId
+      hiddenGapKeys: Set<string> }                      // session-only Skip-this
   | { kind: "done"; hostId: string; bindingsCount: number };
+
+interface ProbeCacheEntry {
+  hostname: string;
+  results: ServiceProbeResult[];
+  fetchedAt: number;
+  requestId: string;
+}
 
 interface OnboardingState {
   mode: OnboardingMode;
   step: Step;
   history: Step[];
+  cachedProbes: Record<string, ProbeCacheEntry>;       // hostname → cached probe
   dismissed: boolean;
 }
 ```
 
-Actions: `ENTER_STEP`, `BACK`, `SKIP`, `PROBE_COMPLETE`, `TOGGLE_SERVICE`, `HOST_COMMITTED`, `SUGGESTIONS_LOADED`, `TOGGLE_SUGGESTION`, `BINDINGS_COMMITTED`, `GAPS_LOADED`, `INSTALL_STARTED`, `DISMISS`.
+`cachedProbes` is filled by background probes (e.g. localhost probe fired on `welcome` mount) and consumed by `ENTER_STEP({ kind: "discover" })` when the target hostname matches and the cache entry is <60s old. Entries older than 60s are ignored and the discover step re-probes.
+
+**Actions:** `ENTER_STEP`, `BACK`, `SKIP`, `DISMISS`, `PROBE_COMPLETE`, `TOGGLE_SERVICE`, `HOST_COMMITTED`, `SUGGESTIONS_LOADED`, `TOGGLE_SUGGESTION`, `BINDINGS_COMMITTED`, `GAPS_LOADED`, `INSTALL_STARTED`, `HIDE_GAP`, `RESET_TO_IDENTITY`.
+
+**`SKIP` vs `DISMISS`:**
+- `SKIP` = advance without committing this step's intent. Per-step behavior:
+
+  | Current step | `SKIP` advances to | Side effects |
+  |---|---|---|
+  | `auth` | n/a — chrome shows **Close** instead of Skip; Close dispatches `DISMISS` | — |
+  | `welcome` | n/a — chrome hides Skip on welcome (the 4th card is "Skip — set up later", which dispatches `DISMISS`) | — |
+  | `identity` | `done` (mode=add-host) / `welcome` (mode=first-run, via `BACK`) | No host created |
+  | `discover` | `done` | Host already committed via Next; Skip just abandons binding/models for this host |
+  | `bind` | `models` | No bindings made; suggestions discarded |
+  | `models` | `done` | In-flight installs continue; no new ones started |
+  | `done` | Skip hidden | — |
+
+- `DISMISS` = exit the entire flow. Writes `dismissed = true` to localStorage + server. Reachable from chrome's persistent **Close** affordance (X icon, top-right of `<OnboardingFlow>`) and from `WelcomeStep`'s "Skip — set up later" card. Distinct from `SKIP`: the chrome shows BOTH (Skip mid-flow, Close to exit) except where noted in the table.
 
 ### Two mount points
 
@@ -170,8 +196,8 @@ interface StepProps<S extends Step> {
 - Four click-cards in a 2×2 grid:
   1. **I have a local LLM** → ENTER_STEP discover w/ hostname=localhost, pre-filled with the background-probe results
   2. **Add a remote inference server** → ENTER_STEP identity w/ blank draft
-  3. **Use a cloud provider** → opens Settings → Remote Models tab; dismisses overlay
-  4. **Skip — I'll set this up later** → DISMISS
+  3. **Use a cloud provider** → dispatches `DISMISS` (writes `dismissed=true` to localStorage + server immediately), then opens Settings → Remote Models tab. Dismissal happens *before* navigation so refreshes don't re-trigger the overlay even if the user adds an API key but no host. Re-entering onboarding only happens via the add-host modal.
+  4. **Skip — I'll set this up later** → `DISMISS`. Surfaces a passive banner ("Onboarding incomplete — finish setup") in the chat shell that the user can permanently dismiss after first interaction. (Banner implementation is a small follow-up; not blocking v1.)
 
 **`IdentityStep`** (~50 lines, ports today's Step 1)
 - Two `<TextInput>`s: Label, Hostname.
@@ -199,8 +225,11 @@ interface StepProps<S extends Step> {
   ```
 - Pre-checked when capability is unbound and host can serve it.
 - Unchecked-by-default when capability is already bound elsewhere (shown with "replace?" hint).
-- Empty suggestions → auto-advance to `models`.
-- Next PUTs accepted suggestions to `/api/capabilities/:cap` in parallel.
+- Empty suggestions → auto-advance to `models` (the only auto-advance from this step).
+- Next PUTs accepted suggestions to `/api/capabilities/:cap` in parallel with `Promise.allSettled`. Result handling:
+  - **All succeed** → user can click Next again to advance, but the chrome auto-clicks Next within 200ms (perceived as auto-advance).
+  - **Partial fail** → failed rows render with inline error + per-row Retry. Next stays enabled; clicking it advances regardless of whether the user retried the failures. (User intent: they chose to commit these bindings; partial failure shouldn't trap them.)
+  - **All fail** → Next disabled; only Retry available per-row. Skip remains available in chrome (advances to `models` with zero bindings made).
 
 **`ModelsStep`** (~140 lines, NEW)
 - Triggers `POST /api/onboarding/model-gaps`.
@@ -213,8 +242,9 @@ interface StepProps<S extends Step> {
   └──────────────────────────────────────────────────────┘
   ```
 - Install button calls `POST /api/install-runs` (existing route, fed by `install_model_for_hardware` macro). Opens SSE `GET /api/install-runs/:runId/events`; renders progress bar + phase label inline.
+- "Skip this" dispatches `HIDE_GAP(gapKey)`, which adds the gap's key to `step.hiddenGapKeys`. The row disappears from this step only — the gap is **not** persisted as ignored. Re-running onboarding (e.g. add-host on a different host that shares the same capability binding) or a future Models-page surface will re-surface it. Rationale: hide-forever would need a new `ignored-gaps.json` store and a way to un-ignore; out of scope for v1.
 - Step does **not** block on installs completing.
-- Empty gaps → auto-advance to `done`.
+- Empty gaps (after filtering `hiddenGapKeys`) → auto-advance to `done`.
 
 **`DoneStep`** (~50 lines)
 - First-run: "You're set up. Start chatting →"
@@ -285,9 +315,9 @@ Schemas live in `shared/` so the frontend can `.parse()` at the trust boundary. 
 
 | Method+Path | Purpose | Notes |
 |---|---|---|
-| `POST /api/hosts/probe` *(expanded)* | Probes all registered providers when `services` is empty | Today requires explicit `services[]`. New: empty/missing → fan out to `providerRegistry.listAll()` with each provider's `defaultPort`. Backward-compatible. |
+| `POST /api/hosts/probe` *(expanded)* | Probes all registered providers when `services` is empty | Today requires explicit `services[]`. New: empty/missing → fan out to `providerRegistry.listAll()` with each provider's `defaultPort`. Server uses `Promise.allSettled` with a per-probe 5s timeout enforced via `AbortController`; single response returns when all settled. Worst-case latency = 5s regardless of host count. Backward-compatible. |
 | `POST /api/onboarding/recommend-bindings` | `{ hostId }` → `BindingSuggestion[]` | Server runs the (provider → capability) matrix already encoded in `providers/registry.ts`. Sorted unbound-first. |
-| `POST /api/onboarding/model-gaps` | `{ scope?: "all" \| "recent" }` → `ModelGap[]` | Inspects bound provider URLs (Ollama `/api/tags`, llama-server preset list). Recommendations from `server/data/recommended-models.json`. |
+| `POST /api/onboarding/model-gaps` | `{ hostId?: string }` → `ModelGap[]` | Omitting `hostId` returns gaps across all bound capabilities. Passing `hostId` filters to gaps whose binding lives on that host — used by `ModelsStep` to scope to the just-added host. Inspects bound provider URLs (Ollama `/api/tags`, llama-server preset list). Recommendations from `server/data/recommended-models.json`. |
 | `POST /api/onboarding/dismiss` | `{ dismissed }` → `{ dismissedAt }` | Writes `server/data/onboarding-state.json`. |
 | `GET /api/onboarding/state` | → `{ dismissedAt }` | Paired with dismiss; read on boot to seed frontend dismissed flag. |
 | `GET /api/system/auth-bootstrap-status` | → `{ tokenFileExists }` | No auth required. ~5 LoC. Detects "token file not yet generated" case for `AuthStep`. |
@@ -397,7 +427,7 @@ Onboarding is privileged-but-fragile: users are patient setting up, but failures
 - **E2 — Redo onboarding**: no dedicated entry. Settings → Hosts empty state offers Add host, which mounts the same flow.
 - **E3 — Firewalled per-port host**: per-row 5s timeout; collapsed unreachable list.
 - **E4 — Probe races**: `requestId` on `PROBE_COMPLETE` drops superseded results.
-- **E5 — Host deleted in another tab during `bind`**: 404 on hostId fetch → reset to initial with notice "The host you were configuring was removed. Restart?"
+- **E5 — Host deleted in another tab during `bind`**: 404 on hostId fetch → dispatch `RESET_TO_IDENTITY` with notice "The host you were configuring was removed. Restart?" Single button: Restart (returns to `identity` step with blank draft).
 - **E6 — Capability bound elsewhere between recommend and PUT**: idempotent PUT wins last; matches existing semantics.
 - **E7 — Install completes after binding made**: gap detector re-poll reports `ok`; binding picks up new model automatically (no model-name in binding object).
 - **E8 — Quant too large for VRAM**: pipeline's `pick_optimal_quant` enforces fit; pipeline error shown verbatim.
@@ -430,14 +460,19 @@ No Playwright additions in v1. The state machine is the test surface, not the DO
 
 ### Test inventory
 
-**Frontend reducer** (`src/components/onboarding/__tests__/machine.test.ts`) — ~28 cases:
+**Frontend reducer** (`src/components/onboarding/__tests__/machine.test.ts`) — ~34 cases:
 - `initialStep` for all (mode, hasAuthToken) combinations
 - Transitions for every action × step combination
+- `SKIP` per-step destination table (one assertion per row of the Skip table in §1)
+- `DISMISS` from each step writes `dismissed = true`
 - `PROBE_COMPLETE` requestId stale-drop
-- `PROBE_COMPLETE` arriving during `welcome` cached separately
-- `BINDINGS_COMMITTED` with partial failures records + advances
+- `PROBE_COMPLETE` arriving during `welcome` writes to `cachedProbes`, not active step
+- `ENTER_STEP("discover")` consumes a fresh (<60s) `cachedProbes` entry; ignores stale (>60s)
+- `BINDINGS_COMMITTED` with all-success → user-clickable Next; partial fail → Next stays enabled with failed rows marked
+- `HIDE_GAP` adds to `hiddenGapKeys`; auto-advance fires when all visible gaps hidden/installed
+- `RESET_TO_IDENTITY` clears `hostId` and history; returns to blank-draft `identity`
 - `SUGGESTIONS_LOADED` / `GAPS_LOADED` empty → auto-advance
-- Persistence roundtrip (Sets ↔ arrays)
+- Persistence roundtrip (Sets ↔ arrays, including `hiddenGapKeys` and `cachedProbes`)
 - Version-mismatch hydrate → initial state
 - One end-to-end happy-path "smoke" driving the full reducer
 
@@ -492,7 +527,7 @@ No CI gate. Reducer line coverage >95% (uncovered branch = missed transition); t
 
 ### Test count
 
-≈ 76 added. ~85% deterministic; runs under 5s.
+≈ 82 added (34 reducer + 6 hook + 14 step components + 12 route + 12 recommender + 2 live + 2 drift). ~85% deterministic; runs under 5s.
 
 ---
 
