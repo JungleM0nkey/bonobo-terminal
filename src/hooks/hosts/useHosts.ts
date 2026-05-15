@@ -1,5 +1,5 @@
 /**
- * CRUD facade over `/api/hosts` for the Hosts settings tab + AddHostWizard.
+ * CRUD facade over `/api/hosts` for the Hosts settings tab + onboarding flow.
  * Backend route definitions live in `server/src/routes/system/hosts.ts`.
  *
  * Returns the full host list on every mutation (cheap — the list is small

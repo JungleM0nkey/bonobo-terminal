@@ -13,8 +13,11 @@ import {
   listActiveInstallRuns,
   cancelPipeline,
   installPipelineEvents,
+  startPipeline,
+  createInstallRun,
   type PipelineEvent,
 } from "../../../services/modelPortal/installPipeline/index.js";
+import { patchInstallRun } from "../../../services/modelPortal/installPipeline/store/installRunsDb.js";
 
 const installRunsRoutes = new Hono();
 
@@ -36,6 +39,42 @@ installRunsRoutes.get("/install-runs/:id", (c) => {
 installRunsRoutes.post("/install-runs/:id/cancel", (c) => {
   const ok = cancelPipeline(c.req.param("id"));
   return c.json({ accepted: ok }, 202);
+});
+
+/**
+ * POST /api/install-runs — kick off an install pipeline run. Used by the
+ * onboarding ModelsStep "Install" button to launch the same pipeline the
+ * `install_model_for_hardware` macro tool drives. Pipeline runs in the
+ * background; clients attach to /install-runs/:id/sse for progress.
+ *
+ * Body: { repoId, quantHint?, capability? }
+ *   - repoId is required and pins the candidate repo (skips the resolver
+ *     halt that would otherwise ask the model to pick from a list).
+ *   - quantHint is informational today; the resolver/picker rely on
+ *     hardware probes rather than a hint string.
+ *   - capability is informational; the pipeline doesn't yet wire
+ *     capability-aware activation.
+ */
+installRunsRoutes.post("/install-runs", async (c) => {
+  const body = (await c.req.json().catch(() => null)) as {
+    repoId?: unknown;
+    quantHint?: unknown;
+    capability?: unknown;
+  } | null;
+  if (!body || typeof body.repoId !== "string" || body.repoId.length === 0) {
+    return c.json({ error: "validation: repoId (non-empty string) required" }, 400);
+  }
+  const runId = createInstallRun({
+    query: body.repoId,
+    quality: "balanced",
+    ctxTarget: 16384,
+  });
+  patchInstallRun(runId, { candidateRepo: body.repoId });
+  // Fire-and-forget: pipeline drives status via SSE; HTTP just returns the id.
+  void startPipeline(runId).catch(() => {
+    // pipeline records its own errors via patchInstallRun + events
+  });
+  return c.json({ runId }, 202);
 });
 
 installRunsRoutes.get("/install-runs/:id/sse", (c) => {
