@@ -107,6 +107,17 @@ function applyMessageMutation(
   if (state.activeMessagesConvId === conversationId) {
     const next = fn(state.activeMessages);
     if (next === null) return state;
+    // Write through to the body cache so `getBody()` stays the canonical
+    // source of truth. Readers like `persistLastAssistantMessage`,
+    // `historyForWire`, `regenerate`, and the export paths all source from
+    // the body cache — without this write-through they observe stale data
+    // for the active conv (assistant turns vanish on refresh; wire history
+    // sent to the backend is empty).
+    if (getBody(conversationId) !== undefined) {
+      mutateBodyCache(conversationId, () => next);
+    } else {
+      seedBody(conversationId, next);
+    }
     result = {
       messages: next,
       nextCount: countDelta === 0 ? meta.messageCount : Math.max(0, meta.messageCount + countDelta),

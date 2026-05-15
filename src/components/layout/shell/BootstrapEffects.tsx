@@ -22,13 +22,16 @@ export function BootstrapEffects() {
   useModelPortalEvents();
   useResponseNotification();
 
-  // Fetch terminal username once at startup.
+  // Fetch terminal username once at startup. Gated on authToken so we
+  // don't fire a 401-bound request on first launch / after token rejection;
+  // the effect re-runs as soon as the user enters a valid token.
   useEffect(() => {
+    if (!authToken) return;
     apiFetch("/api/system/whoami")
       .then((r) => r.json())
       .then((d) => { if (d.user) useSettingsStore.getState().setUsername(d.user); })
       .catch(() => {});
-  }, []);
+  }, [authToken]);
 
   // F4: read the server's MAX_ROUNDS ceiling/default once on auth-token
   // change so the Continue-CTA banner and conversation override clamp to
@@ -45,8 +48,9 @@ export function BootstrapEffects() {
   // useModelPanelState + usePresetForRepo independently.
   const presetChangedSeq = useUIStore((s) => s.presetChangedSeq);
   useEffect(() => {
+    if (!authToken) return;
     void useModelsStore.getState().loadPresets();
-  }, [presetChangedSeq]);
+  }, [authToken, presetChangedSeq]);
 
   // Keep llama-server port in the global UI store so the always-mounted
   // profiles footer can render `:8080` next to the live status pill without

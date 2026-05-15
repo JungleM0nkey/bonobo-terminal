@@ -109,5 +109,18 @@
     "gpuLayers": 999,
     "nativeToolCalling": true,
     "vision": false
+  },
+  {
+    "id": "hf-unsloth-qwen3-6-27b-gguf-qwen3-6-27b-q5-k-m-gguf",
+    "label": "Qwen3.6-27B-GGUF (Q5_K_M)",
+    "description": "Auto-added from Hugging Face: unsloth/Qwen3.6-27B-GGUF",
+    "modelPath": "/home/ishevchenko/models/unsloth_Qwen3.6-27B-GGUF/Qwen3.6-27B-Q5_K_M.gguf",
+    "contextSize": 262144,
+    "flashAttention": true,
+    "jinja": false,
+    "noContextShift": false,
+    "gpuLayers": 999,
+    "nativeToolCalling": true,
+    "vision": false
   }
 ]
