@@ -34,7 +34,24 @@ export function getLtxBaseUrl(): string {
   return host ? `http://${host}:${LTX_PORT}` : "";
 }
 
-export const MELMBOX_SSH = "melmbox";
+/**
+ * Resolve the SSH alias for the video-gen host. Returns host.sshAlias when
+ * set (operators add it to hosts.json to keep `~/.ssh/config` lookups
+ * working), falls back to host.hostname, and returns "" when unbound or the
+ * runtime is dormant. Mirrors getLtxHost — same try/catch, same null guards.
+ */
+export function getLtxSshAlias(): string {
+  try {
+    const rt = getCapabilitiesRuntime();
+    const binding = rt.bindings.get("video-gen");
+    if (!binding) return "";
+    const host = rt.hosts.get(binding.hostId);
+    if (!host) return "";
+    return host.sshAlias ?? host.hostname ?? "";
+  } catch {
+    return "";
+  }
+}
 export const LTX_DIR = "/mnt/fast/comfyui";
 export const IDLE_TIMEOUT_MS = 5 * 60 * 1000;
 export const HEALTH_POLL_INTERVAL_MS = 3000;
