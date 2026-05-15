@@ -17,6 +17,7 @@ import { attachStalledRoundEmitter } from "../services/chat/diagnostics/stalledR
 import { LIMITS } from "../config/limits.js";
 import { MCP_SERVERS } from "../config/mcpServers.js";
 import { assertNoToolTierDrift } from "../config/toolDefs/driftAssertion.js";
+import { assertNoRecommendedModelDrift } from "../services/onboarding/recommendedModels.js";
 
 import { initAuth } from "../services/auth.js";
 import { ikLlamaUpdater, llamaManager } from "../services/llama/index.js";
@@ -164,6 +165,12 @@ export function runDriftAssertion(log: Log): void {
     assertNoToolTierDrift();
   } catch (err) {
     process.stderr.write(`\n${(err as Error).message}\n\n`);
+    process.exit(78);
+  }
+  try {
+    assertNoRecommendedModelDrift();
+  } catch (err) {
+    console.error("[boot] recommended-models drift detected:", (err as Error).message);
     process.exit(78);
   }
 }
