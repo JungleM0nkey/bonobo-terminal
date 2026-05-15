@@ -1,33 +1,37 @@
 // ---------------------------------------------------------------------------
-// Glyph atlas — caches rasterized glyphs as white-on-transparent shapes in a
-// strip canvas, then tints them at draw time on a small workspace canvas to
-// avoid the source-in-on-bg bug that bit the previous attempt.
+// Glyph atlas — caches PRE-TINTED rasterized glyphs on a 2D grid canvas.
 //
-// Pipeline per cell:
-//   1. atlas → workspace canvas at slot (workspace was just cleared)
-//   2. workspace globalCompositeOperation = source-in + fillRect(fg) → tinted glyph
-//   3. drawImage(workspace, ...) onto main canvas
+// Hot path per cell: a single `ctx.drawImage(atlas, sx,sy,sw,sh, dx,dy,dw,dh)`.
+// The fg color is baked into each cached entry at rasterize time, so there's
+// no per-cell compositing (no source-in GCO, no save/restore, no workspace
+// blit). This was the old pipeline's 5-state-changes-per-glyph cost.
 //
-// DPR-aware: backing canvases are sized in physical pixels and both contexts
-// apply `setTransform(dpr,…)` so the public API stays in CSS pixels. drawImage
-// between canvases uses physical-px source rects and logical dest rects, which
-// preserves a 1:1 texture mapping at the destination's physical resolution —
-// crisp text on retina displays.
+// Cache key includes (char, style, fg) so theme palette changes naturally
+// orphan the old entries (LRU evicts them as new content comes in).
 //
-// The cached glyphs are color-agnostic so the LRU cap is small (~1024) and
-// hit rate is high. A typical paint costs `clearRect + drawImage + fillRect +
-// drawImage`, vs xterm.js's WebGL approach (one GPU blit). Far cheaper than
-// fillText for repeated chars.
+// DPR-aware: backing canvas is sized in physical pixels and the context
+// applies `setTransform(dpr,…)` so the public API stays in CSS pixels.
+// drawImage source rects are in physical px (drawImage src ignores
+// transform); destination rects are in logical (CSS) px on `target`.
+//
+// Layout: ATLAS_COLS × ATLAS_ROWS grid, MAX_SLOTS single-cell slots total.
+// Wide glyphs occupy two adjacent slots in the same row (row-end is skipped
+// when only one slot remains). Allocation walks linearly from `nextIdx` and
+// evicts any in-the-way occupant — approximates LRU because older entries
+// sit at lower indices.
 // ---------------------------------------------------------------------------
 
 const STYLE_BOLD = 1 << 21;
 const STYLE_ITALIC = 1 << 22;
-const MAX_SLOTS = 1024;
+/** Backing grid: 64 × 64 = 4096 single-cell slots (~10MB at 12×24 CSS, DPR=2). */
+const ATLAS_COLS = 64;
+const ATLAS_ROWS = 64;
+const MAX_SLOTS = ATLAS_COLS * ATLAS_ROWS;
 
 interface Slot {
-  /** X position in the atlas strip (cells, not pixels). */
-  index: number;
-  /** True if the glyph is wide (occupies 2 cells). */
+  /** Linear slot index in the grid (row*ATLAS_COLS + col). */
+  idx: number;
+  /** True when the glyph spans 2 atlas columns (CJK / emoji). */
   wide: boolean;
 }
 
@@ -38,12 +42,14 @@ export function styleKey(bold: boolean, italic: boolean): number {
 export class GlyphAtlas {
   private atlas: HTMLCanvasElement;
   private actx: CanvasRenderingContext2D;
-  private workspace: HTMLCanvasElement;
-  private wctx: CanvasRenderingContext2D;
-  /** Cache. Map iteration is insertion-ordered — `delete + set` on touch
-   *  moves a key to the end in O(1), and `keys().next()` yields the oldest. */
+  /** Cache. Insertion order = LRU recency; `delete + set` on touch moves
+   *  the entry to the end in O(1). */
   private map = new Map<string, Slot>();
-  private nextSlotIndex = 0;
+  /** Reverse index: which key owns each slot? Used to detect & resolve
+   *  collisions when `nextIdx` wraps past still-occupied entries. */
+  private slotKey: (string | null)[];
+  /** Next slot to consider for allocation. Walks linearly; wraps to 0. */
+  private nextIdx = 0;
 
   constructor(
     private cellWidth: number,
@@ -53,27 +59,20 @@ export class GlyphAtlas {
     private dpr: number,
   ) {
     this.atlas = document.createElement("canvas");
-    this.workspace = document.createElement("canvas");
     const a = this.atlas.getContext("2d");
-    const w = this.workspace.getContext("2d");
     if (!a) throw new Error("atlas 2d ctx unavailable");
-    if (!w) throw new Error("workspace 2d ctx unavailable");
     this.actx = a;
-    this.wctx = w;
+    this.slotKey = new Array(MAX_SLOTS).fill(null);
     this.applyMetrics();
   }
 
-  /** Resize backing canvases and re-apply the DPR transform. */
   private applyMetrics(): void {
-    this.atlas.width = this.cellWidth * MAX_SLOTS * this.dpr;
-    this.atlas.height = this.cellHeight * this.dpr;
-    this.workspace.width = this.cellWidth * 2 * this.dpr;
-    this.workspace.height = this.cellHeight * this.dpr;
+    this.atlas.width = ATLAS_COLS * this.cellWidth * this.dpr;
+    this.atlas.height = ATLAS_ROWS * this.cellHeight * this.dpr;
     this.actx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    this.wctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
   }
 
-  /** Reset the cache when font metrics, size, or DPR change. */
+  /** Reset cache + backing canvas. Called on font / DPR change. */
   reset(cellWidth: number, cellHeight: number, fontFamily: string, fontSize: number, dpr: number): void {
     this.cellWidth = cellWidth;
     this.cellHeight = cellHeight;
@@ -82,10 +81,12 @@ export class GlyphAtlas {
     this.dpr = dpr;
     this.applyMetrics();
     this.map.clear();
-    this.nextSlotIndex = 0;
+    this.slotKey.fill(null);
+    this.nextIdx = 0;
   }
 
-  /** Paint a tinted glyph onto `target` at (dx, dy) in CSS pixels. */
+  /** Paint a tinted glyph onto `target` at (dx, dy) in CSS pixels.
+   *  Hot path: one Map lookup (cache hit) + one drawImage. */
   paint(
     target: CanvasRenderingContext2D,
     char: string,
@@ -95,69 +96,92 @@ export class GlyphAtlas {
     dy: number,
     wide: boolean,
   ): void {
-    const slot = this.getOrRasterize(char, style, wide);
-    const cw = wide ? this.cellWidth * 2 : this.cellWidth;
-
-    // Source rect is in atlas PHYSICAL pixels (drawImage src ignores transform);
-    // dest rect is in workspace LOGICAL pixels (the transform scales to physical).
-    this.wctx.clearRect(0, 0, cw, this.cellHeight);
-    this.wctx.drawImage(
-      this.atlas,
-      slot.index * this.cellWidth * this.dpr, // sx physical
-      0,                                       // sy physical
-      cw * this.dpr,                           // sw physical
-      this.cellHeight * this.dpr,              // sh physical
-      0,                                       // dx logical
-      0,                                       // dy logical
-      cw,                                      // dw logical
-      this.cellHeight,                         // dh logical
-    );
-    this.wctx.save();
-    this.wctx.globalCompositeOperation = "source-in";
-    this.wctx.fillStyle = fg;
-    this.wctx.fillRect(0, 0, cw, this.cellHeight);
-    this.wctx.restore();
-
-    // Workspace → main: src physical, dst logical (main's transform scales).
+    const slot = this.getOrRasterize(char, style, fg, wide);
+    const stride = slot.wide ? 2 : 1;
+    const cw = stride * this.cellWidth;
+    const col = slot.idx % ATLAS_COLS;
+    const row = (slot.idx / ATLAS_COLS) | 0;
     target.drawImage(
-      this.workspace,
-      0,                            // sx physical (workspace top-left)
-      0,                            // sy physical
-      cw * this.dpr,                // sw physical
-      this.cellHeight * this.dpr,   // sh physical
-      dx,                           // dx logical
-      dy,                           // dy logical
-      cw,                           // dw logical
-      this.cellHeight,              // dh logical
+      this.atlas,
+      col * this.cellWidth * this.dpr,   // sx physical
+      row * this.cellHeight * this.dpr,  // sy physical
+      cw * this.dpr,                     // sw physical
+      this.cellHeight * this.dpr,        // sh physical
+      dx,                                // dx logical
+      dy,                                // dy logical
+      cw,                                // dw logical
+      this.cellHeight,                   // dh logical
     );
   }
 
-  private getOrRasterize(char: string, style: number, wide: boolean): Slot {
-    const key = `${char} ${style}`;
+  private getOrRasterize(char: string, style: number, fg: string, wide: boolean): Slot {
+    // Composite key. \x01 separators keep parts unambiguous when char itself
+    // could be any printable character (including a literal space).
+    const key = `${char}\x01${style}\x01${fg}`;
     const cached = this.map.get(key);
     if (cached) {
-      // O(1) LRU touch: deleting + re-inserting moves the entry to the end
-      // of the Map's insertion-ordered iteration, so `evictOldest` (which
-      // pulls from the front via `keys().next()`) discards the truly-oldest.
+      // O(1) LRU touch.
       this.map.delete(key);
       this.map.set(key, cached);
       return cached;
     }
-
-    const stride = wide ? 2 : 1;
-    while (this.nextSlotIndex + stride > MAX_SLOTS) this.evictOldest();
-    const slot: Slot = { index: this.nextSlotIndex, wide };
-    this.nextSlotIndex += stride; // wide glyphs occupy 2 atlas columns
-    this.rasterize(char, style, slot);
+    const idx = this.allocSlot(wide ? 2 : 1);
+    const slot: Slot = { idx, wide };
+    this.slotKey[idx] = key;
+    if (wide) this.slotKey[idx + 1] = key;
+    this.rasterize(char, style, fg, slot);
     this.map.set(key, slot);
     return slot;
   }
 
-  private rasterize(char: string, style: number, slot: Slot): void {
-    const cw = slot.wide ? this.cellWidth * 2 : this.cellWidth;
-    const x = slot.index * this.cellWidth;
+  /** Walk linearly from `nextIdx`, evicting any occupant in our path, until
+   *  we find `stride` contiguous same-row slots. Approximates LRU since
+   *  older entries cluster at lower indices. */
+  private allocSlot(stride: 1 | 2): number {
+    for (let attempts = 0; attempts <= MAX_SLOTS; attempts++) {
+      // Row-end skip for wide: a wide glyph can't straddle a row boundary
+      // because rasterize uses fillText (single contiguous run).
+      if (stride === 2 && (this.nextIdx % ATLAS_COLS) + 2 > ATLAS_COLS) {
+        const skipKey = this.slotKey[this.nextIdx];
+        if (skipKey) this.evictKey(skipKey);
+        this.nextIdx = (this.nextIdx + 1) % MAX_SLOTS;
+        continue;
+      }
+      let conflict = false;
+      for (let s = 0; s < stride; s++) {
+        const occKey = this.slotKey[(this.nextIdx + s) % MAX_SLOTS];
+        if (occKey) {
+          this.evictKey(occKey);
+          conflict = true;
+        }
+      }
+      if (!conflict) {
+        const idx = this.nextIdx;
+        this.nextIdx = (idx + stride) % MAX_SLOTS;
+        return idx;
+      }
+      // Conflict resolved by eviction; retry at same `nextIdx`.
+    }
+    throw new Error("atlas: slot allocation failed (cache invariant broken)");
+  }
 
-    this.actx.clearRect(x, 0, cw, this.cellHeight);
+  private evictKey(key: string): void {
+    const slot = this.map.get(key);
+    if (!slot) return;
+    this.map.delete(key);
+    this.slotKey[slot.idx] = null;
+    if (slot.wide) this.slotKey[slot.idx + 1] = null;
+  }
+
+  private rasterize(char: string, style: number, fg: string, slot: Slot): void {
+    const stride = slot.wide ? 2 : 1;
+    const cw = stride * this.cellWidth;
+    const col = slot.idx % ATLAS_COLS;
+    const row = (slot.idx / ATLAS_COLS) | 0;
+    const x = col * this.cellWidth;
+    const y = row * this.cellHeight;
+
+    this.actx.clearRect(x, y, cw, this.cellHeight);
 
     const fontParts: string[] = [];
     if (style & STYLE_ITALIC) fontParts.push("italic");
@@ -165,31 +189,17 @@ export class GlyphAtlas {
     fontParts.push(`${this.fontSize}px`, this.fontFamily);
     this.actx.font = fontParts.join(" ");
     this.actx.textBaseline = "alphabetic";
-    this.actx.fillStyle = "#fff";
-    this.actx.fillText(char, x, Math.ceil(this.fontSize * 0.85));
+    this.actx.fillStyle = fg;
+    this.actx.fillText(char, x, y + Math.ceil(this.fontSize * 0.85));
   }
 
-  private evictOldest(): void {
-    const iter = this.map.keys().next();
-    if (iter.done) return;
-    const oldest = iter.value;
-    const slot = this.map.get(oldest)!;
-    this.map.delete(oldest);
-    // Reuse the freed slot index for the next rasterization. Eviction always
-    // frees the oldest (lowest-index) slot first under normal flow.
-    this.nextSlotIndex = Math.min(this.nextSlotIndex, slot.index);
-  }
-
-  /** Release the backing canvases. Setting width to 0 frees the underlying
-   *  bitmap allocation immediately rather than waiting for GC — important
-   *  because two canvases at terminal-strip dimensions (≈ cellWidth × 1024
-   *  cells × DPR) hold ~50KB of texture memory per terminal instance. */
+  /** Release the backing canvas. Setting width to 0 frees the underlying
+   *  bitmap allocation immediately rather than waiting for GC. */
   dispose(): void {
     this.map.clear();
-    this.nextSlotIndex = 0;
+    this.slotKey.fill(null);
+    this.nextIdx = 0;
     this.atlas.width = 0;
     this.atlas.height = 0;
-    this.workspace.width = 0;
-    this.workspace.height = 0;
   }
 }
