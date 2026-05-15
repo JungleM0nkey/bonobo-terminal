@@ -1,0 +1,32 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 400px;
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--bonobo-divider, rgba(255, 255, 255, 0.08));
+}
+
+.stepLabel {
+  font-size: 13px;
+  color: var(--bonobo-text-secondary, #aaa);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.chromeActions {
+  display: flex;
+  gap: 8px;
+}
+
+.body {
+  flex: 1;
+  padding: 24px;
+  overflow-y: auto;
+}

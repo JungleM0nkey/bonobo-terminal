@@ -1,0 +1,2 @@
+[test]
+preload = ["./components/onboarding/__tests__/setup-dom.ts"]
