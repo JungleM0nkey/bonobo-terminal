@@ -1,9 +1,20 @@
 import { resolve4, resolve6 } from "node:dns/promises";
 import { registerTool } from "../../services/tools/toolExecutor.js";
-import { NETWORK_HOSTS } from "../../config/networkRegistry.js";
-import type { NetworkHost } from "../../config/networkRegistry.js";
+import { getCapabilitiesRuntime } from "../../bootstrap/initCapabilities.js";
+import type { Host } from "../../services/hosts/types.js";
+import { HOST_LOCAL_ID } from "../../services/hosts/seedHostLocal.js";
 import { runLocal } from "../../services/metrics/resourceCollector.js";
 import { probeHost, probeService } from "../../utils/healthProbe.js";
+
+/** Snapshot all hosts from the capabilities runtime. Returns [] when the
+ *  runtime is not initialized (e.g. tests that don't install one). */
+function topologyHosts(): Host[] {
+  try {
+    return getCapabilitiesRuntime().hosts.list();
+  } catch {
+    return [];
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Types
@@ -29,7 +40,7 @@ interface DockerBridge {
 }
 
 interface HostProbeResult {
-  host: NetworkHost;
+  host: Host;
   reachable: boolean;
   serviceStatus: Map<string, boolean>;
 }
@@ -187,15 +198,15 @@ export function parseNeighborTables(ipNeighRaw: string, arpRaw: string): ArpEntr
 }
 
 /**
- * Resolve every NETWORK_HOSTS hostname to its IP set so ARP-table dedupe can
+ * Resolve every registered hostname to its IP set so ARP-table dedupe can
  * match by IP. Hostnames that are already IP literals pass through. DNS
  * failures are silently treated as "no IPs" (the host just won't dedupe).
  */
-async function knownHostIps(hosts: NetworkHost[]): Promise<Set<string>> {
+async function knownHostIps(hosts: Host[]): Promise<Set<string>> {
   const ips = new Set<string>();
   await Promise.all(
     hosts.map(async (h) => {
-      if (h.id === "local") return;
+      if (h.id === HOST_LOCAL_ID) return;
       ips.add(h.hostname);
       if (isIpLiteral(h.hostname)) return;
       const v4 = resolve4(h.hostname).catch(() => [] as string[]);
@@ -223,7 +234,7 @@ function buildMermaid(opts: {
   const { hosts, localIfaces, arpEntries, dockerBridges, knownIps, includeDocker, includeServices } = opts;
 
   // Find the local host entry
-  const localHost = hosts.find((h) => h.host.id === "local");
+  const localHost = hosts.find((h) => h.host.id === HOST_LOCAL_ID);
   const localIp =
     localIfaces.find((i) => i.state === "UP" && !isVirtualIface(i.name))?.ip ?? "localhost";
 
@@ -261,7 +272,7 @@ function buildMermaid(opts: {
 
   // Remote hosts
   for (const { host, reachable, serviceStatus } of hosts) {
-    if (host.id === "local") continue;
+    if (host.id === HOST_LOCAL_ID) continue;
     const statusLabel = reachable ? "ONLINE" : "OFFLINE";
     const hostId = slug(host.id);
 
@@ -277,11 +288,12 @@ function buildMermaid(opts: {
 
     if (includeServices && host.services.length > 0) {
       for (const svc of host.services) {
-        const svcId = `${hostId}_svc_${slug(svc.name)}`;
-        const svcUp = serviceStatus.get(svc.name);
+        const name = svc.displayName ?? svc.providerId;
+        const svcId = `${hostId}_svc_${slug(name)}`;
+        const svcUp = serviceStatus.get(name);
         const svcStatus = svcUp === true ? "UP" : svcUp === false ? "DOWN" : "";
         const tail = svcStatus ? ` ${svcStatus}` : "";
-        lines.push(`        ${svcId}["${sanitize(svc.name)} :${svc.port}${tail}"]`);
+        lines.push(`        ${svcId}["${sanitize(name)} :${svc.port}${tail}"]`);
         lines.push(`        ${hostId} --- ${svcId}`);
       }
     }
@@ -333,7 +345,7 @@ function buildMermaid(opts: {
   }
   lines.push(`    style local_node fill:#3b82f6,stroke:#1e40af,color:#fff`);
   for (const { host, reachable } of hosts) {
-    if (host.id === "local") continue;
+    if (host.id === HOST_LOCAL_ID) continue;
     const hostId = slug(host.id);
     if (reachable) {
       lines.push(`    style ${hostId} fill:#14b8a6,stroke:#0d9488,color:#fff`);
@@ -376,16 +388,17 @@ export async function generateNetworkDiagram(
   // Per-host pipeline: probe host → if reachable, fan out service probes.
   // Each host's chain is independent; the outer Promise.all bounds wall clock
   // by the slowest single host (not slowest host + slowest service).
-  const hostPipelines: Promise<HostProbeResult>[] = NETWORK_HOSTS.map(async (host) => {
+  const topologySnapshot = topologyHosts();
+  const hostPipelines: Promise<HostProbeResult>[] = topologySnapshot.map(async (host) => {
     const reachable = await probeHost(host, PROBE_TIMEOUT_MS);
     const serviceStatus = new Map<string, boolean>();
-    if (reachable && includeServices && host.id !== "local") {
+    if (reachable && includeServices && host.id !== HOST_LOCAL_ID) {
       await Promise.allSettled(
         host.services
           .filter((s) => s.healthPath)
           .map((s) =>
             probeService(host.hostname, s.port, s.healthPath, PROBE_TIMEOUT_MS).then((up) => {
-              serviceStatus.set(s.name, up);
+              serviceStatus.set(s.displayName ?? s.providerId, up);
             }),
           ),
       );
@@ -396,7 +409,7 @@ export async function generateNetworkDiagram(
   const [linkBriefs, arpEntries, knownIps, hostData] = await Promise.all([
     collectLinkBriefs(),
     collectArpTable(),
-    knownHostIps(NETWORK_HOSTS),
+    knownHostIps(topologySnapshot),
     Promise.all(hostPipelines),
   ]);
   const { ifaces: localIfaces, bridges: dockerBridges } = linkBriefs;

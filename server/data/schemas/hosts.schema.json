@@ -24,6 +24,9 @@
         "label": { "type": "string" },
         "hostname": { "type": "string" },
         "sshAlias": { "type": "string" },
+        "role": { "type": "string" },
+        "os": { "type": "string" },
+        "hardware": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" },
         "bootstrappedFromEnv": { "type": "boolean" },
         "services": { "type": "array", "items": { "$ref": "#/$defs/HostService" } }
@@ -38,7 +41,12 @@
         "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
         "enabled": { "type": "boolean" },
         "auth": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/AuthSpec" }] },
-        "lastProbe": { "$ref": "#/$defs/LastProbe" }
+        "lastProbe": { "$ref": "#/$defs/LastProbe" },
+        "displayName": { "type": "string" },
+        "healthPath": { "type": "string" },
+        "apiSpecPath": { "type": "string" },
+        "apiLabel": { "type": "string" },
+        "protocol": { "type": "string" }
       }
     },
     "AuthSpec": {

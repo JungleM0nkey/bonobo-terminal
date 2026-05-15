@@ -13,8 +13,8 @@
  *     transient state derived from request flow, not a persisted store.
  *
  * Both return 503 if the capabilities subsystem isn't initialized on this
- * boot (see `bootstrap/initCapabilities.ts` — gated by hosts.json / env vars
- * / CAPABILITIES_BOOT_GATE).
+ * boot. As of Phase G init always runs, so the 503 path only fires for
+ * tests that explicitly reset the runtime.
  */
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";

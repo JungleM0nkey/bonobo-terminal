@@ -11,7 +11,15 @@ import {
   deleteBenchmarkResult,
 } from "../../services/stores/benchmarkResultStore.js";
 import type { BenchmarkMode } from "../../benchmarks/benchmarkTypes.js";
-import { NETWORK_HOSTS } from "../../config/networkRegistry.js";
+import { getCapabilitiesRuntime } from "../../bootstrap/initCapabilities.js";
+
+function knownLanHostnames(): string[] {
+  try {
+    return getCapabilitiesRuntime().hosts.list().map((h) => h.hostname);
+  } catch {
+    return [];
+  }
+}
 
 const log = createLogger("benchmarks");
 
@@ -45,7 +53,7 @@ benchmarkRoutes.post("/benchmarks/run", async (c) => {
       const parsed = new URL(baseUrl);
       const allowed = new Set([
         "localhost", "127.0.0.1", "::1",
-        ...NETWORK_HOSTS.map((h) => h.hostname),
+        ...knownLanHostnames(),
       ]);
       if (!allowed.has(parsed.hostname)) {
         releaseBenchmarkLock();

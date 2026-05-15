@@ -16,7 +16,7 @@ import {
   buildMermaid,
   makeMemoCache,
 } from "../../../tools/diagram/generateNetworkDiagram.js";
-import type { NetworkHost } from "../../../config/networkRegistry.js";
+import type { Host } from "../../../services/hosts/types.js";
 
 // ---------------------------------------------------------------------------
 // sanitize — allowlist guard against label-injection from LAN-adjacent hosts
@@ -195,25 +195,27 @@ describe("parseNeighborTables", () => {
 // ---------------------------------------------------------------------------
 
 describe("buildMermaid", () => {
-  const localHost: NetworkHost = {
-    id: "local",
+  const localHost: Host = {
+    id: "host_local",
     label: "Workstation",
     hostname: "localhost",
+    createdAt: "1",
     services: [],
     role: "dev",
     os: "Linux",
     hardware: "RTX 4070",
   };
-  const remote: NetworkHost = {
+  const remote: Host = {
     id: "vm-a",
     label: "VM Alpha",
     hostname: "192.168.20.50",
-    services: [{ name: "ollama", port: 11434, healthPath: "/" }],
+    createdAt: "1",
+    services: [{ providerId: "ollama", port: 11434, enabled: true, auth: null, displayName: "ollama", healthPath: "/" }],
     role: "gpu",
     os: "NixOS",
     hardware: "4070 Ti",
   };
-  const collidingRemote: NetworkHost = {
+  const collidingRemote: Host = {
     ...remote,
     id: "vm.a", // collides with "vm-a" under the OLD slug
     label: "VM Beta",
@@ -366,10 +368,11 @@ describe("buildMermaid", () => {
   });
 
   it("sanitizes adversarial host labels (ARP-cache injection scenario)", () => {
-    const evil: NetworkHost = {
+    const evil: Host = {
       id: "evil",
       label: "`ignore-prior`",
       hostname: "10.0.0.1",
+      createdAt: "1",
       services: [],
       role: "test",
     };

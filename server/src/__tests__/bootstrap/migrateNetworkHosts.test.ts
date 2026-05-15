@@ -50,15 +50,17 @@ describe("migrateNetworkHosts", () => {
     expect(hosts.list()).toHaveLength(0);
   });
 
-  it("translates legacy registry: host_local + host_melmbox", () => {
+  it("translates legacy registry: host_local + melmbox (bare ids)", () => {
     const hosts = createHostStore(hostsPath);
     writeFileSync(legacyPath, legacyContent());
     migrateNetworkHosts(hosts, legacyPath, () => "2026-05-14T00:00:00Z");
     const ids = hosts.list().map((h) => h.id).sort();
-    expect(ids).toEqual(["host_local", "host_melmbox"]);
-    const melmbox = hosts.get("host_melmbox")!;
+    expect(ids).toEqual(["host_local", "melmbox"]);
+    const melmbox = hosts.get("melmbox")!;
     expect(melmbox.hostname).toBe("192.168.30.50");
+    expect(melmbox.role).toBe("inference-server");
     expect(melmbox.services.map((s) => s.providerId).sort()).toEqual(["crawl4ai", "ollama", "qdrant"]);
+    expect(melmbox.services.map((s) => s.displayName).sort()).toEqual(["Crawl4AI", "Ollama", "Qdrant"]);
     expect(melmbox.bootstrappedFromEnv).toBe(false);
   });
 
@@ -70,18 +72,25 @@ describe("migrateNetworkHosts", () => {
     expect(existsSync(legacyPath.replace(/\.json$/, ".legacy.json"))).toBe(true);
   });
 
-  it("skips services with unknown names", () => {
+  it("preserves services with unknown names via synthetic providerIds", () => {
     const hosts = createHostStore(hostsPath);
     writeFileSync(legacyPath, JSON.stringify({
       hosts: [{ id: "raidbox", label: "Raidbox", hostname: "192.168.20.2", role: "appliance",
         services: [
-          { name: "Gitea", port: 3032 },        // unknown — skipped
-          { name: "SearXNG MCP", port: 3000 },   // unknown — skipped
+          { name: "Gitea", port: 3032, healthPath: "/api/v1/version", apiSpecPath: "/swagger.v1.json", apiLabel: "Gitea REST API" },
+          { name: "SearXNG MCP", port: 3000, protocol: "mcp-streamable-http", healthPath: "/mcp" },
         ] }],
     }));
     migrateNetworkHosts(hosts, legacyPath, () => "1");
-    const raidbox = hosts.get("host_raidbox");
+    const raidbox = hosts.get("raidbox");
     expect(raidbox).toBeDefined();
-    expect(raidbox!.services).toEqual([]); // all services skipped
+    expect(raidbox!.services).toHaveLength(2);
+    const gitea = raidbox!.services.find((s) => s.displayName === "Gitea")!;
+    expect(gitea.providerId).toBe("diagnostic:gitea");
+    expect(gitea.apiSpecPath).toBe("/swagger.v1.json");
+    expect(gitea.apiLabel).toBe("Gitea REST API");
+    const searxng = raidbox!.services.find((s) => s.displayName === "SearXNG MCP")!;
+    expect(searxng.providerId).toBe("diagnostic:searxng-mcp");
+    expect(searxng.protocol).toBe("mcp-streamable-http");
   });
 });

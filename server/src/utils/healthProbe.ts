@@ -5,7 +5,8 @@
  * the same fetch-with-timeout probe logic.
  */
 
-import type { NetworkHost } from "../config/networkRegistry.js";
+import type { Host } from "../services/hosts/types.js";
+import { HOST_LOCAL_ID } from "../services/hosts/seedHostLocal.js";
 import { sshManager } from "../services/ssh/sshManager.js";
 
 const DEFAULT_TIMEOUT_MS = 3000;
@@ -31,11 +32,11 @@ export async function probeHttp(
 }
 
 /**
- * Probe a NetworkHost. Checks the first service with a healthPath,
- * falling back to an active SSH connection check.
+ * Probe a Host. Checks the first service with a healthPath, falling back
+ * to an active SSH connection check.
  */
-export async function probeHost(host: NetworkHost, timeoutMs?: number): Promise<boolean> {
-  if (host.id === "local") return true;
+export async function probeHost(host: Host, timeoutMs?: number): Promise<boolean> {
+  if (host.id === HOST_LOCAL_ID) return true;
 
   const probeable = host.services.find((s) => s.healthPath);
   if (probeable) {
@@ -50,7 +51,7 @@ export async function probeHost(host: NetworkHost, timeoutMs?: number): Promise<
 }
 
 /**
- * Probe a single NetworkService by its health path.
+ * Probe a single service by its health path.
  * Returns false if the service has no healthPath configured.
  */
 export async function probeService(

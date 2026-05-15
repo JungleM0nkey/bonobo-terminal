@@ -15,6 +15,20 @@ export interface HostService {
   enabled: boolean;
   auth: AuthSpec;
   lastProbe?: LastProbe;
+  /** Diagnostic / display metadata migrated from legacy network-hosts.json
+   *  topology. None of these participate in capability resolution —
+   *  consumers like systemInfo and generateNetworkDiagram read them so they
+   *  can render rich topology summaries without a parallel registry. */
+  displayName?: string;
+  /** Path used by HTTP health probes (e.g. "/health", "/api/tags"). */
+  healthPath?: string;
+  /** Path to OpenAPI / Swagger spec (enables ocli profile suggestions). */
+  apiSpecPath?: string;
+  /** Human-readable API type label (e.g. "Gitea REST API"). */
+  apiLabel?: string;
+  /** Wire protocol identifier (e.g. "mcp-streamable-http"). Defaults to "http"
+   *  when absent. */
+  protocol?: string;
 }
 
 export interface Host {
@@ -25,6 +39,11 @@ export interface Host {
    *  consumers (e.g. ltx) spawn `ssh <sshAlias> …` instead of the raw hostname
    *  to pick up IdentityFile / StrictHostKeyChecking / port settings. */
   sshAlias?: string;
+  /** Diagnostic metadata for topology displays. None of these participate in
+   *  capability resolution — they are pure documentation surfaces. */
+  role?: string;
+  os?: string;
+  hardware?: string;
   createdAt: string;
   bootstrappedFromEnv?: boolean;
   services: HostService[];

@@ -3,12 +3,11 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EventEmitter } from "node:events";
-import { DEFAULT_MCP_SERVERS } from "../../config/mcpServers.js";
 import {
   getMcpServers,
+  getAllMcpServerEntries,
   _invalidateMcpServersCacheForTesting,
 } from "../../config/mcpServersStore.js";
-import { MELMBOX_HOST, RAIDBOX_HOST } from "../../config/networkRegistry.js";
 import {
   _setCapabilitiesRuntimeForTesting,
   type CapabilitiesRuntime,
@@ -20,103 +19,11 @@ import { createResolver } from "../../services/capabilities/resolver.js";
 import { createBreaker } from "../../services/capabilities/breaker.js";
 
 // ---------------------------------------------------------------------------
-// DEFAULT_MCP_SERVERS — structure validation
+// Phase G — runtime-resolved hostnames, no hardcoded fallbacks
 // ---------------------------------------------------------------------------
 
-describe("DEFAULT_MCP_SERVERS", () => {
-  it("is a non-empty array", () => {
-    expect(Array.isArray(DEFAULT_MCP_SERVERS)).toBe(true);
-    expect(DEFAULT_MCP_SERVERS.length).toBeGreaterThan(0);
-  });
-
-  it("each entry has a non-empty name", () => {
-    for (const server of DEFAULT_MCP_SERVERS) {
-      expect(typeof server.name).toBe("string");
-      expect(server.name.length).toBeGreaterThan(0);
-    }
-  });
-
-  it("each entry has a valid transport type", () => {
-    const validTransports = new Set(["sse", "stdio", "streamable-http"]);
-    for (const server of DEFAULT_MCP_SERVERS) {
-      expect(validTransports.has(server.transport)).toBe(true);
-    }
-  });
-
-  it("SSE and streamable-http entries have a url", () => {
-    const urlTransports = new Set(["sse", "streamable-http"]);
-    for (const server of DEFAULT_MCP_SERVERS) {
-      if (urlTransports.has(server.transport)) {
-        expect(typeof server.url).toBe("string");
-        expect(server.url!.length).toBeGreaterThan(0);
-      }
-    }
-  });
-
-  it("stdio entries have a command", () => {
-    for (const server of DEFAULT_MCP_SERVERS) {
-      if (server.transport === "stdio") {
-        expect(typeof server.command).toBe("string");
-        expect(server.command!.length).toBeGreaterThan(0);
-      }
-    }
-  });
-
-  it("all names are unique", () => {
-    const names = DEFAULT_MCP_SERVERS.map((s) => s.name);
-    const unique = new Set(names);
-    expect(unique.size).toBe(names.length);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Host constants — no hardcoded IPs in config
-// ---------------------------------------------------------------------------
-
-describe("MCP servers use host constants from networkRegistry", () => {
-  it("MELMBOX_HOST is defined and non-empty", () => {
-    expect(typeof MELMBOX_HOST).toBe("string");
-    expect(MELMBOX_HOST.length).toBeGreaterThan(0);
-  });
-
-  it("RAIDBOX_HOST is defined and non-empty", () => {
-    expect(typeof RAIDBOX_HOST).toBe("string");
-    expect(RAIDBOX_HOST.length).toBeGreaterThan(0);
-  });
-
-  it("SSE/streamable-http URLs reference MELMBOX_HOST or RAIDBOX_HOST, not hardcoded IPs", () => {
-    const urlServers = DEFAULT_MCP_SERVERS.filter((s) => s.url);
-    expect(urlServers.length).toBeGreaterThan(0);
-
-    for (const server of urlServers) {
-      const url = server.url!;
-      // The URL should contain one of the host constants
-      const usesHostConstant =
-        url.includes(MELMBOX_HOST) || url.includes(RAIDBOX_HOST);
-      expect(usesHostConstant).toBe(true);
-    }
-  });
-
-  it("metube env references MELMBOX_HOST", () => {
-    const metube = DEFAULT_MCP_SERVERS.find((s) => s.name === "metube");
-    expect(metube).toBeDefined();
-    expect(metube!.env?.METUBE_URL).toContain(MELMBOX_HOST);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Known servers — expected entries exist
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// Phase F — host-store-resolved URLs (binding flip propagates)
-// ---------------------------------------------------------------------------
-
-describe("getMcpServers() resolves hostnames via capabilities runtime", () => {
+describe("getMcpServers — Phase G", () => {
   let dir: string;
-  // Env-var overrides take precedence over the resolver. Operator-set values
-  // from server/.env would mask the runtime-driven URLs we're asserting on;
-  // snapshot + restore around each case keeps the test environment-agnostic.
   const ENV_KEYS = [
     "CRAWL4AI_MCP_URL",
     "AIRIS_MCP_URL",
@@ -143,26 +50,29 @@ describe("getMcpServers() resolves hostnames via capabilities runtime", () => {
     }
   });
 
-  function installRuntime(hostname: string): void {
+  function installRuntime(opts: { melmbox?: string; raidbox?: string }): void {
     const hosts = createHostStore(join(dir, "hosts.json"));
     const history = createBindingHistory(join(dir, "history.json"));
     const bindings = createBindingStore({
       bindingsPath: join(dir, "bindings.json"),
       history,
     });
-    hosts.upsert({
-      id: "melmbox",
-      label: "melmbox",
-      hostname,
-      createdAt: "1",
-      services: [],
-    });
+    if (opts.melmbox) {
+      hosts.upsert({
+        id: "melmbox", label: "melmbox", hostname: opts.melmbox,
+        createdAt: "1", services: [],
+      });
+    }
+    if (opts.raidbox) {
+      hosts.upsert({
+        id: "raidbox", label: "raidbox", hostname: opts.raidbox,
+        createdAt: "1", services: [],
+      });
+    }
     const breaker = createBreaker({ now: () => 0 });
     const resolver = createResolver({ hosts, bindings, breaker });
     const runtime: CapabilitiesRuntime = {
-      resolver,
-      hosts,
-      bindings,
+      resolver, hosts, bindings,
       hostHealthEmitter: new EventEmitter(),
       circuitStateEmitter: new EventEmitter(),
       monitor: null,
@@ -171,8 +81,8 @@ describe("getMcpServers() resolves hostnames via capabilities runtime", () => {
     _invalidateMcpServersCacheForTesting();
   }
 
-  it("uses the bound hostname for melmbox-backed URLs after a runtime swap", () => {
-    installRuntime("test-host");
+  it("substitutes the registered melmbox hostname into crawl4ai/airis URLs", () => {
+    installRuntime({ melmbox: "test-host" });
     const servers = getMcpServers();
     const crawl4ai = servers.find((s) => s.name === "crawl4ai");
     expect(crawl4ai?.url).toBe("http://test-host:11235/mcp/sse");
@@ -180,31 +90,63 @@ describe("getMcpServers() resolves hostnames via capabilities runtime", () => {
     expect(airis?.url).toBe("http://test-host:9400/sse");
   });
 
-  it("falls back to the registry MELMBOX_HOST constant when the runtime is dormant", () => {
+  it("substitutes the registered raidbox hostname into searxng URLs", () => {
+    installRuntime({ raidbox: "rb-host" });
+    const servers = getMcpServers();
+    const searxng = servers.find((s) => s.name === "searxng");
+    expect(searxng?.url).toBe("http://rb-host:3000/mcp");
+  });
+
+  it("drops entries whose host is not registered (Path 2: no fallback IP)", () => {
     _setCapabilitiesRuntimeForTesting(null);
     _invalidateMcpServersCacheForTesting();
     const servers = getMcpServers();
+    expect(servers.find((s) => s.name === "crawl4ai")).toBeUndefined();
+    expect(servers.find((s) => s.name === "airis")).toBeUndefined();
+    expect(servers.find((s) => s.name === "searxng")).toBeUndefined();
+    expect(servers.find((s) => s.name === "metube")).toBeDefined();
+  });
+
+  it("CRAWL4AI_MCP_URL env override wins over the resolver", () => {
+    installRuntime({ melmbox: "should-be-overridden" });
+    process.env.CRAWL4AI_MCP_URL = "http://env-host:9999/mcp/sse";
+    _invalidateMcpServersCacheForTesting();
+    const servers = getMcpServers();
     const crawl4ai = servers.find((s) => s.name === "crawl4ai");
-    expect(crawl4ai?.url).toContain(MELMBOX_HOST);
+    expect(crawl4ai?.url).toBe("http://env-host:9999/mcp/sse");
   });
 });
 
-describe("expected MCP servers are present", () => {
-  const names = () => DEFAULT_MCP_SERVERS.map((s) => s.name);
+// ---------------------------------------------------------------------------
+// Structural invariants — independent of host resolution
+// ---------------------------------------------------------------------------
 
-  it("includes crawl4ai", () => {
-    expect(names()).toContain("crawl4ai");
+describe("getAllMcpServerEntries structural invariants", () => {
+  beforeEach(() => {
+    _invalidateMcpServersCacheForTesting();
+  });
+  afterEach(() => {
+    _setCapabilitiesRuntimeForTesting(null);
+    _invalidateMcpServersCacheForTesting();
   });
 
-  it("includes airis", () => {
-    expect(names()).toContain("airis");
+  it("returns a non-empty array (metube stdio always survives)", () => {
+    const entries = getAllMcpServerEntries();
+    expect(Array.isArray(entries)).toBe(true);
+    expect(entries.length).toBeGreaterThan(0);
   });
 
-  it("includes searxng", () => {
-    expect(names()).toContain("searxng");
+  it("each surviving entry has a non-empty name and valid transport", () => {
+    const validTransports = new Set(["sse", "stdio", "streamable-http"]);
+    for (const e of getAllMcpServerEntries()) {
+      expect(typeof e.name).toBe("string");
+      expect(e.name.length).toBeGreaterThan(0);
+      expect(validTransports.has(e.transport)).toBe(true);
+    }
   });
 
-  it("includes metube", () => {
-    expect(names()).toContain("metube");
+  it("all names are unique", () => {
+    const names = getAllMcpServerEntries().map((s) => s.name);
+    expect(new Set(names).size).toBe(names.length);
   });
 });

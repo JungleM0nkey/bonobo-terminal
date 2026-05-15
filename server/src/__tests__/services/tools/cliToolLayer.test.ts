@@ -1,7 +1,7 @@
 /**
  * Unit tests for the CLI-as-Tool-Layer service.
  */
-import { describe, it, expect, afterEach } from "bun:test";
+import { describe, it, expect, beforeEach, afterEach } from "bun:test";
 import { existsSync, unlinkSync } from "fs";
 import { join } from "path";
 import {
@@ -19,7 +19,21 @@ import {
   isOcliReadOnlyActive,
   shouldInjectCliContext,
 } from "../../../services/tools/cliToolLayer.js";
-import { MELMBOX_HOST, RAIDBOX_HOST } from "../../../config/networkRegistry.js";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { EventEmitter } from "node:events";
+import {
+  _setCapabilitiesRuntimeForTesting,
+  type CapabilitiesRuntime,
+} from "../../../bootstrap/initCapabilities.js";
+import { createHostStore } from "../../../services/hosts/hostStore.js";
+import { createBindingHistory } from "../../../services/hosts/bindingHistory.js";
+import { createBindingStore } from "../../../services/hosts/bindingStore.js";
+import { createResolver } from "../../../services/capabilities/resolver.js";
+import { createBreaker } from "../../../services/capabilities/breaker.js";
+
+const MELMBOX_HOST_FIXTURE = "192.168.30.50";
+const RAIDBOX_HOST_FIXTURE = "192.168.20.2";
 
 // ---------------------------------------------------------------------------
 // Cleanup helper for profile-access.json
@@ -223,35 +237,81 @@ describe("discoverOpenApiSpec", () => {
 // ---------------------------------------------------------------------------
 
 describe("suggestProfiles", () => {
+  let dir: string;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "cli-tool-layer-"));
+    const hosts = createHostStore(join(dir, "hosts.json"));
+    const history = createBindingHistory(join(dir, "history.json"));
+    const bindings = createBindingStore({
+      bindingsPath: join(dir, "bindings.json"),
+      history,
+    });
+    hosts.upsert({
+      id: "melmbox",
+      label: "Melmbox",
+      hostname: MELMBOX_HOST_FIXTURE,
+      createdAt: "1",
+      services: [
+        { providerId: "meilisearch", port: 7700, enabled: true, auth: null,
+          displayName: "Meilisearch", healthPath: "/health",
+          apiSpecPath: "/openapi.json", apiLabel: "Meilisearch Search API" },
+        { providerId: "crawl4ai", port: 11235, enabled: true, auth: null,
+          displayName: "Crawl4AI", healthPath: "/health" },
+      ],
+    });
+    hosts.upsert({
+      id: "raidbox",
+      label: "Raidbox",
+      hostname: RAIDBOX_HOST_FIXTURE,
+      createdAt: "1",
+      services: [
+        { providerId: "diagnostic:gitea", port: 3032, enabled: true, auth: null,
+          displayName: "Gitea", healthPath: "/api/v1/version",
+          apiSpecPath: "/swagger.v1.json", apiLabel: "Gitea REST API" },
+      ],
+    });
+    const breaker = createBreaker({ now: () => 0 });
+    const resolver = createResolver({ hosts, bindings, breaker });
+    const runtime: CapabilitiesRuntime = {
+      resolver, hosts, bindings,
+      hostHealthEmitter: new EventEmitter(),
+      circuitStateEmitter: new EventEmitter(),
+      monitor: null,
+    };
+    _setCapabilitiesRuntimeForTesting(runtime);
+  });
+
+  afterEach(() => {
+    _setCapabilitiesRuntimeForTesting(null);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
   it("returns suggestions for services with apiSpecPath", () => {
     const suggestions = suggestProfiles();
-    // Should suggest Meilisearch since it has apiSpecPath in networkRegistry
     const meilisearch = suggestions.find((s) => s.label === "Meilisearch Search API");
     expect(meilisearch).toBeDefined();
     if (meilisearch) {
       expect(meilisearch.specUrl).toContain("/openapi.json");
-      expect(meilisearch.hostname).toBe(MELMBOX_HOST);
+      expect(meilisearch.hostname).toBe(MELMBOX_HOST_FIXTURE);
     }
 
-    // Should suggest Gitea since it has apiSpecPath in networkRegistry
     const gitea = suggestions.find((s) => s.label === "Gitea REST API");
     expect(gitea).toBeDefined();
     if (gitea) {
       expect(gitea.specUrl).toContain("/swagger.v1.json");
-      expect(gitea.hostname).toBe(RAIDBOX_HOST);
+      expect(gitea.hostname).toBe(RAIDBOX_HOST_FIXTURE);
     }
   });
 
   it("excludes services without apiSpecPath", () => {
     const suggestions = suggestProfiles();
-    // Crawl4AI does NOT have apiSpecPath, so it should not appear
     const crawl4ai = suggestions.find((s) => s.label === "Crawl4AI");
     expect(crawl4ai).toBeUndefined();
   });
 
-  it("returns name derived from service name", () => {
+  it("returns name derived from service displayName", () => {
     const suggestions = suggestProfiles();
-    // Names should be lowercase, spaces replaced with hyphens
     for (const s of suggestions) {
       expect(s.name).toMatch(/^[a-z0-9-]+$/);
     }

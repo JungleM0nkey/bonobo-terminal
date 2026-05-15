@@ -2,7 +2,19 @@ import { registerTool } from "../../services/tools/toolExecutor.js";
 import { getErrorMessage } from "../../utils/errorMessage.js";
 import { collectLocal, runLocal } from "../../services/metrics/resourceCollector.js";
 import type { HostMetrics } from "../../services/metrics/resourceCollector.js";
-import { NETWORK_HOSTS } from "../../config/networkRegistry.js";
+import { getCapabilitiesRuntime } from "../../bootstrap/initCapabilities.js";
+import { HOST_LOCAL_ID } from "../../services/hosts/seedHostLocal.js";
+import type { Host } from "../../services/hosts/types.js";
+
+/** Snapshot all hosts (local + remote) from the capabilities runtime. Returns
+ *  an empty list when the runtime hasn't been initialized yet (tests). */
+function topologyHosts(): Host[] {
+  try {
+    return getCapabilitiesRuntime().hosts.list();
+  } catch {
+    return [];
+  }
+}
 import { llamaManager } from "../../services/llama/index.js";
 import { findPreset } from "../../config/modelPresets.js";
 import { mcpClient } from "../../services/mcp/mcpClient.js";
@@ -80,8 +92,8 @@ export function formatHardware(
 export function formatNetwork(probeResults: Map<string, boolean>): string {
   const lines: string[] = ["**Network Topology**"];
 
-  for (const host of NETWORK_HOSTS) {
-    if (host.id === "local") {
+  for (const host of topologyHosts()) {
+    if (host.id === HOST_LOCAL_ID) {
       lines.push(`${host.label} (this machine)`);
       if (host.os || host.hardware) {
         const parts = [host.os, host.hardware].filter(Boolean);
@@ -98,7 +110,9 @@ export function formatNetwork(probeResults: Map<string, boolean>): string {
     if (host.role) lines.push(`  Role: ${host.role}${host.os ? `, OS: ${host.os}` : ""}`);
     if (host.hardware) lines.push(`  Hardware: ${host.hardware}`);
     if (host.services.length > 0) {
-      const svcList = host.services.map((s) => `${s.name} (:${s.port})`).join(", ");
+      const svcList = host.services
+        .map((s) => `${s.displayName ?? s.providerId} (:${s.port})`)
+        .join(", ");
       lines.push(`  Services: ${svcList}`);
     }
     lines.push("");
@@ -179,7 +193,7 @@ async function collectHardwareScope(): Promise<string> {
 }
 
 async function collectNetworkScope(): Promise<string> {
-  const remoteHosts = NETWORK_HOSTS.filter((h) => h.id !== "local");
+  const remoteHosts = topologyHosts().filter((h) => h.id !== HOST_LOCAL_ID);
   const results = await Promise.allSettled(
     remoteHosts.map((h) => probeHost(h)),
   );
@@ -209,11 +223,11 @@ async function collectServicesScope(): Promise<string> {
   const serviceProbes = new Map<string, boolean>();
   const probePromises: Promise<void>[] = [];
 
-  for (const host of NETWORK_HOSTS) {
-    if (host.id === "local") continue;
+  for (const host of topologyHosts()) {
+    if (host.id === HOST_LOCAL_ID) continue;
     for (const svc of host.services) {
       if (!svc.healthPath) continue;
-      const label = `${svc.name} (${host.id}:${svc.port})`;
+      const label = `${svc.displayName ?? svc.providerId} (${host.id}:${svc.port})`;
       probePromises.push(
         probeService(host.hostname, svc.port, svc.healthPath).then((up) => {
           serviceProbes.set(label, up);

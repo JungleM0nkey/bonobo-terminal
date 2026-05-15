@@ -1,4 +1,8 @@
-import { describe, it, expect } from "bun:test";
+import { afterEach, beforeEach, describe, it, expect } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { EventEmitter } from "node:events";
 import {
   formatHardware,
   formatNetwork,
@@ -9,6 +13,16 @@ import {
   CACHE_TTL_MS,
 } from "../../../tools/system/systemInfo.js";
 import type { HostMetrics } from "../../../services/metrics/resourceCollector.js";
+import {
+  _setCapabilitiesRuntimeForTesting,
+  type CapabilitiesRuntime,
+} from "../../../bootstrap/initCapabilities.js";
+import { createHostStore } from "../../../services/hosts/hostStore.js";
+import { createBindingHistory } from "../../../services/hosts/bindingHistory.js";
+import { createBindingStore } from "../../../services/hosts/bindingStore.js";
+import { createResolver } from "../../../services/capabilities/resolver.js";
+import { createBreaker } from "../../../services/capabilities/breaker.js";
+import { HOST_LOCAL_ID } from "../../../services/hosts/seedHostLocal.js";
 
 // --- Hardware formatter ---
 
@@ -50,6 +64,56 @@ describe("formatHardware", () => {
 // --- Network formatter ---
 
 describe("formatNetwork", () => {
+  let dir: string;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "sysinfo-"));
+    const hosts = createHostStore(join(dir, "hosts.json"));
+    const history = createBindingHistory(join(dir, "history.json"));
+    const bindings = createBindingStore({
+      bindingsPath: join(dir, "bindings.json"),
+      history,
+    });
+    hosts.upsert({
+      id: HOST_LOCAL_ID,
+      label: "Local Workstation",
+      hostname: "localhost",
+      createdAt: "1",
+      services: [],
+    });
+    hosts.upsert({
+      id: "melmbox",
+      label: "Melmbox",
+      hostname: "192.168.30.50",
+      role: "inference-server",
+      createdAt: "1",
+      services: [
+        { providerId: "ollama", port: 11434, enabled: true, auth: null, displayName: "Ollama" },
+      ],
+    });
+    hosts.upsert({
+      id: "raidbox",
+      label: "Raidbox",
+      hostname: "192.168.20.2",
+      createdAt: "1",
+      services: [],
+    });
+    const breaker = createBreaker({ now: () => 0 });
+    const resolver = createResolver({ hosts, bindings, breaker });
+    const runtime: CapabilitiesRuntime = {
+      resolver, hosts, bindings,
+      hostHealthEmitter: new EventEmitter(),
+      circuitStateEmitter: new EventEmitter(),
+      monitor: null,
+    };
+    _setCapabilitiesRuntimeForTesting(runtime);
+  });
+
+  afterEach(() => {
+    _setCapabilitiesRuntimeForTesting(null);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
   it("formats host registry with reachability", () => {
     const probeResults = new Map([
       ["melmbox", true],

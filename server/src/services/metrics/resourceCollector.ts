@@ -374,8 +374,9 @@ export async function getProcessMemory(pid: number): Promise<{
 // ---------------------------------------------------------------------------
 
 /** Snapshot the registered non-local hosts from the capabilities runtime, or
- *  return [] when the subsystem is dormant (CAPABILITIES_BOOT_GATE off). The
- *  caller then degrades to local-only metrics. */
+ *  return [] when the runtime is not yet initialized (e.g. early boot, or
+ *  tests that haven't installed a runtime). The caller then degrades to
+ *  local-only metrics. */
 function listRegisteredRemoteHosts(): Host[] {
   try {
     const rt = getCapabilitiesRuntime();

@@ -23,17 +23,27 @@ import { writeFileSync, mkdirSync } from "fs";
 import { join } from "path";
 import { stripThinkingBlock } from "../utils/stripThinking.js";
 import { createLogger } from "../utils/logger.js";
-import { MELMBOX_HOST, RAIDBOX_HOST } from "../config/networkRegistry.js";
-
 const log = createLogger("research-bench");
 
 // ---------------------------------------------------------------------------
 // Configuration
+//
+// Phase G: benchmarks no longer rely on baked-in MELMBOX_HOST / RAIDBOX_HOST
+// constants. Set SEARXNG_MCP and CRAWL4AI_URL explicitly when running, e.g.:
+//   SEARXNG_MCP=http://raidbox:3000/mcp \
+//   CRAWL4AI_URL=http://melmbox:11235 \
+//   bun run server/src/benchmarks/research-benchmark.ts
 // ---------------------------------------------------------------------------
 
 const LOCAL_OLLAMA = process.env.LOCAL_OLLAMA ?? "http://localhost:11434";
-const SEARXNG_MCP = process.env.SEARXNG_MCP ?? `http://${RAIDBOX_HOST}:3000/mcp`;
-const CRAWL4AI_URL = process.env.CRAWL4AI_URL ?? `http://${MELMBOX_HOST}:11235`;
+const SEARXNG_MCP = process.env.SEARXNG_MCP;
+const CRAWL4AI_URL = process.env.CRAWL4AI_URL;
+if (!SEARXNG_MCP || !CRAWL4AI_URL) {
+  throw new Error(
+    "research-benchmark requires SEARXNG_MCP and CRAWL4AI_URL env vars " +
+    "(post-Phase-G — no hardcoded fallbacks).",
+  );
+}
 
 const QWEN_MODEL = "qwen3:8b-q4_K_M";
 const AGENT_MODEL = "maternion/AgentCPM-Explore:4b";

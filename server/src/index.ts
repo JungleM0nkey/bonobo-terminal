@@ -42,8 +42,8 @@ await initDiagnosticsSubsystem(log);
 // 2. Synchronous early init (auth, event bridges, scheduled cleanups, LTX wiring)
 initEarlySubsystems();
 
-// 2b. Capabilities subsystem. Gated by CAPABILITIES_BOOT_GATE=1 until Phase C
-//     consumers are migrated. No-op otherwise — production behavior unchanged.
+// 2b. Capabilities subsystem. Always runs as of Phase G — seedHostLocal
+//     guarantees a usable runtime even when no operator config exists.
 await initCapabilities(log);
 
 // 3. Fire-and-forget background tasks (llama, MCP, summarizer, models, …)
