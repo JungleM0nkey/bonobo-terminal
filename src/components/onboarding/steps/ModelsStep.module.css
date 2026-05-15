@@ -1,0 +1,9 @@
+.body { display: flex; flex-direction: column; gap: 12px; }
+.status { color: var(--bonobo-text-secondary, #aaa); }
+.list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.row { padding: 12px; border: 1px solid var(--bonobo-divider, rgba(255,255,255,0.08)); border-radius: 6px; }
+.headline { font-size: 14px; }
+.rec { font-size: 12px; color: var(--bonobo-text-secondary, #aaa); margin-top: 4px; }
+.rowActions { display: flex; gap: 8px; margin-top: 8px; }
+.progress { color: var(--bonobo-success, #4ade80); font-size: 12px; font-family: monospace; }
+.actions { display: flex; justify-content: space-between; }

@@ -1,0 +1,22 @@
+{
+  "$schema": "./schemas/recommended-models.schema.json",
+  "entries": {
+    "embed.ollama": {
+      "repoId": "ollama:argus-ai/pplx-embed-v1:q8_0",
+      "rationale": "Default embedder; matches knowledge-config.json"
+    },
+    "summarize.ollama": {
+      "repoId": "ollama:qwen3:8b-q4_K_M",
+      "rationale": "8B summarizer, fits 16GB VRAM"
+    },
+    "summarize.fast.ollama": {
+      "repoId": "ollama:granite4:micro-h",
+      "rationale": "Granite 4.0 350M, CPU-friendly fast summarizer"
+    },
+    "vision.openai-compat": null,
+    "research.ollama": {
+      "repoId": "ollama:qwen3:8b-q4_K_M",
+      "rationale": "Research agent default; same model as summarize"
+    }
+  }
+}

@@ -15,6 +15,10 @@ import { RightPanel } from "./right-panel/RightPanel";
 import { StatusBar } from "./status-bar/StatusBar";
 import { SettingsDrawer } from "../settings/SettingsDrawer";
 import { UserAvatarPicker } from "../shared/userAvatars/UserAvatarPicker";
+import { FirstRunOverlay } from "../onboarding/FirstRunOverlay.js";
+import { useHosts } from "../../hooks/hosts/useHosts.js";
+import { useOnboardingDismissed } from "../onboarding/useOnboardingDismissed.js";
+import { useSettingsStore } from "../../stores/settingsStore.js";
 import { useUIStore } from "../../stores/uiStore.js";
 import classes from "./AppLayout.module.css";
 
@@ -23,6 +27,15 @@ export function AppLayout() {
   const userAvatarPickerOpen = useUIStore((s) => s.userAvatarPickerOpen);
   const closeUserAvatarPicker = useUIStore((s) => s.closeUserAvatarPicker);
   const chatPanelCollapsed = useUIStore((s) => s.chatPanelCollapsed);
+
+  const { hosts, loading: hostsLoading } = useHosts();
+  const authToken = useSettingsStore((s) => s.authToken);
+  const { dismissed, ready } = useOnboardingDismissed(authToken);
+  const showFirstRun =
+    ready &&
+    !hostsLoading &&
+    !dismissed &&
+    (hosts.length === 0 || !authToken);
 
   // Imperative handle on the left ChatPanel so callers can fully maximize
   // the right panel (3D Memory Graph "expand" button, etc.). The Panel is
@@ -41,6 +54,7 @@ export function AppLayout() {
       <UserAvatarPicker opened={userAvatarPickerOpen} onClose={closeUserAvatarPicker} />
       <BootstrapEffects />
       <FloatingWindowsHost />
+      {showFirstRun && <FirstRunOverlay onDismiss={() => { /* re-render naturally on next effect tick */ }} />}
 
       <AppShell.Main className={classes.main}>
         <AuthRequiredBanner />

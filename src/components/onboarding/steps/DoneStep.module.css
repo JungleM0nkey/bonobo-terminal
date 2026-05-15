@@ -1,0 +1,19 @@
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: center;
+  text-align: center;
+}
+.body h2 {
+  margin: 0;
+}
+.body p {
+  color: var(--bonobo-text-secondary, #aaa);
+  max-width: 480px;
+}
+.actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
