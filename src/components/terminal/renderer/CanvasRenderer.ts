@@ -11,9 +11,9 @@
 // ---------------------------------------------------------------------------
 
 import type { Terminal as HeadlessTerminal } from "@xterm/headless";
-import { resolveColors, type RendererPalette } from "./palette.js";
+import { resolveColors, type RendererPalette, type ResolvedColors } from "./palette.js";
 import { GlyphAtlas, styleKey } from "./glyphAtlas.js";
-import { isCellSelected, type SelectionState } from "./selection.js";
+import { selectionRows, type SelectionState } from "./selection.js";
 import type { BlockOverlay, BlockMarker } from "./blockOverlay.js";
 import { blockGutterColor } from "./blockOverlay.js";
 import type { TerminalSearch } from "./search.js";
@@ -52,6 +52,12 @@ export class CanvasRenderer {
    *  used by the scroll-and-blit optimization to compute delta. */
   private prevPaintedViewportY = -1;
   private prevBufferType: "normal" | "alternate" = "normal";
+  /** Cached CSS width of the canvas. Avoids a forced layout read inside paint().
+   *  Invalidated by resizeCanvas(). */
+  private cssWidth = 0;
+  /** Scratch for resolveColors(); reused across all cells in a frame so we
+   *  don't allocate ~rows × cols ResolvedColors objects per paint. */
+  private readonly colorScratch: ResolvedColors = { fg: "", bg: "", bgIsDefault: true };
   private rafId = 0;
   private destroyed = false;
   private blinkOn = true;
@@ -99,6 +105,7 @@ export class CanvasRenderer {
     this.canvas.style.height = `${cssHeight}px`;
     this.canvas.width = Math.floor(cssWidth * dpr);
     this.canvas.height = Math.floor(cssHeight * dpr);
+    this.cssWidth = cssWidth;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.ctx.font = `${this.opts.fontSize}px ${this.opts.fontFamily}`;
     this.ctx.textBaseline = "alphabetic";
@@ -170,7 +177,6 @@ export class CanvasRenderer {
     const rows = this.term.rows;
     const cols = this.term.cols;
     const viewportY = buffer.viewportY;
-    const baseY = buffer.baseY;
 
     // Resize / alt-screen flip → full repaint, no blit possible.
     if (buffer.type !== this.prevBufferType || this.dirtyRows.length !== rows) {
@@ -190,7 +196,10 @@ export class CanvasRenderer {
       this.prevPaintedViewportY >= 0 &&
       delta !== 0 &&
       Math.abs(delta) < rows &&
-      !this.selection;
+      // Active drag mutates selection.head per mousemove — falling through to
+      // the full-grid path keeps coverage diff trivial. A static (post-mouseup)
+      // selection composites cleanly through the blit + bounded overlay repaint.
+      !(this.selection && this.selection.dragging);
 
     if (canBlit) {
       // Self-blit: source and destination are the same canvas. The Canvas2D
@@ -222,7 +231,9 @@ export class CanvasRenderer {
       this.allDirty = false;
     }
 
-    const cssW = this.canvas.clientWidth;
+    // Use the cached CSS width from resizeCanvas — reading `canvas.clientWidth`
+    // here would force a layout flush every frame.
+    const cssW = this.cssWidth;
 
     // Background fill for dirty rows only (or full canvas on first frame).
     // Painted before translate so the bg covers the gutter + gap zone too.
@@ -251,7 +262,7 @@ export class CanvasRenderer {
         if (!cell) continue;
         const w = cell.getWidth();
         if (w === 0) continue; // continuation of a wide char
-        const colors = resolveColors(cell, this.palette);
+        const colors = resolveColors(cell, this.palette, this.colorScratch);
         if (!colors.bgIsDefault) {
           this.ctx.fillStyle = colors.bg;
           this.ctx.fillRect(x * this.cellWidth, y * this.cellHeight, this.cellWidth * w, this.cellHeight);
@@ -277,10 +288,11 @@ export class CanvasRenderer {
       }
     }
 
-    // Selection overlay (always full-frame; rare and small).
+    // Selection overlay — bounded to the selected row/col extent so a 3-cell
+    // selection doesn't scan all rows × cols.
     if (this.selection) {
       this.ctx.fillStyle = this.palette.selection;
-      this.paintSelectionOverlay(buffer, baseY, viewportY, rows, cols);
+      this.paintSelectionOverlay(buffer, viewportY, rows, cols);
     }
 
     // Search match overlay (translated coords).
@@ -357,18 +369,21 @@ export class CanvasRenderer {
 
   private paintSelectionOverlay(
     buffer: HeadlessTerminal["buffer"]["active"],
-    _baseY: number,
     viewportY: number,
     rows: number,
     cols: number,
   ): void {
     if (!this.selection) return;
+    // Compute per-row (startCol, endCol) once, then iterate only those rows
+    // and only the selected col range. Avoids the previous rows × cols scan
+    // with an isCellSelected hit-test per cell.
+    const rowRects = selectionRows(this.selection, cols);
     const scratch = buffer.getNullCell();
-    for (let y = 0; y < rows; y++) {
-      const bufferY = viewportY + y;
-      const line = buffer.getLine(bufferY);
-      for (let x = 0; x < cols; x++) {
-        if (!isCellSelected(this.selection, x, bufferY)) continue;
+    for (const r of rowRects) {
+      const screenY = r.bufferY - viewportY;
+      if (screenY < 0 || screenY >= rows) continue;
+      const line = buffer.getLine(r.bufferY);
+      for (let x = r.startCol; x < r.endCol; x++) {
         // Span 2 cells when the cell underneath is wide (CJK / emoji) so the
         // overlay matches the glyph it's tinting. Continuation cells (width 0)
         // are skipped — the wide cell at x-1 already covered them.
@@ -377,7 +392,7 @@ export class CanvasRenderer {
         if (w === 0) continue;
         this.ctx.fillRect(
           x * this.cellWidth,
-          y * this.cellHeight,
+          screenY * this.cellHeight,
           this.cellWidth * (w === 2 ? 2 : 1),
           this.cellHeight,
         );

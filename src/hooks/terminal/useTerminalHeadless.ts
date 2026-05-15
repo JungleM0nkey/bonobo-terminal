@@ -384,12 +384,23 @@ export function useTerminalHeadless({ conversationId }: UseTerminalHeadlessOptio
       }
 
       if (mouseDown && renderer.selection) {
-        const bufferY = term.buffer.active.viewportY + row;
+        const viewportY = term.buffer.active.viewportY;
+        const oldHead = renderer.selection.head;
+        const anchor = renderer.selection.anchor;
+        const newBufferY = viewportY + row;
         renderer.selection = {
           ...renderer.selection,
-          head: { col, bufferY },
+          head: { col, bufferY: newBufferY },
         };
-        renderer.markAllDirty();
+        // Mark only the rows whose selection coverage could have changed: the
+        // range spanning oldHead, newHead, and anchor. Avoids the full-grid
+        // repaint that fired on every mousemove during drag-select.
+        const minBy = Math.min(oldHead.bufferY, newBufferY, anchor.bufferY);
+        const maxBy = Math.max(oldHead.bufferY, newBufferY, anchor.bufferY);
+        for (let by = minBy; by <= maxBy; by++) {
+          const r = by - viewportY;
+          if (r >= 0 && r < term.rows) renderer.markRow(r);
+        }
         renderer.schedule();
       }
     };

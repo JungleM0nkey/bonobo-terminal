@@ -139,8 +139,15 @@ export interface ResolvedColors {
 }
 
 /** Resolve fg + bg for a cell with inverse video applied; expose whether
- *  the resulting bg is the default (so the painter can skip the rect fill). */
-export function resolveColors(cell: IBufferCell, palette: RendererPalette): ResolvedColors {
+ *  the resulting bg is the default (so the painter can skip the rect fill).
+ *  Accepts an optional `out` to reuse across cells in a hot paint loop —
+ *  saves ~rows × cols allocations per frame. */
+export function resolveColors(
+  cell: IBufferCell,
+  palette: RendererPalette,
+  out?: ResolvedColors,
+): ResolvedColors {
+  const o = out ?? { fg: "", bg: "", bgIsDefault: true };
   let fg = resolveFg(cell, palette);
   let bg = resolveBg(cell, palette);
   let bgIsDefault = cell.isBgDefault();
@@ -150,5 +157,8 @@ export function resolveColors(cell: IBufferCell, palette: RendererPalette): Reso
     bg = tmp;
     bgIsDefault = false;
   }
-  return { fg, bg, bgIsDefault };
+  o.fg = fg;
+  o.bg = bg;
+  o.bgIsDefault = bgIsDefault;
+  return o;
 }
