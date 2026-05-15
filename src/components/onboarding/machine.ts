@@ -79,3 +79,42 @@ export function gapKey(g: ModelGap): string {
 }
 
 export const CACHE_FRESH_MS = 60_000;
+
+export type OnboardingAction =
+  | { type: "ENTER_STEP"; step: Step }
+  | { type: "BACK" }
+  | { type: "DISMISS" }
+  | { type: "RESET_TO_IDENTITY" }
+  | { type: "SKIP" }
+  | { type: "PROBE_COMPLETE"; hostname: string; requestId: string; results: ServiceProbeResult[] }
+  | { type: "TOGGLE_SERVICE"; key: string; on: boolean }
+  | { type: "HOST_COMMITTED"; hostId: string }
+  | { type: "SUGGESTIONS_LOADED"; suggestions: BindingSuggestion[] }
+  | { type: "TOGGLE_SUGGESTION"; key: string; on: boolean }
+  | { type: "BINDINGS_COMMITTED"; failures: Record<string, string> }
+  | { type: "GAPS_LOADED"; gaps: ModelGap[] }
+  | { type: "INSTALL_STARTED"; gapKey: string; runId: string }
+  | { type: "HIDE_GAP"; gapKey: string };
+
+export function reducer(state: OnboardingState, action: OnboardingAction): OnboardingState {
+  switch (action.type) {
+    case "ENTER_STEP":
+      return { ...state, step: action.step, history: [...state.history, state.step] };
+    case "BACK": {
+      if (state.history.length === 0) return state;
+      const prior = state.history[state.history.length - 1];
+      return { ...state, step: prior, history: state.history.slice(0, -1) };
+    }
+    case "DISMISS":
+      return { ...state, dismissed: true };
+    case "RESET_TO_IDENTITY":
+      return {
+        ...state,
+        step: { kind: "identity", draft: { label: "", hostname: "" } },
+        history: [],
+      };
+    default:
+      // Other actions implemented in subsequent tasks
+      return state;
+  }
+}
