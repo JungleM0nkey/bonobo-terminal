@@ -1,0 +1,66 @@
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.row {
+  padding: 6px 8px;
+  border-radius: 4px;
+}
+
+.label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.provider {
+  font-weight: 600;
+}
+
+.port {
+  color: var(--bonobo-text-secondary, #aaa);
+  font-family: monospace;
+}
+
+.ok {
+  color: var(--bonobo-success, #4ade80);
+  margin-left: auto;
+  font-size: 12px;
+}
+
+.offline {
+  color: var(--bonobo-text-disabled, #666);
+  margin-left: auto;
+  font-size: 12px;
+}
+
+.status {
+  color: var(--bonobo-text-secondary, #aaa);
+}
+
+.toggle {
+  background: none;
+  border: none;
+  color: var(--bonobo-text-secondary, #aaa);
+  cursor: pointer;
+  text-align: left;
+  padding: 4px 0;
+}
+
+.actions {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+}
