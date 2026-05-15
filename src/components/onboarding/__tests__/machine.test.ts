@@ -320,3 +320,70 @@ describe("reducer — models step", () => {
     expect(next.step.hiddenGapKeys.has(gapKey(GAP))).toBe(true);
   });
 });
+
+describe("reducer — SKIP per-step", () => {
+  it("SKIP from identity (first-run) goes to welcome via BACK semantics", () => {
+    // In first-run, identity's "back/skip" returns to welcome since welcome is in history.
+    const base = initialOnboardingState("first-run", true); // step=welcome
+    const a = reducer(base, {
+      type: "ENTER_STEP",
+      step: { kind: "identity", draft: { label: "", hostname: "" } },
+    });
+    const next = reducer(a, { type: "SKIP" });
+    expect(next.step.kind).toBe("welcome");
+  });
+
+  it("SKIP from identity (add-host) is a no-op (chrome handles close)", () => {
+    const base = initialOnboardingState("add-host", true); // step=identity, no history
+    const next = reducer(base, { type: "SKIP" });
+    expect(next).toEqual(base);
+  });
+
+  it("SKIP from discover advances to done", () => {
+    const base: OnboardingState = {
+      ...initialOnboardingState("first-run", true),
+      step: {
+        kind: "discover",
+        hostname: "localhost",
+        probing: false,
+        requestId: "r",
+        results: [],
+        enabledKeys: new Set(),
+      },
+    };
+    const next = reducer(base, { type: "SKIP" });
+    expect(next.step.kind).toBe("done");
+  });
+
+  it("SKIP from bind advances to models", () => {
+    const base: OnboardingState = {
+      ...initialOnboardingState("first-run", true),
+      step: { kind: "bind", hostId: "h", suggestions: [], accepted: new Set(), failures: {} },
+    };
+    const next = reducer(base, { type: "SKIP" });
+    expect(next.step.kind).toBe("models");
+  });
+
+  it("SKIP from models advances to done", () => {
+    const base: OnboardingState = {
+      ...initialOnboardingState("first-run", true),
+      step: {
+        kind: "models",
+        hostId: "h",
+        gaps: [],
+        installRunIds: {},
+        hiddenGapKeys: new Set(),
+      },
+    };
+    const next = reducer(base, { type: "SKIP" });
+    expect(next.step.kind).toBe("done");
+  });
+
+  it("SKIP from done is a no-op", () => {
+    const base: OnboardingState = {
+      ...initialOnboardingState("first-run", true),
+      step: { kind: "done", hostId: "h", bindingsCount: 0 },
+    };
+    expect(reducer(base, { type: "SKIP" })).toEqual(base);
+  });
+});

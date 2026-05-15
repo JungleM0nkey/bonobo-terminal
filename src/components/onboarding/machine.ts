@@ -245,8 +245,43 @@ export function reducer(state: OnboardingState, action: OnboardingAction): Onboa
       hidden.add(action.gapKey);
       return { ...state, step: { ...state.step, hiddenGapKeys: hidden } };
     }
+    case "SKIP": {
+      switch (state.step.kind) {
+        case "auth":
+        case "welcome":
+        case "done":
+          return state;
+        case "identity":
+          // In first-run with history, BACK-like to welcome; in add-host or no history, no-op
+          if (state.mode === "add-host" || state.history.length === 0) return state;
+          return reducer(state, { type: "BACK" });
+        case "discover":
+          return {
+            ...state,
+            history: [...state.history, state.step],
+            step: { kind: "done", hostId: null, bindingsCount: 0 },
+          };
+        case "bind":
+          return {
+            ...state,
+            history: [...state.history, state.step],
+            step: {
+              kind: "models",
+              hostId: state.step.hostId,
+              gaps: [],
+              installRunIds: {},
+              hiddenGapKeys: new Set(),
+            },
+          };
+        case "models":
+          return {
+            ...state,
+            history: [...state.history, state.step],
+            step: { kind: "done", hostId: state.step.hostId, bindingsCount: 0 },
+          };
+      }
+    }
     default:
-      // Other actions implemented in subsequent tasks
       return state;
   }
 }
