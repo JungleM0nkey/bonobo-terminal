@@ -1,12 +1,12 @@
 /**
  * melmbox-literals hygiene assertion.
  *
- * After Phase F, only a handful of TypeScript files legitimately reference
- * the legacy `MELMBOX_HOST` / `RAIDBOX_HOST` constants, the `"melmbox"`
- * string literal, or the `192.168.30.50` IP. New consumers should go through
- * the capabilities runtime (host store + resolver). This guard fails loud
- * at test time whenever a non-allowlisted source file picks up one of those
- * literals — the same precedent as frontendAuthHygiene + chatSseHygiene.
+ * After Phase G, only a small set of TypeScript source files may legitimately
+ * mention the legacy `MELMBOX_HOST` / `RAIDBOX_HOST` identifiers, the
+ * `"melmbox"` string literal, or the `192.168.30.50` IP. Everything else
+ * should route through the capabilities runtime. This guard fails loud at
+ * test time whenever a non-allowlisted source file picks up one of those
+ * literals — same precedent as frontendAuthHygiene + chatSseHygiene.
  *
  * Scope: server/src/**\/*.ts excluding the __tests__ tree (tests are allowed
  * to assert directly against the constants). Comments are stripped before
@@ -14,14 +14,17 @@
  * ignored.
  *
  * Allowlist:
- *   - config/networkRegistry.ts   — owns the constants.
- *   - config/mcpServersStore.ts   — Phase-F resolver-fallback _vars key.
- *   - benchmarks/research-benchmark.ts — operator-run perf script.
- *   - benchmarks/lfm-benchmark.ts      — operator-run perf script.
- *   - bootstrap/migrateNetworkHosts.ts — reads the legacy fixture by name.
+ *   - config/mcpServersStore.ts   — local resolver helpers + interpolation
+ *     map keys that mirror the `${MELMBOX_HOST}` tokens in mcp-servers.json.
+ *   - bootstrap/migrateNetworkHosts.ts — reads the legacy network-hosts.json
+ *     fixture; mentions service displayNames like "Ollama" / "Crawl4AI".
+ *   - benchmarks/lfm-benchmark.ts, benchmarks/research-benchmark.ts —
+ *     operator-run perf scripts. Post-Phase-G they import nothing from
+ *     networkRegistry but still embed verbatim prompt fixtures mentioning
+ *     melmbox / 192.168.30.50 for tool-routing realism.
  *
- * Removing entries from the allowlist is the cleanup signal as Phase G
- * migrations land; shrink, never grow.
+ * Removing entries from the allowlist is the cleanup signal as additional
+ * diagnostic mentions get pruned; shrink, never grow.
  */
 import { describe, test, expect } from "bun:test";
 import { Glob } from "bun";
@@ -32,11 +35,10 @@ const REPO_ROOT = join(import.meta.dir, "../../..");
 const SRC_DIR = join(REPO_ROOT, "src");
 
 const ALLOWLIST = new Set<string>([
-  "config/networkRegistry.ts",
   "config/mcpServersStore.ts",
-  "benchmarks/research-benchmark.ts",
-  "benchmarks/lfm-benchmark.ts",
   "bootstrap/migrateNetworkHosts.ts",
+  "benchmarks/lfm-benchmark.ts",
+  "benchmarks/research-benchmark.ts",
 ]);
 
 interface SourceFile {
