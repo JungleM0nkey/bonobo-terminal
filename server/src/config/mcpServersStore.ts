@@ -17,8 +17,28 @@ import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 
 import type { McpServerConfig } from "../services/mcp/mcpClient.js";
-import { resolveMelmboxHostname, resolveRaidboxHostname } from "./networkRegistry.js";
+import { getCapabilitiesRuntime } from "../bootstrap/initCapabilities.js";
 import { loadJson, saveJson } from "../utils/jsonFileStore.js";
+
+/** Resolve a hostname from the capabilities runtime by host id; return "" when
+ *  the runtime is dormant or the host isn't registered. Post-Phase-G there is
+ *  no hardcoded IP fallback — operators must define the host in hosts.json
+ *  (or set the corresponding *_MCP_URL env var) for the entry to be usable. */
+function resolveHostname(id: string): string {
+  try {
+    return getCapabilitiesRuntime().hosts.get(id)?.hostname ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function resolveMelmboxHostname(): string {
+  return resolveHostname("melmbox");
+}
+
+function resolveRaidboxHostname(): string {
+  return resolveHostname("raidbox");
+}
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const HOME = process.env.SNAP_REAL_HOME ?? process.env.HOME ?? "/home";
@@ -203,13 +223,31 @@ function loadOverrides(): McpServerConfig[] {
   return loadJson<McpServerConfig[]>(OVERRIDE_DATA_PATH, []);
 }
 
+/** Filter out entries whose URL has an empty hostname (e.g. `http://:11235/…`),
+ *  which happens when the corresponding host isn't registered in the
+ *  capabilities runtime. Logs once per affected entry so operators see
+ *  exactly why a server isn't appearing. */
+function dropUnresolvedHostUrls(entries: ServerEntry[]): ServerEntry[] {
+  return entries.filter((e) => {
+    if (!e.url) return true;
+    if (/^https?:\/\/(?::|\/)/.test(e.url)) {
+      console.warn(
+        `[mcpServers] dropping ${e.name}: host not registered (url="${e.url}"). ` +
+        `Add the host to hosts.json or set the corresponding *_MCP_URL env var.`,
+      );
+      return false;
+    }
+    return true;
+  });
+}
+
 let _cachedMerged: ServerEntry[] | null = null;
 
 function loadMerged(): ServerEntry[] {
   if (_cachedMerged) return _cachedMerged;
   const { servers: base, source: baseSource } = loadBaseServers();
   const overrides = loadOverrides();
-  _cachedMerged = mergeServers(base, overrides, baseSource);
+  _cachedMerged = dropUnresolvedHostUrls(mergeServers(base, overrides, baseSource));
   return _cachedMerged;
 }
 
