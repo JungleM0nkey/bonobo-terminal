@@ -1,8 +1,14 @@
 import { useRef, useEffect, useCallback, useMemo, type Ref } from "react";
 import { Stack } from "@bonobo/ui";
-import { IconChevronsDown, IconChevronsUp } from "@tabler/icons-react";
+import {
+  IconChevronsDown,
+  IconChevronsUp,
+  IconCloud,
+  IconCpu,
+} from "@tabler/icons-react";
 import { Scrollbar } from "@bonobo/ui";
 import { ChatMessage } from "./ChatMessage";
+import { ModelAvatar } from "../../shared/ModelAvatar.js";
 import type { ChatMessage as ChatMessageType, InlineToolCall } from "../../../types/chat";
 import type { RiskTier, ChainApprovalFields } from "../../../types/tools";
 import { useUIStore } from "../../../stores/uiStore.js";
@@ -188,13 +194,7 @@ export function ChatMessages({ messages, streamingMessageId, model, modelIsRemot
   }, [scrollToMessageIndex, clearScrollToMessage, messages.length]);
 
   if (messages.length === 0) {
-    return (
-      <div className={classes.emptyState}>
-        <div className={classes.emptyLabel}>
-          {model || ""}
-        </div>
-      </div>
-    );
+    return <EmptyState model={model} modelIsRemote={modelIsRemote} />;
   }
 
   // Only show regenerate on the last assistant message
@@ -248,6 +248,53 @@ export function ChatMessages({ messages, streamingMessageId, model, modelIsRemot
       >
         <IconChevronsDown size={10} />
       </button>
+    </div>
+  );
+}
+
+/* ── Empty-conversation placeholder ─────────────────────────────────────
+   Renders a big grayscale watermark avatar (when one resolves) above a
+   compact two-line summary: scope-icon + model name, and provider chip.
+   Missing pieces (no avatar resolved, no provider) silently drop out so
+   the layout stays tight. The whole block is dimmed in CSS via `.emptyState`. */
+interface EmptyStateProps {
+  model?: string;
+  modelIsRemote?: boolean;
+}
+
+function EmptyState({ model, modelIsRemote }: EmptyStateProps) {
+  const presetAvatarAuthor = useUIStore((s) => s.presetAvatarAuthor);
+  const presetProvider = useUIStore((s) => s.presetProvider);
+  const ScopeIcon = modelIsRemote ? IconCloud : IconCpu;
+  const showAvatar = !!presetAvatarAuthor || !!model;
+
+  return (
+    <div className={classes.emptyState}>
+      {showAvatar && (
+        <div className={classes.emptyAvatar} aria-hidden="true">
+          <ModelAvatar
+            avatarAuthor={presetAvatarAuthor ?? undefined}
+            presetLabel={model}
+            size={56}
+          />
+        </div>
+      )}
+      {model && (
+        <div className={classes.emptyLabel}>
+          <ScopeIcon size={11} stroke={1.6} />
+          <span>{model}</span>
+        </div>
+      )}
+      {presetProvider && (
+        <div className={classes.emptyProvider}>
+          <ModelAvatar
+            avatarAuthor={presetAvatarAuthor ?? undefined}
+            presetLabel={presetProvider}
+            size={11}
+          />
+          <span>{presetProvider}</span>
+        </div>
+      )}
     </div>
   );
 }

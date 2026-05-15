@@ -1,4 +1,4 @@
-import React, { memo, useMemo } from "react";
+import { memo, useMemo } from "react";
 import { Paper, Group, Text, Box, Image, Stack, Badge, Button } from "@bonobo/ui";
 import { IconCpu, IconCloud } from "@tabler/icons-react";
 import { ModelAvatar } from "../../shared/ModelAvatar.js";
@@ -50,33 +50,41 @@ interface ChainPlanDisplayProps {
 
 function ChainPlanDisplay({ plan, dynamicWarning }: ChainPlanDisplayProps) {
   return (
-    <Stack gap={4} style={{ marginTop: 8 }}>
+    <div style={{ marginTop: 8 }}>
       {dynamicWarning && (
-        <Text c="orange.6" size="sm">
+        <Text c="orange.6" size="sm" style={{ marginBottom: 6 }}>
           WARNING: {dynamicWarning}
         </Text>
       )}
-      <Text size="sm" fw={600}>
-        Plan ({plan.length} inner call{plan.length === 1 ? "" : "s"}):
-      </Text>
-      <Stack gap={2}>
+      <div className={classes.toolRoundLabel}>
+        Plan ({plan.length} inner call{plan.length === 1 ? "" : "s"})
+      </div>
+      {/* Slim branch anchor for single-line plan rows — overrides the default
+          14px anchor (which assumes a 28px row header) so the ├── stub lands
+          on the row's text mid-line instead of below it. */}
+      <div
+        className={classes.toolList}
+        style={{ "--tree-branch-anchor-y": "10px" } as React.CSSProperties}
+      >
         {plan.map((entry, i) => (
-          <Group key={i} gap={6} wrap="nowrap">
-            <Badge size="xs" variant="light" color={riskTierColor(entry.riskTier)}>
-              {entry.riskTier}
-            </Badge>
-            <Text size="sm" ff="monospace" style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
-              {entry.nestedCallTool
-                ? `call_tool -> ${entry.nestedCallTool.tool}(...)`
-                : `${entry.tool}(${formatPlanArgs(entry.args)})`}
-            </Text>
-            {entry.insideLoop && (
-              <Text size="xs" c="dimmed">(in loop)</Text>
-            )}
-          </Group>
+          <div key={i} className={classes.toolRow}>
+            <Group gap={6} wrap="nowrap">
+              <Badge size="xs" variant="light" color={riskTierColor(entry.riskTier)}>
+                {entry.riskTier}
+              </Badge>
+              <Text size="sm" ff="monospace" style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
+                {entry.nestedCallTool
+                  ? `call_tool -> ${entry.nestedCallTool.tool}(...)`
+                  : `${entry.tool}(${formatPlanArgs(entry.args)})`}
+              </Text>
+              {entry.insideLoop && (
+                <Text size="xs" c="dimmed">(in loop)</Text>
+              )}
+            </Group>
+          </div>
         ))}
-      </Stack>
-    </Stack>
+      </div>
+    </div>
   );
 }
 
@@ -284,41 +292,62 @@ export const ChatMessage = memo(function ChatMessage({ message, isStreaming = fa
           )}
           {(hasToolCalls || hasPendingApprovals) && (
             <Box mb={text ? "xs" : 0}>
-              {(() => {
+              {hasToolCalls && (() => {
                 const grouped = groupToolCalls(message.inlineToolCalls ?? []);
-                let lastRound = 0;
-                return grouped.map((item) => {
+                // Bucket tool calls (and pre-grouped multi-call items) by
+                // their `round` number so each round renders as its own
+                // tree-branch section. Preserves the order returned by
+                // `groupToolCalls`; rounds appear in ascending order.
+                const roundOrder: number[] = [];
+                const byRound = new Map<number, typeof grouped>();
+                for (const item of grouped) {
                   const firstCall = Array.isArray(item) ? item[0] : item;
                   const round = firstCall.round ?? 0;
-                  const showDivider = round > 0 && round !== lastRound && lastRound > 0;
-                  lastRound = round;
+                  if (!byRound.has(round)) {
+                    byRound.set(round, []);
+                    roundOrder.push(round);
+                  }
+                  byRound.get(round)!.push(item);
+                }
+                const showRoundLabel = roundOrder.length > 1;
+                return roundOrder.map((round) => {
+                  const items = byRound.get(round)!;
                   return (
-                    <React.Fragment key={firstCall.id}>
-                      {showDivider && (
-                        <Text size="xs" c="dimmed" mt={4} mb={2} className={classes.roundDivider}>
-                          Round {round}
-                        </Text>
+                    <div key={`round-${round}`} className={classes.toolRound}>
+                      {showRoundLabel && (
+                        <div className={classes.toolRoundLabel}>Round {round}</div>
                       )}
-                      {Array.isArray(item) ? (
-                        <ToolCallGroup calls={item} />
-                      ) : (
-                        <ToolCallInline toolCall={item} />
-                      )}
-                    </React.Fragment>
+                      <div className={classes.toolList}>
+                        {items.map((item) => {
+                          const firstCall = Array.isArray(item) ? item[0] : item;
+                          return (
+                            <div key={firstCall.id} className={classes.toolRow}>
+                              {Array.isArray(item) ? (
+                                <ToolCallGroup calls={item} />
+                              ) : (
+                                <ToolCallInline toolCall={item} />
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
                   );
                 });
               })()}
-              {pendingApprovals?.map((pa) => {
-                // When the backend hints that the user can bulk-approve
-                // (chain inner-call OR turn-scoped), we render our own
-                // button bar and suppress the library's built-in
-                // approve/deny buttons so they aren't duplicated.
-                const showApproveAllRemaining = !!pa.toolCall.allowApproveAllRemaining;
-                const showApproveAllTurn =
-                  !!pa.toolCall.allowApproveAllTurn && !!pa.onApproveAllTurn;
-                const suppressBuiltinButtons = showApproveAllRemaining || showApproveAllTurn;
-                return (
-                  <Box key={pa.toolCall.id}>
+              {hasPendingApprovals && (
+                <div className={classes.toolList}>
+                  {pendingApprovals!.map((pa) => {
+                    // When the backend hints that the user can bulk-approve
+                    // (chain inner-call OR turn-scoped), we render our own
+                    // button bar and suppress the library's built-in
+                    // approve/deny buttons so they aren't duplicated.
+                    const showApproveAllRemaining = !!pa.toolCall.allowApproveAllRemaining;
+                    const showApproveAllTurn =
+                      !!pa.toolCall.allowApproveAllTurn && !!pa.onApproveAllTurn;
+                    const suppressBuiltinButtons = showApproveAllRemaining || showApproveAllTurn;
+                    return (
+                      <div key={pa.toolCall.id} className={classes.toolRow}>
                     {pa.toolCall.chainContext?.kind === "inner" && (
                       <Text size="sm" c="yellow.6" fw={600} style={{ marginBottom: 4 }}>
                         Inside exec_tool_chain — risky inner call
@@ -384,9 +413,11 @@ export const ChatMessage = memo(function ChatMessage({ message, isStreaming = fa
                         </Button>
                       </Group>
                     )}
-                  </Box>
-                );
-              })}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </Box>
           )}
           {images.length > 0 && (

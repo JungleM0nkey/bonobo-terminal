@@ -9,6 +9,17 @@
       var(--bonobo-color-dark-0),
       var(--bonobo-color-dark-6)
     );
+    max-width: 70%;
+    margin-left: auto;
+    margin-right: 8px;
+    margin-block: 6px;
+    border-radius: 12px;
+    overflow: hidden;
+    border-bottom: 0;
+  }
+
+  &[data-role="user"] .header {
+    flex-direction: row-reverse;
   }
 
   &[data-role="assistant"] {
@@ -16,6 +27,11 @@
       var(--bonobo-color-body),
       color-mix(in srgb, var(--bonobo-color-dark-7) 94%, var(--bonobo-color-teal-9))
     );
+    margin-inline: 8px;
+    margin-block: 6px;
+    border-radius: 12px;
+    overflow: hidden;
+    border-bottom: 0;
   }
 
   &[data-role="system"] {
@@ -140,13 +156,152 @@
   30% { opacity: 1; transform: scale(1); }
 }
 
-.roundDivider {
+/* ── Tree-branch shell for tool-call rounds ──────────────
+   Mirrors `ConfigSection.module.css` geometry. Each round is a
+   section: a small `Round N` label (only shown when >1 round),
+   a trunk descending from the label, and per-row branch stubs
+   (├──, └── on the last row). Shared --tree-* vars from
+   src/styles/treeBranchVars.css. */
+
+.toolRound {
+  display: flex;
+  flex-direction: column;
+}
+
+.toolRound + .toolRound {
+  margin-top: 6px;
+}
+
+.toolRoundLabel {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
-  opacity: 0.5;
-  padding-left: 10px;
+  color: var(--bonobo-color-dimmed);
+  padding: 4px 0 4px 10px;
+  position: relative;
+  user-select: none;
+}
+
+/* Trunk segment 1: descends from label baseline to the
+   serviceList top edge so the line is continuous. */
+.toolRoundLabel::after {
+  content: "";
+  position: absolute;
+  left: var(--tree-trunk-x);
+  top: 18px;
+  bottom: 0;
+  width: 1px;
+  background: var(--tree-line-color);
+  pointer-events: none;
+}
+
+.toolList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 0 4px var(--tree-row-gutter);
+  position: relative;
+}
+
+/* Trunk segment 2: bridges the list's top padding into the
+   first row's per-row trunk slice. */
+.toolList::before {
+  content: "";
+  position: absolute;
+  left: var(--tree-trunk-x);
+  top: 0;
+  height: 4px;
+  width: 1px;
+  background: var(--tree-line-color);
+  pointer-events: none;
+}
+
+.toolRow {
+  position: relative;
+}
+
+/* Per-row trunk slice; ±overlap fuses adjacent slices across the
+   row gap. */
+.toolRow::before {
+  content: "";
+  position: absolute;
+  left: calc(-1 * var(--tree-branch-stub));
+  top: calc(-1 * var(--tree-segment-overlap));
+  bottom: calc(-1 * var(--tree-segment-overlap));
+  width: 1px;
+  background: var(--tree-line-color);
+  pointer-events: none;
+}
+
+/* Horizontal branch stub ├──; anchored at branch-anchor-y so it
+   lines up with the tool-call card's title row. */
+.toolRow::after {
+  content: "";
+  position: absolute;
+  left: calc(-1 * var(--tree-branch-stub));
+  top: var(--tree-branch-anchor-y);
+  width: var(--tree-branch-stub);
+  height: 1px;
+  background: var(--tree-line-color);
+  pointer-events: none;
+}
+
+.toolRow:first-of-type::before {
+  top: 0;
+}
+
+/* Cap the trunk at the branch midline so the last row renders └──. */
+.toolRow:last-of-type::before {
+  bottom: calc(100% - var(--tree-branch-anchor-y));
+}
+
+/* ── Nested tree-branch inside @bonobo/ui tool-card bodies ───
+   The library opts in via `data-tree-branch="on"` (controlled by the
+   `treeBranch` prop on <ToolCallInline>) and tags each top-level body
+   section with `data-tool-section="streaming|args|stdout|stderr|exit-code|
+   result|error"`. The library owns positioning + left gutter; we paint
+   the trunk + branches here so token tweaks stay host-side.
+
+   Scoped under `.content` so the selectors only match inside chat
+   message bodies — won't leak to other places <ToolCallInline> may
+   eventually be used. */
+.content :global([data-tree-branch="on"]) :global([data-tool-section]) {
+  position: relative;
+}
+
+.content :global([data-tree-branch="on"]) :global([data-tool-section])::before {
+  content: "";
+  position: absolute;
+  left: calc(-1 * var(--tree-branch-stub));
+  top: calc(-1 * var(--tree-segment-overlap));
+  bottom: calc(-1 * var(--tree-segment-overlap));
+  width: 1px;
+  background: var(--tree-line-color);
+  pointer-events: none;
+}
+
+.content :global([data-tree-branch="on"]) :global([data-tool-section])::after {
+  content: "";
+  position: absolute;
+  left: calc(-1 * var(--tree-branch-stub));
+  top: var(--tree-branch-anchor-y);
+  width: var(--tree-branch-stub);
+  height: 1px;
+  background: var(--tree-line-color);
+  pointer-events: none;
+}
+
+.content :global([data-tree-branch="on"]) :global([data-tool-section]:first-of-type)::before {
+  top: 0;
+}
+
+.content :global([data-tree-branch="on"]) :global([data-tool-section]:last-of-type)::before {
+  bottom: calc(100% - var(--tree-branch-anchor-y));
 }
 
 .toolLabel {

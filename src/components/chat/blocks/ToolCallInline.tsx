@@ -24,7 +24,9 @@ export function ToolCallInline(props: AppToolCallInlineProps) {
   const authToken = useSettingsStore((s) => s.authToken);
   const path = useMemo(() => toolPath(props.toolCall), [props.toolCall]);
 
-  const base = <BaseToolCallInline {...props} authToken={authToken} />;
+  // Default tree-branch on for chat usage; callers can opt out via props.
+  const treeBranch = props.treeBranch ?? true;
+  const base = <BaseToolCallInline {...props} authToken={authToken} treeBranch={treeBranch} />;
   if (!path) return base;
 
   return <div data-tool-path={path}>{base}</div>;
