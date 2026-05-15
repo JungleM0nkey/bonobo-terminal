@@ -113,6 +113,38 @@ export function reducer(state: OnboardingState, action: OnboardingAction): Onboa
         step: { kind: "identity", draft: { label: "", hostname: "" } },
         history: [],
       };
+    case "PROBE_COMPLETE": {
+      // Welcome / non-discover steps: cache, don't mutate the step.
+      if (state.step.kind !== "discover") {
+        return {
+          ...state,
+          cachedProbes: {
+            ...state.cachedProbes,
+            [action.hostname]: {
+              hostname: action.hostname,
+              results: action.results,
+              fetchedAt: Date.now(),
+              requestId: action.requestId,
+            },
+          },
+        };
+      }
+      // Discover: drop stale completions
+      if (state.step.requestId !== action.requestId) return state;
+      const enabled = new Set<string>();
+      for (const res of action.results) {
+        if (res.result?.ok) enabled.add(serviceKey(res.providerId, res.port));
+      }
+      return {
+        ...state,
+        step: {
+          ...state.step,
+          probing: false,
+          results: action.results,
+          enabledKeys: enabled,
+        },
+      };
+    }
     default:
       // Other actions implemented in subsequent tasks
       return state;

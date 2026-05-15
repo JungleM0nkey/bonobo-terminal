@@ -1,6 +1,7 @@
 import { describe, it, expect } from "bun:test";
 import { initialOnboardingState, initialStep, reducer } from "../machine.js";
 import type { OnboardingState, Step } from "../machine.js";
+import type { ServiceProbeResult } from "../../../types/capabilities.js";
 
 describe("initialStep", () => {
   it("returns auth when first-run and no token", () => {
@@ -82,5 +83,72 @@ describe("reducer — navigation", () => {
       expect(next.step.draft).toEqual({ label: "", hostname: "" });
     }
     expect(next.history).toEqual([]);
+  });
+});
+
+describe("reducer — probe handling", () => {
+  it("PROBE_COMPLETE during welcome caches results (no step change)", () => {
+    const base = initialOnboardingState("first-run", true); // step=welcome
+    const r: ServiceProbeResult[] = [
+      { providerId: "ollama", port: 11434, result: { ok: true, latencyMs: 5 } as any, latencyMs: 5 },
+    ];
+    const next = reducer(base, {
+      type: "PROBE_COMPLETE",
+      hostname: "localhost",
+      requestId: "rq1",
+      results: r,
+    });
+    expect(next.step.kind).toBe("welcome");
+    expect(next.cachedProbes["localhost"]?.results).toEqual(r);
+    expect(next.cachedProbes["localhost"]?.requestId).toBe("rq1");
+  });
+
+  it("PROBE_COMPLETE during discover with matching requestId fills results", () => {
+    const base: OnboardingState = {
+      ...initialOnboardingState("first-run", true),
+      step: {
+        kind: "discover",
+        hostname: "localhost",
+        probing: true,
+        requestId: "rq1",
+        results: [],
+        enabledKeys: new Set(),
+      },
+    };
+    const r: ServiceProbeResult[] = [
+      { providerId: "ollama", port: 11434, result: { ok: true, latencyMs: 5 } as any, latencyMs: 5 },
+    ];
+    const next = reducer(base, {
+      type: "PROBE_COMPLETE",
+      hostname: "localhost",
+      requestId: "rq1",
+      results: r,
+    });
+    if (next.step.kind !== "discover") throw new Error("expected discover");
+    expect(next.step.probing).toBe(false);
+    expect(next.step.results).toEqual(r);
+    // Reachable services should be pre-checked
+    expect(next.step.enabledKeys.has("ollama:11434")).toBe(true);
+  });
+
+  it("PROBE_COMPLETE during discover with stale requestId is dropped", () => {
+    const base: OnboardingState = {
+      ...initialOnboardingState("first-run", true),
+      step: {
+        kind: "discover",
+        hostname: "localhost",
+        probing: true,
+        requestId: "rq-new",
+        results: [],
+        enabledKeys: new Set(),
+      },
+    };
+    const next = reducer(base, {
+      type: "PROBE_COMPLETE",
+      hostname: "localhost",
+      requestId: "rq-OLD",
+      results: [],
+    });
+    expect(next).toEqual(base);
   });
 });
