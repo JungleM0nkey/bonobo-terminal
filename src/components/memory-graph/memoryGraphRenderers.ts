@@ -20,6 +20,28 @@ import {
 } from "three";
 import type { MemoryGraphNode } from "./memoryGraphData";
 
+// ── Node colors (single source of truth) ──────────────────
+// Shared with the legend so the swatches in the UI always match what the
+// 3D scene actually renders. The seed-of-conversation amber is independent
+// of node type and is applied via the `isOriginalPrompt` branch below.
+export const NODE_TYPE_COLORS: Record<MemoryGraphNode["type"], string> = {
+  system: "#a855f7",
+  user: "#3b82f6",
+  assistant: "#14b8a6",
+  tool: "#10b981",
+  memory: "#06b6d4",
+};
+export const SEED_NODE_COLOR = "#f59e0b";
+
+// Link-line colors. Sequence is the chronological backbone (dim gray);
+// similarity is the semantic-edge color (amber, same as seed); memory-link
+// is the dedicated memory-edge color (cyan, same as memory nodes).
+export const LINK_TYPE_COLORS: Record<"sequence" | "similarity" | "memory-link", string> = {
+  sequence: "rgba(148,163,184,0.55)",
+  similarity: "#f59e0b",
+  "memory-link": "#06b6d4",
+};
+
 // ── Icon sprite factory ────────────────────────────────────
 
 const ICON_SIZE = 128;
@@ -249,10 +271,8 @@ export function buildNodeObject(
   isOriginalPrompt = false,
 ): { group: Group; coreMesh: Mesh } {
   const baseColor = isOriginalPrompt
-    ? "#f59e0b" // amber — the seed of the conversation
-    : (
-        { system: "#a855f7", user: "#3b82f6", assistant: "#14b8a6", tool: "#10b981", memory: "#06b6d4" } as Record<string, string>
-      )[node.type] ?? "#64748b";
+    ? SEED_NODE_COLOR // amber — the seed of the conversation
+    : NODE_TYPE_COLORS[node.type] ?? "#64748b";
   const opacity = node.kept || node.type === "memory" ? 0.9 : 0.3;
   const color = new Color(baseColor);
   const baseEmissive = isOriginalPrompt ? 0.35 : 0;

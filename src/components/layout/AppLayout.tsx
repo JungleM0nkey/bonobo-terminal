@@ -1,5 +1,11 @@
+import { useEffect, useRef } from "react";
 import { AppShell } from "@bonobo/ui";
-import { PanelGroup, Panel, PanelResizeHandle } from "react-resizable-panels";
+import {
+  PanelGroup,
+  Panel,
+  PanelResizeHandle,
+  type ImperativePanelHandle,
+} from "react-resizable-panels";
 import { AuthRequiredBanner } from "./shell/AuthRequiredBanner";
 import { BootstrapEffects } from "./shell/BootstrapEffects";
 import { FloatingWindowsHost } from "./shell/FloatingWindowsHost";
@@ -16,6 +22,18 @@ export function AppLayout() {
   useGlobalShortcuts();
   const userAvatarPickerOpen = useUIStore((s) => s.userAvatarPickerOpen);
   const closeUserAvatarPicker = useUIStore((s) => s.closeUserAvatarPicker);
+  const chatPanelCollapsed = useUIStore((s) => s.chatPanelCollapsed);
+
+  // Imperative handle on the left ChatPanel so callers can fully maximize
+  // the right panel (3D Memory Graph "expand" button, etc.). The Panel is
+  // marked `collapsible` so .collapse() actually goes to 0%.
+  const chatPanelRef = useRef<ImperativePanelHandle | null>(null);
+  useEffect(() => {
+    const panel = chatPanelRef.current;
+    if (!panel) return;
+    if (chatPanelCollapsed) panel.collapse();
+    else panel.expand();
+  }, [chatPanelCollapsed]);
 
   return (
     <AppShell footer={{ height: 32 }} padding={0}>
@@ -27,7 +45,13 @@ export function AppLayout() {
       <AppShell.Main className={classes.main}>
         <AuthRequiredBanner />
         <PanelGroup direction="horizontal" autoSaveId="main-layout">
-          <Panel defaultSize={50} minSize={30}>
+          <Panel
+            ref={chatPanelRef}
+            defaultSize={50}
+            minSize={30}
+            collapsible
+            collapsedSize={0}
+          >
             <div data-panel-id="left" style={{ height: "100%" }}>
               <ChatPanel />
             </div>

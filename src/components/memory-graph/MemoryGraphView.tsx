@@ -89,6 +89,12 @@ function MemoryGraphInner() {
 
   const { registerAnimation, onEngineTick } = useNodeAnimation();
 
+  // Maximize toggle — drives the AppLayout's left ChatPanel collapse via
+  // the imperative panel API. Lives in uiStore so the same flag survives
+  // tab switches without resetting.
+  const chatPanelCollapsed = useUIStore((s) => s.chatPanelCollapsed);
+  const toggleChatPanelCollapsed = useUIStore((s) => s.toggleChatPanelCollapsed);
+
   // Identify the conversation's seed: the user node with the lowest
   // messageIndex. Rendered with a distinct amber accent instead of plain blue.
   const originalPromptId = useMemo(() => {
@@ -107,12 +113,11 @@ function MemoryGraphInner() {
     cameraReady,
     selectedNodeId,
     selectedNode,
-    nextResetMode,
     focusNode,
     fitAll,
     zoomIn,
     zoomOut,
-    resetCycle,
+    focusSeed,
     handleEngineStop,
   } = useMemoryGraphCamera({ graphRef, graphData, originalPromptId, activeConversationId });
 
@@ -547,11 +552,13 @@ function MemoryGraphInner() {
       )}
 
       <CanvasCameraControls
+        position="top-right"
         onZoomIn={zoomIn}
         onZoomOut={zoomOut}
         onFitView={fitAll}
-        onReset={resetCycle}
-        resetTitle={nextResetMode === "seed" ? "Reset to original prompt" : "Fit all nodes"}
+        onCenterOnSeed={focusSeed}
+        onToggleExpand={toggleChatPanelCollapsed}
+        expanded={chatPanelCollapsed}
       />
 
       {/* Single overlay covers the canvas through every pre-ready phase

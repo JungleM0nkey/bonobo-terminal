@@ -50,6 +50,10 @@ export function RightPanel() {
   const hiddenTabs = useSettingsStore((s) => s.hiddenTabs);
   const rightTabOrder = useSettingsStore((s) => s.rightTabOrder);
   const setRightTabOrder = useSettingsStore((s) => s.setRightTabOrder);
+  // Gate boot fetches below so they don't 401 before the user pastes the
+  // token (Chrome surfaces those as red console messages). Both effects
+  // re-fire when the token lands.
+  const authToken = useSettingsStore((s) => s.authToken);
   const diagramPanelSvg = useUIStore((s) => s.diagramPanelSvg);
   const closeDiagramPanel = useUIStore((s) => s.closeDiagramPanel);
 
@@ -73,20 +77,22 @@ export function RightPanel() {
   const update = useUpdateAvailability();
 
   useEffect(() => {
+    if (!authToken) return;
     fetchJson<{ distro: string }>("/api/system/distro")
       .then((data) => {
         if (data) setLocalDistro((data.distro as DistroId) || "unknown");
       })
       .catch(() => {});
-  }, []);
+  }, [authToken]);
 
   // Skills tab badge — one-shot newCount fetch on mount. The Skills page
   // calls markViewed() and clears the counter when it actually renders.
   useEffect(() => {
+    if (!authToken) return;
     fetchJson<{ newCount?: number }>("/api/skills")
       .then((d) => { if (d?.newCount != null) setSkillNewCount(d.newCount); })
       .catch(() => {});
-  }, [setSkillNewCount]);
+  }, [authToken, setSkillNewCount]);
 
   // Fallback to terminal if the active tab gets hidden.
   useEffect(() => {

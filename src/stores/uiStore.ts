@@ -36,6 +36,11 @@ export function isSettingsTab(value: unknown): value is SettingsTab {
 export interface UIStore {
   sidebarOpen: boolean;
   settingsOpen: boolean;
+  /** When true, the AppLayout collapses the left ChatPanel so the right
+   *  panel claims full app width. Driven by the 3D Memory Graph's expand
+   *  toggle today; lives in uiStore so any view that wants to maximize
+   *  itself can reuse it without prop-drilling through AppLayout. */
+  chatPanelCollapsed: boolean;
   /** True while the user-avatar / display-name picker modal is open. */
   userAvatarPickerOpen: boolean;
   /** Tab to activate when settings drawer opens (consumed once). */
@@ -180,6 +185,8 @@ export interface UIStore {
   // Actions
   setPresetSynced: (synced: boolean) => void;
   toggleSidebar: () => void;
+  setChatPanelCollapsed: (collapsed: boolean) => void;
+  toggleChatPanelCollapsed: () => void;
   toggleSettings: () => void;
   openUserAvatarPicker: () => void;
   closeUserAvatarPicker: () => void;
@@ -270,6 +277,7 @@ export const useUIStore = create<UIStore>()(
   persist(
     (set) => ({
     sidebarOpen: false,
+    chatPanelCollapsed: false,
     settingsOpen: false,
     userAvatarPickerOpen: false,
     settingsRequestedTab: null,
@@ -330,6 +338,9 @@ export const useUIStore = create<UIStore>()(
 
     setPresetSynced: (synced) => set({ presetSynced: synced }),
     toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
+    setChatPanelCollapsed: (collapsed) => set({ chatPanelCollapsed: collapsed }),
+    toggleChatPanelCollapsed: () =>
+      set((s) => ({ chatPanelCollapsed: !s.chatPanelCollapsed })),
     toggleSettings: () => set((s) => ({ settingsOpen: !s.settingsOpen })),
     openUserAvatarPicker: () => set({ userAvatarPickerOpen: true }),
     closeUserAvatarPicker: () => set({ userAvatarPickerOpen: false }),

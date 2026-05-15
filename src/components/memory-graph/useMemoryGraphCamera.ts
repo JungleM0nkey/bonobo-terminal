@@ -119,8 +119,14 @@ export interface UseMemoryGraphCameraReturn {
   zoomIn: () => void;
   /** Move camera away from the current orbit target. */
   zoomOut: () => void;
-  /** Cycle: seed-focus (no select) → fitAll → seed-focus → … */
+  /** Cycle: seed-focus (no select) → fitAll → seed-focus → …
+   *  Retained for any consumer still wiring a single dual-mode reset; the
+   *  CanvasCameraControls toolbar prefers the explicit `focusSeed` + `fitAll`
+   *  pair. */
   resetCycle: () => void;
+  /** Focus the camera on the seed/origin prompt node, deselecting whatever
+   *  was selected. Single-purpose — no internal cycle state. */
+  focusSeed: () => void;
   /** Hand to ForceGraph3D's onEngineStop prop. */
   handleEngineStop: () => void;
   /** True once the camera has either restored a persisted snapshot or
@@ -352,6 +358,7 @@ export function useMemoryGraphCamera(
     zoomIn,
     zoomOut,
     resetCycle,
+    focusSeed: focusSeedSilent,
     handleEngineStop,
   };
 }

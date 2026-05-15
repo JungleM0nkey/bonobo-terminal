@@ -14,14 +14,23 @@
   border-radius: 6px;
   z-index: 5;
   overflow: hidden;
+  transition: width var(--duration-base, 80ms) var(--ease-default, ease);
 }
 
-/* ── Header (anchors trunk segment 1) ──────────────────── */
+/* Collapsed rail — keeps the header strip visible (28px) so the user has a
+ * single chevron click to restore. The list body unmounts to drop the trunk
+ * geometry from the layout entirely. */
+.panel[data-collapsed] {
+  width: auto;
+}
+
+/* ── Header (button — clickable to collapse/expand) ─────── */
 
 .header {
   display: flex;
   align-items: center;
   gap: 6px;
+  width: 100%;
   padding: 6px 10px 4px;
   background: var(--bonobo-surface-elevated);
   font-family: var(--font-mono);
@@ -32,10 +41,27 @@
   color: var(--bonobo-color-dimmed);
   user-select: none;
   position: relative;
+  border: none;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    color var(--duration-base, 80ms) var(--ease-default, ease),
+    background var(--duration-base, 80ms) var(--ease-default, ease);
 }
 
-/* Trunk segment 1: descends from icon bottom edge to header bottom. */
-.header::after {
+.header:hover {
+  color: var(--bonobo-color-text);
+  background: color-mix(in srgb, var(--bonobo-color-text) 6%, var(--bonobo-surface-elevated));
+}
+
+.header:focus-visible {
+  outline: 1px solid var(--bonobo-color-text);
+  outline-offset: -1px;
+}
+
+/* Trunk segment 1: descends from icon bottom edge to header bottom. Hidden
+   when collapsed so the rail doesn't paint a stub line into nothing. */
+.panel:not([data-collapsed]) .header::after {
   content: "";
   position: absolute;
   left: var(--tree-trunk-x);
@@ -55,7 +81,41 @@
 }
 
 .headerTitle {
+  flex-shrink: 0;
+}
+
+/* Live counts (turn count + memory count) — right-aligned, smaller, no caps
+   so they read as data not header chrome. */
+.headerCounts {
   flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-left: 6px;
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: color-mix(in srgb, var(--bonobo-color-dimmed) 80%, transparent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.headerCountsSep {
+  opacity: 0.6;
+}
+
+.headerChevron {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: var(--bonobo-color-dimmed);
+}
+
+.header:hover .headerChevron {
+  color: var(--bonobo-color-text);
 }
 
 /* ── Row list ──────────────────────────────────────────── */

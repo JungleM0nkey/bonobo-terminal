@@ -6,16 +6,11 @@
   background: var(--bonobo-color-body);
 }
 
-/* MemoryStatsOverlay ships from @bonobo/ui with `position: absolute; left: 10px;
- * bottom: 10px;` baked into its own CSS module. The canvas controls now own
- * the bottom-left corner, so flip the stats to the top-left where there's no
- * other content (legend lives at bottom-right inside @bonobo/ui, detail panel
- * at top-right when shown). CSS modules suffix the original class name, so
- * `[class*="statsOverlay"]` reliably matches without bumping the library. */
-.wrapper :global([class*="statsOverlay"]) {
-  bottom: auto;
-  top: 10px;
-}
+/* MemoryStatsOverlay ships from @bonobo/ui with `position: absolute;
+ * left: 10px; bottom: 10px;` baked into its own CSS module — and that's
+ * exactly where we want it now that <CanvasCameraControls> moved to the
+ * top-right. The previous CSS hack to flip it to the top-left is no longer
+ * needed and dropping it lets the library's default placement win. */
 
 .placeholder {
   display: flex;
@@ -51,14 +46,16 @@
   }
 }
 
-/* CSS-3D rotating wireframe cube. Faces are transparent with a single cyan
- * border so all 12 edges read as a true wireframe; each face fades in on a
- * staggered delay to give a "being rendered" feel before settling into its
- * steady rotation. */
+/* CSS-3D swirling wireframe cube + ambient code-glyph particle cloud.
+ * Faces are transparent cyan borders so the cube reads as a true wireframe;
+ * the cube tumbles smoothly on both axes simultaneously and the particles
+ * drift upward through the stage area to convey "computing" without the
+ * old face-stagger that felt glitchy. */
 .loadingCubeStage {
-  width: 80px;
-  height: 80px;
-  perspective: 320px;
+  position: relative;
+  width: 200px;
+  height: 140px;
+  perspective: 360px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -66,37 +63,92 @@
 
 .loadingCube {
   position: relative;
-  width: 56px;
-  height: 56px;
+  width: 64px;
+  height: 64px;
   transform-style: preserve-3d;
-  animation: cubeSpin 6s linear infinite;
+  /* Multi-axis tumble on incommensurate periods so the cube never repeats
+   * the same orientation — reads as a continuous, organic swirl. */
+  animation: cubeTumble 9s linear infinite;
+  z-index: 2;
 }
 
 .cubeFace {
   position: absolute;
   inset: 0;
-  border: 1px solid color-mix(in srgb, #22d3ee 75%, transparent);
-  background: color-mix(in srgb, #22d3ee 4%, transparent);
-  box-shadow: 0 0 8px color-mix(in srgb, #22d3ee 25%, transparent) inset;
+  border: 1px solid color-mix(in srgb, #22d3ee 70%, transparent);
+  background: color-mix(in srgb, #22d3ee 5%, transparent);
+  box-shadow: 0 0 10px color-mix(in srgb, #22d3ee 22%, transparent) inset;
+}
+
+.cubeFaceFront  { transform: translateZ(32px); }
+.cubeFaceBack   { transform: rotateY(180deg) translateZ(32px); }
+.cubeFaceRight  { transform: rotateY(90deg)  translateZ(32px); }
+.cubeFaceLeft   { transform: rotateY(-90deg) translateZ(32px); }
+.cubeFaceTop    { transform: rotateX(90deg)  translateZ(32px); }
+.cubeFaceBottom { transform: rotateX(-90deg) translateZ(32px); }
+
+@keyframes cubeTumble {
+  /* X and Y rotate at different rates so the cube never repeats the same
+   * orientation; subtle Z roll keeps the swirl from feeling axis-locked. */
+  0%   { transform: rotateX(0deg)   rotateY(0deg)   rotateZ(0deg); }
+  100% { transform: rotateX(360deg) rotateY(540deg) rotateZ(180deg); }
+}
+
+/* Ambient code-glyph particle cloud. Spans the stage; each glyph drifts
+ * upward with a slight horizontal sway and a fade in/out cycle. The
+ * particles sit BEHIND the cube (z-index: 1) and the cube tumbles on top
+ * (z-index: 2) so the cube remains the focal point. */
+.loadingParticles {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.loadingParticle {
+  position: absolute;
+  bottom: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: color-mix(in srgb, #22d3ee 65%, transparent);
+  letter-spacing: 0.5px;
   opacity: 0;
-  animation: faceFadeIn 600ms ease-out forwards;
+  /* animation-name only — duration + delay come from inline style so each
+   * glyph has its own rhythm. */
+  animation-name: particleDrift;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
 }
 
-.cubeFaceFront  { transform: translateZ(28px); animation-delay: 0ms; }
-.cubeFaceBack   { transform: rotateY(180deg) translateZ(28px); animation-delay: 80ms; }
-.cubeFaceRight  { transform: rotateY(90deg)  translateZ(28px); animation-delay: 160ms; }
-.cubeFaceLeft   { transform: rotateY(-90deg) translateZ(28px); animation-delay: 240ms; }
-.cubeFaceTop    { transform: rotateX(90deg)  translateZ(28px); animation-delay: 320ms; }
-.cubeFaceBottom { transform: rotateX(-90deg) translateZ(28px); animation-delay: 400ms; }
-
-@keyframes faceFadeIn {
-  from { opacity: 0; }
-  to   { opacity: 1; }
+@keyframes particleDrift {
+  0% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.8;
+  }
+  50% {
+    transform: translate3d(6px, -70px, 0);
+  }
+  85% {
+    opacity: 0.6;
+  }
+  100% {
+    transform: translate3d(-4px, -140px, 0);
+    opacity: 0;
+  }
 }
 
-@keyframes cubeSpin {
-  from { transform: rotateX(0deg) rotateY(0deg); }
-  to   { transform: rotateX(360deg) rotateY(360deg); }
+@media (prefers-reduced-motion: reduce) {
+  .loadingCube {
+    animation: none;
+    transform: rotateX(-15deg) rotateY(25deg);
+  }
+  .loadingParticle {
+    animation: none;
+    opacity: 0.4;
+  }
 }
 
 .loadingPhaseLabel {
@@ -128,12 +180,14 @@
 }
 
 /* ── Legend ── */
-/* Map/3D-Context tabs now live in a sub-header above this canvas, so the
-   legend can sit at the canvas's natural top edge. */
+/* Anchored to the bottom-right of the canvas because the full-height
+   ContextTreeSidebar (left: 12px, width: 380px) covers the entire left
+   strip, and the detail panel claims the top-right. Bottom-right is the
+   only consistently uncovered corner. */
 .legend {
   position: absolute;
-  left: 10px;
-  top: 10px;
+  right: 12px;
+  bottom: 12px;
   z-index: 10;
   background: var(--bonobo-color-dark-7);
   border: var(--border-default);

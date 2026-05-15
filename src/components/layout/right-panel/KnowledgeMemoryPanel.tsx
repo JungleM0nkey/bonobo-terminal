@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState } from "react";
-import { IconBrain, IconTopologyStar3 } from "@tabler/icons-react";
+import { IconCube3dSphere, IconTopologyStar3 } from "@tabler/icons-react";
 import { Tabs } from "@bonobo/ui";
 import { PanelLoading } from "../../shared/PanelLoading";
 import classes from "./KnowledgeMemoryPanel.module.css";
@@ -34,7 +34,7 @@ export function KnowledgeMemoryPanel({ activeConversationId }: KnowledgeMemoryPa
           </Tabs.Tab>
           <Tabs.Tab
             value="memory"
-            leftSection={<IconBrain size={12} />}
+            leftSection={<IconCube3dSphere size={12} />}
             disabled={!activeConversationId}
           >
             3D Context
