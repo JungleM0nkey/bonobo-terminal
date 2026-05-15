@@ -21,6 +21,10 @@ export interface Host {
   id: string;
   label: string;
   hostname: string;
+  /** Optional SSH alias matching a `Host` block in `~/.ssh/config`. When set,
+   *  consumers (e.g. ltx) spawn `ssh <sshAlias> …` instead of the raw hostname
+   *  to pick up IdentityFile / StrictHostKeyChecking / port settings. */
+  sshAlias?: string;
   createdAt: string;
   bootstrappedFromEnv?: boolean;
   services: HostService[];

@@ -23,6 +23,7 @@
         "id": { "type": "string" },
         "label": { "type": "string" },
         "hostname": { "type": "string" },
+        "sshAlias": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" },
         "bootstrappedFromEnv": { "type": "boolean" },
         "services": { "type": "array", "items": { "$ref": "#/$defs/HostService" } }

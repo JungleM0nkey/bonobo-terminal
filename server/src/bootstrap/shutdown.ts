@@ -16,7 +16,7 @@ import { closeKnowledgeIndex } from "../services/knowledge/knowledgeIndex.js";
 import { shutdownKnowledge } from "../services/knowledge/lifecycle.js";
 import { llamaManager } from "../services/llama/index.js";
 import { mcpClient } from "../services/mcp/mcpClient.js";
-import { destroyResourceCollector } from "../services/metrics/resourceCollector.js";
+import { destroyHostSshConns } from "../services/metrics/resourceCollector.js";
 import { ptyManager } from "../services/ptyManager.js";
 import { repomapService } from "../services/repomapService.js";
 import { screenshotManager } from "../services/screenshots/index.js";
@@ -81,7 +81,7 @@ export function createShutdownHandler(
       closeToolResultStore();
       closeKnowledgeIndex();
       closeProjectDb();
-      destroyResourceCollector();
+      destroyHostSshConns();
 
       // Singleton cache cleanup (hot-reload safe)
       sudoCache.destroy();

@@ -1,6 +1,23 @@
-import { describe, it, expect } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { EventEmitter } from "node:events";
 import { DEFAULT_MCP_SERVERS } from "../../config/mcpServers.js";
+import {
+  getMcpServers,
+  _invalidateMcpServersCacheForTesting,
+} from "../../config/mcpServersStore.js";
 import { MELMBOX_HOST, RAIDBOX_HOST } from "../../config/networkRegistry.js";
+import {
+  _setCapabilitiesRuntimeForTesting,
+  type CapabilitiesRuntime,
+} from "../../bootstrap/initCapabilities.js";
+import { createHostStore } from "../../services/hosts/hostStore.js";
+import { createBindingHistory } from "../../services/hosts/bindingHistory.js";
+import { createBindingStore } from "../../services/hosts/bindingStore.js";
+import { createResolver } from "../../services/capabilities/resolver.js";
+import { createBreaker } from "../../services/capabilities/breaker.js";
 
 // ---------------------------------------------------------------------------
 // DEFAULT_MCP_SERVERS — structure validation
@@ -90,6 +107,69 @@ describe("MCP servers use host constants from networkRegistry", () => {
 // ---------------------------------------------------------------------------
 // Known servers — expected entries exist
 // ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// Phase F — host-store-resolved URLs (binding flip propagates)
+// ---------------------------------------------------------------------------
+
+describe("getMcpServers() resolves hostnames via capabilities runtime", () => {
+  let dir: string;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "mcpservers-"));
+  });
+
+  afterEach(() => {
+    _setCapabilitiesRuntimeForTesting(null);
+    _invalidateMcpServersCacheForTesting();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  function installRuntime(hostname: string): void {
+    const hosts = createHostStore(join(dir, "hosts.json"));
+    const history = createBindingHistory(join(dir, "history.json"));
+    const bindings = createBindingStore({
+      bindingsPath: join(dir, "bindings.json"),
+      history,
+    });
+    hosts.upsert({
+      id: "melmbox",
+      label: "melmbox",
+      hostname,
+      createdAt: "1",
+      services: [],
+    });
+    const breaker = createBreaker({ now: () => 0 });
+    const resolver = createResolver({ hosts, bindings, breaker });
+    const runtime: CapabilitiesRuntime = {
+      resolver,
+      hosts,
+      bindings,
+      hostHealthEmitter: new EventEmitter(),
+      circuitStateEmitter: new EventEmitter(),
+      monitor: null,
+    };
+    _setCapabilitiesRuntimeForTesting(runtime);
+    _invalidateMcpServersCacheForTesting();
+  }
+
+  it("uses the bound hostname for melmbox-backed URLs after a runtime swap", () => {
+    installRuntime("test-host");
+    const servers = getMcpServers();
+    const crawl4ai = servers.find((s) => s.name === "crawl4ai");
+    expect(crawl4ai?.url).toBe("http://test-host:11235/mcp/sse");
+    const airis = servers.find((s) => s.name === "airis");
+    expect(airis?.url).toBe("http://test-host:9400/sse");
+  });
+
+  it("falls back to the registry MELMBOX_HOST constant when the runtime is dormant", () => {
+    _setCapabilitiesRuntimeForTesting(null);
+    _invalidateMcpServersCacheForTesting();
+    const servers = getMcpServers();
+    const crawl4ai = servers.find((s) => s.name === "crawl4ai");
+    expect(crawl4ai?.url).toContain(MELMBOX_HOST);
+  });
+});
 
 describe("expected MCP servers are present", () => {
   const names = () => DEFAULT_MCP_SERVERS.map((s) => s.name);
