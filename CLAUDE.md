@@ -58,6 +58,7 @@ Tests mirror source under `server/src/__tests__/` (e.g. `services/chat/chatOrche
 - `modelPortal/` — HF Hub client, GGUF inspection, download/finalize, update checker, inventory/reconcile, one-shot migration. **Always import via `services/modelPortal.js`** (a 14-line shim that re-exports `modelPortal/index.ts`) — never reach into the focused submodules (`hf/{client,search,repo,avatar,token,failureCounter}.ts`, `gguf.ts`, `download.ts`, `presets.ts`, `inventory.ts`, `migration.ts`, `updates.ts`, `vramFit.ts`, `events.ts`, `filenames.ts`) from outside the package.
 - `modelPortal/installPipeline/` — auto-install + tune state machine (resolve → select → download → bench → tune → activate). Exposed via `installPipeline/index.ts` barrel; SSE relay via `installPipelineEvents`; SQLite store with `resumeOrphans` on boot. Backed by the `/api/install-runs/*` route and the `install_model_for_hardware` macro tool (risk-tier `destructive`).
 - `metrics/`, `tools/`, `ssh/`, `mcp/`, `agents/`, `stores/`, `skills/`, `guidance/`
+- `hosts/`, `capabilities/`, `providers/` — see the **Capabilities subsystem** section below.
 - `knowledge/` — split transport (`ports/`, `clients/`) from policy (`memory/memoryStore.ts`, `lifecycle.ts`); `memoryService.ts` is a backward-compat shim Plan 3 retires
 - `downloadCoordinator/` — single `EventEmitter`-based coordinator (`coordinator.ts`) over a `DownloadStore` (per-id state), `GroupRegistry` + `GroupStateMachine` (group lifecycle), `ManagedDownloadRunner` (easydl + fetch-stream callbacks), `ExternalDownloadAdapter` (yt-dlp / gallery-dl / ikllama-updater), `LifecycleManager` (boot + crash-safe persist), and pure helpers (`urlValidation.ts`, `errors.ts`, `chunkCleanup.ts`, `awaitTerminalState.ts`). Singleton `downloadCoordinator` runs `lifecycle.boot()` (load `downloads.json` + orphan-file GC) at module import time. Public API is consumed via `services/downloadManager.ts` shim or the `./index.ts` barrel; do not deep-import the focused submodules from outside the package.
 - root: `auth.ts`, `sessionState.ts`, `systemPrompt.ts`, `summarizerService.ts`, `localSummarizerService.ts`, `telemetryCollector.ts`
@@ -252,7 +253,22 @@ Peer deps: React 18/19, Mantine 8, @tabler/icons-react 3. Optional: streamdown, 
 
 **Infra**: `WORKFLOW_TOKEN` Gitea Actions secret regenerated 2026-04-13 with `write:repository`; `BONOBO_UI_GITEA_TOKEN` in `server/.env` is the manual-upload fallback. `gitea-runner-bonobo` is a declarative NixOS module since 2026-04-13; state at `/var/lib/gitea-runner/bonobo`.
 
-### External services (`server/src/config/networkRegistry.ts`)
+### Capabilities subsystem
+
+The chat orchestrator, MCP defaults, ltx SSH dispatch, and host-metrics collector all dereference services through a capability/provider/host model rooted at `services/capabilities/` + `services/hosts/` + `services/providers/`. There is no static `networkRegistry.ts` constant table any more — every URL/hostname is resolved at call time from the operator-managed host store.
+
+**Layout:**
+- `services/hosts/` — `Host` and `HostService` types + `createHostStore(hostsPath)` for `data/hosts.json` (operator-owned). `Host.sshAlias?` lets ltx spawn `ssh <alias> …` so `~/.ssh/config` blocks keep working. `HostService` carries `displayName`/`healthPath`/`apiSpecPath`/`apiLabel`/`protocol` for diagnostic consumers; only `providerId`+`port`+`enabled`+`auth` participate in capability resolution. `seedHostLocal()` always seeds a `host_local` entry.
+- `services/capabilities/` — `Resolver`, `BindingStore` (`data/capability-bindings.json` maps each `CapabilityId` → `{hostId, providerId, model?}`), `Breaker`, `BindingHistory`. `resolveCapabilityBaseUrl("video-gen")` and friends walk binding → host → service → provider.
+- `services/providers/` — 7 built-in provider plugins (ollama, openai-compat, qdrant, meilisearch, crawl4ai, comfyui, metube). Each plugin defines the `auth` shape, the `discover` probe, and the `factory` that builds a typed client. `_resetProvidersForTesting()` clears the registry; tests re-register what they need.
+
+**Boot path** (`bootstrap/initCapabilities.ts`): always runs as of Phase G — no `CAPABILITIES_BOOT_GATE` env opt-in. Reads `data/hosts.json`, runs the one-shot `migrateNetworkHosts()` against any leftover `data/network-hosts.json` (renames to `.legacy.json` on success), runs `runEnvBootstrap()` for env-driven host synthesis (`VISION_OLLAMA_URL`, `RESEARCH_AGENT_URL`, `LOCAL_OLLAMA_URL`, etc.), then `seedHostLocal()`. Background `HostHealthMonitor` only starts when ≥1 host exists.
+
+**Consumer rule:** look up capabilities via `getCapabilitiesRuntime()`. Hardcoded `MELMBOX_HOST` / `RAIDBOX_HOST` / `"melmbox"` / `192.168.30.50` literals are blocked outside the four files in the `__tests__/lint/melmboxLiteralsHygiene.test.ts` allowlist (mcpServersStore, migrateNetworkHosts, two operator-run benchmarks). When a host isn't registered, `mcpServersStore.dropUnresolvedHostUrls()` filters out entries with empty hostnames so the MCP client never tries `http://:port/...`.
+
+**Operator action:** Phase F+G assume `data/hosts.json` has bare `id: "melmbox"` / `id: "raidbox"` entries with `sshAlias: "melmbox"` set when ltx is in use. If you upgrade from a pre-Phase-A install, the migration runner does this for you on first boot; otherwise add the entries by hand.
+
+### External services
 
 All optional — app works without them.
 
