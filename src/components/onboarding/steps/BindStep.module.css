@@ -1,0 +1,11 @@
+.body { display: flex; flex-direction: column; gap: 12px; }
+.status { color: var(--bonobo-text-secondary, #aaa); }
+.list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.row { padding: 12px; border: 1px solid var(--bonobo-divider, rgba(255,255,255,0.08)); border-radius: 6px; }
+.label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.cap { font-weight: 600; }
+.via { color: var(--bonobo-text-secondary, #aaa); font-size: 12px; }
+.hint { color: var(--bonobo-text-secondary, #aaa); font-family: monospace; font-size: 12px; margin-left: auto; }
+.replace { margin-top: 4px; font-size: 12px; color: var(--bonobo-warning, #fbbf24); }
+.failure { margin-top: 4px; font-size: 12px; color: var(--bonobo-danger, #f87171); }
+.actions { display: flex; justify-content: space-between; }
