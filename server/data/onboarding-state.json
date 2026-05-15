@@ -1,0 +1,4 @@
+{
+  "$schema": "./schemas/onboarding-state.schema.json",
+  "dismissedAt": null
+}
