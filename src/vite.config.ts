@@ -146,6 +146,11 @@ export default defineConfig(({ command }) => {
         secure: false,
         changeOrigin: true,
       },
+      "/branding": {
+        target: httpsConfig ? "https://localhost:3000" : "http://localhost:3000",
+        secure: false,
+        changeOrigin: true,
+      },
     },
   },
   build: {

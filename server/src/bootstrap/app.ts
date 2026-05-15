@@ -89,6 +89,16 @@ export function buildApp(): Hono {
   // Health check (no auth required)
   app.get("/health", (c) => c.json({ status: "ok" }));
 
+  // Public branding assets — project logo, BMaC avatars, social cards, etc.
+  // Lives outside /api/* so it's hot-linkable without an auth token.
+  app.use(
+    "/branding/*",
+    serveStatic({
+      root: "../branding",
+      rewriteRequestPath: (path) => path.replace(/^\/branding/, ""),
+    }),
+  );
+
   // API routes — order is mostly cosmetic; Hono dispatches by path.
   app.route("/api", chatRoutes);
   app.route("/api", conversationRoutes);
