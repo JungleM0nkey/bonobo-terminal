@@ -21,6 +21,7 @@ import {
 import { FloatingWindow } from "@bonobo/ui";
 import { useUIStore } from "../../../stores/uiStore.js";
 import { cmCombinedTheme, cmMinimap, useLanguageExtension } from "../../../utils/codeMirrorViewer";
+import { bottomLeftMinimizedAnchor } from "../../../utils/floatingWindow.js";
 import classes from "./HtmlPreviewWindow.module.css";
 import utilClasses from "../../../styles/utilities.module.css";
 
@@ -104,6 +105,7 @@ export function HtmlPreviewWindow() {
       titleIcon={titleIcon}
       initialPos={{ left: 240, top: 120 }}
       onClose={close}
+      minimizedAnchor={bottomLeftMinimizedAnchor}
       className={`bonoboFloating ${classes.windowOverrides}`}
       headerExtras={
         <div className={classes.headerActions}>

@@ -1,11 +1,18 @@
 import { useEffect } from "react";
 import { fetchJson } from "../../../services/api.js";
+import { useSettingsStore } from "../../../stores/settingsStore.js";
 
 // Boot-time check for available ik_llama.cpp updates. Fires the
 // `ta:update-available` window CustomEvent which the right-panel update
 // toast listens for (see right-panel/useUpdateAvailability.ts).
+//
+// Gated on authToken so the boot fetch doesn't 401 before the user has
+// pasted their token (Chrome surfaces those as red console messages even
+// though the app silently swallows them). Re-fires when the token lands.
 export function useUpdateCheck() {
+  const authToken = useSettingsStore((s) => s.authToken);
   useEffect(() => {
+    if (!authToken) return;
     fetchJson<{ available: boolean; latest?: { build: number }; current?: { build: number } }>("/api/llama/updates/check")
       .then(async (data) => {
         if (data?.available && data.latest) {
@@ -23,5 +30,5 @@ export function useUpdateCheck() {
         }
       })
       .catch(() => {});
-  }, []);
+  }, [authToken]);
 }

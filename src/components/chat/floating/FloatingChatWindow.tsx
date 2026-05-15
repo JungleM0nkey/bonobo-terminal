@@ -23,6 +23,7 @@ import { exportAsJSON, exportAsMarkdown } from "../../../services/exportService.
 import { apiFetch } from "../../../services/api.js";
 import { AddToProjectMenu } from "../sidebar/AddToProjectMenu.js";
 import { ChatMessages } from "../messages/ChatMessages.js";
+import { bottomLeftMinimizedAnchor } from "../../../utils/floatingWindow.js";
 import classes from "./FloatingChatWindow.module.css";
 import utilClasses from "../../../styles/utilities.module.css";
 
@@ -369,6 +370,7 @@ export function FloatingChatWindow({
         onDragMove={handleDragMove}
         onDragEnd={handleDragEnd}
         docking={docking}
+        minimizedAnchor={bottomLeftMinimizedAnchor}
       >
         <div
           ref={chatRef}

@@ -1,6 +1,5 @@
 import { Group } from "@bonobo/ui";
 import { useUpdateCheck } from "./useUpdateCheck";
-import { ModelStatusPill } from "./ModelStatusPill";
 import { StreamingPill } from "./StreamingPill";
 import { SmartCtxPill } from "./SmartCtxPill";
 import { ToolGroupsPills } from "./ToolGroupsPills";
@@ -17,7 +16,6 @@ export function StatusBar() {
 
   return (
     <Group gap="md" align="center" className={classes.root}>
-      <ModelStatusPill />
       <StreamingPill />
       <SmartCtxPill />
       <ToolGroupsPills />

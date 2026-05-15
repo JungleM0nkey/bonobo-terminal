@@ -14,6 +14,7 @@ import { useUIStore } from "../../stores/uiStore.js";
 import { useScreenshots } from "../../hooks/system/useScreenshots.js";
 import { copyText, fetchFullBlobUrl } from "../../services/screenshotService.js";
 import { AnnotationCanvas } from "./AnnotationCanvas.js";
+import { bottomLeftMinimizedAnchor } from "../../utils/floatingWindow.js";
 import classes from "./FloatingScreenshotViewer.module.css";
 
 export function FloatingScreenshotViewer() {
@@ -163,6 +164,7 @@ export function FloatingScreenshotViewer() {
         titleIcon={<IconCamera size={13} stroke={1.5} />}
         initialPos={{ left: 120, top: 80 }}
         onClose={handleClose}
+        minimizedAnchor={bottomLeftMinimizedAnchor}
         headerExtras={
           <>
             <Tooltip label="Zoom in">

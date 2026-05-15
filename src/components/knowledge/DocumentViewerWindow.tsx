@@ -12,6 +12,7 @@ import { IconCheck, IconCopy, IconFileText } from "@tabler/icons-react";
 import { StreamingMarkdown } from "../chat/messages/StreamingMarkdown";
 import { PanelLoading } from "../shared/PanelLoading.js";
 import { cmCombinedTheme, cmMinimap, useLanguageExtension } from "../../utils/codeMirrorViewer";
+import { bottomLeftMinimizedAnchor } from "../../utils/floatingWindow.js";
 import classes from "./DocumentViewerWindow.module.css";
 
 const MARKDOWN_EXT = new Set(["md", "markdown", "mdown"]);
@@ -56,6 +57,7 @@ export function DocumentViewerWindow({ opened, filename, content, loading, onClo
       onClose={onClose}
       defaultWidth="min(720px, calc(100vw - 40px))"
       defaultHeight="min(540px, calc(100vh - 120px))"
+      minimizedAnchor={bottomLeftMinimizedAnchor}
       headerExtras={
         <div className={classes.headerActions}>
           <Tooltip label="Copy" position="bottom" openDelay={600}>
