@@ -29,7 +29,6 @@ import { createHostStore } from "../../services/hosts/hostStore.js";
 import { createBindingHistory } from "../../services/hosts/bindingHistory.js";
 import { createBindingStore } from "../../services/hosts/bindingStore.js";
 import {
-  getProvider,
   registerProvider,
   _resetProvidersForTesting,
 } from "../../services/providers/registry.js";

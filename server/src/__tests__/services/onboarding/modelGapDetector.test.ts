@@ -1,5 +1,5 @@
 // server/src/__tests__/services/onboarding/modelGapDetector.test.ts
-import { describe, it, expect, beforeEach, afterEach } from "bun:test";
+import { describe, it, expect } from "bun:test";
 import {
   detectModelGaps,
   type GapDetectorDeps,
