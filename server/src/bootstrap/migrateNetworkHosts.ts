@@ -17,8 +17,38 @@ const NAME_TO_PROVIDER: Record<string, string> = {
   "MeTube": "metube",
 };
 
-interface LegacyService { name: string; port: number; }
-interface LegacyHost { id: string; label: string; hostname: string; role?: string; services: LegacyService[]; }
+/** Slugify a service name for use as a synthetic providerId when no real
+ *  provider mapping exists. Keeps unmapped services discoverable by
+ *  diagnostic consumers (systemInfo, generateNetworkDiagram) without
+ *  causing capability resolution to ever pick them — no binding will ever
+ *  point at one of these synthetic ids. */
+function syntheticProviderId(name: string): string {
+  const slug = name
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, "")
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return slug ? `diagnostic:${slug}` : "diagnostic:unknown";
+}
+
+interface LegacyService {
+  name: string;
+  port: number;
+  protocol?: string;
+  healthPath?: string;
+  apiSpecPath?: string;
+  apiLabel?: string;
+}
+interface LegacyHost {
+  id: string;
+  label: string;
+  hostname: string;
+  role?: string;
+  os?: string;
+  hardware?: string;
+  services: LegacyService[];
+}
 interface LegacyRegistry { hosts: LegacyHost[]; }
 
 /**
@@ -54,23 +84,31 @@ export function migrateNetworkHosts(
   for (const legacy of parsed.hosts) {
     const services: HostService[] = [];
     for (const s of legacy.services ?? []) {
-      const providerId = NAME_TO_PROVIDER[s.name];
-      if (!providerId) {
-        log.debug(`Skipping legacy service "${s.name}" (no provider mapping)`);
-        continue;
-      }
+      const providerId = NAME_TO_PROVIDER[s.name] ?? syntheticProviderId(s.name);
       services.push({
         providerId,
         port: s.port,
         enabled: true,
         auth: null,
+        displayName: s.name,
+        healthPath: s.healthPath,
+        apiSpecPath: s.apiSpecPath,
+        apiLabel: s.apiLabel,
+        protocol: s.protocol,
       });
     }
-    const id = legacy.id === "local" ? HOST_LOCAL_ID : `host_${legacy.id}`;
+    // Non-local ids stay bare (e.g. "melmbox", "raidbox") to align with the
+    // Phase-F resolvers (resolveMelmboxHostname, getLtxSshAlias) that look
+    // up by bare id. Local maps to HOST_LOCAL_ID for consistency with
+    // seedHostLocal.
+    const id = legacy.id === "local" ? HOST_LOCAL_ID : legacy.id;
     const host: Host = {
       id,
       label: legacy.label,
       hostname: legacy.hostname,
+      role: legacy.role,
+      os: legacy.os,
+      hardware: legacy.hardware,
       createdAt: now(),
       bootstrappedFromEnv: false,
       services,

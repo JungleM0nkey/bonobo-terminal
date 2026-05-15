@@ -10,7 +10,9 @@
  * - mcp2cliSourceStore.ts — MCP source registry CRUD
  * - openApiDiscovery.ts   — OpenAPI spec auto-discovery
  */
-import { NETWORK_HOSTS } from "../../config/networkRegistry.js";
+import { getCapabilitiesRuntime } from "../../bootstrap/initCapabilities.js";
+import { HOST_LOCAL_ID } from "../hosts/seedHostLocal.js";
+import type { Host } from "../hosts/types.js";
 import { getErrorMessage } from "../../utils/errorMessage.js";
 import { createLogger } from "../../utils/logger.js";
 import { findBinaryInPath } from "../../utils/findBinary.js";
@@ -157,22 +159,31 @@ export function isOcliReadOnlyActive(): boolean {
 // Profile suggestions from network topology
 // ---------------------------------------------------------------------------
 
+/** Snapshot non-local hosts from the capabilities runtime, returning [] if
+ *  the runtime is not yet initialized (e.g. tests). */
+function remoteHostsSnapshot(): Host[] {
+  try {
+    return getCapabilitiesRuntime().hosts.list().filter((h) => h.id !== HOST_LOCAL_ID);
+  } catch {
+    return [];
+  }
+}
+
 /**
- * Generate profile suggestions by cross-referencing the network registry
- * with services that have known OpenAPI spec paths.
- * Excludes services that already have a matching ocli profile.
+ * Generate profile suggestions by cross-referencing the host registry with
+ * services that declare an apiSpecPath. Excludes services that already have
+ * a matching ocli profile.
  */
 export function suggestProfiles(): ProfileSuggestion[] {
   const existing = new Set(state.cachedProfiles.map((p) => p.name));
   const suggestions: ProfileSuggestion[] = [];
 
-  for (const host of NETWORK_HOSTS) {
-    if (host.id === "local") continue;
-
+  for (const host of remoteHostsSnapshot()) {
     for (const svc of host.services) {
       if (!svc.apiSpecPath) continue;
+      const displayName = svc.displayName ?? svc.providerId;
 
-      const suggestedName = svc.name.toLowerCase().replace(/\s+/g, "-");
+      const suggestedName = displayName.toLowerCase().replace(/\s+/g, "-");
       if (existing.has(suggestedName)) continue;
 
       const baseUrl = `http://${host.hostname}:${svc.port}`;
@@ -182,7 +193,7 @@ export function suggestProfiles(): ProfileSuggestion[] {
         hostname: host.hostname,
         baseUrl,
         specUrl: `${baseUrl}${svc.apiSpecPath}`,
-        label: svc.apiLabel ?? svc.name,
+        label: svc.apiLabel ?? displayName,
       });
     }
   }
@@ -234,12 +245,12 @@ async function autoProvisionProfiles(): Promise<void> {
   const HEALTH_TIMEOUT_MS = 3000;
 
   const candidates: Array<{ name: string; baseUrl: string; specPath: string; healthPath: string }> = [];
-  for (const host of NETWORK_HOSTS) {
-    if (host.id === "local") continue;
+  for (const host of remoteHostsSnapshot()) {
     for (const svc of host.services) {
       if (!svc.apiSpecPath) continue;
+      const displayName = svc.displayName ?? svc.providerId;
       const baseUrl = `http://${host.hostname}:${svc.port}`;
-      const profileName = `${host.id}-${svc.name.toLowerCase().replace(/[^a-z0-9]/g, "-")}`;
+      const profileName = `${host.id}-${displayName.toLowerCase().replace(/[^a-z0-9]/g, "-")}`;
       if (existingBaseUrls.has(baseUrl)) continue;
       if (existingNames.has(profileName)) continue;
       candidates.push({
