@@ -309,15 +309,25 @@ describe("ALL_PRESETS", () => {
 });
 
 describe("findPreset (remote, via remote_models bridge)", () => {
-  it("finds a Synthetic preset by ID", () => {
-    const preset = findPreset("synthetic-qwen3.5-397b");
+  // Pick the first Synthetic preset surfaced by the bridge instead of pinning
+  // a specific id — the seed list rotates as models come and go, and the
+  // hardcoded `synthetic-qwen3.5-397b` slug was retired during the Phase-6
+  // remote-models refactor.
+  function firstSyntheticPresetId(): string | undefined {
+    const all = getAllPresetsIncludingHF();
+    return all.find((p) => p.remote && p.baseUrl?.includes("synthetic.new"))?.id;
+  }
+
+  it("surfaces at least one Synthetic preset with the expected shape", () => {
+    const id = firstSyntheticPresetId();
+    expect(id).toBeDefined();
+    const preset = findPreset(id!);
     expect(preset).toBeDefined();
     expect(preset!.remote).toBe(true);
-    // baseUrl + remoteModelId now come from the seeded provider row + SQLite store.
     expect(preset!.baseUrl).toContain("synthetic.new");
     // Synthetic requires the `hf:` prefix on outgoing chat completion
     // requests. Storage stays canonical (bare); the bridge re-prefixes.
-    expect(preset!.remoteModelId).toBe("hf:Qwen/Qwen3.5-397B-A17B");
+    expect(preset!.remoteModelId).toMatch(/^hf:/);
   });
 
   it("all remote presets have required fields", () => {
@@ -332,19 +342,26 @@ describe("findPreset (remote, via remote_models bridge)", () => {
 });
 
 describe("resolveApiKey", () => {
+  function firstSyntheticPreset() {
+    const all = getAllPresetsIncludingHF();
+    return all.find((p) => p.remote && p.baseUrl?.includes("synthetic.new"));
+  }
+
   it("returns undefined when apiKeyEnv is not set", () => {
-    const preset = findPreset("synthetic-qwen3.5-397b")!;
+    const preset = firstSyntheticPreset();
+    expect(preset).toBeDefined();
     const saved = process.env.SYNTHETIC_API_KEY;
     delete process.env.SYNTHETIC_API_KEY;
-    expect(resolveApiKey(preset)).toBeUndefined();
+    expect(resolveApiKey(preset!)).toBeUndefined();
     if (saved) process.env.SYNTHETIC_API_KEY = saved;
   });
 
   it("returns the key when env var is set", () => {
-    const preset = findPreset("synthetic-qwen3.5-397b")!;
+    const preset = firstSyntheticPreset();
+    expect(preset).toBeDefined();
     const saved = process.env.SYNTHETIC_API_KEY;
     process.env.SYNTHETIC_API_KEY = "test-key-123";
-    expect(resolveApiKey(preset)).toBe("test-key-123");
+    expect(resolveApiKey(preset!)).toBe("test-key-123");
     if (saved) process.env.SYNTHETIC_API_KEY = saved;
     else delete process.env.SYNTHETIC_API_KEY;
   });

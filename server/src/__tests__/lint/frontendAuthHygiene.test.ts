@@ -32,10 +32,13 @@ const TOKEN_KEY_ALLOWLIST = new Set<string>(["services/api.ts"]);
  * need to consume `res.body` as a stream.
  */
 const STREAMING_FETCH_ALLOWLIST = new Set<string>([
-  "services/chat/streamChat.ts",        // POST /api/chat (SSE) + POST /api/chat/upload (multipart)
-  "services/downloadService.ts",        // GET /api/downloads/:id/progress (SSE)
-  "services/modelPortal/progress.ts",   // GET /api/models/download/:id/progress (SSE)
-  "hooks/useModelPortalEvents.ts",      // GET /api/models/events (long-lived SSE w/ backoff)
+  "services/chat/streamChat.ts",                        // POST /api/chat (SSE) + POST /api/chat/upload (multipart)
+  "services/downloadService.ts",                        // GET /api/downloads/:id/progress (SSE)
+  "services/modelPortal/progress.ts",                   // GET /api/models/download/:id/progress (SSE)
+  "hooks/modelPortal/useModelPortalEvents.ts",          // GET /api/models/events (long-lived SSE w/ backoff)
+  "hooks/modelPortal/useInstallRun.ts",                 // GET /api/install-runs/:id/events (SSE)
+  "hooks/projects/useProjectFilesWatcher.ts",           // GET /api/projects/:id/files/watch (SSE)
+  "hooks/hosts/useHostHealth.ts",                       // GET /api/system/host-health/stream (SSE)
 ]);
 
 interface FrontendFile {
