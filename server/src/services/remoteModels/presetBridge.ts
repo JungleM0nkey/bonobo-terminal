@@ -18,6 +18,7 @@ const PROVIDER_DISPLAY_NAMES: Record<string, string> = {
   synthetic: "Synthetic",
   deepinfra: "DeepInfra",
   minimax: "MiniMax",
+  anthropic: "Anthropic",
 };
 
 /** Phase E1/E2 (2026-05-13): per-model quality overrides. Keyed by the bare
@@ -90,6 +91,18 @@ function remoteModelToPreset(rm: RemoteModel): ModelPreset | null {
   if (rm.capabilities.maxOutputTokens !== null) {
     preset.maxTokens = rm.capabilities.maxOutputTokens;
   }
+
+  // Seed a default thinking budget for Anthropic models that advertise
+  // `supportsThinking`. The adapter requires `>= 1024` to engage extended
+  // thinking; without this default, `runRoundLoop` passes
+  // `preset?.thinkingBudget = undefined` and thinking never activates,
+  // even for Opus 4.7 / Sonnet 4.6. Users can override per-preset via
+  // `preset-overrides.json`. 8k is well below typical maxOutputTokens
+  // (16k–32k) and far above the 1k minimum.
+  if (rm.providerId === "anthropic" && rm.capabilities.supportsThinking) {
+    preset.thinkingBudget = 8000;
+  }
+
   if (rm.capabilities.pricing !== null) {
     const p = rm.capabilities.pricing;
     if (p.inputPerMillion !== null && p.outputPerMillion !== null) {

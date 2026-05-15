@@ -15,10 +15,15 @@ async function runProviderProbe(
 ): Promise<{ ok: boolean; status: number }> {
   const p = meta.probe(cfg.baseUrl);
   const proxy = getProxyForUrl(p.url, "llm");
+  // Providers that don't follow the OAuth Bearer convention declare their
+  // own auth header pair (e.g. Anthropic's x-api-key + anthropic-version).
+  const auth = p.authHeaders
+    ? p.authHeaders(cfg.apiKey)
+    : { Authorization: `Bearer ${cfg.apiKey}` };
   const res = await fetch(p.url, {
     method: p.method,
     headers: {
-      Authorization: `Bearer ${cfg.apiKey}`,
+      ...auth,
       ...(p.body ? { "Content-Type": "application/json" } : {}),
     },
     body: p.body,

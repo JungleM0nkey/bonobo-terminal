@@ -33,6 +33,7 @@ export async function attemptAutoRestartRetry(
     disableThinking,
     signal,
     presetMaxTokens,
+    thinkingBudget,
   } = params;
 
   const config = getStreamConfig(remoteConfig, isFollowUpRound);
@@ -63,6 +64,7 @@ export async function attemptAutoRestartRetry(
           ? (remoteConfig ? presetMaxTokens : config.effectiveMaxTokens)
           : presetMaxTokens,
         disableThinking,
+        thinkingBudget,
         baseUrl: remoteConfig?.baseUrl,
         authHeader: remoteConfig?.authHeader,
         signal,

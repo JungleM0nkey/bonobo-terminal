@@ -278,6 +278,7 @@ export async function runRoundLoop(deps: RoundLoopDeps): Promise<LoopOutcome> {
             disableThinking,
             signal: roundAbortCtrl.signal,
             presetMaxTokens: preset?.maxTokens,
+            thinkingBudget: preset?.thinkingBudget,
           },
           {
             cwd,

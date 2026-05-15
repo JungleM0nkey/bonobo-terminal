@@ -84,7 +84,7 @@
   pointer-events: none;
 }
 
-/* ── Badge (e.g. REMOTE) ── */
+/* ── Badge (text or icon) ── */
 .badge {
   position: absolute;
   top: -6px;
@@ -99,6 +99,17 @@
   border-radius: 2px;
   line-height: 1.4;
   z-index: 2;
+}
+
+/* Icon-only badge variant — used for the cloud glyph that marks remote
+ * models. Sized as a small chip rather than text padding so the glyph
+ * sits centered in a tidy square. */
+.badgeIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  border-radius: 3px;
 }
 
 /* ── Icon wrapper ── */
@@ -159,6 +170,14 @@
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 110px;
+}
+
+/* Inline cloud (or future scope) glyph rendered before the detail text.
+ * Tinted with the dimmed color so it reads as part of the same row, not
+ * as a primary affordance. */
+.detailIcon {
+  color: var(--bonobo-color-dimmed);
+  flex-shrink: 0;
 }
 
 /* ── Hidden handles ── */

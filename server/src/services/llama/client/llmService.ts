@@ -1,6 +1,10 @@
 import type { ChatMessage, ToolDefinition } from "../../../types/index.js";
 import { createLogger } from "../../../utils/logger.js";
 import { getProxyForUrl } from "../../../config/proxyConfig.js";
+import {
+  isAnthropicBaseUrl,
+  streamAnthropicChatCompletion,
+} from "./anthropicAdapter.js";
 
 const log = createLogger("llm");
 
@@ -89,6 +93,11 @@ interface ChatCompletionOptions {
   /** When true, disable thinking/reasoning on this request via chat_template_kwargs.
    *  Used on tool-result follow-up rounds to prevent thinking budget exhaustion. */
   disableThinking?: boolean;
+  /** Anthropic extended-thinking budget in tokens. Only honored when the
+   *  request is routed to the Anthropic adapter (baseUrl matches
+   *  api.anthropic.com). For local models, thinking is governed by the
+   *  preset's CLI args, not this field. */
+  thinkingBudget?: number;
 
   // --- Remote provider overrides ---
   /** Override LLM_BASE_URL for this request (e.g. Synthetic API). */
@@ -118,6 +127,34 @@ function toOpenAITools(tools: ToolDefinition[]): OpenAITool[] {
 export async function streamChatCompletion(
   opts: ChatCompletionOptions
 ): Promise<Response> {
+  // Provider fan-out: when the baseUrl points at Anthropic, hand off to the
+  // adapter which translates Anthropic's Messages API into an OpenAI-shaped
+  // synthetic SSE response. The rest of the pipeline never sees the
+  // Anthropic wire format.
+  if (isAnthropicBaseUrl(opts.baseUrl)) {
+    if (!opts.authHeader) {
+      throw new LLMError({
+        message: "Anthropic provider requires an authHeader (ANTHROPIC_API_KEY)",
+        status: 401,
+        isRemote: true,
+      });
+    }
+    return streamAnthropicChatCompletion({
+      messages: opts.messages,
+      model: opts.model ?? "claude-sonnet-4-6",
+      authHeader: opts.authHeader,
+      tools: opts.tools,
+      nativeToolCalling: opts.nativeToolCalling,
+      temperature: opts.temperature,
+      topP: opts.topP,
+      topK: opts.topK,
+      maxTokens: opts.maxTokens,
+      thinkingBudget: opts.thinkingBudget,
+      disableThinking: opts.disableThinking,
+      signal: opts.signal,
+    });
+  }
+
   const body: ChatCompletionRequest = {
     messages: opts.messages,
     model: opts.model ?? "default",

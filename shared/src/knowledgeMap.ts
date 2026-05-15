@@ -23,6 +23,10 @@ export const KnowledgeMapLlmSchema = z.object({
   preset: z.string().nullable(),
   presetLabel: z.string().nullable(),
   remote: z.boolean(),
+  /** Provider id when `remote === true` (e.g. "synthetic", "deepinfra",
+   *  "anthropic"). Null for local presets. Surfaced on the model node in
+   *  the Knowledge Map so the user can see which API is serving requests. */
+  provider: z.string().nullable(),
   contextSize: z.number().nullable(),
   nativeToolCalling: z.boolean(),
 });

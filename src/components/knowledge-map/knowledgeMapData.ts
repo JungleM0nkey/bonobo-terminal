@@ -20,10 +20,15 @@ export interface KMapNodeData {
   icon: string;
   category: NodeCategory;
   detail?: string;
+  /** Optional icon key rendered before `detail`. Currently only `"cloud"`
+   *  is recognised — used on the LLM root for remote providers. */
+  detailIcon?: "cloud";
   description?: string;
   items?: string[];
   dimmed?: boolean;
   selected?: boolean;
+  /** When `"cloud"`, KMapNode renders a cloud glyph badge instead of a
+   *  text badge; other string values render as literal text. */
   badge?: string;
   /** Optional HF author handle — when set, KMapNode renders a real avatar
    *  via <ModelAvatar> instead of the generic poly icon. Used for the LLM
@@ -240,15 +245,22 @@ export function buildGraph(data: KnowledgeMapResponse): {
     ? `Remote model via Synthetic API${ctxStr ? ` — ${ctxStr}` : ""}`
     : `Local LLM on ik_llama.cpp${ctxStr ? ` — ${ctxStr}` : ""}`;
 
+  // Remote models surface the actual provider id ("synthetic", "deepinfra",
+  // "anthropic", ...) under the model name; fall back to "remote" when the
+  // payload predates the provider field. The badge becomes a cloud glyph
+  // (rendered by KMapNode when `badge === "cloud"`) instead of the literal
+  // word "REMOTE" so it reads as a status icon rather than a tag.
+  const providerLabel = isRemote ? (data.llm.provider ?? "remote") : undefined;
   add("model", modelLabel, llmOnline ? "online" : (isRemote ? "idle" : "offline"), {
     icon: isRemote ? "world" : "brain",
     category: "llm",
     // Local LLM: status word alone says it (Online/Offline). Skip the
-    // detail to avoid "Offline | stopped" duplication. Remote still
-    // surfaces "remote" so the host/provider distinction is visible.
-    detail: isRemote ? "remote" : undefined,
+    // detail to avoid "Offline | stopped" duplication. Remote surfaces
+    // the provider so the user can see which API serves requests.
+    detail: providerLabel,
+    detailIcon: isRemote ? "cloud" : undefined,
     description: modelDesc,
-    badge: isRemote ? "REMOTE" : undefined,
+    badge: isRemote ? "cloud" : undefined,
     items: [
       ctxStr || null,
       data.llm.nativeToolCalling ? "Native tool calling" : "XML tool injection",

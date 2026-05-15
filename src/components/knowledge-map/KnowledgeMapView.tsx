@@ -24,7 +24,7 @@ import { KMapLegend, CATEGORY_COLOR } from "./KMapLegend";
 import { KMapDetailPanel } from "./KMapDetailPanel";
 import { CanvasCameraControls } from "../shared/CanvasCameraControls";
 import { ToolSchemaModal } from "../settings/tools/ToolSchemaModal.js";
-import type { EnrichedTool } from "../settings/tools/ToolRow.js";
+import type { EnrichedTool } from "../settings/tools/types.js";
 import { apiFetch } from "../../services/api.js";
 import { useUIStore } from "../../stores/uiStore.js";
 import classes from "./KnowledgeMapView.module.css";
@@ -471,7 +471,7 @@ function KnowledgeMapInner() {
           variant={BackgroundVariant.Lines}
           gap={24}
           size={1}
-          color="rgba(255,255,255,0.04)"
+          color="rgba(255,255,255,0.02)"
         />
         <MiniMap
           pannable

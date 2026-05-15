@@ -106,7 +106,13 @@ const HOME = process.env.SNAP_REAL_HOME ?? process.env.HOME ?? "/home";
 const BANNED_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
 /** Allowed env var names for apiKeyEnv (prevents arbitrary env exfiltration). */
-const ALLOWED_API_KEY_ENVS = new Set(["SYNTHETIC_API_KEY", "DEEPINFRA_API_KEY", "MINIMAX_API_KEY", "HF_TOKEN"]);
+const ALLOWED_API_KEY_ENVS = new Set([
+  "SYNTHETIC_API_KEY",
+  "DEEPINFRA_API_KEY",
+  "MINIMAX_API_KEY",
+  "ANTHROPIC_API_KEY",
+  "HF_TOKEN",
+]);
 
 function interpolateStrings(obj: Record<string, unknown>): Record<string, unknown> {
   const result: Record<string, unknown> = {};

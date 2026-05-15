@@ -60,6 +60,7 @@ export async function attemptLLMRequest(
     disableThinking,
     signal,
     presetMaxTokens,
+    thinkingBudget,
   } = params;
 
   const config = getStreamConfig(remoteConfig, isFollowUpRound);
@@ -81,6 +82,7 @@ export async function attemptLLMRequest(
         ? (remoteConfig ? presetMaxTokens : config.effectiveMaxTokens)
         : presetMaxTokens,
       disableThinking,
+      thinkingBudget,
       baseUrl: remoteConfig?.baseUrl,
       authHeader: remoteConfig?.authHeader,
       signal,
@@ -134,6 +136,7 @@ export async function attemptLLMRequest(
             ? (remoteConfig ? presetMaxTokens : getStreamConfig(remoteConfig, isFollowUpRound).effectiveMaxTokens)
             : presetMaxTokens,
           disableThinking,
+          thinkingBudget,
           baseUrl: remoteConfig.baseUrl,
           authHeader: remoteConfig.authHeader,
           signal,

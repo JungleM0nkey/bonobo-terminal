@@ -20,6 +20,10 @@ export interface LLMRequestParams {
   signal: AbortSignal;
   /** Per-preset max completion tokens. Falls back to llmService default (4096) when omitted. */
   presetMaxTokens?: number;
+  /** Per-preset Anthropic extended-thinking budget. Only Anthropic-routed
+   *  remote requests use this; local llama-server and other remote
+   *  providers ignore it. */
+  thinkingBudget?: number;
 }
 
 /** Parameters for fallback context needed when rebuilding the system prompt. */

@@ -125,7 +125,7 @@ function decorateLlm(node: KMapNodeData, ctx: NodeDecoratorContext): DecoratedSl
   const ctxItem = items.find((i) => /context/i.test(i));
   const toolItem = items.find((i) => /tool calling/i.test(i));
   const hostItem = items.find((i) => /local|remote/i.test(i));
-  const isRemote = node.badge === "REMOTE" || node.detail === "remote";
+  const isRemote = node.badge === "cloud";
 
   // Derive the 8-tag capability set from the active preset. The label
   // serves as the keyword haystack; supportsTools maps to the

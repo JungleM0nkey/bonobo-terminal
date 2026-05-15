@@ -193,6 +193,7 @@ export async function buildKnowledgeMapPayload(): Promise<KnowledgeMapResponse> 
       preset: llamaConfig.activePresetId ?? null,
       presetLabel: activePreset?.label ?? null,
       remote: activePreset?.remote ?? false,
+      provider: activePreset?.provider ?? null,
       contextSize: activePreset?.contextSize ?? null,
       nativeToolCalling,
     },

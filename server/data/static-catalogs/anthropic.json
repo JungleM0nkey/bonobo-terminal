@@ -1,0 +1,110 @@
+{
+  "lastVerified": "2026-05-14",
+  "providerId": "anthropic",
+  "models": [
+    {
+      "modelId": "claude-opus-4-7",
+      "displayLabel": "Claude Opus 4.7",
+      "description": "Most capable Claude model. Best for complex reasoning, coding, and research. Supports 1M context.",
+      "contextLength": 1000000,
+      "maxOutputTokens": 32000,
+      "supportsVision": true,
+      "supportsTools": true,
+      "supportsThinking": true,
+      "deprecated": false,
+      "replacedBy": null,
+      "tier": "paid"
+    },
+    {
+      "modelId": "claude-sonnet-4-6",
+      "displayLabel": "Claude Sonnet 4.6",
+      "description": "Balance of intelligence and speed. Recommended for most tasks. Supports 1M context.",
+      "contextLength": 1000000,
+      "maxOutputTokens": 16000,
+      "supportsVision": true,
+      "supportsTools": true,
+      "supportsThinking": true,
+      "deprecated": false,
+      "replacedBy": null,
+      "tier": "paid"
+    },
+    {
+      "modelId": "claude-haiku-4-5",
+      "displayLabel": "Claude Haiku 4.5",
+      "description": "Fast and compact. Best for high-throughput, latency-sensitive tasks.",
+      "contextLength": 200000,
+      "maxOutputTokens": 8192,
+      "supportsVision": true,
+      "supportsTools": true,
+      "supportsThinking": false,
+      "deprecated": false,
+      "replacedBy": null,
+      "tier": "paid"
+    },
+    {
+      "modelId": "claude-opus-4-5",
+      "displayLabel": "Claude Opus 4.5",
+      "description": "Previous Opus generation. Extended thinking supported.",
+      "contextLength": 200000,
+      "maxOutputTokens": 32000,
+      "supportsVision": true,
+      "supportsTools": true,
+      "supportsThinking": true,
+      "deprecated": false,
+      "replacedBy": "claude-opus-4-7",
+      "tier": "paid"
+    },
+    {
+      "modelId": "claude-sonnet-4-5",
+      "displayLabel": "Claude Sonnet 4.5",
+      "description": "Previous Sonnet generation. Extended thinking supported.",
+      "contextLength": 200000,
+      "maxOutputTokens": 16000,
+      "supportsVision": true,
+      "supportsTools": true,
+      "supportsThinking": true,
+      "deprecated": false,
+      "replacedBy": "claude-sonnet-4-6",
+      "tier": "paid"
+    },
+    {
+      "modelId": "claude-3-7-sonnet-20250219",
+      "displayLabel": "Claude 3.7 Sonnet",
+      "description": "Claude 3.7 generation. Extended thinking supported.",
+      "contextLength": 200000,
+      "maxOutputTokens": 16000,
+      "supportsVision": true,
+      "supportsTools": true,
+      "supportsThinking": true,
+      "deprecated": false,
+      "replacedBy": "claude-sonnet-4-6",
+      "tier": "paid"
+    },
+    {
+      "modelId": "claude-3-5-sonnet-20241022",
+      "displayLabel": "Claude 3.5 Sonnet",
+      "description": "Claude 3.5 generation (October 2024). No extended thinking.",
+      "contextLength": 200000,
+      "maxOutputTokens": 8192,
+      "supportsVision": true,
+      "supportsTools": true,
+      "supportsThinking": false,
+      "deprecated": true,
+      "replacedBy": "claude-sonnet-4-6",
+      "tier": "paid"
+    },
+    {
+      "modelId": "claude-3-5-haiku-20241022",
+      "displayLabel": "Claude 3.5 Haiku",
+      "description": "Previous-generation compact model.",
+      "contextLength": 200000,
+      "maxOutputTokens": 8192,
+      "supportsVision": false,
+      "supportsTools": true,
+      "supportsThinking": false,
+      "deprecated": true,
+      "replacedBy": "claude-haiku-4-5",
+      "tier": "paid"
+    }
+  ]
+}

@@ -23,6 +23,7 @@ import type {
 import { OpenAICompatStrategy } from "./strategies/openaiCompat.js";
 import { DeepInfraStrategy } from "./strategies/deepinfra.js";
 import { StaticCatalogStrategy } from "./strategies/staticCatalog.js";
+import { AnthropicStrategy } from "./strategies/anthropic.js";
 import type { ProviderCatalogStrategy } from "./strategies/strategy.js";
 
 export interface ProviderRegistration {
@@ -70,6 +71,21 @@ export const PROVIDER_REGISTRATIONS: ProviderRegistration[] = [
     docsUrl: "https://www.minimaxi.com/document",
     apiKeyEnv: "MINIMAX_API_KEY",
     strategy: "static",
+  },
+  {
+    providerId: "anthropic",
+    displayName: "Anthropic",
+    // baseUrl is the canonical Messages API root. The OpenAI-style
+    // `/chat/completions` suffix is NOT appended; the bonobo Anthropic
+    // adapter routes to `/v1/messages` directly.
+    baseUrl: "https://api.anthropic.com/v1",
+    // Anthropic has no documented public `/v1/models` listing endpoint.
+    // The strategy uses a static catalog snapshot; `probeConnectivity`
+    // hits `/v1/models` to validate the key (404 = key valid).
+    catalogUrl: null,
+    docsUrl: "https://docs.anthropic.com",
+    apiKeyEnv: "ANTHROPIC_API_KEY",
+    strategy: "anthropicNative",
   },
 ];
 
@@ -120,6 +136,9 @@ export function getStrategy(providerId: ProviderId): ProviderCatalogStrategy {
         // static providers (none today) opt in explicitly.
         dropDeprecated: reg.providerId === "minimax",
       });
+      break;
+    case "anthropicNative":
+      strategy = new AnthropicStrategy();
       break;
   }
 

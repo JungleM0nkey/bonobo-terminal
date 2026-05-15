@@ -19,7 +19,7 @@ import { z } from "zod";
  * Stable, lowercase identifier used as the SQLite primary-key prefix and
  * across the route surface. Add new providers by appending to this enum.
  */
-export const ProviderIdSchema = z.enum(["synthetic", "deepinfra", "minimax"]);
+export const ProviderIdSchema = z.enum(["synthetic", "deepinfra", "minimax", "anthropic"]);
 export type ProviderId = z.infer<typeof ProviderIdSchema>;
 
 /** Strategy name — selects the catalog-fetch implementation. */
@@ -27,6 +27,7 @@ export const CatalogStrategySchema = z.enum([
   "openaiCompat",
   "deepinfra",
   "static",
+  "anthropicNative",
 ]);
 export type CatalogStrategy = z.infer<typeof CatalogStrategySchema>;
 

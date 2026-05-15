@@ -270,6 +270,7 @@ export async function runFinalizationRound(deps: RoundLoopDeps): Promise<Finaliz
       disableThinking: !remoteConfig, // local: avoid burning the budget on think tokens
       signal: roundAbortCtrl.signal,
       presetMaxTokens: preset?.maxTokens ?? SYNTHESIS_MAX_TOKENS,
+      thinkingBudget: preset?.thinkingBudget,
     },
     {
       cwd,

@@ -29,6 +29,11 @@ export interface ProviderProbe {
   body?: string;
   /** Non-2xx statuses that still indicate "reachable + authenticated". */
   okStatuses?: number[];
+  /** Override auth scheme. Defaults to `Authorization: Bearer <key>`.
+   *  Anthropic uses `x-api-key` + `anthropic-version`; other providers
+   *  that don't speak the OAuth Bearer convention can declare their own
+   *  header pair here. The key value is plugged in by the probe runner. */
+  authHeaders?: (apiKey: string) => Record<string, string>;
 }
 
 /** Known remote providers with their API key env var and connectivity probe. */
@@ -52,6 +57,21 @@ export const PROVIDERS: Record<string, { apiKeyEnv: string; probe: (baseUrl: str
       url: `${base}/chat/completions`,
       body: "{}",
       okStatuses: [400],
+    }),
+  },
+  Anthropic: {
+    apiKeyEnv: "ANTHROPIC_API_KEY",
+    // Anthropic has no documented public catalog endpoint. `/v1/models`
+    // returns 404 for valid keys (no listing surface) and 401 for bad
+    // keys, so the 404 doubles as the success signal — costs zero tokens.
+    probe: (base) => ({
+      method: "GET",
+      url: `${base}/models`,
+      okStatuses: [404],
+      authHeaders: (apiKey) => ({
+        "x-api-key": apiKey,
+        "anthropic-version": "2023-06-01",
+      }),
     }),
   },
 };

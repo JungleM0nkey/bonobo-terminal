@@ -1,5 +1,6 @@
 import { memo, type ReactNode } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
+import { IconCloud } from "@tabler/icons-react";
 import {
   PolyBrain,
   PolyFile,
@@ -94,12 +95,22 @@ function KMapNodeInner({ data }: NodeProps) {
 
   return (
     <div className={nodeClass} style={cssVars}>
-      {/* Badge (e.g. REMOTE) */}
-      {d.badge && (
+      {/* Badge — `cloud` renders an icon glyph (used for the remote-model
+          marker on the LLM root); any other string renders as literal text. */}
+      {d.badge === "cloud" ? (
+        <div
+          className={`${classes.badge} ${classes.badgeIcon}`}
+          style={{ background: catColors.primary }}
+          aria-label="Remote model"
+          title="Remote model"
+        >
+          <IconCloud size={10} stroke={2} />
+        </div>
+      ) : d.badge ? (
         <div className={classes.badge} style={{ background: catColors.primary }}>
           {d.badge}
         </div>
-      )}
+      ) : null}
 
       {/* Colored square — category indicator (hidden on root, no parent edge) */}
       {!isRoot && (
@@ -132,6 +143,9 @@ function KMapNodeInner({ data }: NodeProps) {
         <div className={classes.label}>{d.label}</div>
         <div className={classes.statusRow}>
           <div className={dotClass} />
+          {d.detailIcon === "cloud" && (
+            <IconCloud size={10} stroke={1.6} className={classes.detailIcon} />
+          )}
           {d.detail && (
             <span className={classes.detailText}>{d.detail}</span>
           )}
