@@ -35,6 +35,7 @@ import { bonoboUiRoutes } from "../routes/system/bonoboUi.js";
 import { hostRoutes } from "../routes/system/hosts.js";
 import { capabilityRoutes } from "../routes/system/capabilities.js";
 import { onboardingRoutes } from "../routes/system/onboarding.js";
+import { authBootstrapRoutes } from "../routes/system/authBootstrap.js";
 import { hostHealthSseRoutes } from "../routes/system/hostHealthSse.js";
 import { buildDiagnosticsRoutes } from "../routes/system/diagnostics.js";
 import { projectRoutes } from "../routes/projects/projects.js";
@@ -54,6 +55,9 @@ function isPublicApiPath(path: string): boolean {
   // Module Federation runtime loader can't attach Authorization headers.
   // The proxy uses a server-side Gitea token; effectively LAN-public.
   if (path.startsWith("/api/bonobo-ui/asset/")) return true;
+  // AuthStep needs this before a valid token is known — tells the frontend
+  // whether the token file exists so it can surface the right error message.
+  if (path === "/api/system/auth-bootstrap-status") return true;
   return false;
 }
 
@@ -69,6 +73,11 @@ export function buildApp(): Hono {
       allowMethods: ["GET", "POST", "PUT", "DELETE"],
     }),
   );
+
+  // Public endpoint — no auth required. Mounted before the auth middleware so
+  // the handler is registered first; isPublicApiPath also whitelists the path
+  // as a belt-and-suspenders guard.
+  app.route("/api", authBootstrapRoutes);
 
   // Auth middleware — all /api/* routes require Bearer token, with carve-outs
   // documented in `isPublicApiPath` and the media `?token=` query fallback.
