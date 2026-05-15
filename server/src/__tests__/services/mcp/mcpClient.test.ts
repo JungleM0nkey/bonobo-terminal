@@ -1,9 +1,25 @@
-import { describe, it, expect, beforeEach } from "bun:test";
+import { afterEach, beforeEach, describe, it, expect } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { EventEmitter } from "node:events";
 import {
   McpClientService,
   type McpServerConfig,
 } from "../../../services/mcp/mcpClient.js";
-import { DEFAULT_MCP_SERVERS } from "../../../config/mcpServers.js";
+import {
+  getMcpServers,
+  _invalidateMcpServersCacheForTesting,
+} from "../../../config/mcpServersStore.js";
+import {
+  _setCapabilitiesRuntimeForTesting,
+  type CapabilitiesRuntime,
+} from "../../../bootstrap/initCapabilities.js";
+import { createHostStore } from "../../../services/hosts/hostStore.js";
+import { createBindingHistory } from "../../../services/hosts/bindingHistory.js";
+import { createBindingStore } from "../../../services/hosts/bindingStore.js";
+import { createResolver } from "../../../services/capabilities/resolver.js";
+import { createBreaker } from "../../../services/capabilities/breaker.js";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -145,9 +161,43 @@ describe("McpClientService — error handling", () => {
 // Default server configs
 // ---------------------------------------------------------------------------
 
-describe("DEFAULT_MCP_SERVERS", () => {
+describe("getMcpServers (with runtime)", () => {
+  let dir: string;
+
+  beforeEach(() => {
+    // Post-Phase-G the URL-bearing entries only materialize when the
+    // host they reference exists in the capabilities runtime. Install a
+    // runtime fixture so the structural assertions below see populated
+    // crawl4ai / searxng URLs.
+    dir = mkdtempSync(join(tmpdir(), "mcp-client-default-"));
+    const hosts = createHostStore(join(dir, "hosts.json"));
+    const history = createBindingHistory(join(dir, "history.json"));
+    const bindings = createBindingStore({
+      bindingsPath: join(dir, "bindings.json"),
+      history,
+    });
+    hosts.upsert({ id: "melmbox", label: "melmbox", hostname: "melmbox", createdAt: "1", services: [] });
+    hosts.upsert({ id: "raidbox", label: "raidbox", hostname: "raidbox", createdAt: "1", services: [] });
+    const breaker = createBreaker({ now: () => 0 });
+    const resolver = createResolver({ hosts, bindings, breaker });
+    const runtime: CapabilitiesRuntime = {
+      resolver, hosts, bindings,
+      hostHealthEmitter: new EventEmitter(),
+      circuitStateEmitter: new EventEmitter(),
+      monitor: null,
+    };
+    _setCapabilitiesRuntimeForTesting(runtime);
+    _invalidateMcpServersCacheForTesting();
+  });
+
+  afterEach(() => {
+    _setCapabilitiesRuntimeForTesting(null);
+    _invalidateMcpServersCacheForTesting();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
   it("contains crawl4ai as an SSE server", () => {
-    const crawl4ai = DEFAULT_MCP_SERVERS.find((s) => s.name === "crawl4ai");
+    const crawl4ai = getMcpServers().find((s) => s.name === "crawl4ai");
     expect(crawl4ai).toBeDefined();
     expect(crawl4ai!.transport).toBe("sse");
     expect(crawl4ai!.url).toContain("11235");
@@ -155,7 +205,7 @@ describe("DEFAULT_MCP_SERVERS", () => {
   });
 
   it("contains searxng as a streamable-http server", () => {
-    const searxng = DEFAULT_MCP_SERVERS.find((s) => s.name === "searxng");
+    const searxng = getMcpServers().find((s) => s.name === "searxng");
     expect(searxng).toBeDefined();
     expect(searxng!.transport).toBe("streamable-http");
     expect(searxng!.url).toContain("3000/mcp");
@@ -163,7 +213,7 @@ describe("DEFAULT_MCP_SERVERS", () => {
   });
 
   it("contains metube as a stdio server", () => {
-    const metube = DEFAULT_MCP_SERVERS.find((s) => s.name === "metube");
+    const metube = getMcpServers().find((s) => s.name === "metube");
     expect(metube).toBeDefined();
     expect(metube!.transport).toBe("stdio");
     expect(metube!.command).toBe("uvx");
@@ -171,7 +221,7 @@ describe("DEFAULT_MCP_SERVERS", () => {
   });
 
   it("all configs have valid structure", () => {
-    for (const cfg of DEFAULT_MCP_SERVERS) {
+    for (const cfg of getMcpServers()) {
       expect(typeof cfg.name).toBe("string");
       expect(cfg.name.length).toBeGreaterThan(0);
       expect(["sse", "stdio", "streamable-http"]).toContain(cfg.transport);

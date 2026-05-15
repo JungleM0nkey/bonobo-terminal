@@ -105,14 +105,18 @@ describe("resolveCandidate", () => {
     expect(result.kind).toBe("halt");
   });
 
-  test("dominant ratio but below absolute floor → halts", async () => {
+  test("dominant ratio but below PHANTOM_DOWNLOAD_FLOOR → fails with 'did you mean' suggestions (Phase D2)", async () => {
     searchMock.mockImplementation(async () => [
       makeResult("foo/Tiny-Model-GGUF", 200),
       makeResult("bar/Tiny-Model-GGUF", 10),
     ]);
     const id = createInstallRun({ query: "obscure thing", quality: "balanced", ctxTarget: 16384 });
     const result = await resolveCandidate(ctx(id), new AbortController().signal);
-    expect(result.kind).toBe("halt");
+    expect(result.kind).toBe("fail");
+    if (result.kind === "fail") {
+      expect(result.error.message).toContain("didn't match a popular model");
+      expect(result.error.message).toContain("foo/Tiny-Model-GGUF");
+    }
   });
 
   test("zero matches → fail", async () => {

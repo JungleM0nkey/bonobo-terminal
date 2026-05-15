@@ -27,6 +27,7 @@ import type { DownloadStore } from "../../../services/downloadCoordinator/downlo
 interface StubStore {
   insertFromDisk: (entry: DownloadEntry) => void;
   list: () => DownloadEntry[];
+  applyTerminalCapAfterBoot: () => number;
   readonly inserted: DownloadEntry[];
 }
 
@@ -39,6 +40,11 @@ function makeStubStore(): StubStore {
     },
     list() {
       return [...inserted];
+    },
+    // Phase C4 added an LRU trim pass after boot. The stub leaves the
+    // capacity unbounded — return 0 so no-eviction is the observed state.
+    applyTerminalCapAfterBoot() {
+      return 0;
     },
   };
 }
