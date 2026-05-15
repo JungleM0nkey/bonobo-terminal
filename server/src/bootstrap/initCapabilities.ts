@@ -26,12 +26,6 @@ type Log = ReturnType<typeof createLogger>;
 
 const DEFAULT_DATA_DIR = new URL("../../data", import.meta.url).pathname;
 
-const ENV_VARS_THAT_BOOTSTRAP = [
-  "VISION_OLLAMA_URL",
-  "RESEARCH_AGENT_URL", "RESEARCH_AGENT_MELMBOX_URL",
-  "LOCAL_OLLAMA_URL", "SUMMARIZER_MODEL",
-];
-
 /** Payload pushed onto `circuitStateEmitter` on every breaker transition. */
 export interface CircuitStateTransition {
   hostId: string;
@@ -60,31 +54,19 @@ export function getCapabilitiesRuntime(): CapabilitiesRuntime {
   return runtime;
 }
 
-/** Decide whether the capabilities subsystem should run on this boot.
- *  Returns true if:
- *    - CAPABILITIES_BOOT_GATE=1 (explicit opt-in), OR
- *    - hosts.json already exists with non-empty content, OR
- *    - any ENV_VARS_THAT_BOOTSTRAP is set (env-bootstrap will populate hosts.json). */
-function shouldEnable(hostsFileExistsNonEmpty: boolean): boolean {
-  if (process.env.CAPABILITIES_BOOT_GATE === "1") return true;
-  if (hostsFileExistsNonEmpty) return true;
-  return ENV_VARS_THAT_BOOTSTRAP.some((k) => process.env[k]);
-}
-
 export async function initCapabilities(log: Log): Promise<void> {
   const dataDir = process.env.CAPABILITIES_DATA_DIR ?? DEFAULT_DATA_DIR;
   const hostsPath = join(dataDir, "hosts.json");
   const bindingsPath = join(dataDir, "capability-bindings.json");
   const historyPath = join(dataDir, "binding-history.json");
 
-  // Load stores up-front so we can inspect whether hosts.json exists with content.
+  // Phase G: the subsystem always runs. seedHostLocal() unconditionally
+  // creates host_local so local-only operation is fully supported even
+  // when no operator config exists. The previous CAPABILITIES_BOOT_GATE /
+  // hosts-file / env-var gating let operators opt out, but every
+  // dependent code path (chat orchestration, host probes, resource
+  // collector, MCP server defaults) has migrated to the host store.
   const hosts = createHostStore(hostsPath);
-  const hadHostsAtBoot = hosts.list().length > 0;
-
-  if (!shouldEnable(hadHostsAtBoot)) {
-    log.debug("Capabilities subsystem skipped (no gate, no hosts.json, no env vars)");
-    return;
-  }
 
   // Side-effect import — registers built-in providers. Skip gate is for tests.
   if (process.env.CAPABILITIES_SKIP_PROVIDERS !== "1") {

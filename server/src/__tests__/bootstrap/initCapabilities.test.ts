@@ -57,30 +57,24 @@ describe("initCapabilities", () => {
   });
   afterEach(() => {
     rmSync(dir, { recursive: true, force: true });
-    delete process.env.CAPABILITIES_BOOT_GATE;
     delete process.env.CAPABILITIES_DATA_DIR;
   });
 
-  it("is a no-op when CAPABILITIES_BOOT_GATE is not 1", async () => {
-    process.env.CAPABILITIES_DATA_DIR = dir;
-    await initCapabilities(log);
-    expect(existsSync(join(dir, "hosts.json"))).toBe(false);
-  });
+  // Phase G — the subsystem now always runs. The gate-driven branches the
+  // earlier tests covered (no-op when gate off, opt-in when gate=1) collapse
+  // into a single "always seeds host_local" assertion.
 
-  it("runs full init when CAPABILITIES_BOOT_GATE=1", async () => {
-    process.env.CAPABILITIES_BOOT_GATE = "1";
+  it("seeds host_local on every boot regardless of env", async () => {
     process.env.CAPABILITIES_DATA_DIR = dir;
     await initCapabilities(log);
     expect(existsSync(join(dir, "hosts.json"))).toBe(true);
-    // host_local seeded
     const txt = await Bun.file(join(dir, "hosts.json")).text();
     expect(txt).toContain("host_local");
     expect(txt).toContain("127.0.0.1");
   });
 
-  it("auto-enables when env vars synthesize a host", async () => {
+  it("env-bootstrap still merges synthesized hosts when relevant vars are set", async () => {
     process.env.CAPABILITIES_DATA_DIR = dir;
-    // No CAPABILITIES_BOOT_GATE set.
     process.env.VISION_OLLAMA_URL = "http://localhost:11434";
     process.env.VISION_MODEL = "gemma3:4b";
     try {
@@ -95,14 +89,7 @@ describe("initCapabilities", () => {
     }
   });
 
-  it("stays disabled when neither gate nor env vars are set", async () => {
-    process.env.CAPABILITIES_DATA_DIR = dir;
-    await initCapabilities(log);
-    expect(existsSync(join(dir, "hosts.json"))).toBe(false);
-  });
-
   it("throws when capability coverage fails", async () => {
-    process.env.CAPABILITIES_BOOT_GATE = "1";
     process.env.CAPABILITIES_DATA_DIR = dir;
     // Clear any providers registered by earlier tests' side-effect imports,
     // then tell init to skip the providers import so no provider registers.
