@@ -184,9 +184,16 @@ export function useTerminalHeadless({ conversationId }: UseTerminalHeadlessOptio
       publishViewportYIfChanged();
     });
     const lineFeedDispose = term.onLineFeed(() => {
-      // onWriteParsed already schedules a paint for the chunk that produced
-      // this line. Only viewportY publishing needs to happen here — the
-      // store dedupes when viewportY didn't actually move.
+      // markAllDirty is required here, NOT redundant with onWriteParsed.
+      // onWriteParsed is frame-throttled ("fires at most once per frame") and
+      // only marks prev + current cursor row, so a multi-LF chunk leaves
+      // intermediate rows un-marked. The scroll-and-blit fast path in paint()
+      // can't recover them: blit assumes content unchanged + viewport shifted,
+      // which is false when LFs both write content AND scroll. Without this,
+      // streaming output / TUI redraws / tab-switch-back stay stale until a
+      // canvas click forces markAllDirty via the selection-begin path.
+      renderer.markAllDirty();
+      renderer.schedule();
       publishViewportYIfChanged();
     });
 
