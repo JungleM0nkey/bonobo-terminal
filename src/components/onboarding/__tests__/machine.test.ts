@@ -1,6 +1,7 @@
 import { describe, it, expect } from "bun:test";
-import { initialOnboardingState, initialStep, reducer, suggestionKey } from "../machine.js";
+import { initialOnboardingState, initialStep, reducer, suggestionKey, gapKey } from "../machine.js";
 import type { OnboardingState, Step } from "../machine.js";
+import type { ModelGap } from "@bonobo/shared-schemas";
 import type { ServiceProbeResult } from "../../../types/capabilities.js";
 import type { BindingSuggestion } from "@bonobo/shared-schemas";
 
@@ -263,5 +264,59 @@ describe("reducer — bind step", () => {
     });
     if (next.step.kind !== "bind") throw new Error();
     expect(next.step.failures[suggestionKey(SUG_EMBED)]).toBe("permission denied");
+  });
+});
+
+describe("reducer — models step", () => {
+  function modelsState(gaps: ModelGap[] = []): OnboardingState {
+    return {
+      ...initialOnboardingState("first-run", true),
+      step: {
+        kind: "models",
+        hostId: "h-new",
+        gaps,
+        installRunIds: {},
+        hiddenGapKeys: new Set(),
+      },
+    };
+  }
+
+  const GAP: ModelGap = {
+    capability: "embed",
+    hostId: "h-new",
+    providerId: "ollama",
+    status: "missing-model",
+    recommended: { repoId: "ollama:pplx-embed", rationale: "default" },
+  };
+
+  it("GAPS_LOADED empty auto-advances to done", () => {
+    const next = reducer(modelsState(), { type: "GAPS_LOADED", gaps: [] });
+    expect(next.step.kind).toBe("done");
+  });
+
+  it("GAPS_LOADED with gaps stays on models", () => {
+    const next = reducer(modelsState(), { type: "GAPS_LOADED", gaps: [GAP] });
+    if (next.step.kind !== "models") throw new Error();
+    expect(next.step.gaps).toHaveLength(1);
+  });
+
+  it("INSTALL_STARTED records the runId", () => {
+    const s = modelsState([GAP]);
+    const loaded = reducer(s, { type: "GAPS_LOADED", gaps: [GAP] });
+    const next = reducer(loaded, {
+      type: "INSTALL_STARTED",
+      gapKey: gapKey(GAP),
+      runId: "run_1",
+    });
+    if (next.step.kind !== "models") throw new Error();
+    expect(next.step.installRunIds[gapKey(GAP)]).toBe("run_1");
+  });
+
+  it("HIDE_GAP adds to hiddenGapKeys", () => {
+    const s = modelsState([GAP]);
+    const loaded = reducer(s, { type: "GAPS_LOADED", gaps: [GAP] });
+    const next = reducer(loaded, { type: "HIDE_GAP", gapKey: gapKey(GAP) });
+    if (next.step.kind !== "models") throw new Error();
+    expect(next.step.hiddenGapKeys.has(gapKey(GAP))).toBe(true);
   });
 });

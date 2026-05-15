@@ -218,6 +218,33 @@ export function reducer(state: OnboardingState, action: OnboardingAction): Onboa
         step: { ...state.step, failures: action.failures },
       };
     }
+    case "GAPS_LOADED": {
+      if (state.step.kind !== "models") return state;
+      if (action.gaps.length === 0) {
+        return {
+          ...state,
+          history: [...state.history, state.step],
+          step: { kind: "done", hostId: state.step.hostId, bindingsCount: 0 },
+        };
+      }
+      return { ...state, step: { ...state.step, gaps: action.gaps } };
+    }
+    case "INSTALL_STARTED": {
+      if (state.step.kind !== "models") return state;
+      return {
+        ...state,
+        step: {
+          ...state.step,
+          installRunIds: { ...state.step.installRunIds, [action.gapKey]: action.runId },
+        },
+      };
+    }
+    case "HIDE_GAP": {
+      if (state.step.kind !== "models") return state;
+      const hidden = new Set(state.step.hiddenGapKeys);
+      hidden.add(action.gapKey);
+      return { ...state, step: { ...state.step, hiddenGapKeys: hidden } };
+    }
     default:
       // Other actions implemented in subsequent tasks
       return state;
