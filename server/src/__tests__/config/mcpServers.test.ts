@@ -114,15 +114,33 @@ describe("MCP servers use host constants from networkRegistry", () => {
 
 describe("getMcpServers() resolves hostnames via capabilities runtime", () => {
   let dir: string;
+  // Env-var overrides take precedence over the resolver. Operator-set values
+  // from server/.env would mask the runtime-driven URLs we're asserting on;
+  // snapshot + restore around each case keeps the test environment-agnostic.
+  const ENV_KEYS = [
+    "CRAWL4AI_MCP_URL",
+    "AIRIS_MCP_URL",
+    "SEARXNG_MCP_URL",
+    "METUBE_MCP_PACKAGE",
+  ] as const;
+  const savedEnv: Record<string, string | undefined> = {};
 
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), "mcpservers-"));
+    for (const k of ENV_KEYS) {
+      savedEnv[k] = process.env[k];
+      delete process.env[k];
+    }
   });
 
   afterEach(() => {
     _setCapabilitiesRuntimeForTesting(null);
     _invalidateMcpServersCacheForTesting();
     rmSync(dir, { recursive: true, force: true });
+    for (const k of ENV_KEYS) {
+      if (savedEnv[k] === undefined) delete process.env[k];
+      else process.env[k] = savedEnv[k];
+    }
   });
 
   function installRuntime(hostname: string): void {
