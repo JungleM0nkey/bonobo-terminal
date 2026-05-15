@@ -46,7 +46,7 @@ Vite proxies `/api` and `/ws` to the backend in dev.
 Tests mirror source under `server/src/__tests__/` (e.g. `services/chat/chatOrchestrator.ts` → `__tests__/services/chat/chatOrchestrator.test.ts`).
 
 **Static config** (`server/data/` — JSON files have schemas in `schemas/`, loaded by `server/src/config/`; `shellIntegration/` ships bash + zsh OSC 633 hooks sourced by the PTY at spawn):
-- `model-presets.json` — local presets only (`$base` inheritance + `${HOME}` interpolation). Remote provider presets (synthetic/deepinfra/minimax) live in the `remote_models` SQLite table; the runtime list is fetched dynamically via `/api/remote-models/*` and surfaced through `getEnabledRemotePresets()` in `services/remoteModels/presetBridge.ts`.
+- `model-presets.json` — local presets only (`$base` inheritance + `${HOME}` interpolation). Remote provider presets (synthetic/deepinfra/minimax/anthropic) live in the `remote_models` SQLite table; the runtime list is fetched dynamically via `/api/remote-models/*` and surfaced through `getEnabledRemotePresets()` in `services/remoteModels/presetBridge.ts`.
 - `tool-definitions.json` — flat 42-tool array; entries carry `title`, `category` (10-bucket enum), `riskTier`, optional `annotations` + `deprecated`
 - `builtin-tools.json` — explicit DISABLED list of built-in tool names. Empty = all enabled. Read by `config/builtinToolState.ts` (in-memory cache, reload-on-write); served + edited via `GET/PUT /api/toolbox/builtin-tools`.
 - `mcp-tools-disabled.json` — explicit DISABLED list of `serverName::toolName` keys for per-MCP-tool gating. Empty = all enabled. Read by `config/mcpToolState.ts` (mirror of `builtinToolState.ts`); served + edited via `GET/PUT /api/mcp/tools-state`. The disabled set is honoured by `getMcpTools()` in `services/mcp/mcpToolAdapter.ts` so disabled tools never reach the LLM tool list.
@@ -91,7 +91,7 @@ Files are grouped by domain bucket. The bucket folder is the second path segment
 | `/api/downloads` | models/catalog/downloads.ts | download manager + SSE progress |
 | `/api/install-runs` | models/catalog/installRuns.ts | install pipeline list/get/SSE/cancel (auto-install + tune macro) |
 | `/api/llama` + `/api/llama/updates` | models/engine/{llama,llamaUpdate}.ts | llama-server control + ik_llama.cpp updater |
-| `/api/remote-models` | models/remote/remoteModels.ts | remote model catalog (SQLite-backed source of truth for synthetic/deepinfra/minimax presets) |
+| `/api/remote-models` | models/remote/remoteModels.ts | remote model catalog (SQLite-backed source of truth for synthetic/deepinfra/minimax/anthropic presets) |
 | `/api/synthetic` | models/remote/synthetic.ts | remote API status/quota |
 | `/api/agents` | models/agents/agents.ts | sub-agent model config |
 | `/api/huggingface`, `/api/hf-presets` | models/_deprecated/{huggingface,hfPresets}.ts | 308 redirect shims, slated for removal next deploy |
@@ -120,6 +120,8 @@ Backend manages `ik_llama.cpp` via `llama/process/llamaManager.ts`:
 `llamaManager.probe()` adopts running llama-servers (PID via `lsof`, polls `/proc/<pid>` every 2s). Crash policy: auto-restart 8s after exit if uptime > 10s; give up after 3 crashes in 60s. Last 10 crashes at `GET /api/llama/status` and surfaced in ModelPanel when in error state.
 
 Preset data: `server/data/model-presets.json` (`$base` inheritance + `${HOME}` interpolation). Loader: `server/src/config/modelPresets.ts` exports `findPreset`, `presetToArgs`, `isNativeToolCalling`. Remote presets carry `remote: true`, `baseUrl`, `apiKeyEnv`, `remoteModelId`.
+
+**Anthropic adapter** (`services/llama/client/anthropicAdapter.ts`): when `baseUrl` matches `api.anthropic.com`, `streamChatCompletion()` fans out to the adapter, which translates the OpenAI-shaped request into Anthropic's Messages API (`POST /v1/messages`) and re-emits the SSE response as OpenAI-shaped `data: {choices:[{delta:...}]}` chunks so `StreamInterceptor` consumes it unchanged. Conversions: `role:"system"` → top-level `system`; consecutive `role:"tool"` → single `{role:"user", content:[{type:"tool_result",...}]}`; tools strip the `type:"function"` wrapper; vision `image_url{data:...base64,...}` → `{type:"image", source:{type:"base64",...}}`; Anthropic's `thinking_delta` maps to OpenAI's `delta.reasoning_content` (already handled by `StreamInterceptor` for DeepSeek/Kimi). Extended thinking activates when `preset.thinkingBudget >= 1024` and forces `temperature: 1` (Anthropic constraint). Prompt caching is on by default (system block + last tool); disable via `ANTHROPIC_DISABLE_CACHING=1`. `presetBridge.ts` seeds `thinkingBudget: 8000` for any Anthropic model with `supportsThinking: true`. Static catalog at `server/data/static-catalogs/anthropic.json` (Anthropic has no public `/v1/models` listing endpoint); `AnthropicStrategy.probeConnectivity` treats `404` from `/v1/models` as `ok: true` since that path returns 404 for valid keys.
 
 ### Tool system
 
@@ -258,6 +260,12 @@ All optional — app works without them.
 - **melmbox** (192.168.30.50, NixOS 25.05, RTX 4070 Ti SUPER): Ollama 11434 (embeddings `pplx-embed-v1-0.6b` + summarizer `qwen3:8b`), Qdrant 6333, Meilisearch 7700, Crawl4AI 11235, ComfyUI/LTX 8188, MeTube 8081.
 - **raidbox** (192.168.20.2): Gitea 3032, SearXNG MCP 3000 (StreamableHTTP).
 - **Airis MCP Gateway** 9400 — 25+ MCP servers via streamable-http; default `trustAnnotations: false` (annotations can only ESCALATE the tier). Set `trustAnnotations: true` in `McpServerConfig` to enable annotation-driven `read`-tier auto-approval.
+
+**Cloud LLM providers** (not in `networkRegistry.ts` — that file is for LAN hosts):
+- **Synthetic** `api.synthetic.new/openai/v1` (key: `SYNTHETIC_API_KEY`).
+- **DeepInfra** `api.deepinfra.com/v1/openai` (key: `DEEPINFRA_API_KEY`).
+- **MiniMax** `api.minimaxi.com/v1` (key: `MINIMAX_API_KEY`).
+- **Anthropic** `api.anthropic.com/v1` (key: `ANTHROPIC_API_KEY`). Native Messages API via `services/llama/client/anthropicAdapter.ts`. Opt-out for prompt caching: `ANTHROPIC_DISABLE_CACHING=1`.
 
 CLI auto-provisioning: `cliToolLayer.init()` provisions `ocli` profiles for services with OpenAPI specs (Gitea, Meilisearch, Qdrant).
 
