@@ -11,6 +11,11 @@ import { getCapabilitiesRuntime } from "../../bootstrap/initCapabilities.js";
 import { CAPABILITIES } from "../../services/capabilities/registry.js";
 import { recommendBindingsForHost } from "../../services/onboarding/bindingRecommender.js";
 import type { CurrentBindingInfo } from "../../services/onboarding/bindingRecommender.js";
+import {
+  detectModelGaps,
+  defaultListOllamaTags,
+} from "../../services/onboarding/modelGapDetector.js";
+import { findPreset } from "../../config/modelPresets.js";
 
 export const onboardingRoutes = new Hono();
 
@@ -52,4 +57,30 @@ onboardingRoutes.post("/onboarding/recommend-bindings", async (c) => {
 
   const suggestions = await recommendBindingsForHost(host, currentBindings);
   return c.json({ data: suggestions });
+});
+
+onboardingRoutes.post("/onboarding/model-gaps", async (c) => {
+  const rt = runtimeOrNull();
+  if (!rt) return c.json({ error: "capabilities subsystem not initialized" }, 503);
+  const body = (await c.req.json().catch(() => ({}))) as { hostId?: unknown };
+  const hostId = typeof body.hostId === "string" ? body.hostId : undefined;
+
+  const hosts = rt.hosts.list();
+  const bindings = CAPABILITIES.map((cap) => rt.resolver.describeBinding(cap.id));
+  const gaps = await detectModelGaps(
+    hosts,
+    bindings,
+    {
+      listOllamaTags: defaultListOllamaTags,
+      hasLocalPreset: (capability) => {
+        try {
+          return findPreset(capability) != null;
+        } catch {
+          return false;
+        }
+      },
+    },
+    hostId ? { hostId } : {},
+  );
+  return c.json({ data: gaps });
 });

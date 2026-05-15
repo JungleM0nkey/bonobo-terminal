@@ -141,3 +141,27 @@ describe("POST /api/onboarding/recommend-bindings", () => {
     expect(res.status).toBe(503);
   });
 });
+
+describe("POST /api/onboarding/model-gaps", () => {
+  it("returns gaps for all bindings when hostId omitted", async () => {
+    const res = await app.request("/api/onboarding/model-gaps", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as { data: Array<{ status: string }> };
+    expect(Array.isArray(data.data)).toBe(true);
+  });
+
+  it("filters when hostId provided", async () => {
+    const res = await app.request("/api/onboarding/model-gaps", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ hostId: "h-test" }),
+    });
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as { data: Array<{ hostId: string }> };
+    for (const g of data.data) expect(g.hostId).toBe("h-test");
+  });
+});
