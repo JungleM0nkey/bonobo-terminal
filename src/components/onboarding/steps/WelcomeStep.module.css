@@ -1,0 +1,56 @@
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.body h2 {
+  margin: 0;
+}
+
+.body p {
+  color: var(--bonobo-text-secondary, #aaa);
+  margin: 0;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.card,
+.cardSkip {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  padding: 16px;
+  background: var(--bonobo-surface, #1a1a1a);
+  border: 1px solid var(--bonobo-divider, rgba(255, 255, 255, 0.08));
+  border-radius: 8px;
+  color: var(--bonobo-text-primary, #eee);
+  cursor: pointer;
+  transition: background var(--duration-base, 80ms) var(--ease-default, ease);
+}
+
+.card:hover,
+.cardSkip:hover {
+  background: var(--bonobo-surface-active, #222);
+}
+
+.card strong,
+.cardSkip strong {
+  font-size: 14px;
+}
+
+.card span,
+.cardSkip span {
+  font-size: 12px;
+  color: var(--bonobo-text-secondary, #aaa);
+}
+
+.cardSkip {
+  background: transparent;
+}

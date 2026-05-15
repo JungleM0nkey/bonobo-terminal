@@ -1,7 +1,9 @@
-import { describe, it, expect } from "bun:test";
-import { render, screen } from "@testing-library/react";
+import { describe, it, expect, afterEach } from "bun:test";
+import { render, screen, cleanup } from "@testing-library/react";
 import { OnboardingFlow } from "../OnboardingFlow.js";
 import type { OnboardingState } from "../machine.js";
+
+afterEach(() => cleanup());
 
 function welcomeState(): OnboardingState {
   return {
