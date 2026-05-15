@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 
 import { getCapabilitiesRuntime } from "../../bootstrap/initCapabilities.js";
 import { probeHost } from "../../services/hosts/hostProbeService.js";
+import { listProviders } from "../../services/providers/registry.js";
 import type {
   Host,
   HostService,
@@ -142,6 +143,51 @@ hostRoutes.post("/hosts/probe", async (c) => {
     services,
   };
   const results = await probeHost(probeTarget, new AbortController().signal);
+  return c.json({ results });
+});
+
+/**
+ * POST /api/hosts/probe-all
+ *
+ * Fan-out probe across ALL registered providers using a caller-supplied
+ * hostname. Constructs a draft Host with one service per provider (on its
+ * default port) and delegates to the same `probeHost` pipeline as /probe.
+ *
+ * Body: { hostname: string }
+ * Response: { results: ServiceProbeResult[] }
+ */
+hostRoutes.post("/hosts/probe-all", async (c) => {
+  const rt = runtimeOrNull();
+  if (!rt) {
+    return c.json({ error: "capabilities subsystem not initialized" }, 503);
+  }
+  const body = (await c.req.json().catch(() => null)) as unknown;
+  if (
+    !isObject(body) ||
+    typeof body.hostname !== "string" ||
+    body.hostname.length === 0
+  ) {
+    return c.json(
+      { error: "validation: hostname (non-empty string) required" },
+      400,
+    );
+  }
+  const hostname = body.hostname;
+  const services: HostService[] = listProviders().map((p) => ({
+    providerId: p.id,
+    port: p.defaultPort,
+    enabled: true,
+    auth: null,
+  }));
+  const draft: Host = {
+    id: "draft",
+    label: hostname,
+    hostname,
+    createdAt: new Date().toISOString(),
+    bootstrappedFromEnv: false,
+    services,
+  };
+  const results = await probeHost(draft, new AbortController().signal);
   return c.json({ results });
 });
 

@@ -333,6 +333,80 @@ describe("PATCH /api/hosts/:id", () => {
   });
 });
 
+describe("POST /api/hosts/probe-all", () => {
+  it("probes every registered provider in parallel and returns results for both", async () => {
+    // Seed a fake "fast" provider that resolves immediately.
+    registerProvider({
+      id: "fake-ok",
+      label: "fake-ok",
+      defaultPort: 9001,
+      offers: ["chat"] as import("../../services/providers/types.js").CapabilityProvider["offers"],
+      meta: {},
+      async probe() {
+        return { ok: true, latencyMs: 1 };
+      },
+      listResources: async () => [],
+      client: () => ({}) as never,
+    });
+    // A provider that fails its probe (error path).
+    registerProvider({
+      id: "fake-err",
+      label: "fake-err",
+      defaultPort: 9002,
+      offers: ["chat"] as import("../../services/providers/types.js").CapabilityProvider["offers"],
+      meta: {},
+      async probe() {
+        throw new Error("connection refused");
+      },
+      listResources: async () => [],
+      client: () => ({}) as never,
+    });
+
+    const res = await app.request("/api/hosts/probe-all", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ hostname: "localhost" }),
+    });
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as {
+      results: Array<{ providerId: string; port: number }>;
+    };
+    // We registered fake-ok, fake-err, AND ollama (registered in the outer
+    // beforeEach guard). Probe-all fans across ALL registered providers.
+    const ids = data.results.map((r) => r.providerId).sort();
+    expect(ids).toContain("fake-ok");
+    expect(ids).toContain("fake-err");
+  });
+
+  it("returns 400 on missing hostname", async () => {
+    const res = await app.request("/api/hosts/probe-all", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    expect(res.status).toBe(400);
+  });
+
+  it("returns 400 on empty hostname", async () => {
+    const res = await app.request("/api/hosts/probe-all", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ hostname: "" }),
+    });
+    expect(res.status).toBe(400);
+  });
+
+  it("returns 503 when runtime is not initialized", async () => {
+    _setCapabilitiesRuntimeForTesting(null);
+    const res = await app.request("/api/hosts/probe-all", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ hostname: "localhost" }),
+    });
+    expect(res.status).toBe(503);
+  });
+});
+
 describe("DELETE /api/hosts/:id", () => {
   it("returns 404 for an unknown host id", async () => {
     const res = await app.request("/api/hosts/bogus", { method: "DELETE" });
