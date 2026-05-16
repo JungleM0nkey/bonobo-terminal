@@ -30,7 +30,7 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=deps /app/server/node_modules ./server/node_modules
 COPY --from=deps /app/shared/node_modules ./shared/node_modules
-COPY --from=build /app/src/dist ./src/dist
+COPY --from=build /app/src/dist ./server/public
 COPY server/ ./server/
 COPY shared/ ./shared/
 COPY package.json bun.lock ./
