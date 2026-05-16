@@ -13,10 +13,16 @@ const REPLACE_THRESHOLD = 0.65;
 // finding the same match, both deleting it, and both writing — producing duplicates.
 let saveLock: Promise<unknown> = Promise.resolve();
 
+const MEMORY_UNAVAILABLE = "Memory is unavailable on this install — embeddings or vector store not bound. Install Ollama on the host (`curl https://ollama.com/install.sh | sh && ollama pull granite-embedding:30m`), then bind embeddings + vector-store in Settings → Capabilities. See docs/beta/getting-started.md.";
+
 registerTool("save_memory", async (args, context) => {
   let content = str(args, "content");
   if (!content) {
     return "Error: no content provided";
+  }
+
+  if (!(await memoryService.isAvailable())) {
+    return MEMORY_UNAVAILABLE;
   }
 
   // When scraping is degraded, tag saved content as unverified to prevent
