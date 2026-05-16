@@ -5,7 +5,7 @@ Current as of 2026-05-16. Most of these are deliberate scope cuts for the privat
 ## Bundle scope
 
 ### No GPU acceleration inside the container
-The `bonobo-app` image is CPU-only and based on Alpine. For local LLMs at usable speed, install `ik_llama.cpp` or another model server on your host and point bonobo at it via Settings → Models → Local llama-server URL.
+The `bonobo-app` image is CPU-only (Debian-slim base). For local LLMs at usable speed, install `ik_llama.cpp` or another model server on your host and point bonobo at it via Settings → Models → Local llama-server URL.
 
 ### No video generation
 ComfyUI and the `generate_video` tool are not bundled. The tool will be discoverable but every call fails until you point it at a ComfyUI host.
