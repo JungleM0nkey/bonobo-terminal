@@ -17,7 +17,7 @@
 #   4. Probe bwrap once and persist /app/server/data/sandbox-status.json
 #      so Diagnostics can show whether tool exec is sandboxed.
 #   5. chown -R bonobo:bonobo /app/server/data (recover fresh volumes).
-#   6. exec su-exec bonobo "$@" to drop root for the actual server.
+#   6. exec gosu bonobo "$@" to drop root for the actual server.
 
 set -eu
 
@@ -241,7 +241,7 @@ fi
 
 # ---------- 6. Drop to bonobo ----------
 if [ "$(id -u)" = "0" ]; then
-  exec su-exec bonobo "$@"
+  exec gosu bonobo "$@"
 else
   exec "$@"
 fi

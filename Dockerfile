@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-ARG BUN_VERSION=1.3-alpine
+ARG BUN_VERSION=1.3-slim
 
 # ---------- Stage 1: deps ----------
 FROM oven/bun:${BUN_VERSION} AS deps
@@ -20,8 +20,9 @@ RUN bun run build
 
 # ---------- Stage 3: runtime ----------
 FROM oven/bun:${BUN_VERSION} AS runtime
-RUN apk add --no-cache bubblewrap ca-certificates git su-exec curl
-RUN addgroup -g 10001 bonobo && adduser -D -u 10001 -G bonobo bonobo
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends bubblewrap ca-certificates git gosu curl && rm -rf /var/lib/apt/lists/*
+RUN groupadd -g 10001 bonobo && useradd -m -u 10001 -g 10001 -s /bin/bash bonobo
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=deps /app/server/node_modules ./server/node_modules
