@@ -5,7 +5,8 @@ services:
     image: legitm0nkey/bonobo-app:0.1.0-beta
     container_name: bonobo-app
     ports:
-      - "5173:5173"
+      # The Hono server serves both API and the built SPA at port 3000;
+      # there is no separate vite preview in the bundle, so 5173 isn't mapped.
       - "3000:3000"
     volumes:
       - bonobo-data:/app/server/data

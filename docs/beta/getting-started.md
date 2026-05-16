@@ -8,7 +8,7 @@ The `docker compose up` bundle ships four containers on a private network:
 
 | Container | Image | Purpose |
 |---|---|---|
-| `bonobo-app` | `legitm0nkey/bonobo-app:0.1.0-beta` (Docker Hub) | API + UI. Hono backend on port 3000, React frontend on port 5173. |
+| `bonobo-app` | `legitm0nkey/bonobo-app:0.1.0-beta` (Docker Hub) | API + UI on port 3000 (Hono serves the built React frontend directly). |
 | `qdrant` | `qdrant/qdrant:v1.12.4` | Vector store for semantic memory (port 6333, internal). |
 | `meilisearch` | `getmeili/meilisearch:v1.11` | Keyword search for conversations + memory (port 7700, internal). |
 | `crawl4ai` | `unclecode/crawl4ai:0.8.6` | Headless-browser web scraping backend used by the `web_scrape` tool. |
@@ -54,16 +54,16 @@ docker compose ps        # all 4 should be (healthy) in ~60s
 
 If `bonobo-app` is restarting, check the logs: `docker compose logs bonobo-app | tail -50`.
 
-Grab your one-time auth token:
+Grab your one-time auth token (the entrypoint logs it once when first generated; the next line is the value):
 ```sh
-docker compose logs bonobo-app | grep -A1 "AUTH TOKEN"
+docker compose logs bonobo-app | grep "auth token"
 ```
 
 The token persists in the `bonobo-data` volume; you only need to paste it the first time.
 
 ## Step 4 — Onboarding
 
-Open http://localhost:5173. Paste your token when prompted. Walk through:
+Open http://localhost:3000. Paste your token when prompted. Walk through:
 
 - **Welcome** — name your install.
 - **Auth** — re-confirm the token at the API boundary.

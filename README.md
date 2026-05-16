@@ -8,11 +8,11 @@ Requirements: Linux/macOS host with Docker 24+ and ~5 GB free disk.
 
 ```sh
 git clone <repo-url> && cd bonobo-terminal
-cp .env.example .env                 # then edit: HF_TOKEN, one provider key, MEILI_MASTER_KEY
-docker compose up -d                 # pulls legitm0nkey/bonobo-app + 3 service images
-docker compose ps                    # all 4 should be healthy in ~60s
-docker compose logs bonobo-app | grep -A1 "AUTH TOKEN"   # grab your one-time auth token
-open http://localhost:5173
+cp .env.example .env                                # then edit: HF_TOKEN, one provider key, MEILI_MASTER_KEY
+docker compose up -d                                # pulls legitm0nkey/bonobo-app + 3 service images
+docker compose ps                                   # all 4 should be (healthy) in ~60s
+docker compose logs bonobo-app | grep "auth token"  # grab your one-time auth token (next line after match)
+open http://localhost:3000                          # UI + API are both on 3000
 ```
 
 No build required — the bundle image is published on Docker Hub
