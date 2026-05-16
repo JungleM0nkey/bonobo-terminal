@@ -4,11 +4,14 @@ ARG BUN_VERSION=1.3-slim
 # ---------- Stage 1: deps ----------
 FROM oven/bun:${BUN_VERSION} AS deps
 WORKDIR /app
-COPY package.json bun.lock .npmrc ./
+COPY package.json bun.lock ./
 COPY server/package.json server/
 COPY src/package.json src/
 COPY shared/package.json shared/
-RUN bun install --frozen-lockfile
+# .npmrc is mounted as a BuildKit secret so the Verdaccio bearer token is not
+# baked into any image layer. Build with: docker build --secret id=npmrc,src=.npmrc .
+RUN --mount=type=secret,id=npmrc,target=/app/.npmrc \
+    bun install --frozen-lockfile
 
 # ---------- Stage 2: build frontend ----------
 FROM deps AS build
