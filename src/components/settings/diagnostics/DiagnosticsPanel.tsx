@@ -121,6 +121,37 @@ export function DiagnosticsPanel() {
   const [ringMeta, setRingMeta] = useState<RingMetaPayload | null>(null);
   const [ringClearing, setRingClearing] = useState(false);
 
+  // ── Degraded-capability banner ──────────────────────────────
+  // Surfaces the no-Ollama beta path: bundle ships without Ollama, this
+  // tells the user when embed/summarize aren't bound so they install it.
+  const [unboundCaps, setUnboundCaps] = useState<string[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    fetchJson<{ capabilities: Array<{ capability: string; bound: boolean }> }>(
+      "/api/capabilities",
+    ).then((data) => {
+      if (cancelled || !data) return;
+      const requiredForBeta = ["embed", "summarize"];
+      const missing = data.capabilities
+        .filter((c) => requiredForBeta.includes(c.capability) && !c.bound)
+        .map((c) => c.capability);
+      setUnboundCaps(missing);
+    }).catch(() => { /* 503 or network — assume bound, no banner */ });
+    return () => { cancelled = true; };
+  }, []);
+  const degradedMessage = useMemo(() => {
+    if (unboundCaps.length === 0) return null;
+    const hasEmbed = unboundCaps.includes("embed");
+    const hasSummarize = unboundCaps.includes("summarize");
+    if (hasEmbed && hasSummarize) {
+      return "Memory and summarization are disabled — install Ollama on the host to enable.";
+    }
+    if (hasEmbed) {
+      return "Embeddings disabled — install Ollama to enable semantic memory.";
+    }
+    return "Local summarizer disabled — install Ollama for low-latency context aging.";
+  }, [unboundCaps]);
+
   // ── Capture intent persists across reloads (paused → live so the
   //    panel auto-resumes a stream the user clearly meant to keep). ──
   useEffect(() => {
@@ -384,6 +415,14 @@ export function DiagnosticsPanel() {
 
   return (
     <div className={classes.root}>
+      {degradedMessage && (
+        <div className={classes.degradedBanner} role="status">
+          <span>{degradedMessage}</span>
+          <a href="/docs/beta/getting-started.md" target="_blank" rel="noreferrer">
+            Setup guide
+          </a>
+        </div>
+      )}
       {/* ── CAPTURE ─────────────────────────────────────────── */}
       <ConfigSection
         icon={<IconPlayerRecord size={12} />}
