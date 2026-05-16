@@ -39,4 +39,27 @@ describe("runnersStore", () => {
     expect(proj["new1"]).toBeDefined();
     expect(proj["new2"]).toBeDefined();
   });
+
+  test("setAllForProject preserves locally-known runner in starting state (reload race)", () => {
+    // Simulate the race: a startRunner upsert lands while reload's GET is in flight.
+    useRunnersStore.getState().upsertRunner("p4", {
+      rid: "inflight", configId: "c", port: 5180, status: "starting", startedAt: Date.now(), previewToken: "t",
+    });
+    // Server snapshot doesn't yet include the inflight runner.
+    useRunnersStore.getState().setAllForProject("p4", [
+      { rid: "other", configId: "c", port: 5181, status: "running", startedAt: 0, previewToken: "t" },
+    ]);
+    const proj = useRunnersStore.getState().byProject["p4"];
+    expect(proj["inflight"]).toBeDefined();
+    expect(proj["inflight"].status).toBe("starting");
+    expect(proj["other"]).toBeDefined();
+  });
+
+  test("setAllForProject still evicts runners that have moved to terminal state locally but disappeared server-side", () => {
+    useRunnersStore.getState().upsertRunner("p5", {
+      rid: "gone", configId: "c", port: 5190, status: "exited", startedAt: 0, previewToken: "t",
+    });
+    useRunnersStore.getState().setAllForProject("p5", []);
+    expect(useRunnersStore.getState().byProject["p5"]["gone"]).toBeUndefined();
+  });
 });

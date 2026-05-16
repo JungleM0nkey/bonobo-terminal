@@ -6,7 +6,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { getAuthToken } from "../../services/api";
-import { useRunnersStore } from "../../stores/runnersStore";
+import { useRunnersStore, type RunnerStatus } from "../../stores/runnersStore";
 import styles from "./RunnerLogView.module.css";
 
 interface LogEntry {
@@ -18,6 +18,11 @@ interface LogEntry {
 const ANSI_SGR = /\x1b\[[0-9;]*m/g;
 function stripAnsi(s: string): string {
   return s.replace(ANSI_SGR, "");
+}
+
+const RUNNER_STATUSES: readonly RunnerStatus[] = ["starting", "running", "exited", "crashed"];
+function isRunnerStatus(v: string): v is RunnerStatus {
+  return (RUNNER_STATUSES as readonly string[]).includes(v);
 }
 
 export interface RunnerLogViewProps {
@@ -66,7 +71,9 @@ export function RunnerLogView({ projectId, rid }: RunnerLogViewProps) {
                 exitCode?: number;
                 errorReason?: string;
               };
-              useRunnersStore.getState().setStatus(projectId, rid, status, { exitCode, errorReason });
+              if (isRunnerStatus(status)) {
+                useRunnersStore.getState().setStatus(projectId, rid, status, { exitCode, errorReason });
+              }
             }
           } catch {
             /* malformed frame — skip */

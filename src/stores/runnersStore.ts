@@ -48,8 +48,20 @@ export const useRunnersStore = create<State>((set) => ({
     });
   },
   setAllForProject(projectId, runners) {
-    set((s) => ({
-      byProject: { ...s.byProject, [projectId]: Object.fromEntries(runners.map((r) => [r.rid, r])) },
-    }));
+    set((s) => {
+      const existing = s.byProject[projectId] ?? {};
+      const incoming = Object.fromEntries(runners.map((r) => [r.rid, r]));
+      // Preserve any locally-known runner still in "starting" state that the server
+      // snapshot doesn't yet include — this avoids the reload-race where a startRunner
+      // upsert is wiped by a concurrent GET /runners that returns before the server
+      // has registered the new runner.
+      const preserved: Record<string, RunnerSnapshot> = {};
+      for (const [rid, r] of Object.entries(existing)) {
+        if (!incoming[rid] && r.status === "starting") preserved[rid] = r;
+      }
+      return {
+        byProject: { ...s.byProject, [projectId]: { ...incoming, ...preserved } },
+      };
+    });
   },
 }));

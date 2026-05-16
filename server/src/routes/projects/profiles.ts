@@ -4,7 +4,11 @@ import { authMiddleware } from "../../auth/middleware.js";
 
 const profilesRoutes = new Hono();
 
-profilesRoutes.use("*", authMiddleware());
+// Scope auth + id-validation to /profiles* only. A bare use("*", ...) leaks onto
+// every sibling route registered under the same app.route("/api", ...) prefix
+// after profilesRoutes, which previously forced strict route registration order.
+profilesRoutes.use("/profiles", authMiddleware());
+profilesRoutes.use("/profiles/*", authMiddleware());
 
 const INVALID_ID_RE = /[\/..~]/;
 
@@ -26,7 +30,7 @@ function idValidationMiddleware() {
   };
 }
 
-profilesRoutes.use(idValidationMiddleware());
+profilesRoutes.use("/profiles/*", idValidationMiddleware());
 
 profilesRoutes.get("/profiles", (c) => {
   const profiles = ConfigProfiles.listProfiles();
