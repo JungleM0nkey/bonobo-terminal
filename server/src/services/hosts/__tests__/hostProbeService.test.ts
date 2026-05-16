@@ -2,7 +2,12 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach } from "bun:test"
 import { _resetProvidersForTesting, registerProvider } from "../../../services/providers/registry.js";
 import { probeHost } from "../hostProbeService.js";
 import type { Host } from "../types.js";
-import type { CapabilityProvider } from "../../providers/types.js";
+import type {
+  CapabilityProvider,
+  ServiceHandle,
+  CapabilityClient,
+} from "../../providers/types.js";
+import type { CapabilityId, BindingRecord } from "../../capabilities/types.js";
 
 let server: ReturnType<typeof Bun.serve>;
 beforeAll(() => {
@@ -28,7 +33,13 @@ function ollamaStub(): CapabilityProvider {
       return r?.ok ? { ok: true as const, latencyMs: 1, discovered: { models: [] } } : null;
     },
     async listResources() { return []; },
-    client() { return {} as unknown; },
+    client<C extends CapabilityId>(
+      _host: ServiceHandle,
+      _capability: C,
+      _binding: BindingRecord,
+    ): CapabilityClient<C> {
+      return {} as CapabilityClient<C>;
+    },
   };
 }
 
@@ -42,7 +53,7 @@ function makeHost(services: Array<{ providerId: string; port: number }>): Host {
 describe("probeHost", () => {
   it("probes a single reachable service and returns ok", async () => {
     registerProvider(ollamaStub());
-    const host = makeHost([{ providerId: "ollama", port: server.port }]);
+    const host = makeHost([{ providerId: "ollama", port: server.port ?? 0 }]);
     const results = await probeHost(host, new AbortController().signal);
     expect(results).toHaveLength(1);
     expect(results[0]!.providerId).toBe("ollama");
@@ -52,7 +63,7 @@ describe("probeHost", () => {
   it("returns null for an unreachable service alongside reachable ones", async () => {
     registerProvider(ollamaStub());
     const host = makeHost([
-      { providerId: "ollama", port: server.port },
+      { providerId: "ollama", port: server.port ?? 0 },
       { providerId: "ollama", port: 1 }, // unreachable
     ]);
     const results = await probeHost(host, new AbortController().signal);
@@ -63,7 +74,7 @@ describe("probeHost", () => {
 
   it("returns null results when signal is pre-aborted", async () => {
     registerProvider(ollamaStub());
-    const host = makeHost([{ providerId: "ollama", port: server.port }]);
+    const host = makeHost([{ providerId: "ollama", port: server.port ?? 0 }]);
     const ac = new AbortController();
     ac.abort();
     const results = await probeHost(host, ac.signal);

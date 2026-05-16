@@ -32,7 +32,7 @@ afterAll(() => server.stop());
 
 function handle(): ServiceHandle {
   return {
-    hostId: "h", hostname: "localhost", port: server.port,
+    hostId: "h", hostname: "localhost", port: server.port ?? 0,
     auth: { kind: "bearer", token: "sk-test" },
     baseUrl,
     getHeaders: () => ({ Authorization: "Bearer sk-test" }),

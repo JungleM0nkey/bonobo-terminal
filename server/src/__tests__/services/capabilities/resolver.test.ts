@@ -12,7 +12,12 @@ import {
   CapabilityUnboundError,
   CapabilityCircuitOpenError,
 } from "../../../services/capabilities/errors.js";
-import type { CapabilityProvider } from "../../../services/providers/types.js";
+import type {
+  CapabilityProvider,
+  ServiceHandle,
+  CapabilityClient,
+} from "../../../services/providers/types.js";
+import type { CapabilityId, BindingRecord } from "../../../services/capabilities/types.js";
 
 const sentinel = { isStubClient: true };
 
@@ -23,7 +28,13 @@ function makeStub(id: string): CapabilityProvider {
     meta: {},
     async probe() { return null; },
     async listResources() { return []; },
-    client() { return sentinel; },
+    client<C extends CapabilityId>(
+      _host: ServiceHandle,
+      _capability: C,
+      _binding: BindingRecord,
+    ): CapabilityClient<C> {
+      return sentinel as unknown as CapabilityClient<C>;
+    },
   };
 }
 
@@ -75,7 +86,7 @@ describe("resolver", () => {
       bindings.set("vision", { hostId: "h1", providerId: "ollama", model: "x" });
       const breaker = createBreaker({ now: () => 0 });
       const r = createResolver({ hosts, bindings, breaker });
-      expect(r.getClient("vision")).toBe(sentinel);
+      expect(r.getClient("vision")).toBe(sentinel as unknown as import("../../../services/capabilities/contracts.js").VisionClient);
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 
@@ -107,7 +118,14 @@ describe("resolver", () => {
         offers: ["chat", "vision-input"], meta: {},
         async probe() { return null; },
         async listResources() { return []; },
-        client(handle) { captured = handle; return sentinel; },
+        client<C extends CapabilityId>(
+          handle: ServiceHandle,
+          _capability: C,
+          _binding: BindingRecord,
+        ): CapabilityClient<C> {
+          captured = handle;
+          return sentinel as unknown as CapabilityClient<C>;
+        },
       };
       registerProvider(provider);
       const hosts = createHostStore(hostsPath);
@@ -135,7 +153,14 @@ describe("resolver", () => {
         offers: ["chat", "vision-input"], meta: {},
         async probe() { return null; },
         async listResources() { return []; },
-        client(handle) { captured = handle; return sentinel; },
+        client<C extends CapabilityId>(
+          handle: ServiceHandle,
+          _capability: C,
+          _binding: BindingRecord,
+        ): CapabilityClient<C> {
+          captured = handle;
+          return sentinel as unknown as CapabilityClient<C>;
+        },
       });
       const hosts = createHostStore(hostsPath);
       hosts.upsert({

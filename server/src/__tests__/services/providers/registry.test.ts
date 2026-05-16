@@ -1,6 +1,11 @@
 import { describe, it, expect, beforeEach } from "bun:test";
 import { registerProvider, getProvider, listProviders, _resetProvidersForTesting } from "../../../services/providers/registry.js";
-import type { CapabilityProvider } from "../../../services/providers/types.js";
+import type {
+  CapabilityProvider,
+  ServiceHandle,
+  CapabilityClient,
+} from "../../../services/providers/types.js";
+import type { CapabilityId, BindingRecord } from "../../../services/capabilities/types.js";
 
 function makeStub(id: string, offers: CapabilityProvider["offers"] = []): CapabilityProvider {
   return {
@@ -11,7 +16,13 @@ function makeStub(id: string, offers: CapabilityProvider["offers"] = []): Capabi
     meta: {},
     async probe() { return null; },
     async listResources() { return []; },
-    client() { return null as unknown; },
+    client<C extends CapabilityId>(
+      _host: ServiceHandle,
+      _capability: C,
+      _binding: BindingRecord,
+    ): CapabilityClient<C> {
+      return {} as CapabilityClient<C>;
+    },
   };
 }
 

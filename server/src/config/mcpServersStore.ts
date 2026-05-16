@@ -307,7 +307,7 @@ export function patchServerOverride(
     if (value === null) delete next[key];
     else next[key] = value;
   }
-  overrides[idx] = next as (typeof overrides)[number];
+  overrides[idx] = next as unknown as (typeof overrides)[number];
   saveJson(OVERRIDE_DATA_PATH, overrides);
   invalidateCache();
   return true;

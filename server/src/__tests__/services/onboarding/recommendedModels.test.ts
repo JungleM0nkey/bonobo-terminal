@@ -34,7 +34,7 @@ describe("recommendedModels", () => {
         import("../../../services/providers/metube/provider.js"),
       ]);
       for (const mod of modules) {
-        const exported = Object.values(mod).find(
+        const exported = Object.values(mod as Record<string, unknown>).find(
           (v): v is { id: string; offers: unknown[]; defaultPort: number } =>
             typeof v === "object" && v !== null && "id" in v && "offers" in v && "defaultPort" in v,
         );

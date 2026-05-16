@@ -34,11 +34,6 @@ const log = createLogger("research-agent");
 const MAX_ROUNDS = 6;
 /** Total timeout for the entire research delegation (ms). */
 const TOTAL_TIMEOUT_MS = 90_000;
-/** Per-round inference timeout for the research model (ms).
- *  Kept for parity with the prior implementation; the actual transport
- *  timeout is owned by the provider client (90s for ollama). */
-const ROUND_TIMEOUT_MS = 15_000;
-
 // ---------------------------------------------------------------------------
 // Resolver wiring (installed by bootstrap/initCapabilities.ts)
 // ---------------------------------------------------------------------------

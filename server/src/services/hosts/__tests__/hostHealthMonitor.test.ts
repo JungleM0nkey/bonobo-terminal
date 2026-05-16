@@ -5,7 +5,12 @@ import { join } from "node:path";
 import { _resetProvidersForTesting, registerProvider } from "../../../services/providers/registry.js";
 import { createHostStore } from "../hostStore.js";
 import { createHostHealthMonitor } from "../hostHealthMonitor.js";
-import type { CapabilityProvider } from "../../providers/types.js";
+import type {
+  CapabilityProvider,
+  ServiceHandle,
+  CapabilityClient,
+} from "../../providers/types.js";
+import type { CapabilityId, BindingRecord } from "../../capabilities/types.js";
 
 let server: ReturnType<typeof Bun.serve>;
 let serverUp = true;
@@ -34,7 +39,13 @@ function ollamaStub(): CapabilityProvider {
       return r?.ok ? { ok: true as const, latencyMs: 1 } : null;
     },
     async listResources() { return []; },
-    client() { return {} as unknown; },
+    client<C extends CapabilityId>(
+      _host: ServiceHandle,
+      _capability: C,
+      _binding: BindingRecord,
+    ): CapabilityClient<C> {
+      return {} as CapabilityClient<C>;
+    },
   };
 }
 
@@ -46,7 +57,7 @@ describe("hostHealthMonitor", () => {
       const hosts = createHostStore(join(dir, "hosts.json"));
       hosts.upsert({
         id: "h1", label: "H1", hostname: "localhost", createdAt: "1",
-        services: [{ providerId: "ollama", port: server.port, enabled: true, auth: null }],
+        services: [{ providerId: "ollama", port: server.port ?? 0, enabled: true, auth: null }],
       });
       const monitor = createHostHealthMonitor(hosts);
       await monitor.cycleOnce();
@@ -63,7 +74,7 @@ describe("hostHealthMonitor", () => {
       hosts.upsert({
         id: "h1", label: "H1", hostname: "localhost", createdAt: "1",
         services: [{
-          providerId: "ollama", port: server.port, enabled: true, auth: null,
+          providerId: "ollama", port: server.port ?? 0, enabled: true, auth: null,
           lastProbe: { at: "0", ok: true, latencyMs: 1 },
         }],
       });
@@ -86,7 +97,7 @@ describe("hostHealthMonitor", () => {
       hosts.upsert({
         id: "h1", label: "H1", hostname: "localhost", createdAt: "1",
         services: [{
-          providerId: "ollama", port: server.port, enabled: true, auth: null,
+          providerId: "ollama", port: server.port ?? 0, enabled: true, auth: null,
           lastProbe: { at: "0", ok: true, latencyMs: 1 },
         }],
       });

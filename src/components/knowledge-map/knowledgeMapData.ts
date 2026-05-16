@@ -20,9 +20,6 @@ export interface KMapNodeData {
   icon: string;
   category: NodeCategory;
   detail?: string;
-  /** Optional icon key rendered before `detail`. Currently only `"cloud"`
-   *  is recognised — used on the LLM root for remote providers. */
-  detailIcon?: "cloud";
   description?: string;
   items?: string[];
   dimmed?: boolean;
@@ -258,7 +255,6 @@ export function buildGraph(data: KnowledgeMapResponse): {
     // detail to avoid "Offline | stopped" duplication. Remote surfaces
     // the provider so the user can see which API serves requests.
     detail: providerLabel,
-    detailIcon: isRemote ? "cloud" : undefined,
     description: modelDesc,
     badge: isRemote ? "cloud" : undefined,
     items: [

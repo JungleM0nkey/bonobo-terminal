@@ -12,7 +12,12 @@ import {
   registerProvider,
 } from "../../../services/providers/registry.js";
 import { CapabilityOfflineError } from "../../../services/capabilities/errors.js";
-import type { CapabilityProvider } from "../../../services/providers/types.js";
+import type {
+  CapabilityProvider,
+  ServiceHandle,
+  CapabilityClient,
+} from "../../../services/providers/types.js";
+import type { CapabilityId, BindingRecord } from "../../../services/capabilities/types.js";
 
 const sentinel = {};
 
@@ -23,7 +28,13 @@ function makeStub(id: string): CapabilityProvider {
     meta: {},
     async probe() { return null; },
     async listResources() { return []; },
-    client() { return sentinel; },
+    client<C extends CapabilityId>(
+      _host: ServiceHandle,
+      _capability: C,
+      _binding: BindingRecord,
+    ): CapabilityClient<C> {
+      return sentinel as CapabilityClient<C>;
+    },
   };
 }
 

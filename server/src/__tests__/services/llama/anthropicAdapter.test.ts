@@ -171,11 +171,13 @@ describe("buildAnthropicRequest", () => {
           name: "read_file",
           description: "Reads a file.",
           parameters: { type: "object", properties: { path: { type: "string" } } },
+          riskTier: "read" as const,
         },
         {
           name: "write_file",
           description: "Writes a file.",
           parameters: { type: "object", properties: { path: { type: "string" }, content: { type: "string" } } },
+          riskTier: "read" as const,
         },
       ],
     });
@@ -196,7 +198,7 @@ describe("buildAnthropicRequest", () => {
       messages: [{ role: "user", content: "hi" }],
       model: "claude-opus-4-7",
       authHeader: "Bearer sk-ant",
-      tools: [{ name: "tool_a", description: "", parameters: {} }],
+      tools: [{ name: "tool_a", description: "", parameters: {}, riskTier: "read" as const }],
     });
     const serialized = JSON.stringify(body.tools);
     expect(serialized).not.toContain('"type":"function"');
@@ -453,7 +455,7 @@ describe("streamAnthropicChatCompletion — error mapping", () => {
     globalThis.fetch = (async () =>
       new Response(JSON.stringify({ error: { message: "Invalid API key" } }), {
         status: 401,
-      })) as typeof fetch;
+      })) as unknown as typeof fetch;
     let caught: unknown = null;
     try {
       await streamAnthropicChatCompletion({
@@ -476,7 +478,7 @@ describe("streamAnthropicChatCompletion — error mapping", () => {
       new Response(JSON.stringify({ error: { message: "rate limited" } }), {
         status: 429,
         headers: { "retry-after": "12" },
-      })) as typeof fetch;
+      })) as unknown as typeof fetch;
     let caught: unknown = null;
     try {
       await streamAnthropicChatCompletion({
@@ -497,7 +499,7 @@ describe("streamAnthropicChatCompletion — error mapping", () => {
     globalThis.fetch = (async () =>
       new Response(JSON.stringify({ error: { message: "overloaded" } }), {
         status: 529,
-      })) as typeof fetch;
+      })) as unknown as typeof fetch;
     let caught: unknown = null;
     try {
       await streamAnthropicChatCompletion({

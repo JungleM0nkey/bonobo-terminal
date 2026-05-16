@@ -31,7 +31,7 @@ afterAll(() => server.stop());
 
 function handle(extraHeaders: Record<string, string> = {}): ServiceHandle {
   return {
-    hostId: "h", hostname: "localhost", port: server.port, auth: null,
+    hostId: "h", hostname: "localhost", port: server.port ?? 0, auth: null,
     baseUrl,
     getHeaders: () => extraHeaders,
   };
@@ -46,7 +46,7 @@ describe("providerFetch", () => {
   it("injects headers from handle.getHeaders() lazily on each call", async () => {
     let token = "first";
     const h: ServiceHandle = {
-      hostId: "h", hostname: "localhost", port: server.port, auth: null,
+      hostId: "h", hostname: "localhost", port: server.port ?? 0, auth: null,
       baseUrl,
       getHeaders: () => ({ "x-token": token }),
     };

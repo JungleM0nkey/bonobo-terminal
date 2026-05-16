@@ -36,14 +36,16 @@ const log = createLogger("research-bench");
 // ---------------------------------------------------------------------------
 
 const LOCAL_OLLAMA = process.env.LOCAL_OLLAMA ?? "http://localhost:11434";
-const SEARXNG_MCP = process.env.SEARXNG_MCP;
-const CRAWL4AI_URL = process.env.CRAWL4AI_URL;
-if (!SEARXNG_MCP || !CRAWL4AI_URL) {
+const SEARXNG_MCP_RAW = process.env.SEARXNG_MCP;
+const CRAWL4AI_URL_RAW = process.env.CRAWL4AI_URL;
+if (!SEARXNG_MCP_RAW || !CRAWL4AI_URL_RAW) {
   throw new Error(
     "research-benchmark requires SEARXNG_MCP and CRAWL4AI_URL env vars " +
     "(post-Phase-G — no hardcoded fallbacks).",
   );
 }
+const SEARXNG_MCP: string = SEARXNG_MCP_RAW;
+const CRAWL4AI_URL: string = CRAWL4AI_URL_RAW;
 
 const QWEN_MODEL = "qwen3:8b-q4_K_M";
 const AGENT_MODEL = "maternion/AgentCPM-Explore:4b";

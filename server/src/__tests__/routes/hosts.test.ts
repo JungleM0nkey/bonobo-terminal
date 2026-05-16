@@ -215,7 +215,7 @@ describe("POST /api/hosts/probe", () => {
             label: "draft",
             hostname: "localhost",
             createdAt: "1",
-            services: [{ providerId: "ollama", port: fixture.port }],
+            services: [{ providerId: "ollama", port: fixture.port ?? 0 }],
           },
         }),
       });
@@ -225,7 +225,7 @@ describe("POST /api/hosts/probe", () => {
       };
       expect(body.results).toHaveLength(1);
       expect(body.results[0]!.providerId).toBe("ollama");
-      expect(body.results[0]!.port).toBe(fixture.port);
+      expect(body.results[0]!.port).toBe(fixture.port ?? 0);
       expect(body.results[0]!.result?.ok).toBe(true);
 
       // Probe did NOT persist the draft.

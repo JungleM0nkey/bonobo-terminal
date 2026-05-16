@@ -30,7 +30,7 @@ afterAll(() => server.stop());
 
 function handle(): ServiceHandle {
   return {
-    hostId: "h", hostname: "localhost", port: server.port, auth: null,
+    hostId: "h", hostname: "localhost", port: server.port ?? 0, auth: null,
     baseUrl,
     getHeaders: () => ({}),
   };

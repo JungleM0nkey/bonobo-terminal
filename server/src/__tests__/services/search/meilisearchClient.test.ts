@@ -24,10 +24,9 @@ import { createBindingStore } from "../../../services/hosts/bindingStore.js";
 // `isAvailable()` returns false (graceful degrade).
 
 describe("SearchService", () => {
-  let service: SearchService;
-
   beforeEach(() => {
-    service = new SearchService();
+    // Ensures the SearchService can be instantiated cleanly between tests.
+    new SearchService();
   });
 
   describe("configuration", () => {

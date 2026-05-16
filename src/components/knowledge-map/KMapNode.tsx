@@ -143,9 +143,6 @@ function KMapNodeInner({ data }: NodeProps) {
         <div className={classes.label}>{d.label}</div>
         <div className={classes.statusRow}>
           <div className={dotClass} />
-          {d.detailIcon === "cloud" && (
-            <IconCloud size={10} stroke={1.6} className={classes.detailIcon} />
-          )}
           {d.detail && (
             <span className={classes.detailText}>{d.detail}</span>
           )}

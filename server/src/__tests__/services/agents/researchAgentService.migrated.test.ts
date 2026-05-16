@@ -129,7 +129,7 @@ function installBoundResolver(): { dir: string } {
     hostname: "localhost",
     createdAt: "1",
     services: [
-      { providerId: "ollama", port: server.port, enabled: true, auth: null },
+      { providerId: "ollama", port: server.port ?? 0, enabled: true, auth: null },
     ],
   });
   const bindings = createBindingStore({
