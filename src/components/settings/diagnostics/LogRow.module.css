@@ -1,0 +1,199 @@
+/* LogRow — dense terminal-monitor row. The grid stays 5-column for the
+   collapsed line; an absolute `.actions` cluster reveals on hover, and an
+   `.body` element spans the row's full width when expanded. */
+
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 80px 48px 96px 64px 1fr;
+  gap: 8px;
+  padding: 2px 10px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  border-bottom: 1px solid color-mix(in srgb, var(--bonobo-color-border) 50%, transparent);
+  cursor: pointer;
+  transition: background var(--duration-fast, 40ms) ease;
+}
+
+.row:hover {
+  background: color-mix(in srgb, var(--bonobo-color-text) 5%, transparent);
+}
+
+.row[data-level="debug"] {
+  opacity: 0.7;
+}
+
+.row[data-level="warn"] {
+  background: color-mix(in srgb, var(--bonobo-color-yellow-6) 6%, transparent);
+}
+
+.row[data-level="warn"]:hover {
+  background: color-mix(in srgb, var(--bonobo-color-yellow-6) 12%, transparent);
+}
+
+.row[data-level="error"] {
+  background: color-mix(in srgb, var(--bonobo-color-red-6) 8%, transparent);
+}
+
+.row[data-level="error"]:hover {
+  background: color-mix(in srgb, var(--bonobo-color-red-6) 14%, transparent);
+}
+
+.row[data-expanded] {
+  background: color-mix(in srgb, var(--bonobo-color-text) 7%, transparent);
+}
+
+.row[data-level="warn"][data-expanded] {
+  background: color-mix(in srgb, var(--bonobo-color-yellow-6) 14%, transparent);
+}
+
+.row[data-level="error"][data-expanded] {
+  background: color-mix(in srgb, var(--bonobo-color-red-6) 16%, transparent);
+}
+
+.row:focus-visible {
+  outline: 1px solid var(--bonobo-color-blue-6);
+  outline-offset: -1px;
+}
+
+.ts {
+  color: var(--bonobo-color-dimmed);
+  font-variant-numeric: tabular-nums;
+}
+
+.level {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+  text-align: left;
+  letter-spacing: 0.04em;
+}
+
+.levelIcon {
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+
+.row[data-level="debug"] .level { color: var(--bonobo-color-dimmed); }
+.row[data-level="info"]  .level { color: var(--bonobo-color-text); }
+.row[data-level="warn"]  .level { color: var(--bonobo-color-yellow-6); }
+.row[data-level="error"] .level { color: var(--bonobo-color-red-6); }
+
+.tag {
+  color: var(--bonobo-color-blue-6);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.convId {
+  color: var(--bonobo-color-dimmed);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  padding-right: 2px;
+}
+
+.msg {
+  color: var(--bonobo-color-text);
+  min-width: 0;
+  padding-right: 56px; /* reserve space for the hover-revealed actions */
+}
+
+/* ── Hover-revealed copy actions ──────────────────────────
+   Floats over the right edge of the collapsed row. opacity:0 by default,
+   opacity:1 on row hover or when expanded — matches the Downloads/Knowledge
+   reveal pattern (0.4 → 1) but goes fully invisible at rest because the
+   monitor surface is information-dense and any extra glyph is noise. */
+.actions {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-fast, 40ms) ease;
+}
+
+.row:hover .actions,
+.row[data-expanded] .actions,
+.actions:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.actionBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--bonobo-color-border);
+  background: light-dark(
+    var(--bonobo-color-white),
+    var(--bonobo-color-dark-7)
+  );
+  color: var(--bonobo-color-dimmed);
+  cursor: pointer;
+  transition: color var(--duration-fast, 40ms) ease,
+              border-color var(--duration-fast, 40ms) ease;
+}
+
+.actionBtn:hover {
+  color: var(--bonobo-color-text);
+  border-color: var(--bonobo-color-text);
+}
+
+.actionBtn[data-flash] {
+  color: var(--bonobo-color-green-6);
+  border-color: var(--bonobo-color-green-6);
+}
+
+/* ── Expanded body ────────────────────────────────────────
+   Mounted only when `expanded` so collapsed rows pay zero DOM cost. The
+   <dl> grid mirrors the tree-style detailGrid used in SSH/TLS sections. */
+.body {
+  grid-column: 1 / -1;
+  padding: 6px 0 4px 88px; /* aligns with `msg` column (80px ts + 8px gap) */
+  border-top: 1px solid color-mix(in srgb, var(--bonobo-color-text) 8%, transparent);
+  margin-top: 2px;
+}
+
+.bodyGrid {
+  display: grid;
+  grid-template-columns: 70px 1fr;
+  gap: 2px 12px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  margin: 0;
+}
+
+.bodyGrid dt {
+  color: var(--bonobo-color-dimmed);
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.bodyGrid dd {
+  color: var(--bonobo-color-text);
+  margin: 0;
+  word-break: break-word;
+}
+
+.bodyMsg {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row,
+  .actions,
+  .actionBtn {
+    transition: none;
+  }
+}

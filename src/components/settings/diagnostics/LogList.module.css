@@ -1,0 +1,50 @@
+/* LogList — owns the scroll viewport for the live tail. Pinned by
+   DiagnosticsPanel so it flexes into whatever vertical space the
+   sections above leave behind. */
+
+.list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.45;
+  background: light-dark(
+    var(--bonobo-color-dark-0),
+    var(--bonobo-color-dark-8)
+  );
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  min-height: 100%;
+  padding: 32px 12px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--bonobo-color-dimmed);
+  text-align: center;
+  letter-spacing: 0.04em;
+}
+
+.emptyIcon {
+  color: var(--bonobo-color-dimmed);
+  opacity: 0.18;
+}
+
+.emptyLabel {
+  opacity: 0.7;
+}
+
+.streamError {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--bonobo-color-border);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--bonobo-color-red-6);
+  background: color-mix(in srgb, var(--bonobo-color-red-6) 6%, transparent);
+  flex-shrink: 0;
+}

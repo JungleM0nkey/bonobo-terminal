@@ -1,0 +1,540 @@
+/* DiagnosticsPanel — sections stack vertically. The first five sections
+   (CAPTURE / FILTERS / STREAM HEALTH / FINISH-RATE / LOG RING META) are
+   compact and flex-shrink:0. The STREAM section is the last one and its
+   body flexes into the remaining height so the log list can fill the
+   viewport when other sections are collapsed.
+
+   No artificial max-height clamp on the sections — if a user expands all
+   five chrome sections at once the log list will compress, which is
+   acceptable: that's the user's explicit choice. */
+
+.root {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+
+/* Hide every StatusPulse dot rendered inside this panel — Diagnostics
+   surfaces its state through chips and capture controls, so the glowing
+   dots add visual noise without information. StatusPulse is the only
+   primitive that renders <span data-status="...">, so this targets it
+   precisely without affecting any other element. */
+.root span[data-status] {
+  display: none;
+}
+
+/* The STREAM section is rendered last and gets a wrapper so its
+   ConfigSection .section element can flex into remaining height. The
+   `> div` selector targets the <ConfigSection> root regardless of CSS
+   module scoping (element selector survives the hash). When collapsed,
+   the wrapper drops to flex:0 so the panel doesn't reserve dead space. */
+.streamSection {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.streamSection > div {
+  flex: 1;
+  min-height: 0;
+}
+
+.streamSectionCollapsed {
+  flex: 0 0 auto;
+}
+
+.streamSectionCollapsed > div {
+  flex: 0 0 auto;
+}
+
+.streamBody {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  background: light-dark(
+    var(--bonobo-color-dark-0),
+    var(--bonobo-color-dark-8)
+  );
+}
+
+/* ── Section header icon buttons ──────────────────────────
+   Used for refresh / clear / reset glyphs in <ConfigSection headerActions>.
+   Same 14×14 hit target as the tree pattern used in SshHostsSection. */
+.iconBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--bonobo-color-dimmed);
+  cursor: pointer;
+  border-radius: 2px;
+  transition: color var(--duration-fast, 40ms) ease,
+              background var(--duration-fast, 40ms) ease;
+}
+
+.iconBtn:hover:not(:disabled) {
+  color: var(--bonobo-color-text);
+  background: color-mix(in srgb, var(--bonobo-color-text) 10%, transparent);
+}
+
+.iconBtn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.iconBtn[data-variant="danger"]:hover:not(:disabled) {
+  color: var(--bonobo-color-red-6);
+}
+
+.iconBtn[data-variant="accent"] {
+  color: var(--bonobo-color-blue-6);
+}
+
+.spin {
+  composes: spin from "../../../styles/animations.module.css";
+  animation-duration: 800ms;
+}
+
+/* ── Capture row (custom, not TreeServiceRow) ──────────────
+   We render the Capture row by hand because TreeServiceRow's header is a
+   <button disabled={!expandable}>, and disabled buttons block pointer
+   events on every nested element — which trapped the play/pause/stop
+   buttons. Mirrors the TreeServiceRow card visual at 28px height so the
+   trunk + branch geometry still lines up. */
+.captureRow {
+  background: var(--bonobo-surface-elevated);
+  border: 1px solid var(--bonobo-color-border);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.captureLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 28px;
+  padding: 0 10px;
+}
+
+.captureIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--bonobo-color-dimmed);
+  flex-shrink: 0;
+}
+
+.captureLabel {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--bonobo-color-text);
+  letter-spacing: 0.02em;
+  flex-shrink: 0;
+}
+
+.captureChip {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--bonobo-color-dimmed);
+  padding: 1px 6px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--bonobo-color-text) 15%, transparent);
+  background: transparent;
+  white-space: nowrap;
+  letter-spacing: 0.02em;
+  flex-shrink: 0;
+}
+
+.captureChip[data-tone="blue"] {
+  color: var(--bonobo-color-blue-5);
+  border-color: color-mix(in srgb, var(--bonobo-color-blue-5) 35%, transparent);
+}
+
+.captureChip[data-tone="yellow"] {
+  color: var(--bonobo-color-yellow-5);
+  border-color: color-mix(in srgb, var(--bonobo-color-yellow-5) 35%, transparent);
+}
+
+.captureChip[data-tone="dimmed"] {
+  color: var(--bonobo-color-dimmed);
+}
+
+.captureSpacer {
+  flex: 1;
+}
+
+.controlsGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.controlBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--bonobo-color-border);
+  background: light-dark(
+    var(--bonobo-color-white),
+    var(--bonobo-color-dark-7)
+  );
+  color: var(--bonobo-color-dimmed);
+  cursor: pointer;
+  transition: color var(--duration-fast, 40ms) ease,
+              border-color var(--duration-fast, 40ms) ease,
+              background var(--duration-fast, 40ms) ease;
+}
+
+.controlBtn:hover:not(:disabled) {
+  color: var(--bonobo-color-text);
+  border-color: var(--bonobo-color-text);
+  background: color-mix(in srgb, var(--bonobo-color-text) 6%, transparent);
+}
+
+.controlBtn[data-variant="accent"] {
+  color: var(--bonobo-color-blue-6);
+  border-color: var(--bonobo-color-blue-6);
+}
+
+.controlBtn[data-variant="accent"]:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--bonobo-color-blue-6) 12%, transparent);
+}
+
+.controlBtn[data-variant="danger"]:hover:not(:disabled) {
+  color: var(--bonobo-color-red-6);
+  border-color: var(--bonobo-color-red-6);
+}
+
+.controlBtn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* ── Level pill cluster (in FILTERS body) ─────────────── */
+
+.levelPills {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-wrap: wrap;
+}
+
+.levelPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border: 1px solid var(--bonobo-color-border);
+  background: transparent;
+  color: var(--bonobo-color-dimmed);
+  cursor: pointer;
+  transition: background var(--duration-fast, 40ms) ease,
+              color var(--duration-fast, 40ms) ease,
+              border-color var(--duration-fast, 40ms) ease;
+  font-variant-numeric: tabular-nums;
+}
+
+.levelPillIcon {
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+
+.levelPill:hover {
+  color: var(--bonobo-color-text);
+  border-color: color-mix(in srgb, var(--bonobo-color-text) 40%, transparent);
+}
+
+.levelPill[data-active] {
+  background: light-dark(
+    var(--bonobo-color-dark-2),
+    color-mix(in srgb, white 8%, transparent)
+  );
+  color: var(--bonobo-color-text);
+  border-color: var(--bonobo-color-blue-6);
+}
+
+.levelPill[data-level="warn"][data-active]  { border-color: var(--bonobo-color-yellow-6); color: var(--bonobo-color-yellow-6); }
+.levelPill[data-level="error"][data-active] { border-color: var(--bonobo-color-red-6); color: var(--bonobo-color-red-6); }
+.levelPill[data-level="debug"][data-active] { color: var(--bonobo-color-dimmed); }
+
+/* ── Tag popover + search (in FILTERS body) ─────────────── */
+
+.fieldRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.fieldLabel {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--bonobo-color-dimmed);
+  min-width: 50px;
+}
+
+.tagMenuWrap {
+  position: relative;
+  flex: 1;
+  min-width: 160px;
+}
+
+.tagMenuButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--bonobo-color-border);
+  background: light-dark(
+    var(--bonobo-color-white),
+    var(--bonobo-color-dark-7)
+  );
+  color: var(--bonobo-color-text);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: border-color var(--duration-fast, 40ms) ease,
+              background var(--duration-fast, 40ms) ease;
+}
+
+.tagMenuButton:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--bonobo-color-text) 40%, transparent);
+}
+
+.tagMenuButton[data-open] {
+  border-color: var(--bonobo-color-blue-6);
+}
+
+.tagMenuButton[data-active] {
+  color: var(--bonobo-color-blue-6);
+}
+
+.tagMenuButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  color: var(--bonobo-color-dimmed);
+}
+
+.tagMenuSummary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.tagMenuCaret {
+  flex-shrink: 0;
+  color: var(--bonobo-color-dimmed);
+  transition: transform var(--duration-base, 80ms) var(--ease-default, ease);
+}
+
+.tagMenuCaret[data-open] {
+  transform: rotate(180deg);
+}
+
+.tagMenuPopover {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 10;
+  max-height: 240px;
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--bonobo-color-border);
+  background: light-dark(
+    var(--bonobo-color-white),
+    var(--bonobo-color-dark-8)
+  );
+  box-shadow: 0 4px 12px color-mix(in srgb, black 30%, transparent);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.tagMenuClear {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 4px 6px;
+  margin-bottom: 4px;
+  border: none;
+  border-bottom: 1px solid var(--bonobo-color-border);
+  background: transparent;
+  color: var(--bonobo-color-dimmed);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: color var(--duration-fast, 40ms) ease;
+}
+
+.tagMenuClear:hover {
+  color: var(--bonobo-color-red-6);
+}
+
+.tagMenuItem {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 6px;
+  border: none;
+  background: transparent;
+  color: var(--bonobo-color-text);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  text-align: left;
+  transition: background var(--duration-fast, 40ms) ease;
+}
+
+.tagMenuItem:hover {
+  background: light-dark(
+    var(--bonobo-color-dark-1),
+    color-mix(in srgb, white 6%, transparent)
+  );
+}
+
+.tagMenuItem[data-checked] {
+  color: var(--bonobo-color-blue-6);
+}
+
+.tagMenuCheck {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  border: 1px solid var(--bonobo-color-border);
+  color: var(--bonobo-color-blue-6);
+}
+
+.tagMenuItem[data-checked] .tagMenuCheck {
+  border-color: var(--bonobo-color-blue-6);
+  background: color-mix(in srgb, var(--bonobo-color-blue-6) 12%, transparent);
+}
+
+.tagMenuLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.searchWrap {
+  position: relative;
+  flex: 1;
+  min-width: 160px;
+}
+
+.searchInput {
+  width: 100%;
+  height: 22px;
+  padding: 0 6px 0 22px;
+  border: 1px solid var(--bonobo-color-border);
+  background: light-dark(
+    var(--bonobo-color-white),
+    var(--bonobo-color-dark-7)
+  );
+  color: var(--bonobo-color-text);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  outline: none;
+  transition: border-color var(--duration-fast, 40ms) ease;
+}
+
+.searchInput::placeholder {
+  color: var(--bonobo-color-dimmed);
+}
+
+.searchInput:focus {
+  border-color: var(--bonobo-color-blue-6);
+}
+
+.searchIcon {
+  position: absolute;
+  left: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--bonobo-color-dimmed);
+  pointer-events: none;
+}
+
+/* ── Footer ───────────────────────────────────────────── */
+
+.footer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-top: 1px solid var(--bonobo-color-border);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  color: var(--bonobo-color-dimmed);
+  background: light-dark(
+    var(--bonobo-color-dark-1),
+    var(--bonobo-color-dark-8)
+  );
+  flex-shrink: 0;
+}
+
+.footerSep {
+  opacity: 0.4;
+}
+
+.footer span[data-state="live"]   { color: var(--bonobo-color-blue-6); }
+.footer span[data-state="paused"] { color: var(--bonobo-color-yellow-6); }
+.footer span[data-state="idle"]   { color: var(--bonobo-color-dimmed); }
+
+@media (prefers-reduced-motion: reduce) {
+  .spin { animation: none; }
+  .iconBtn,
+  .controlBtn,
+  .levelPill,
+  .tagMenuButton,
+  .tagMenuCaret,
+  .searchInput {
+    transition: none;
+  }
+}
+
+/* ── Stub-section empty hint ─────────────────────────── */
+
+.stubHint {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--bonobo-color-dimmed);
+  letter-spacing: 0.04em;
+  padding: 6px 4px;
+  line-height: 1.4;
+}
