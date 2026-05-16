@@ -1,9 +1,57 @@
+# Dependencies (workspace-wide)
 node_modules
-server/node_modules
-src/node_modules
+**/node_modules
+
+# Build outputs
 src/dist
+**/dist
+**/.next
+**/*.tsbuildinfo
+**/.vite/
+src/.__mf__temp/
+src/__mf__temp/
+
+# VCS + editor
+.git
+.gitignore
+.gitattributes
+.DS_Store
+.idea
+.vscode
+
+# Secrets + per-user runtime state
+.env
+.env.local
+.env.example
 server/.auth-token
 server/.env
-.git
+server/data/.auth-token
+server/data/hosts.json
+server/data/capability-bindings.json
+server/data/mcp-servers.override.json
+server/data/network-hosts.legacy.json
+server/data/sandbox-status.json
+server/data/downloads.json
+server/data/downloads.json.pre-cleanup-bak
+server/data/conversations.db*
+server/data/downloads/
+server/data/installs/
+server/data/screenshots/
+
+# Tests + benchmarks
+playwright-report/
+test-results/
+e2e-tests/
+benchmark-results/
+benchmarks/results/
+dumps/
+
+# Docs (image doesn't ship docs)
+docs/
+
+# Logs
+*.log
+
+# Markdown at root (except README)
 *.md
 !README.md
