@@ -2,6 +2,7 @@ import {
   buildSystemdRunPrefixExec,
   DEV_SERVER_DEFAULTS,
   getProbeState,
+  probeBwrap,
   type ExecProfileLimits,
 } from "../../config/sandboxPolicy.js";
 import { buildDevServerBwrap } from "../../config/sandbox/builders/devServerBwrapBuilder.js";
@@ -9,6 +10,8 @@ import { createLogger } from "../../utils/logger.js";
 import { observeBindOnPort } from "./bindProbe.js";
 import { createPortAllocator, type PortAllocator } from "./portAllocator.js";
 import { buildChildEnv } from "./env.js";
+import { createCgroupOomMonitor, type OomMonitor } from "./cgroupOomMonitor.js";
+import { createExitCodeScanner } from "./exitCodeScanner.js";
 import type { RunnerRegistry, RunnerHandle } from "./runnerRegistry.js";
 import type { RunConfig } from "./runnerStore.js";
 
@@ -29,6 +32,19 @@ const PGID_SENTINEL = "__BONOBO_DEVSERVER_PGID__";
 
 let warnedNoCgroup = false;
 
+/**
+ * Typed error thrown by `startRunner` when the bwrap binary isn't available
+ * on PATH. The route handler translates this to HTTP 503 "Sandbox unavailable"
+ * so the operator gets a clear actionable message instead of a raw ENOENT.
+ */
+export class SandboxUnavailableError extends Error {
+  readonly code = "SANDBOX_UNAVAILABLE";
+  constructor(message: string) {
+    super(message);
+    this.name = "SandboxUnavailableError";
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
@@ -40,6 +56,8 @@ export interface SpawnDeps {
   portAllocator?: PortAllocator;
   /** How long to poll for the server to bind before marking it crashed. Default 10 000. */
   bindTimeoutMs?: number;
+  /** @internal Test injection — overrides the bwrap availability probe. */
+  bwrapProbe?: () => Promise<boolean>;
 }
 
 export interface BuildSpawnArgvOpts {
@@ -108,6 +126,12 @@ export async function startRunner(
   project: ProjectLike,
   deps: SpawnDeps,
 ): Promise<RunnerHandle> {
+  // Probe bwrap up front so ENOENT becomes a typed, actionable error rather
+  // than a raw Bun.spawn failure deep inside the child. The cached probe
+  // result is preferred (zero-cost); we only invoke the live probe when the
+  // cache hasn't been populated yet OR a test injection overrides it.
+  await assertBwrapAvailable(deps);
+
   const allocator = deps.portAllocator ?? portPool;
   const port = allocator.allocate(config.preferredPort);
   if (port === null) throw new Error("No free preview port in 5170–5269");
@@ -115,6 +139,19 @@ export async function startRunner(
   const env = buildChildEnv(config, port);
   const withSystemdRun = systemdRunUsable();
   if (!withSystemdRun) maybeWarnNoCgroup();
+
+  // systemd-run --user needs to reach the user systemd bus, which lives at
+  // ${XDG_RUNTIME_DIR}/bus referenced via DBUS_SESSION_BUS_ADDRESS. Both are
+  // stripped by buildChildEnv (allowlist hygiene), so re-inject them here
+  // when systemd-run will actually run. The bwrap sandbox inherits them but
+  // the dev server doesn't care — the socket path is a per-user unix socket
+  // outside the sandbox's bind mounts and harmless if simply visible as a string.
+  if (withSystemdRun) {
+    const xdg = process.env.XDG_RUNTIME_DIR;
+    const dbus = process.env.DBUS_SESSION_BUS_ADDRESS;
+    if (xdg) env.XDG_RUNTIME_DIR = xdg;
+    if (dbus) env.DBUS_SESSION_BUS_ADDRESS = dbus;
+  }
 
   const argv = buildSpawnArgv({
     cwd: project.cwd,
@@ -143,6 +180,14 @@ export async function startRunner(
     },
   });
 
+  // Cgroup OOM monitor — only meaningful when systemd-run wrapped the child.
+  // Created AFTER the PGID sentinel resolves so the cgroup path resolution
+  // uses the real session-leader PID (belt-and-suspenders: both PIDs share
+  // the same scope, but this avoids a race against the kernel writing the
+  // .scope dir). The monitor is a graceful no-op when the cgroup isn't
+  // resolvable (cgroup v1 host, no systemd-run wrap, etc.).
+  let oomMonitor: OomMonitor | null = null;
+
   // Once the sentinel arrives, swap in the real PGID so kill(-pgid) reaches
   // the bwrap-rooted process tree. Drain the rest of stdout into the log
   // buffer in the same async chain so we don't miss the first user line.
@@ -156,12 +201,29 @@ export async function startRunner(
       // SIGTERM down via --die-with-parent on the bwrap side.
       log.warn(`runner ${handle.rid}: pgid sentinel missing; using wrapper PID for kill`);
     }
+    if (withSystemdRun) {
+      oomMonitor = createCgroupOomMonitor(handle.setsidPid, (info) => {
+        log.warn(`runner ${handle.rid}: OOM kill detected (count=${info.count}, cgroup=${info.cgroupPath})`);
+        deps.registry.markCrashed(handle.rid, "OOM kill", 137);
+      });
+    }
     pipeRemainderToBuffer(remainderReader, handle, "stdout");
   }).catch(() => {
     // Stream torn down before sentinel arrived (process exited fast).
   });
 
   pipePipeToBuffer(child.stderr, handle, "stderr");
+
+  // Watch log lines for missing-dependency signals and push install-command
+  // suggestions onto the handle. Disposed when the child exits.
+  const scanner = createExitCodeScanner(
+    handle.logBuffer,
+    config.framework,
+    (s) => {
+      handle.suggestions.push(s);
+      handle.suggestionEvents.emit("suggestion", s);
+    },
+  );
 
   // Probe for TCP bind — marks the runner running or crashed.
   const timeoutMs = deps.bindTimeoutMs ?? 10_000;
@@ -175,10 +237,14 @@ export async function startRunner(
     }
   });
 
-  // When the child exits (for any reason), update status and release the port.
+  // When the child exits (for any reason), update status, release the port,
+  // and dispose the OOM monitor + exit-code scanner so we stop polling a dead
+  // cgroup and stop watching a closed log buffer.
   child.exited.then(code => {
     deps.registry.markExited(handle.rid, code);
     allocator.release(port);
+    oomMonitor?.dispose();
+    scanner.dispose();
   });
 
   return handle;
@@ -229,6 +295,31 @@ function systemdRunUsable(): boolean {
   const probe = getProbeState();
   return probe.systemdRun === true && probe.systemdRunUserMode === true;
 }
+
+/**
+ * Ensure bwrap is available before spawning. Reads the cached probe state
+ * first (zero-cost); if the cache hasn't been populated yet, runs the live
+ * probe. Throws `SandboxUnavailableError` when bwrap can't be found —
+ * `projectRunnerRoutes` translates that to HTTP 503.
+ */
+async function assertBwrapAvailable(deps: SpawnDeps): Promise<void> {
+  if (deps.bwrapProbe) {
+    if (await deps.bwrapProbe()) return;
+    throw new SandboxUnavailableError(SANDBOX_UNAVAILABLE_MSG);
+  }
+  const cached = getProbeState();
+  if (cached.bwrap === true) return;
+  if (cached.bwrap === false) {
+    throw new SandboxUnavailableError(SANDBOX_UNAVAILABLE_MSG);
+  }
+  // Probe not yet run — invoke the live probe.
+  const ok = await probeBwrap();
+  if (!ok) throw new SandboxUnavailableError(SANDBOX_UNAVAILABLE_MSG);
+}
+
+const SANDBOX_UNAVAILABLE_MSG =
+  "bwrap not found on PATH — install bubblewrap to start runners. " +
+  "(apt: bubblewrap, dnf: bubblewrap, nixos: bubblewrap)";
 
 /** POSIX shell-quote a single argv element so it survives a `bash -c` round
  *  trip. Wraps in single quotes and escapes embedded single quotes. */

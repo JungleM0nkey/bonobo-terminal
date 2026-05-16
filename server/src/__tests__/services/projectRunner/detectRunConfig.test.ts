@@ -33,6 +33,46 @@ describe("detectRunConfigs", () => {
     expect(out[0]).toMatchObject({ command: "pnpm dev", framework: "pnpm" });
   });
 
+  test("scripts.dev with no lockfile → npm run dev", async () => {
+    const dir = makeProject({
+      "package.json": JSON.stringify({ scripts: { dev: "vite" } }),
+    });
+    const out = await detectRunConfigs(dir);
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({
+      name: "dev",
+      command: "npm run dev",
+      framework: "npm",
+    });
+    expect(out[0].reason).toBe("package.json");
+  });
+
+  test("scripts.start without scripts.dev → npm start", async () => {
+    const dir = makeProject({
+      "package.json": JSON.stringify({ scripts: { start: "node server.js" } }),
+    });
+    const out = await detectRunConfigs(dir);
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({
+      name: "start",
+      command: "npm start",
+      framework: "npm",
+    });
+  });
+
+  test("scripts.start with bun.lock → bun run start", async () => {
+    const dir = makeProject({
+      "package.json": JSON.stringify({ scripts: { start: "node server.js" } }),
+      "bun.lock": "",
+    });
+    const out = await detectRunConfigs(dir);
+    expect(out[0]).toMatchObject({
+      name: "start",
+      command: "bun run start",
+      framework: "bun",
+    });
+  });
+
   test("precedence: bun.lock wins over pnpm-lock.yaml", async () => {
     const dir = makeProject({
       "package.json": JSON.stringify({ scripts: { dev: "vite" } }),

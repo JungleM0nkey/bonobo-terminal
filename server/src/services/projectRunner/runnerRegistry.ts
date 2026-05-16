@@ -1,5 +1,7 @@
 import { randomBytes } from "crypto";
+import { EventEmitter } from "events";
 import { createLogBuffer, type LogBuffer } from "./logBuffer.js";
+import type { Suggestion } from "./exitCodeScanner.js";
 
 // ---------------------------------------------------------------------------
 // Inline ULID (same pattern as runnerStore.ts) — keeps the dep surface flat.
@@ -40,10 +42,18 @@ export interface RunnerHandle {
   previewToken: string;
   /** Internal: set by markStopping() so markExited() takes the "exited" branch even for SIGTERM-fast exits. */
   stopping?: boolean;
+  /**
+   * Per-runner missing-dependency suggestions emitted by `exitCodeScanner`.
+   * Appended on detection; consumed by the SSE `/logs` route. Subscribe via
+   * `suggestionEvents.on("suggestion", cb)` for push delivery.
+   */
+  suggestions: Suggestion[];
+  /** Emits `"suggestion"` with the just-pushed Suggestion. */
+  suggestionEvents: EventEmitter;
 }
 
 export interface RunnerRegistry {
-  register: (init: Omit<RunnerHandle, "rid" | "startedAt" | "status" | "logBuffer" | "previewToken">) => RunnerHandle;
+  register: (init: Omit<RunnerHandle, "rid" | "startedAt" | "status" | "logBuffer" | "previewToken" | "suggestions" | "suggestionEvents">) => RunnerHandle;
   get: (rid: string) => RunnerHandle | null;
   listAll: () => RunnerHandle[];
   listForConfig: (configId: string) => RunnerHandle[];
@@ -88,6 +98,8 @@ export function createRunnerRegistry(opts: RegistryOpts): RunnerRegistry {
         status: "starting",
         logBuffer: createLogBuffer(),
         previewToken: randomBytes(32).toString("hex"),
+        suggestions: [],
+        suggestionEvents: new EventEmitter(),
       };
       map.set(rid, handle);
       return handle;

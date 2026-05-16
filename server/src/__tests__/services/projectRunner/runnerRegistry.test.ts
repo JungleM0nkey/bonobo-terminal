@@ -94,4 +94,22 @@ describe("runnerRegistry state machine", () => {
     const reg = createRunnerRegistry({ maxConcurrent: 4 });
     expect(() => reg.markStopping("nonexistent")).not.toThrow();
   });
+
+  test("register() initializes suggestions as [] and provides a suggestionEvents emitter", () => {
+    const reg = createRunnerRegistry({ maxConcurrent: 4 });
+    const h = registerOne(reg);
+
+    expect(Array.isArray(h.suggestions)).toBe(true);
+    expect(h.suggestions).toHaveLength(0);
+    expect(typeof h.suggestionEvents.on).toBe("function");
+    expect(typeof h.suggestionEvents.emit).toBe("function");
+
+    // Push + emit round-trip works (mirrors what the spawner does on detection).
+    let received: unknown = null;
+    h.suggestionEvents.on("suggestion", (s) => { received = s; });
+    const sample = { kind: "install-dep" as const, framework: "bun", command: "bun install", hint: "x", ts: 1 };
+    h.suggestions.push(sample);
+    h.suggestionEvents.emit("suggestion", sample);
+    expect(received).toEqual(sample);
+  });
 });

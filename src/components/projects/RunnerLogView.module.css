@@ -1,3 +1,67 @@
+.wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.suggestion {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--bonobo-surface-elevated, rgba(255, 200, 80, 0.08));
+  border: 1px solid var(--bonobo-border-accent, rgba(255, 200, 80, 0.3));
+  color: var(--bonobo-text-base, #e6e6e6);
+  font-size: 12px;
+}
+
+.suggestionIcon {
+  color: var(--bonobo-text-warning, #f5b041);
+  flex-shrink: 0;
+}
+
+.suggestionText {
+  flex: 1;
+}
+
+.suggestionCmd {
+  background: var(--bonobo-surface-base, rgba(0, 0, 0, 0.3));
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  font-size: 11px;
+}
+
+.suggestionAction {
+  background: transparent;
+  border: 1px solid var(--bonobo-border-base, rgba(255, 255, 255, 0.15));
+  color: var(--bonobo-text-base, #e6e6e6);
+  padding: 3px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.suggestionAction:hover {
+  background: var(--bonobo-surface-hover, rgba(255, 255, 255, 0.06));
+}
+
+.suggestionDismiss {
+  background: transparent;
+  border: none;
+  color: var(--bonobo-text-dim, #888);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 3px;
+}
+
+.suggestionDismiss:hover {
+  color: var(--bonobo-text-base, #e6e6e6);
+}
+
 .root {
   background: var(--bonobo-surface-base, #0e0e10);
   color: var(--bonobo-text-base, #e6e6e6);

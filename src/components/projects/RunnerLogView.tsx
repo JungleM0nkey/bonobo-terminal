@@ -4,7 +4,8 @@
  * stdout/stderr lines with inline ANSI SGR stripping (anser dep deferred).
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { IconAlertCircle, IconX } from "@tabler/icons-react";
 import { getAuthToken } from "../../services/api";
 import { useRunnersStore, type RunnerStatus } from "../../stores/runnersStore";
 import styles from "./RunnerLogView.module.css";
@@ -13,6 +14,14 @@ interface LogEntry {
   ts: number;
   stream: "stdout" | "stderr";
   line: string;
+}
+
+interface Suggestion {
+  kind: "install-dep";
+  framework: string;
+  command: string;
+  hint: string;
+  ts: number;
 }
 
 const ANSI_SGR = /\x1b\[[0-9;]*m/g;
@@ -33,7 +42,23 @@ export interface RunnerLogViewProps {
 export function RunnerLogView({ projectId, rid }: RunnerLogViewProps) {
   const [lines, setLines] = useState<LogEntry[]>([]);
   const [drops, setDrops] = useState(0);
+  // Suggestions are keyed by `command` so duplicate emissions (server-side
+  // debounce escaped or replay-on-resubscribe) don't render twice.
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
+  const [dismissed, setDismissed] = useState<Set<string>>(new Set());
   const boxRef = useRef<HTMLDivElement>(null);
+
+  const handleCopyCommand = useCallback((cmd: string) => {
+    void navigator.clipboard?.writeText(cmd).catch(() => { /* ignore */ });
+  }, []);
+
+  const handleDismiss = useCallback((cmd: string) => {
+    setDismissed((prev) => {
+      const next = new Set(prev);
+      next.add(cmd);
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -65,6 +90,12 @@ export function RunnerLogView({ projectId, rid }: RunnerLogViewProps) {
               });
             } else if (ev === "drop") {
               setDrops((d) => d + (JSON.parse(dataLine).count ?? 0));
+            } else if (ev === "suggestion") {
+              const s = JSON.parse(dataLine) as Suggestion;
+              setSuggestions((cur) => {
+                if (cur.some((x) => x.command === s.command)) return cur;
+                return [...cur, s];
+              });
             } else if (ev === "status") {
               const { status, exitCode, errorReason } = JSON.parse(dataLine) as {
                 status: string;
@@ -92,17 +123,44 @@ export function RunnerLogView({ projectId, rid }: RunnerLogViewProps) {
     if (el) el.scrollTop = el.scrollHeight;
   }, [lines]);
 
+  const visibleSuggestions = suggestions.filter((s) => !dismissed.has(s.command));
+
   return (
-    <div className={styles.root} ref={boxRef}>
-      {lines.length === 0 && <div className={styles.empty}>Waiting for output…</div>}
-      {lines.map((e, i) => (
-        <div key={i} className={e.stream === "stderr" ? styles.stderr : styles.stdout}>
-          {stripAnsi(e.line)}
+    <div className={styles.wrapper}>
+      {visibleSuggestions.map((s) => (
+        <div key={s.command} className={styles.suggestion} role="status">
+          <IconAlertCircle size={16} className={styles.suggestionIcon} aria-hidden />
+          <span className={styles.suggestionText}>
+            Missing dependency. Run <code className={styles.suggestionCmd}>{s.command}</code>?
+          </span>
+          <button
+            type="button"
+            className={styles.suggestionAction}
+            onClick={() => handleCopyCommand(s.command)}
+          >
+            Copy command
+          </button>
+          <button
+            type="button"
+            className={styles.suggestionDismiss}
+            onClick={() => handleDismiss(s.command)}
+            aria-label="Dismiss suggestion"
+          >
+            <IconX size={14} aria-hidden />
+          </button>
         </div>
       ))}
-      {drops > 0 && (
-        <div className={styles.drop}>… {drops} log frames dropped (slow consumer)</div>
-      )}
+      <div className={styles.root} ref={boxRef}>
+        {lines.length === 0 && <div className={styles.empty}>Waiting for output…</div>}
+        {lines.map((e, i) => (
+          <div key={i} className={e.stream === "stderr" ? styles.stderr : styles.stdout}>
+            {stripAnsi(e.line)}
+          </div>
+        ))}
+        {drops > 0 && (
+          <div className={styles.drop}>… {drops} log frames dropped (slow consumer)</div>
+        )}
+      </div>
     </div>
   );
 }

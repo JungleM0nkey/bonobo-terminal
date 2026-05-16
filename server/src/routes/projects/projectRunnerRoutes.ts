@@ -45,6 +45,7 @@ import {
   restartRunner,
   proxyPreviewHttp,
   sealCookieHeader,
+  SandboxUnavailableError,
   type RunnerHandle,
 } from "../../services/projectRunner/index.js";
 
@@ -188,6 +189,9 @@ export function registerProjectRunnerRoutes(app: Hono): void {
       const handle = await startRunner(cfg, project, { registry: getRunnerRegistry() });
       return c.json(serializeRunner(handle), 201);
     } catch (err: any) {
+      if (err instanceof SandboxUnavailableError) {
+        return c.json({ error: err.message, code: err.code }, 503);
+      }
       const msg = String(err?.message ?? err);
       const status = msg.includes("cap reached") ? 429 : 500;
       return c.json({ error: msg }, status);
@@ -225,6 +229,11 @@ export function registerProjectRunnerRoutes(app: Hono): void {
         event: "status",
         data: JSON.stringify({ status: handle.status, exitCode: handle.exitCode, errorReason: handle.errorReason }),
       });
+      // Replay any suggestions detected before this SSE subscriber attached so
+      // late-joining clients still see the chip.
+      for (const s of handle.suggestions) {
+        await stream.writeSSE({ event: "suggestion", data: JSON.stringify(s) });
+      }
       const unsub = handle.logBuffer.subscribe(async (ev) => {
         if (ev.type === "log") {
           await stream.writeSSE({ event: "log", data: JSON.stringify(ev.entry) });
@@ -232,11 +241,16 @@ export function registerProjectRunnerRoutes(app: Hono): void {
           await stream.writeSSE({ event: "drop", data: JSON.stringify({ count: ev.count }) });
         }
       });
+      const onSuggestion = (s: unknown) => {
+        void stream.writeSSE({ event: "suggestion", data: JSON.stringify(s) });
+      };
+      handle.suggestionEvents.on("suggestion", onSuggestion);
       // Drain on shutdown of stream
       try {
         await new Promise<void>((resolve) => c.req.raw.signal.addEventListener("abort", () => resolve()));
       } finally {
         unsub();
+        handle.suggestionEvents.off("suggestion", onSuggestion);
       }
     });
   });

@@ -8,6 +8,7 @@ import {
   maybeWarnNoCgroup,
   startRunner,
   stopRunner,
+  SandboxUnavailableError,
   _resetSpawnerWarnLatchForTest,
 } from "../../../services/projectRunner/runnerSpawner.js";
 import type { RunConfig } from "../../../services/projectRunner/runnerStore.js";
@@ -146,6 +147,56 @@ describe("maybeWarnNoCgroup (one-shot warn latch)", () => {
     expect(calls[0]).toContain("CPUQuota=400%");
     expect(calls[0]).toContain("TasksMax=2048");
     expect(calls[0]).toContain("systemd-run");
+  });
+});
+
+describe("startRunner — bwrap availability gate", () => {
+  test("injected probe returning false → throws SandboxUnavailableError, no port allocated", async () => {
+    const registry = createRunnerRegistry({ maxConcurrent: 1 });
+    const cfg: RunConfig = {
+      id: "c-na", projectId: "p1", name: "no-bwrap",
+      command: "bun -e 'Bun.serve({port:Number(process.env.PORT)})'",
+      env: {}, createdAt: 0, updatedAt: 0,
+    };
+
+    let thrown: unknown;
+    try {
+      await startRunner(cfg, { id: "p1", cwd: "/tmp" } as any, {
+        registry,
+        bwrapProbe: async () => false,
+      });
+    } catch (e) {
+      thrown = e;
+    }
+    expect(thrown).toBeInstanceOf(SandboxUnavailableError);
+    expect((thrown as SandboxUnavailableError).code).toBe("SANDBOX_UNAVAILABLE");
+    expect((thrown as Error).message).toContain("bwrap not found on PATH");
+    expect((thrown as Error).message).toContain("bubblewrap");
+    // No runner should have been registered.
+    expect(registry.listAll().length).toBe(0);
+  });
+
+  test("cached probe state bwrap=false → throws SandboxUnavailableError without invoking spawn", async () => {
+    const prev = sandboxState.bwrapProbeResult;
+    sandboxState.bwrapProbeResult = false;
+    try {
+      const registry = createRunnerRegistry({ maxConcurrent: 1 });
+      const cfg: RunConfig = {
+        id: "c-cached", projectId: "p1", name: "no-bwrap",
+        command: "echo hi",
+        env: {}, createdAt: 0, updatedAt: 0,
+      };
+      let thrown: unknown;
+      try {
+        await startRunner(cfg, { id: "p1", cwd: "/tmp" } as any, { registry });
+      } catch (e) {
+        thrown = e;
+      }
+      expect(thrown).toBeInstanceOf(SandboxUnavailableError);
+      expect(registry.listAll().length).toBe(0);
+    } finally {
+      sandboxState.bwrapProbeResult = prev;
+    }
   });
 });
 
