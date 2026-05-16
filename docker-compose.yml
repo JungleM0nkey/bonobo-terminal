@@ -1,24 +1,77 @@
-version: "3.8"
-
 services:
-  server:
-    build:
-      context: .
-      dockerfile: Dockerfile
+  bonobo-app:
+    build: .                          # for now; T-distribution swaps to image: later
+    image: bonobo-app:dev
+    container_name: bonobo-app
     ports:
-      - "${PORT:-3000}:3000"
-    environment:
-      - PORT=3000
-      - CORS_ORIGIN=${CORS_ORIGIN:-http://localhost:3000}
-      - LLM_BASE_URL=${LLM_BASE_URL:-http://host.docker.internal:8080}
-      - TA_AUTH_TOKEN=${TA_AUTH_TOKEN:-}
-      - MINDBASE_URL=${MINDBASE_URL:-http://host.docker.internal:18003}
-      - MINDBASE_TIMEOUT_MS=${MINDBASE_TIMEOUT_MS:-5000}
-      - MEILISEARCH_URL=${MEILISEARCH_URL:-http://host.docker.internal:7700}
-      - MEILISEARCH_KEY=${MEILISEARCH_KEY:-}
-      - MEILISEARCH_TIMEOUT_MS=${MEILISEARCH_TIMEOUT_MS:-5000}
-      - CRAWL4AI_MCP_URL=${CRAWL4AI_MCP_URL:-http://host.docker.internal:11235/mcp/sse}
-      - SEARXNG_MCP_URL=${SEARXNG_MCP_URL:-http://host.docker.internal:3000/mcp}
+      - "5173:5173"
+      - "3000:3000"
+    volumes:
+      - bonobo-data:/app/server/data
+      - bonobo-conversations:/app/server/data/conversations
+      - ${HOME}/.cache/huggingface:/home/bonobo/.cache/huggingface
+    env_file:
+      - .env
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    depends_on:
+      qdrant:
+        condition: service_healthy
+      meilisearch:
+        condition: service_healthy
+      crawl4ai:
+        condition: service_healthy
+    networks: [bonobo]
     restart: unless-stopped
+
+  qdrant:
+    image: qdrant/qdrant:v1.12.4
+    container_name: bonobo-qdrant
+    volumes:
+      - qdrant-data:/qdrant/storage
+    healthcheck:
+      # qdrant image ships no wget/curl/nc; use bash /dev/tcp to probe /readyz
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/localhost/6333 && echo -e \"GET /readyz HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q \"200 OK\" <&3'"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    networks: [bonobo]
+    restart: unless-stopped
+
+  meilisearch:
+    image: getmeili/meilisearch:v1.11
+    container_name: bonobo-meilisearch
+    environment:
+      MEILI_NO_ANALYTICS: "true"
+      MEILI_ENV: production
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:-bonobo-dev-key-change-me}
+    volumes:
+      - meili-data:/meili_data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:7700/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    networks: [bonobo]
+    restart: unless-stopped
+
+  crawl4ai:
+    image: unclecode/crawl4ai:0.8.6
+    container_name: bonobo-crawl4ai
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:11235/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    networks: [bonobo]
+    restart: unless-stopped
+
+volumes:
+  bonobo-data:
+  bonobo-conversations:
+  qdrant-data:
+  meili-data:
+
+networks:
+  bonobo:
+    driver: bridge
