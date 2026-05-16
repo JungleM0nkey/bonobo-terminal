@@ -7,11 +7,6 @@ Current as of 2026-05-16. Most of these are deliberate scope cuts for the privat
 ### No GPU acceleration inside the container
 The `bonobo-app` image is CPU-only and based on Alpine. For local LLMs at usable speed, install `ik_llama.cpp` or another model server on your host and point bonobo at it via Settings → Models → Local llama-server URL.
 
-### In-chat terminal feature is degraded
-The `xterm`-backed terminal panel uses a native PTY (`bun-pty`) that ships only a glibc binary. The bundle's Alpine base is musl. The native library won't load; the in-chat terminal block won't accept input. Tools that execute commands (`exec_command`, `exec_script`, `run_code`) still work — they use a different path.
-
-Workaround: ssh into the host and run a real shell; the agent's `exec_*` tools cover most needs.
-
 ### No video generation
 ComfyUI and the `generate_video` tool are not bundled. The tool will be discoverable but every call fails until you point it at a ComfyUI host.
 
