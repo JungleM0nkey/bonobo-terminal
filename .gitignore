@@ -91,3 +91,6 @@ docs/archive/
 docs/research/
 docs/roadmaps/
 docs/regression-screenshots/
+
+# npm/bun registry credentials (Verdaccio token)
+.npmrc
