@@ -169,6 +169,13 @@ export interface UIStore {
    */
   modelsRemoteFocusProvider: string | null;
   /**
+   * Bumped by `focusModelsInstalledTab()`. ModelsPage `useEffect`s on this
+   * counter to switch its sub-tab to "installed" — the seq pattern (vs a
+   * one-shot consumed flag) lets a 2nd install re-snap the tab even if the
+   * user manually navigated elsewhere between installs.
+   */
+  modelsInstalledFocusSeq: number;
+  /**
    * Per-tab pixel width of the Models page filter sidebar. Each tab
    * (Browse / Installed / Remote) tracks its own number so a user who
    * pulls the column wide on Remote (where catalogs have long names) can
@@ -267,6 +274,10 @@ export interface UIStore {
    *  and stash the provider id so RemoteTab can scroll/focus it. */
   openModelsRemoteForProvider: (providerId: string) => void;
   clearModelsRemoteFocus: () => void;
+  /** Switch the right panel to Models and nudge ModelsPage to its Installed
+   *  sub-tab. Called when an install pipeline run enters its `downloading`
+   *  phase so the user sees `InstallProgressCard` pop in. */
+  focusModelsInstalledTab: () => void;
   setModelsFilterSidebarWidth: (
     tab: "browse" | "installed" | "remote",
     px: number,
@@ -330,6 +341,7 @@ export const useUIStore = create<UIStore>()(
     highlightScreenshotId: null,
     screenshotsRefreshSeq: 0,
     modelsRemoteFocusProvider: null,
+    modelsInstalledFocusSeq: 0,
     modelsFilterSidebarWidth: {
       browse: null,
       installed: null,
@@ -468,6 +480,11 @@ export const useUIStore = create<UIStore>()(
         modelsRemoteFocusProvider: providerId,
       }),
     clearModelsRemoteFocus: () => set({ modelsRemoteFocusProvider: null }),
+    focusModelsInstalledTab: () =>
+      set((s) => ({
+        activeRightTab: "models",
+        modelsInstalledFocusSeq: s.modelsInstalledFocusSeq + 1,
+      })),
     setModelsFilterSidebarWidth: (tab, px) =>
       set((s) => ({
         modelsFilterSidebarWidth: {

@@ -17,6 +17,10 @@ const TERMINAL_GC_MS = 60_000;
 
 export interface ChatInstallRun {
   runId: string;
+  /** Conversation that owns this run. Set by streamCallbacks on first apply.
+   *  Used by `ChatInstallChip` to scope its selector so a run from
+   *  conversation A doesn't bleed into a chip rendered in conversation B. */
+  conversationId?: string;
   phase: InstallProgressEvent["phase"];
   bytesDone: number | null;
   bytesTotal: number | null;
@@ -30,6 +34,7 @@ interface ChatInstallRunsState {
   runs: Map<string, ChatInstallRun>;
   apply: (evt: {
     runId: string;
+    conversationId?: string;
     phase: InstallProgressEvent["phase"];
     bytesDone: number | null;
     bytesTotal: number | null;
@@ -48,6 +53,7 @@ export const useChatInstallRunsStore = create<ChatInstallRunsState>()((set) => (
       const next = new Map(s.runs);
       next.set(evt.runId, {
         runId: evt.runId,
+        conversationId: evt.conversationId ?? existing?.conversationId,
         phase: evt.phase,
         bytesDone: evt.bytesDone ?? existing?.bytesDone ?? null,
         bytesTotal: evt.bytesTotal ?? existing?.bytesTotal ?? null,

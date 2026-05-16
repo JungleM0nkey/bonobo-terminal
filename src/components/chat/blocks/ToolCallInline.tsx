@@ -1,8 +1,13 @@
 import { useMemo } from "react";
 import { ToolCallInline as BaseToolCallInline, type ToolCallInlineProps, type InlineToolCall } from "@bonobo/ui";
 import { useSettingsStore } from "../../../stores/settingsStore.js";
+import { ChatInstallChip } from "./ChatInstallChip.js";
 
-type AppToolCallInlineProps = Omit<ToolCallInlineProps, "authToken">;
+type AppToolCallInlineProps = Omit<ToolCallInlineProps, "authToken"> & {
+  /** Conversation that owns the message containing this tool call. Required
+   *  for the install-progress chip's run scoping; harmless when absent. */
+  conversationId?: string;
+};
 
 const HTML_EXTS = /\.(html?|svg|xml|xhtml)$/i;
 
@@ -21,13 +26,28 @@ function toolPath(toolCall: InlineToolCall): string | null {
 }
 
 export function ToolCallInline(props: AppToolCallInlineProps) {
+  const { conversationId, ...rest } = props;
   const authToken = useSettingsStore((s) => s.authToken);
-  const path = useMemo(() => toolPath(props.toolCall), [props.toolCall]);
+  const path = useMemo(() => toolPath(rest.toolCall), [rest.toolCall]);
 
   // Default tree-branch on for chat usage; callers can opt out via props.
-  const treeBranch = props.treeBranch ?? true;
-  const base = <BaseToolCallInline {...props} authToken={authToken} treeBranch={treeBranch} />;
-  if (!path) return base;
+  const treeBranch = rest.treeBranch ?? true;
+  const base = <BaseToolCallInline {...rest} authToken={authToken} treeBranch={treeBranch} />;
 
-  return <div data-tool-path={path}>{base}</div>;
+  // For the install_model_for_hardware macro tool, surface live phase +
+  // download progress beneath the tool-call pill. The chip subscribes to
+  // useChatInstallRunsStore (fed by `install_progress` SSE events) and
+  // filters by `conversationId` so a run from a different conversation
+  // doesn't bleed into this chip.
+  const showInstallChip =
+    rest.toolCall.name === "install_model_for_hardware" && !!conversationId;
+
+  if (!path && !showInstallChip) return base;
+
+  return (
+    <div data-tool-path={path ?? undefined}>
+      {base}
+      {showInstallChip && <ChatInstallChip conversationId={conversationId!} />}
+    </div>
+  );
 }

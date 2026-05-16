@@ -325,7 +325,7 @@ export const ChatMessage = memo(function ChatMessage({ message, isStreaming = fa
                               {Array.isArray(item) ? (
                                 <ToolCallGroup calls={item} />
                               ) : (
-                                <ToolCallInline toolCall={item} />
+                                <ToolCallInline toolCall={item} conversationId={conversationId} />
                               )}
                             </div>
                           );

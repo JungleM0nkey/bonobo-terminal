@@ -224,6 +224,28 @@ describe("install_model_for_hardware tool", () => {
     expect(createMock).not.toHaveBeenCalled();
   });
 
+  test("rejects when neither query nor repoId is provided", async () => {
+    const fn = await loadTool();
+    expect(fn({})).rejects.toThrow(/either 'query'.*or 'repoId'/);
+    expect(createMock).not.toHaveBeenCalled();
+  });
+
+  test("accepts repoId without query and synthesizes query from repo name", async () => {
+    const fn = await loadTool();
+    const raw = await fn({ repoId: "unsloth/Qwen3.6-35B-A3B-GGUF" });
+    const result = JSON.parse(raw);
+    expect(result.status).toBe("done");
+    expect(createMock).toHaveBeenCalled();
+    const input = createMock.mock.calls[0]![0] as { query: string };
+    expect(input.query).toBe("Qwen3.6-35B-A3B-GGUF");
+  });
+
+  test("rejects empty-string query when repoId is also missing", async () => {
+    const fn = await loadTool();
+    expect(fn({ query: "" })).rejects.toThrow(/either 'query'.*or 'repoId'/);
+    expect(createMock).not.toHaveBeenCalled();
+  });
+
   test("awaiting_clarification returns candidates", async () => {
     getMock.mockImplementationOnce((_id: string): StubRun => ({
       id: "run-id-1",

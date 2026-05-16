@@ -261,7 +261,14 @@ export function createStreamCallbacks(opts: StreamCallbacksOptions) {
     onInstallProgress: (data: Parameters<NonNullable<SSECallbacks["onInstallProgress"]>>[0]) => {
       // Phase C3 (2026-05-13): fold into useChatInstallRunsStore so any
       // inline progress card mounted in the assistant bubble can render.
-      useChatInstallRunsStore.getState().apply(data);
+      // First transition into `downloading` also auto-navigates the right
+      // panel to Models > Installed so the user sees `InstallProgressCard`.
+      // Read the prior phase BEFORE applying so we can detect the edge.
+      const prevPhase = useChatInstallRunsStore.getState().runs.get(data.runId)?.phase;
+      useChatInstallRunsStore.getState().apply({ ...data, conversationId });
+      if (data.phase === "downloading" && prevPhase !== "downloading") {
+        useUIStore.getState().focusModelsInstalledTab();
+      }
     },
     onFallback: (data: { from: string; reason: string; retryAfter?: number | null }) => {
       const notice = data.reason === "rate_limit"

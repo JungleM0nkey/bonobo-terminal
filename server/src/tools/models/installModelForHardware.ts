@@ -49,9 +49,23 @@ interface Args {
 
 registerTool("install_model_for_hardware", async (rawArgs, ctx) => {
   const args = (rawArgs ?? {}) as Args;
-  if (!args.query || typeof args.query !== "string") {
-    throw new Error("install_model_for_hardware: 'query' is required");
+  const hasQuery = typeof args.query === "string" && args.query.length > 0;
+  const hasRepoId = typeof args.repoId === "string" && args.repoId.length > 0;
+  if (!hasQuery && !hasRepoId) {
+    throw new Error(
+      "install_model_for_hardware: provide either 'query' (free-text search, e.g. \"qwen3 8b instruct\") " +
+        "or 'repoId' (exact HF repo, e.g. \"unsloth/Qwen3-8B-GGUF\"). Both may be passed together; " +
+        "when only repoId is given, the resolver skips search and pins that repo directly.",
+    );
   }
+  // When the caller pinned a repoId without a query, synthesize one from the
+  // repo's name segment. The pipeline's resolve phase short-circuits on
+  // `candidateRepo` (set below) so the synthetic query is never used for HF
+  // search — it only satisfies the install_runs.query NOT NULL column and
+  // shows up in run history for debugging.
+  const effectiveQuery: string = hasQuery
+    ? (args.query as string)
+    : (args.repoId as string).split("/").pop() ?? (args.repoId as string);
   const quality: Quality = args.quality ?? "balanced";
   const ctxTarget = args.ctxTarget ?? 16384;
 
@@ -83,7 +97,7 @@ registerTool("install_model_for_hardware", async (rawArgs, ctx) => {
     return JSON.stringify({ status: "busy", activeRunId: getActiveRunId() });
   }
 
-  const runId = createInstallRun({ query: args.query, quality, ctxTarget });
+  const runId = createInstallRun({ query: effectiveQuery, quality, ctxTarget });
   if (args.repoId) patchInstallRun(runId, { candidateRepo: args.repoId });
 
   // Phase C2 (2026-05-13): bridge installPipelineEvents → chat SSE.

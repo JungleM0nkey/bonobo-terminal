@@ -1,0 +1,97 @@
+.chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 5px 10px;
+  width: fit-content;
+  max-width: 100%;
+  border: 1px solid light-dark(
+    var(--bonobo-color-dark-3),
+    var(--bonobo-color-dark-4)
+  );
+  border-radius: 4px;
+  background: light-dark(
+    var(--bonobo-color-dark-0),
+    var(--bonobo-color-dark-7)
+  );
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: light-dark(var(--bonobo-color-dark-8), var(--bonobo-color-dark-3));
+  cursor: pointer;
+  transition: border-color 80ms, background 80ms;
+}
+
+.chip:hover {
+  border-color: var(--bonobo-color-teal-5);
+  background: light-dark(
+    color-mix(in srgb, var(--bonobo-color-teal-1) 40%, transparent),
+    color-mix(in srgb, var(--bonobo-color-teal-9) 25%, transparent)
+  );
+}
+
+.chip:focus-visible {
+  outline: 2px solid var(--bonobo-color-teal-5);
+  outline-offset: 1px;
+}
+
+.icon {
+  flex-shrink: 0;
+  color: var(--bonobo-color-teal-5);
+}
+
+.label {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bytes {
+  flex-shrink: 0;
+  color: var(--bonobo-color-dimmed);
+  font-size: 10px;
+}
+
+.bar {
+  flex-shrink: 0;
+  width: 80px;
+  height: 4px;
+  border-radius: 2px;
+  background: light-dark(
+    var(--bonobo-color-dark-2),
+    var(--bonobo-color-dark-5)
+  );
+  overflow: hidden;
+}
+
+.barFill {
+  height: 100%;
+  background: var(--bonobo-color-teal-5);
+  transition: width 200ms linear;
+}
+
+.arrow {
+  color: var(--bonobo-color-dimmed);
+  opacity: 0;
+  transition: opacity 80ms;
+}
+
+.chip:hover .arrow {
+  opacity: 1;
+}
+
+.failed {
+  border-color: light-dark(
+    var(--bonobo-color-red-4),
+    var(--bonobo-color-red-7)
+  );
+}
+
+.failed .icon {
+  color: light-dark(var(--bonobo-color-red-6), var(--bonobo-color-red-4));
+}
+
+.done .icon {
+  color: light-dark(var(--bonobo-color-green-6), var(--bonobo-color-green-4));
+}

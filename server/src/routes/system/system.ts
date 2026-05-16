@@ -60,6 +60,9 @@ import {
   snapshotLogs,
   clearLogs,
   getKnownTags,
+  getRingCapacity,
+  getRingCount,
+  getMaxId,
   logRingEvents,
   type LogEntry,
   type LogLevel as LogRingLevel,
@@ -704,6 +707,15 @@ systemRoutes.get("/system/logs", (c) => {
 /** Distinct tags seen since boot — drives the Log Viewer's filter dropdown. */
 systemRoutes.get("/system/logs/tags", (c) => {
   return c.json({ tags: getKnownTags() });
+});
+
+/** Ring metadata — capacity, buffered count, monotonic max id (≈ entries since boot). */
+systemRoutes.get("/system/logs/meta", (c) => {
+  return c.json({
+    capacity: getRingCapacity(),
+    count: getRingCount(),
+    maxId: getMaxId(),
+  });
 });
 
 /** Drop every entry from the ring. */

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Tabs } from "@bonobo/ui";
 import {
   IconSearch,
@@ -33,6 +33,20 @@ export function ModelsPage() {
   useEffect(() => {
     if (modelsRemoteFocusProvider) setTab("remote");
   }, [modelsRemoteFocusProvider]);
+  // Bumped by `focusModelsInstalledTab()` when an install pipeline run
+  // enters its `downloading` phase. Snap to the Installed sub-tab so the
+  // user sees the live `InstallProgressCard` populated by `useActiveInstallRuns`.
+  // The ref-vs-prev pattern makes this fire only on an ACTUAL bump — bare
+  // `> 0` would re-snap the tab every time ModelsPage remounts with a
+  // stale non-zero seq (e.g. user manually navigates back hours later).
+  const modelsInstalledFocusSeq = useUIStore((s) => s.modelsInstalledFocusSeq);
+  const lastHandledFocusSeqRef = useRef(modelsInstalledFocusSeq);
+  useEffect(() => {
+    if (modelsInstalledFocusSeq > lastHandledFocusSeqRef.current) {
+      lastHandledFocusSeqRef.current = modelsInstalledFocusSeq;
+      setTab("installed");
+    }
+  }, [modelsInstalledFocusSeq]);
   const installedCount = useModelsStore((s) => s.installed.length);
   const updatesCount = useModelsStore((s) => s.updates.filter((u) => u.hasUpdate).length);
   const remoteEnabledCount = useRemoteModelsStore((s) => s.enabled.length);
