@@ -29,6 +29,7 @@ import {
   websocketHandler,
   type WSData,
 } from "./bootstrap/wsRouter.js";
+import { registerProjectRunnerShutdown } from "./services/projectRunner/index.js";
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { homedir } from "node:os";
@@ -55,6 +56,10 @@ runDriftAssertion(log);
 
 // 5. Knowledge subsystem (Qdrant + memory store). Non-fatal on failure.
 await initKnowledgeSafe(log);
+
+// 5b. Register runner-registry shutdown drain. Idempotent; must run before
+//     SIGTERM/SIGINT are wired so the handler list is in place.
+registerProjectRunnerShutdown();
 
 // 6. HTTP + WebSocket server
 const app = buildApp();

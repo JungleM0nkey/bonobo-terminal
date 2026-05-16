@@ -63,6 +63,23 @@ export const EXEC_PROFILE_DEFAULTS: ExecProfileLimits = {
 };
 
 /**
+ * Default cgroup limits applied to project dev-server runners (the
+ * `dev_server` sandbox profile). Looser than `EXEC_PROFILE_DEFAULTS`
+ * because dev servers fork heavily — node workers, python multiprocess,
+ * webpack/vite, bundlers — so a 256-task cap and 2-core CPU quota would
+ * starve real workloads.
+ *
+ * Wrapped via `systemd-run --user --scope`; emitted as `-p MemoryHigh=4096M
+ * -p CPUQuota=400% -p TasksMax=2048`. Reuses the same `ExecProfileLimits`
+ * shape so `buildSystemdRunPrefixExec` can consume it interchangeably.
+ */
+export const DEV_SERVER_DEFAULTS: ExecProfileLimits = {
+  memoryHighMb: 4096,
+  cpuQuotaPct: 400,
+  tasksMax: 2048,
+};
+
+/**
  * Allowlisted paths under $HOME exposed read-only to the sandbox.
  * Everything else under $HOME is invisible (tmpfs HOME). This is an
  * allowlist (not a blocklist) so credential paths are blocked by absence

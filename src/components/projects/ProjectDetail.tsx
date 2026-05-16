@@ -19,10 +19,14 @@ import {
   IconRefresh,
   IconArrowsMove,
   IconFiles,
+  IconPlayerPlay,
 } from "@tabler/icons-react";
 import { LinkOrStartChatModal } from "./LinkOrStartChatModal";
 import { MoveProjectModal } from "./MoveProjectModal";
 import { ProjectFilesTab } from "./ProjectFilesTab";
+import { RunConfigsPanel } from "./RunConfigsPanel";
+import { RunnerLogView } from "./RunnerLogView";
+import { RunnerPreview } from "./RunnerPreview";
 import type { ProjectSummary } from "../../services/projectApi";
 import {
   fetchProjectConversations,
@@ -33,6 +37,7 @@ import {
 import { useUIStore } from "../../stores/uiStore";
 import { useConversationStore } from "../../stores/conversationStore";
 import { useProjectScriptsStore } from "../../stores/projectScriptsStore";
+import { useRunnersStore } from "../../stores/runnersStore";
 import type { ProjectConversation } from "../../services/projectApi";
 import { formatDate } from "@bonobo/ui";
 import { PanelLoading } from "../shared/PanelLoading";
@@ -66,11 +71,21 @@ export function ProjectDetail({
   const [linkChatOpen, setLinkChatOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [selectedRid, setSelectedRid] = useState<string | null>(null);
 
   const conversationsById = useConversationStore((s) => s.conversations);
   const conversationsLoaded = useConversationStore((s) => s.conversationsLoaded);
   const setActiveConversation = useConversationStore((s) => s.setActiveConversation);
   const projectsUpdatedSeq = useUIStore((s) => s.projectsUpdatedSeq);
+
+  // Drop the local selection if the runner disappears from the store (stopped,
+  // crashed-then-removed, or wiped by setAllForProject on reload).
+  const runnerExists = useRunnersStore(
+    (s) => (selectedRid ? Boolean(s.byProject[project.id]?.[selectedRid]) : false),
+  );
+  useEffect(() => {
+    if (selectedRid && !runnerExists) setSelectedRid(null);
+  }, [selectedRid, runnerExists]);
 
   const loadConversations = useCallback(async () => {
     setLoadingConversations(true);
@@ -295,6 +310,9 @@ export function ProjectDetail({
           <Tabs.Tab value="conversations" leftSection={<IconMessageCircle size={12} />}>
             Conversations{conversations.length > 0 ? ` (${conversationsTabLabel})` : ""}
           </Tabs.Tab>
+          <Tabs.Tab value="runners" leftSection={<IconPlayerPlay size={12} />}>
+            Runners
+          </Tabs.Tab>
         </Tabs.List>
 
         <Tabs.Panel value="files">
@@ -389,6 +407,18 @@ export function ProjectDetail({
               );
             })
           )}
+        </Tabs.Panel>
+
+        <Tabs.Panel value="runners">
+          <div className={classes.runnersTab}>
+            <RunConfigsPanel projectId={project.id} onSelectRunner={setSelectedRid} />
+            {selectedRid && (
+              <div className={classes.runnerDetail}>
+                <RunnerPreview projectId={project.id} rid={selectedRid} />
+                <RunnerLogView projectId={project.id} rid={selectedRid} />
+              </div>
+            )}
+          </div>
         </Tabs.Panel>
       </Tabs>
 

@@ -40,16 +40,24 @@ import { hostHealthSseRoutes } from "../routes/system/hostHealthSse.js";
 import { buildDiagnosticsRoutes } from "../routes/system/diagnostics.js";
 import { projectRoutes } from "../routes/projects/projects.js";
 import { profilesRoutes } from "../routes/projects/profiles.js";
+import { registerProjectRunnerRoutes } from "../routes/projects/projectRunnerRoutes.js";
 import { sshRoutes } from "../routes/infra/ssh.js";
 import { mediaRoutes } from "../routes/infra/media.js";
+
+const PREVIEW_PROXY_PATH =
+  /^\/api\/projects\/[^/]+\/runners\/[^/]+\/preview(\/|$)/;
 
 /**
  * Paths under `/api/*` that bypass Bearer-token validation. Each carries its
  * own justification — public config endpoint, MF runtime asset proxy that
- * can't send headers, and the media route family which falls back to a
- * `?token=` query param so plain `<video>` / `<img>` tags work.
+ * can't send headers, the media route family which falls back to a `?token=`
+ * query param so plain `<video>` / `<img>` tags work, and the runner preview
+ * proxy whose iframe navigations can't attach an Authorization header (the
+ * proxy handler enforces its own auth via the `previewToken` carrier).
+ *
+ * Exported so tests can assert the predicate's bypass shape directly.
  */
-function isPublicApiPath(path: string): boolean {
+export function isPublicApiPath(path: string): boolean {
   // Public so the frontend can auto-fill the dev token before logging in.
   if (path === "/api/llama/config") return true;
   // Module Federation runtime loader can't attach Authorization headers.
@@ -58,6 +66,14 @@ function isPublicApiPath(path: string): boolean {
   // AuthStep needs this before a valid token is known — tells the frontend
   // whether the token file exists so it can surface the right error message.
   if (path === "/api/system/auth-bootstrap-status") return true;
+  // Runner preview proxy — iframe top-level navigations cannot carry a
+  // Bearer header. The proxy handler (`proxyPreviewHttp`) enforces its own
+  // auth via the `previewToken` cookie/query carrier, which is the
+  // equivalent gate. The sibling `/preview/seal-cookie` POST is intentionally
+  // NOT bypassed: the host page calls it with `apiFetch` and needs Bearer.
+  if (PREVIEW_PROXY_PATH.test(path) && !path.endsWith("/preview/seal-cookie")) {
+    return true;
+  }
   return false;
 }
 
@@ -137,6 +153,14 @@ export function buildApp(): Hono {
   app.route("/api", hostHealthSseRoutes);
   app.route("/api", projectRoutes);
   app.route("/api", bonoboUiRoutes);
+  // Runner subsystem — registers absolute /api/projects/:id/{run-configs,runners}/...
+  // routes directly on the app. Must precede `profilesRoutes` because that
+  // sub-router registers a wildcard `authMiddleware()` (see profiles.ts:7)
+  // that — due to Hono's route-order semantics — would otherwise intercept
+  // every later /api/* request and reject our public preview paths with 401.
+  // Preview-proxy paths are auth-bypassed via `isPublicApiPath` above; the
+  // proxy handler itself validates the previewToken carrier.
+  registerProjectRunnerRoutes(app);
   app.route("/api", profilesRoutes);
   app.route("/api", toolboxRoutes);
   app.route("/api", skillsRoutes);

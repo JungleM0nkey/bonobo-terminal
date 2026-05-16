@@ -37,7 +37,8 @@ describe("previewProxy.ws", () => {
 
   test("ready rejects when connecting to a closed port (#10)", async () => {
     // Use a deliberately wrong port — Bun's WebSocket should fail to connect.
-    const closedPort = upstream.port + 31987;
+    // Pick a port that is guaranteed closed and within the 1-65535 range.
+    const closedPort = ((upstream.port + 31987 - 1024) % 64511) + 1024;
     const bridge = proxyPreviewWs(`ws://127.0.0.1:${closedPort}/`);
     await expect(bridge.ready).rejects.toThrow(/ws connection failed/);
   });
