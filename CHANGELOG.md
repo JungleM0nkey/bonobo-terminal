@@ -2,7 +2,7 @@
 
 All notable changes to this project are recorded here. Entries are grouped by bundle/date.
 
-## 0.1.0-beta — 2026-05-XX
+## 0.1.0-beta — 2026-05-16
 
 First private beta. Self-hosted dev agent with chat (remote providers or host-side Ollama), Qdrant-backed semantic memory, Meilisearch keyword index, Crawl4AI web scraping, file read/write, terminal & SSH tooling, OSC 633 typed-block protocol, and bwrap-sandboxed command execution.
 
