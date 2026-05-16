@@ -8,7 +8,7 @@ The `docker compose up` bundle ships four containers on a private network:
 
 | Container | Image | Purpose |
 |---|---|---|
-| `bonobo-app` | `bonobo-app:dev` (built from this repo) | API + UI. Hono backend on port 3000, React frontend on port 5173. |
+| `bonobo-app` | `legitm0nkey/bonobo-app:0.1.0-beta` (Docker Hub) | API + UI. Hono backend on port 3000, React frontend on port 5173. |
 | `qdrant` | `qdrant/qdrant:v1.12.4` | Vector store for semantic memory (port 6333, internal). |
 | `meilisearch` | `getmeili/meilisearch:v1.11` | Keyword search for conversations + memory (port 7700, internal). |
 | `crawl4ai` | `unclecode/crawl4ai:0.8.6` | Headless-browser web scraping backend used by the `web_scrape` tool. |
@@ -126,8 +126,7 @@ docker run --rm -v bonobo-terminal_bonobo-data:/src -v $PWD:/dst alpine \
 
 ```sh
 git pull
-docker compose pull              # pulls qdrant / meilisearch / crawl4ai updates
-docker compose build bonobo-app  # rebuilds the app image
+docker compose pull              # pulls new bonobo-app + dep images
 docker compose up -d
 ```
 

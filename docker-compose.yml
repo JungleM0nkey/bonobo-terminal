@@ -1,7 +1,8 @@
 services:
   bonobo-app:
-    build: .                          # for now; T-distribution swaps to image: later
-    image: bonobo-app:dev
+    # Published image; beta users pull this. Devs can rebuild locally with
+    # `docker build --secret id=npmrc,src=.npmrc -t legitm0nkey/bonobo-app:0.1.0-beta .`
+    image: legitm0nkey/bonobo-app:0.1.0-beta
     container_name: bonobo-app
     ports:
       - "5173:5173"
