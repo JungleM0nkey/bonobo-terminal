@@ -2,6 +2,33 @@
 
 All notable changes to this project are recorded here. Entries are grouped by bundle/date.
 
+## 0.1.0-beta — 2026-05-XX
+
+First private beta. Self-hosted dev agent with chat (remote providers or host-side Ollama), Qdrant-backed semantic memory, Meilisearch keyword index, Crawl4AI web scraping, file read/write, terminal & SSH tooling, OSC 633 typed-block protocol, and bwrap-sandboxed command execution.
+
+### Bundle
+
+`docker compose up -d` ships four containers:
+- `bonobo-app` — Bun + Hono backend, React 19 frontend (CPU-only, multi-stage Alpine build)
+- `qdrant/qdrant:v1.12.4` — vector store
+- `getmeili/meilisearch:v1.11` — keyword index
+- `unclecode/crawl4ai:0.8.6` — headless-browser scraper
+
+Entrypoint seeds `.auth-token`, `hosts.json`, `capability-bindings.json`, and `sandbox-status.json` on first boot. Optional `OLLAMA_HOST_BRIDGE=1` mode auto-binds `embed` / `summarize` / `summarize.fast` to a host-side Ollama instance.
+
+### Known limitations
+
+- CPU-only image, no GPU acceleration inside the bundle. Run `ik_llama.cpp` on the host if you want fast local inference.
+- In-chat terminal panel is degraded — `bun-pty` native lib is glibc-only and the bundle is Alpine/musl. `exec_command` / `exec_script` / `run_code` still work.
+- No video generation / ComfyUI / MeTube / yt-dlp inside the bundle.
+- `bwrap` sandbox usually falls back to `unconfined` inside Docker (kernel disallows unprivileged user namespaces). Settings → Diagnostics reflects the active mode.
+- HTTP only — no TLS, no multi-user, no external exposure designed.
+- Memory + summarization require host-side Ollama. Without it, both tools return a friendly degradation message and the Diagnostics banner tells you to install Ollama.
+- Module-cache pollution causes ~74 tests to "fail" when `bun test` runs the full suite. All pass per-file. Run `bun test src/__tests__/<dir>` per directory if you need green output. See `docs/superpowers/notes/2026-05-16-test-failure-clusters.md`.
+- No migration tooling between beta versions; back up the `bonobo-data` and `bonobo-conversations` volumes before upgrading.
+
+Full guide: [docs/beta/getting-started.md](docs/beta/getting-started.md). Full caveat list: [docs/beta/known-issues.md](docs/beta/known-issues.md).
+
 ## 2026-04-24 — SmolVM backend for run_code (Phase 2 pilot, full migration)
 
 ### Added
