@@ -23,7 +23,7 @@ export function WelcomeStep({
 
   return (
     <div className={classes.body}>
-      <h2>Welcome to Bonobo</h2>
+      <h2>Welcome to Bonobo Terminal</h2>
       <p>Where would you like to start?</p>
       <div className={classes.grid}>
         <button

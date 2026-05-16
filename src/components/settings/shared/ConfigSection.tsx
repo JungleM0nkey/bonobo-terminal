@@ -47,12 +47,19 @@ export function ConfigSection({
 }: ConfigSectionProps) {
   return (
     <div className={classes.section}>
-      <button
-        type="button"
+      <div
+        role="button"
+        tabIndex={0}
         className={classes.groupLabel}
         data-expanded={!collapsed || undefined}
         data-has-subtext={(!collapsed && subtitle) || undefined}
         onClick={onToggleCollapse}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            onToggleCollapse();
+          }
+        }}
         aria-label={collapsed ? `Expand ${title}` : `Collapse ${title}`}
         aria-expanded={!collapsed}
       >
@@ -79,7 +86,7 @@ export function ConfigSection({
             />
           </span>
         </span>
-      </button>
+      </div>
 
       {!collapsed && subtitle && (
         <div className={classes.subtitle}>{subtitle}</div>

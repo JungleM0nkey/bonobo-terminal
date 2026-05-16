@@ -26,7 +26,7 @@ import { CapabilitiesPanel } from "./capabilities/CapabilitiesPanel";
 import { GeneralSettingsTab } from "./GeneralSettingsTab";
 import { AboutPanel } from "./about/AboutPanel";
 import { KbPanel } from "./knowledge/KbPanel";
-import { LogViewer } from "./diagnostics/LogViewer";
+import { DiagnosticsPanel } from "./diagnostics/DiagnosticsPanel";
 import { DiagnosticsShell } from "./diagnostics/DiagnosticsShell";
 import { ProfilesFooter } from "./profiles/ProfilesFooter.js";
 import { ProfilesModal } from "./profiles/ProfilesModal.js";
@@ -485,7 +485,7 @@ export function SettingsDrawer() {
 
           {activeTab === "diagnostics" && (
             <DiagnosticsShell>
-              <LogViewer />
+              <DiagnosticsPanel />
             </DiagnosticsShell>
           )}
 

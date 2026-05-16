@@ -34,7 +34,9 @@ export function OnboardingFlow({ state, dispatch, onClose }: OnboardingFlowProps
   return (
     <div className={classes.root}>
       <header className={classes.header}>
-        <span className={classes.stepLabel}>{STEP_LABELS[state.step.kind] ?? state.step.kind}</span>
+        {state.step.kind !== "welcome" && (
+          <span className={classes.stepLabel}>{STEP_LABELS[state.step.kind] ?? state.step.kind}</span>
+        )}
         <div className={classes.chromeActions}>
           {showSkip && (
             <Button variant="subtle" size="xs" onClick={() => dispatch({ type: "SKIP" })}>
@@ -46,9 +48,8 @@ export function OnboardingFlow({ state, dispatch, onClose }: OnboardingFlowProps
             size="xs"
             onClick={onClose}
             aria-label="Close"
-            leftSection={<IconX size={14} />}
           >
-            Close
+            <IconX size={14} />
           </Button>
         </div>
       </header>
