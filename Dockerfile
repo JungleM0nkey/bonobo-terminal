@@ -41,7 +41,9 @@ ENV NODE_ENV=production \
     BONOBO_DOCKER=1 \
     SANDBOX_BACKEND=bwrap \
     PORT=3000 \
-    VITE_PREVIEW_PORT=5173
+    VITE_PREVIEW_PORT=5173 \
+    MCP_ENABLED_SERVERS=crawl4ai \
+    CRAWL4AI_MCP_URL=http://crawl4ai:11235/mcp/sse
 EXPOSE 3000 5173
 ENTRYPOINT ["docker-entrypoint.sh"]
 CMD ["bun", "run", "--filter", "server", "start"]
