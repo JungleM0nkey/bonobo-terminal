@@ -2,6 +2,31 @@
 
 AI-powered terminal combining a chat interface with a full terminal emulator. Uses local LLMs (Qwen3.5 via ik_llama.cpp) with native tool calling, SSH management, web scraping, smart context trimming, and a live knowledge map visualization.
 
+## Run the private beta
+
+Requirements: Linux/macOS host with Docker 24+ and ~5 GB free disk.
+
+```sh
+git clone <repo-url> && cd bonobo-terminal
+cp .env.example .env                 # then edit: HF_TOKEN, one provider key, MEILI_MASTER_KEY
+docker compose up -d
+docker compose ps                    # all 4 should be healthy in ~60s
+docker compose logs bonobo-app | grep -A1 "AUTH TOKEN"   # grab your one-time auth token
+open http://localhost:5173
+```
+
+The onboarding wizard handles the rest. For chat you need at least one of: a
+remote API key in `.env`, or Ollama running on your host
+(`curl https://ollama.com/install.sh | sh` + `ollama pull qwen2.5:7b`).
+
+- Full beta guide: [docs/beta/getting-started.md](docs/beta/getting-started.md)
+- What doesn't work yet: [docs/beta/known-issues.md](docs/beta/known-issues.md)
+
+## Developing on Bonobo
+
+The rest of this document covers source-mode development (running the backend
++ frontend from `bun run dev`, no Docker).
+
 ## Architecture
 
 ```
