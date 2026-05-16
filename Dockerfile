@@ -25,13 +25,14 @@ RUN addgroup -g 10001 bonobo && adduser -D -u 10001 -G bonobo bonobo
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=deps /app/server/node_modules ./server/node_modules
+COPY --from=deps /app/shared/node_modules ./shared/node_modules
 COPY --from=build /app/src/dist ./src/dist
 COPY server/ ./server/
 COPY shared/ ./shared/
 COPY package.json bun.lock ./
 COPY server/scripts/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh || true
-RUN mkdir -p /app/server/data && chown -R bonobo:bonobo /app/server/data
+RUN mkdir -p /app/server/data && chown -R bonobo:bonobo /app
 ENV NODE_ENV=production \
     BONOBO_DOCKER=1 \
     SANDBOX_BACKEND=bwrap \

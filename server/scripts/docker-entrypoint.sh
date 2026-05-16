@@ -22,7 +22,9 @@
 set -eu
 
 DATA_DIR="/app/server/data"
-AUTH_TOKEN_FILE="${DATA_DIR}/.auth-token"
+# auth.ts looks at server/src/services/auth.ts -> join(import.meta.dir, "../../.auth-token")
+# which resolves to /app/server/.auth-token (NOT /app/server/data/.auth-token).
+AUTH_TOKEN_FILE="/app/server/.auth-token"
 HOSTS_FILE="${DATA_DIR}/hosts.json"
 BINDINGS_FILE="${DATA_DIR}/capability-bindings.json"
 SANDBOX_STATUS_FILE="${DATA_DIR}/sandbox-status.json"
@@ -47,8 +49,13 @@ if [ ! -f "${AUTH_TOKEN_FILE}" ]; then
   TOKEN="$(head -c 24 /dev/urandom | base64 | tr -d '\n=' | tr '+/' '-_')"
   printf '%s' "${TOKEN}" > "${AUTH_TOKEN_FILE}"
   chmod 600 "${AUTH_TOKEN_FILE}"
+  # Entry point runs as root; the server runs as bonobo and needs to
+  # read (and potentially rewrite) the token file.
+  if [ "$(id -u)" = "0" ]; then
+    chown bonobo:bonobo "${AUTH_TOKEN_FILE}"
+  fi
   log "================================================================"
-  log "  Generated new auth token (server/data/.auth-token):"
+  log "  Generated new auth token (server/.auth-token):"
   log "    ${TOKEN}"
   log "  Paste it into the browser when prompted, or store it in"
   log "  localStorage under key 'ta-auth-token'."
@@ -222,10 +229,14 @@ EOF
   warn "--cap-add SYS_ADMIN if you want bwrap to work inside Docker."
 fi
 
-# ---------- 5. Chown data dir ----------
+# ---------- 5. Chown data dir + bonobo home ----------
 # Fresh volumes mount as root:root; the server process runs as bonobo.
+# Also pre-create bonobo's home dotdirs so the diagnostics SQLite store
+# (~/.bonobo/diagnostics.db) and USER_DATA_DIR (~/.bonobo-terminal/) can
+# be opened without a mkdir step inside the server.
 if [ "$(id -u)" = "0" ]; then
   chown -R bonobo:bonobo "${DATA_DIR}"
+  install -d -o bonobo -g bonobo -m 700 /home/bonobo/.bonobo /home/bonobo/.bonobo-terminal
 fi
 
 # ---------- 6. Drop to bonobo ----------
