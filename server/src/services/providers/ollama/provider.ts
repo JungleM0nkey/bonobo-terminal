@@ -4,18 +4,22 @@ import { ollamaVisionClient } from "./clients/vision.js";
 import { ollamaSummarizeClient } from "./clients/summarize.js";
 import { ollamaEmbedClient } from "./clients/embed.js";
 import { ollamaChatClient } from "./clients/chat.js";
-import type { CapabilityProvider, CapabilityClient } from "../types.js";
-import type { CapabilityId } from "../../capabilities/types.js";
+import type { CapabilityProvider, CapabilityClient, ServiceHandle } from "../types.js";
+import type { CapabilityId, BindingRecord } from "../../capabilities/types.js";
 
 export const ollamaProvider: CapabilityProvider = {
   id: "ollama",
   label: "Ollama",
   defaultPort: 11434,
   offers: ["chat", "vision-input", "embeddings", "tool-loop"],
-  meta: { docsUrl: "https://github.com/ollama/ollama" },
+  meta: {
+    docsUrl: "https://github.com/ollama/ollama",
+    iconKey: "ollama",
+    description: "Local model runner for chat, vision, and embeddings.",
+  },
   probe: probeOllama,
   listResources: listOllamaResources,
-  client<C extends CapabilityId>(handle, capability: C, binding): CapabilityClient<C> {
+  client<C extends CapabilityId>(handle: ServiceHandle, capability: C, binding: BindingRecord): CapabilityClient<C> {
     const model = binding.model;
     if (!model) {
       throw new Error(`Ollama provider requires a model on binding for capability "${capability}"`);
