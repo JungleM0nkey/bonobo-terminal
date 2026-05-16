@@ -98,23 +98,10 @@
     "vision": true
   },
   {
-    "id": "hf-qwen-qwen3-0-6b-gguf-qwen3-0-6b-q8-0-gguf",
-    "label": "Qwen3-0.6B-GGUF (Q8_0)",
-    "description": "Auto-added from Hugging Face: Qwen/Qwen3-0.6B-GGUF",
-    "modelPath": "/home/ishevchenko/models/Qwen_Qwen3-0.6B-GGUF/Qwen3-0.6B-Q8_0.gguf",
-    "contextSize": 40960,
-    "flashAttention": true,
-    "jinja": false,
-    "noContextShift": false,
-    "gpuLayers": 999,
-    "nativeToolCalling": true,
-    "vision": false
-  },
-  {
-    "id": "hf-unsloth-qwen3-6-27b-gguf-qwen3-6-27b-q5-k-m-gguf",
-    "label": "Qwen3.6-27B-GGUF (Q5_K_M)",
-    "description": "Auto-added from Hugging Face: unsloth/Qwen3.6-27B-GGUF",
-    "modelPath": "/home/ishevchenko/models/unsloth_Qwen3.6-27B-GGUF/Qwen3.6-27B-Q5_K_M.gguf",
+    "id": "hf-unsloth-qwen3-6-35b-a3b-gguf-qwen3-6-35b-a3b-ud-q5-k-m-gguf",
+    "label": "Qwen3.6-35B-A3B-GGUF (Q5_K_M)",
+    "description": "Auto-added from Hugging Face: unsloth/Qwen3.6-35B-A3B-GGUF",
+    "modelPath": "/home/ishevchenko/models/unsloth_Qwen3.6-35B-A3B-GGUF/Qwen3.6-35B-A3B-UD-Q5_K_M.gguf",
     "contextSize": 262144,
     "flashAttention": true,
     "jinja": false,

@@ -93,6 +93,17 @@ describe("computePromptBudget", () => {
   it("works with large context windows", () => {
     expect(computePromptBudget(32768, 4096)).toBe(32768 - 4096 - 200);
   });
+
+  it("uses a generous fallback when contextSize is 0 (remote preset unknown)", () => {
+    // Regression: contextSize=0 used to clamp to 1024, which made smart-trim
+    // drop the model's own previous assistant turn between turns, leaving
+    // short follow-ups like "1" unresolvable.
+    expect(computePromptBudget(0, 2048)).toBe(32_768 - 2048 - 200);
+  });
+
+  it("treats negative contextSize the same as unknown", () => {
+    expect(computePromptBudget(-1, 2048)).toBe(32_768 - 2048 - 200);
+  });
 });
 
 describe("trimMessages", () => {

@@ -126,17 +126,22 @@ describe("startModelDownload — namespaced path shape", () => {
 
     origFetch = globalThis.fetch;
 
-    // Stub downloadCoordinator.startDownload so we don't enqueue real HTTP work.
-    // Returning an entry with a unique id is enough for the bundle machinery.
+    // Stub downloadCoordinator.startManagedDownload so we don't enqueue real
+    // HTTP work. Returning an entry with a unique id is enough for the bundle
+    // machinery. NOTE: must be `startManagedDownload`, not `startDownload` —
+    // `startModelDownload` calls the managed variant; spying on the wrong
+    // method silently lets real EasyDL jobs run, which polluted the real
+    // server/data/downloads.json with bogus 404 entries (the test fixture URLs
+    // use "a"*40 / "b"*40 as the revision SHA, so HF returns 404).
     let idCounter = 0;
-    dlSpy = spyOn(downloadCoordinator, "startDownload").mockImplementation(
-      async (url: string, filename?: string) => ({
+    dlSpy = spyOn(downloadCoordinator, "startManagedDownload").mockImplementation(
+      async (opts: { url: string; filename?: string; groupId?: string }) => ({
         id: `dl-${++idCounter}`,
-        groupId: null,
+        groupId: opts.groupId ?? null,
         source: "easydl" as const,
-        url,
-        filename: filename ?? "download",
-        destPath: join(tmp, "Downloads", filename ?? "download"),
+        url: opts.url,
+        filename: opts.filename ?? "download",
+        destPath: join(tmp, "Downloads", opts.filename ?? "download"),
         status: "queued" as const,
         downloaded: 0,
         total: 0,

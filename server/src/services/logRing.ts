@@ -132,3 +132,13 @@ export function getKnownTags(): string[] {
 export function getRingCapacity(): number {
   return MAX_LOG_ENTRIES;
 }
+
+/** Current number of buffered entries. */
+export function getRingCount(): number {
+  return ring.length;
+}
+
+/** Monotonic id of the most recent entry, or null if the ring is empty. */
+export function getMaxId(): number | null {
+  return ring.length === 0 ? null : ring[ring.length - 1].id;
+}

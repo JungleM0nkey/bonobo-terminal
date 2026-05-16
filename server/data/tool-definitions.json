@@ -1574,17 +1574,17 @@
       "name": "install_model_for_hardware",
       "title": "Install Model For Hardware",
       "category": "system",
-      "description": "Search HuggingFace for a model matching `query`, pick the optimal GGUF quant for this machine's GPU/RAM, download it, run a 60s speed benchmark, auto-tune inference parameters, and swap the active llama-server to the new preset. Status union: done | already_installed | awaiting_clarification | busy | failed | cancelled. BEFORE calling this with an ambiguous query, call `resolve_model_query` first to disambiguate without spending an approval — it returns confident|ambiguous|no_match and is read-tier (auto-approved). On status='awaiting_clarification', present the candidates list to the user as a numbered list and STOP; do not re-invoke this tool until the user picks a specific repoId. On status='failed', relay errorMessage verbatim — the resolver's phantom-query rejection (`didn't match a popular model`) means the query string is invalid, not that something broke. Idempotency: when `repoId` is provided and the artifact is already in installed_models (exact match if `filename` is set, or the sole row for that repo otherwise), returns status='already_installed' immediately without re-downloading.",
+      "description": "Search HuggingFace for a model matching `query`, pick the optimal GGUF quant for this machine's GPU/RAM, download it, run a 60s speed benchmark, auto-tune inference parameters, and swap the active llama-server to the new preset. Pass EITHER `query` (free-text, e.g. 'qwen3 8b instruct') OR `repoId` (exact HF repo, e.g. 'unsloth/Qwen3-8B-GGUF'); when only `repoId` is given, the resolver skips search and pins that repo directly. Status union: done | already_installed | awaiting_clarification | busy | failed | cancelled. BEFORE calling this with an ambiguous query, call `resolve_model_query` first to disambiguate without spending an approval — it returns confident|ambiguous|no_match and is read-tier (auto-approved). After the user picks an option from a `resolve_model_query` ambiguous list, call install_model_for_hardware with just `repoId` set to that pick. On status='awaiting_clarification', present the candidates list to the user as a numbered list and STOP; do not re-invoke this tool until the user picks a specific repoId. On status='failed', relay errorMessage verbatim — the resolver's phantom-query rejection (`didn't match a popular model`) means the query string is invalid, not that something broke. Idempotency: when `repoId` is provided and the artifact is already in installed_models (exact match if `filename` is set, or the sole row for that repo otherwise), returns status='already_installed' immediately without re-downloading.",
       "parameters": {
         "type": "object",
         "properties": {
           "query": {
             "type": "string",
-            "description": "Free-text model search, e.g. 'qwen3.6 8b instruct'"
+            "description": "Free-text model search, e.g. 'qwen3 8b instruct'. Optional if `repoId` is set."
           },
           "repoId": {
             "type": "string",
-            "description": "Pin to a specific HF repo (skips disambiguation). Triggers idempotency check against installed_models."
+            "description": "Pin to a specific HF repo (skips disambiguation). Triggers idempotency check against installed_models. Optional if `query` is set."
           },
           "filename": {
             "type": "string",
@@ -1607,8 +1607,9 @@
             "description": "Set false to install without swapping the running model. Default true."
           }
         },
-        "required": [
-          "query"
+        "anyOf": [
+          { "required": ["query"] },
+          { "required": ["repoId"] }
         ]
       },
       "riskTier": "destructive"

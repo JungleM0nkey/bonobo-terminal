@@ -104,6 +104,56 @@ describe("projectFilesWatcher", () => {
     unsubB?.();
   });
 
+  it("does not open watches inside skipped directory subtrees (FD-leak regression)", async () => {
+    // Regression: previously `watch(cwd, { recursive: true })` walked the
+    // full tree at startup and opened one inotify FD per subdirectory,
+    // including everything under node_modules. With ~30 fake package dirs
+    // here the old code would open 30+ handles; the fixed walker opens
+    // just one (for cwd itself, since the children are all skipped).
+    const nm = join(projectCwd, "node_modules");
+    mkdirSync(nm, { recursive: true });
+    for (let i = 0; i < 30; i++) {
+      mkdirSync(join(nm, `pkg-${i}`, "lib", "deep"), { recursive: true });
+    }
+    // Also a legit subdir that SHOULD get watched.
+    mkdirSync(join(projectCwd, "src", "components"), { recursive: true });
+
+    let pulses = 0;
+    const unsub = subscribeProjectFiles(projectId, () => { pulses++; });
+    expect(unsub).not.toBeNull();
+
+    // Writes deep inside node_modules must not pulse — proves no watcher
+    // was attached down there.
+    pulses = 0;
+    writeFileSync(join(nm, "pkg-5", "lib", "deep", "x.js"), "x");
+    await waitFor(800);
+    expect(pulses).toBe(0);
+
+    // Writes under a legit nested dir still pulse — proves the descent
+    // worked for non-skipped paths.
+    writeFileSync(join(projectCwd, "src", "components", "Btn.tsx"), "x");
+    await waitFor(800);
+    expect(pulses).toBe(1);
+
+    unsub?.();
+  });
+
+  it("lazily watches directories created after startup", async () => {
+    let pulses = 0;
+    const unsub = subscribeProjectFiles(projectId, () => { pulses++; });
+
+    mkdirSync(join(projectCwd, "fresh"), { recursive: true });
+    await waitFor(200);
+    pulses = 0;
+
+    // A write inside the newly-created dir must still pulse — proves the
+    // lazy-attach on `rename` events worked.
+    writeFileSync(join(projectCwd, "fresh", "f.txt"), "x");
+    await waitFor(800);
+    expect(pulses).toBe(1);
+    unsub?.();
+  });
+
   it("stops delivering after unsubscribe", async () => {
     let pulses = 0;
     const unsub = subscribeProjectFiles(projectId, () => { pulses++; });
