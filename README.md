@@ -1,14 +1,15 @@
 # Bonobo Terminal
 
-A self-hosted dev agent. Chat surface backed by an LLM of your choice,
-with sandboxed shell tools, file editing, semantic memory, web scraping,
-SSH, and a 3D memory graph because why not.
+Self-hosted AI development agent. Combines a chat UI with sandboxed
+shell tools, file read/write, semantic memory, web scraping, SSH
+tooling, and a 3D memory-graph view of the conversation.
 
-Runs entirely on your machine. Bring your own model — remote API key
-(Anthropic / Synthetic / DeepInfra / MiniMax) or a host-side Ollama.
+Runs locally. The LLM is not bundled; you supply one via a remote API
+key (Anthropic, Synthetic, DeepInfra, MiniMax) or a host-side Ollama
+install.
 
-> 0.1.0-beta — early private release. Expect rough edges. Caveats in
-> [docs/beta/known-issues.md](docs/beta/known-issues.md).
+Version 0.1.0-beta. Limitations documented in
+[docs/beta/known-issues.md](docs/beta/known-issues.md).
 
 ## Quickstart
 
@@ -23,10 +24,10 @@ docker compose logs bonobo-app | grep "auth token"  # next line is your one-time
 open http://localhost:3000
 ```
 
-The onboarding wizard handles the rest. Full guide:
+The onboarding wizard covers the remaining configuration. Full guide:
 [docs/beta/getting-started.md](docs/beta/getting-started.md).
 
-## Bring your own LLM
+## LLM setup
 
 The bundle has no model. Pick one:
 
@@ -57,7 +58,7 @@ MeTube / yt-dlp, SearXNG.
 
 ## Develop from source
 
-If you want to hack on the code rather than run the bundle, you'll need
+To modify the code rather than run the published image, you'll need
 Bun 1.3+ and Linux (for the bubblewrap sandbox).
 
 ```sh
@@ -69,10 +70,9 @@ bun run dev:hot      # + backend auto-restart on edits
 Frontend runs on `http://localhost:5173`; backend API on
 `http://localhost:3000`. Vite proxies `/api` and `/ws` to the backend.
 
-The deeper layout, conventions, and design notes live in
-[`CLAUDE.md`](CLAUDE.md) (canonical contributor doc).
+Module layout, conventions, and design notes are in
+[`CLAUDE.md`](CLAUDE.md).
 
 ## License
 
-[MIT](LICENSE). For a small private beta — if you fork or share, please
-let me know so I can plug into where the project goes next.
+[MIT](LICENSE).
