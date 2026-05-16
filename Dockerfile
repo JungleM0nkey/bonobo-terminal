@@ -1,45 +1,42 @@
-FROM oven/bun:1.3-alpine AS base
+# syntax=docker/dockerfile:1.7
+ARG BUN_VERSION=1.3-alpine
 
-# Install runtime dependencies for sandbox and tools
-RUN apk add --no-cache bubblewrap ripgrep ctags
-
+# ---------- Stage 1: deps ----------
+FROM oven/bun:${BUN_VERSION} AS deps
 WORKDIR /app
-
-# --- Dependencies stage ---
-FROM base AS deps
-
-COPY package.json bun.lock* ./
+COPY package.json bun.lock .npmrc ./
 COPY server/package.json server/
 COPY src/package.json src/
-
+COPY shared/package.json shared/
 RUN bun install --frozen-lockfile
 
-# --- Frontend build stage ---
-FROM deps AS frontend-build
-
+# ---------- Stage 2: build frontend ----------
+FROM deps AS build
+COPY tsconfig.base.json ./
+COPY shared/ shared/
 COPY src/ src/
-
 WORKDIR /app/src
 RUN bun run build
 
-# --- Production stage ---
-FROM base AS production
-
+# ---------- Stage 3: runtime ----------
+FROM oven/bun:${BUN_VERSION} AS runtime
+RUN apk add --no-cache bubblewrap ca-certificates git su-exec curl
+RUN addgroup -g 10001 bonobo && adduser -D -u 10001 -G bonobo bonobo
 WORKDIR /app
-
-# Copy server dependencies
-COPY --from=deps /app/node_modules node_modules
-COPY --from=deps /app/server/node_modules server/node_modules
-
-# Copy server source
-COPY server/ server/
-
-# Copy built frontend
-COPY --from=frontend-build /app/src/dist server/public
-
-ENV NODE_ENV=production
-ENV PORT=3000
-
-EXPOSE 3000
-
-CMD ["bun", "run", "server/src/index.ts"]
+COPY --from=deps /app/node_modules ./node_modules
+COPY --from=deps /app/server/node_modules ./server/node_modules
+COPY --from=build /app/src/dist ./src/dist
+COPY server/ ./server/
+COPY shared/ ./shared/
+COPY package.json bun.lock ./
+COPY server/scripts/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh || true
+RUN mkdir -p /app/server/data && chown -R bonobo:bonobo /app/server/data
+ENV NODE_ENV=production \
+    BONOBO_DOCKER=1 \
+    SANDBOX_BACKEND=bwrap \
+    PORT=3000 \
+    VITE_PREVIEW_PORT=5173
+EXPOSE 3000 5173
+ENTRYPOINT ["docker-entrypoint.sh"]
+CMD ["bun", "run", "--filter", "server", "start"]
