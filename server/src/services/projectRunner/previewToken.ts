@@ -22,6 +22,27 @@ function parseCookie(header: string): Record<string, string> {
   return out;
 }
 
-export function sealCookieHeader(handle: Pick<RunnerHandle, "rid" | "previewToken">, projectId: string): string {
-  return `bonobo_preview_${handle.rid}=${handle.previewToken}; Path=/api/projects/${projectId}/runners/${handle.rid}/preview/; HttpOnly; SameSite=Strict; Secure; Max-Age=3600`;
+export function sealCookieHeader(
+  req: Request,
+  handle: Pick<RunnerHandle, "rid" | "previewToken">,
+  projectId: string,
+): string {
+  const secure = isSecureRequest(req);
+  const secureFlag = secure ? "; Secure" : "";
+  return `bonobo_preview_${handle.rid}=${handle.previewToken}; Path=/api/projects/${projectId}/runners/${handle.rid}/preview/; HttpOnly; SameSite=Strict${secureFlag}; Max-Age=3600`;
+}
+
+function isSecureRequest(req: Request): boolean {
+  const xfp = req.headers.get("x-forwarded-proto");
+  if (xfp) {
+    // X-Forwarded-Proto can be comma-separated; first value wins.
+    const first = xfp.split(",")[0]?.trim().toLowerCase();
+    if (first === "https") return true;
+    if (first === "http") return false;
+  }
+  try {
+    return new URL(req.url).protocol === "https:";
+  } catch {
+    return false;
+  }
 }

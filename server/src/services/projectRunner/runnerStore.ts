@@ -168,6 +168,10 @@ export function createRunnerStore(dbPath: string): RunnerStore {
       const existing = this.getConfig(id);
       if (!existing) return null;
       const merged: RunConfig = { ...existing, ...patch, updatedAt: Date.now() };
+      // `{ ...existing, ...patch }` propagates `patch.env === undefined` and
+      // would otherwise null-out the env_json column. Fall back to the
+      // existing env when the patch omits it.
+      merged.env = patch.env ?? existing.env;
       getDb().run(
         `UPDATE run_configs
          SET name=?, command=?, framework=?, preferred_port=?, env_json=?, updated_at=?

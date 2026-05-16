@@ -28,4 +28,17 @@ describe("previewProxy.ws", () => {
     expect(echoed).toBe("echo:hi");
     bridge.close();
   });
+
+  test("ready resolves on successful open (regression for #10)", async () => {
+    const bridge = proxyPreviewWs(`ws://127.0.0.1:${upstream.port}/`);
+    await expect(bridge.ready).resolves.toBeUndefined();
+    bridge.close();
+  });
+
+  test("ready rejects when connecting to a closed port (#10)", async () => {
+    // Use a deliberately wrong port — Bun's WebSocket should fail to connect.
+    const closedPort = upstream.port + 31987;
+    const bridge = proxyPreviewWs(`ws://127.0.0.1:${closedPort}/`);
+    await expect(bridge.ready).rejects.toThrow(/ws connection failed/);
+  });
 });

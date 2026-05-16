@@ -251,7 +251,7 @@ export function registerProjectRunnerRoutes(app: Hono): void {
   app.post("/api/projects/:id/runners/:rid/preview/seal-cookie", (c) => {
     const handle = getRunnerRegistry().get(c.req.param("rid"));
     if (!handle) return c.json({ error: "Not found" }, 404);
-    c.header("Set-Cookie", sealCookieHeader(handle, c.req.param("id")));
+    c.header("Set-Cookie", sealCookieHeader(c.req.raw, handle, c.req.param("id")));
     return c.body(null, 204);
   });
 

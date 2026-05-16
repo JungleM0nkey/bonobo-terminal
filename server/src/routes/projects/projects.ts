@@ -43,6 +43,7 @@ import { extToLanguage } from "../../config/languageMap.js";
 import { existsSync, mkdirSync, readdirSync, rmdirSync } from "fs";
 import { rename as renamePath } from "fs/promises";
 import { extname, relative, basename, resolve, isAbsolute } from "path";
+import { getRunnerStore, getRunnerRegistry } from "../../services/projectRunner/index.js";
 
 const projectRoutes = new Hono();
 
@@ -183,7 +184,31 @@ projectRoutes.patch("/projects/:id", async (c) => {
 
 // DELETE /api/projects/:id
 projectRoutes.delete("/projects/:id", (c) => {
-  deleteProject(c.req.param("id"));
+  const projectId = c.req.param("id");
+
+  // Manual cascade: the runner store lives in a separate SQLite file
+  // (`runners.db`), so cross-DB foreign keys aren't possible. Drop every
+  // run_config for this project, and SIGTERM any in-flight runners for those
+  // configs so they don't keep ports + log buffers alive after deletion.
+  try {
+    const runnerStore = getRunnerStore();
+    const registry = getRunnerRegistry();
+    const configs = runnerStore.listForProject(projectId);
+    for (const cfg of configs) {
+      for (const handle of registry.listForConfig(cfg.id)) {
+        // Fire-and-forget SIGTERM of the process group. We don't await the
+        // exit or escalate to SIGKILL here — the registry is in-memory and
+        // process-bound, so any straggler dies with the server. The runner
+        // rows are gone either way once we hit deleteAllForProject below.
+        try { process.kill(-handle.setsidPid, "SIGTERM"); } catch { /* already gone */ }
+      }
+    }
+    runnerStore.deleteAllForProject(projectId);
+  } catch {
+    // Best-effort cleanup — never block project deletion on runner teardown.
+  }
+
+  deleteProject(projectId);
   return c.body(null, 204);
 });
 

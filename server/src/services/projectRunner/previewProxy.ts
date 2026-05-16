@@ -3,7 +3,12 @@ import type { RunnerHandle } from "./runnerRegistry.js";
 
 const SANDBOX_CSP = "sandbox allow-scripts allow-forms";
 const STRIPPED_REQUEST_HEADERS = ["host", "authorization", "cookie"];
-const STRIPPED_RESPONSE_HEADERS = ["set-cookie", "content-security-policy"];
+const STRIPPED_RESPONSE_HEADERS = [
+  "set-cookie",
+  "content-security-policy",
+  "strict-transport-security",
+  "x-frame-options",
+];
 
 export async function proxyPreviewHttp(
   req: Request,
@@ -42,7 +47,59 @@ export async function proxyPreviewHttp(
   });
   outHeaders.set("Content-Security-Policy", SANDBOX_CSP);
 
+  // Bug #7: rewrite upstream Location on 3xx so the browser stays inside the proxy
+  if (upstream.status >= 300 && upstream.status < 400) {
+    const loc = upstream.headers.get("location");
+    if (loc) {
+      const rewritten = rewriteLocationHeader(loc, handle.port, projectId, handle.rid);
+      if (rewritten !== null) outHeaders.set("location", rewritten);
+    }
+  }
+
   return new Response(upstream.body, { status: upstream.status, headers: outHeaders });
+}
+
+/**
+ * If `loc` is an absolute URL pointing at the upstream dev server
+ * (http://127.0.0.1:<port> or http://localhost:<port>), rewrite it to the
+ * proxy path so the browser keeps navigating through bonobo's CSP.
+ * Path-relative redirects (no scheme/host) are returned unchanged — the
+ * browser resolves them against the current /preview/* URL, which is correct.
+ * Returns `null` when the input should not be rewritten (e.g. external host).
+ * Always strips `previewToken` from the query.
+ */
+function rewriteLocationHeader(loc: string, upstreamPort: number, projectId: string, rid: string): string | null {
+  const proxyPrefix = `/api/projects/${projectId}/runners/${rid}/preview`;
+  let parsed: URL;
+  try {
+    // Use a dummy base so relative paths parse; we'll detect absolute via the original string.
+    parsed = new URL(loc, "http://placeholder.invalid");
+  } catch {
+    return null;
+  }
+
+  const isAbsolute = /^[a-z][a-z0-9+.-]*:\/\//i.test(loc);
+  if (!isAbsolute) {
+    // Path-relative. Strip previewToken from the search, return rebuilt path+query+hash.
+    parsed.searchParams.delete("previewToken");
+    const search = parsed.search;
+    const hash = parsed.hash;
+    return `${parsed.pathname}${search}${hash}`;
+  }
+
+  const upstreamHost = parsed.hostname;
+  const upstreamPortStr = parsed.port || (parsed.protocol === "https:" ? "443" : "80");
+  const isUpstreamLoopback = (upstreamHost === "127.0.0.1" || upstreamHost === "localhost")
+    && upstreamPortStr === String(upstreamPort);
+  if (!isUpstreamLoopback) {
+    // External absolute redirect — leave as-is (still strip previewToken just in case).
+    parsed.searchParams.delete("previewToken");
+    return parsed.toString();
+  }
+
+  parsed.searchParams.delete("previewToken");
+  const pathname = parsed.pathname === "/" ? "/" : parsed.pathname;
+  return `${proxyPrefix}${pathname}${parsed.search}${parsed.hash}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -63,14 +120,18 @@ export interface WsBridge {
  * fire on inner traffic. The outer Hono mount glues this bridge to the
  * outer WebSocket — see routes integration in Task 15.
  *
- * `ready` resolves when the inner WS reaches the OPEN state; callers can
- * await it before sending. Calls to `send` before `ready` resolves are
- * silently no-op (matches plan: "if OPEN: send").
+ * `ready` resolves when the inner WS reaches the OPEN state, or rejects
+ * when the inner socket errors/closes before opening (bug #10). Calls to
+ * `send` before `ready` resolves are silently no-op (matches plan:
+ * "if OPEN: send").
  */
 export function proxyPreviewWs(innerUrl: string, subprotocols?: string[]): WsBridge {
   const inner = new WebSocket(innerUrl, subprotocols);
   let resolveReady!: () => void;
-  const ready = new Promise<void>(r => { resolveReady = r; });
+  let rejectReady!: (err: Error) => void;
+  let settled = false;
+  let opened = false;
+  const ready = new Promise<void>((res, rej) => { resolveReady = res; rejectReady = rej; });
   const bridge: WsBridge = {
     send(data) {
       if (inner.readyState === WebSocket.OPEN) inner.send(data as any);
@@ -78,9 +139,26 @@ export function proxyPreviewWs(innerUrl: string, subprotocols?: string[]): WsBri
     close(code = 1000) { inner.close(code); },
     ready,
   };
-  inner.addEventListener("open", () => resolveReady());
+  inner.addEventListener("open", () => {
+    opened = true;
+    if (!settled) { settled = true; resolveReady(); }
+  });
   inner.addEventListener("message", (e) => bridge.onUpstreamMessage?.(e.data as any));
-  inner.addEventListener("close", (e) => bridge.onUpstreamClose?.(e.code));
-  inner.addEventListener("error", () => bridge.onUpstreamClose?.(1011));
+  inner.addEventListener("close", (e) => {
+    if (!opened && !settled) {
+      settled = true;
+      rejectReady(new Error("ws connection failed: closed before open"));
+      return;
+    }
+    bridge.onUpstreamClose?.(e.code);
+  });
+  inner.addEventListener("error", () => {
+    if (!opened && !settled) {
+      settled = true;
+      rejectReady(new Error("ws connection failed"));
+      return;
+    }
+    bridge.onUpstreamClose?.(1011);
+  });
   return bridge;
 }

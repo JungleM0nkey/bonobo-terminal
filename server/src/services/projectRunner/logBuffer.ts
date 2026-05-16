@@ -46,14 +46,23 @@ export function createLogBuffer(opts: LogBufferOpts = {}): LogBuffer {
   }
 
   function drain() {
-    for (const s of subs) {
+    // Snapshot subscribers so a callback that unsubscribes itself (or another
+    // subscriber) during this flush cannot shift the live array and cause us
+    // to skip the next subscriber. New subscribers added mid-flush are
+    // intentionally deferred to the next drain().
+    const snapshot = subs.slice();
+    for (const s of snapshot) {
       while (s.queue.length > 0) {
         const ev = s.queue.shift()!;
         try { s.cb(ev); } catch { /* swallow */ }
       }
       if (s.drops > 0) {
-        try { s.cb({ type: "drop", count: s.drops }); } catch { /* swallow */ }
-        s.drops = 0;
+        // Reset INSIDE the try so a throwing callback doesn't permanently
+        // lose the drop count — it'll be retried on the next flush.
+        try {
+          s.cb({ type: "drop", count: s.drops });
+          s.drops = 0;
+        } catch { /* swallow — retry on next flush */ }
       }
     }
   }

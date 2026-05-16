@@ -38,6 +38,8 @@ export interface RunnerHandle {
   child: { kill: (sig: string | number) => void; exited: Promise<number> };
   /** Unforgeable token for preview proxying. */
   previewToken: string;
+  /** Internal: set by markStopping() so markExited() takes the "exited" branch even for SIGTERM-fast exits. */
+  stopping?: boolean;
 }
 
 export interface RunnerRegistry {
@@ -48,6 +50,7 @@ export interface RunnerRegistry {
   markRunning: (rid: string) => void;
   markExited: (rid: string, code: number) => void;
   markCrashed: (rid: string, reason: string, code?: number) => void;
+  markStopping: (rid: string) => void;
   unregister: (rid: string) => void;
   waitForStatus: (rid: string, target: RunnerStatus, timeoutMs: number) => Promise<void>;
   shutdownAll: () => Promise<void>;
@@ -105,6 +108,9 @@ export function createRunnerRegistry(opts: RegistryOpts): RunnerRegistry {
     markRunning(rid) {
       const h = map.get(rid);
       if (!h) return;
+      // Terminal-state guard: don't resurrect a process that already exited/crashed
+      // (TOCTOU between TCP probe success and the .then(markRunning)).
+      if (h.status === "exited" || h.status === "crashed") return;
       h.status = "running";
       notify(rid);
     },
@@ -112,9 +118,15 @@ export function createRunnerRegistry(opts: RegistryOpts): RunnerRegistry {
     markExited(rid, code) {
       const h = map.get(rid);
       if (!h) return;
+      // Terminal-state guard: preserve the first terminal classification
+      // (e.g. markCrashed("did-not-bind") followed by a SIGTERM-induced exit).
+      if (h.status === "exited" || h.status === "crashed") return;
       const ageMs = Date.now() - h.startedAt;
-      // Treat non-zero exit within 10s of start as a crash (fast-fail heuristic).
-      if (code !== 0 && ageMs < 10_000) {
+      // Stop-requested exits always classify as "exited" regardless of age/code.
+      if (h.stopping) {
+        h.status = "exited";
+      } else if (code !== 0 && ageMs < 10_000) {
+        // Treat non-zero exit within 10s of start as a crash (fast-fail heuristic).
         h.status = "crashed";
         h.errorReason ??= `exit ${code} within 10s`;
       } else {
@@ -131,6 +143,12 @@ export function createRunnerRegistry(opts: RegistryOpts): RunnerRegistry {
       h.errorReason = reason;
       if (code !== undefined) h.exitCode = code;
       notify(rid);
+    },
+
+    markStopping(rid) {
+      const h = map.get(rid);
+      if (!h) return;
+      h.stopping = true;
     },
 
     unregister(rid) {
@@ -181,6 +199,7 @@ export function createRunnerRegistry(opts: RegistryOpts): RunnerRegistry {
     async shutdownAll() {
       // Send SIGTERM to every process group leader.
       for (const h of map.values()) {
+        h.stopping = true;
         try { process.kill(-h.setsidPid, "SIGTERM"); } catch { /* already gone */ }
       }
       // Give processes a brief grace period.

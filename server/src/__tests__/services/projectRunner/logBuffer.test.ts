@@ -49,4 +49,32 @@ describe("logBuffer", () => {
     expect(drops.length).toBeGreaterThanOrEqual(1);
     expect(drops[0].count).toBeGreaterThan(0);
   });
+
+  // Regression: bug #5 — `drain()` iterated `subs` by live reference, so a
+  // subscriber that called `unsubscribe()` from inside its own callback
+  // would `splice()` the array and the NEXT subscriber would be skipped for
+  // that flush. Snapshotting `subs` before iteration fixes it.
+  test("subscriber unsubscribing itself does not skip the next subscriber", () => {
+    const b = createLogBuffer({ maxBytes: 1024, subscriberQueue: 16 });
+    const aSeen: string[] = [];
+    const bSeen: string[] = [];
+
+    let unsubA: () => void = () => {};
+    unsubA = b.subscribe(e => {
+      if (e.type === "log") {
+        aSeen.push(e.entry.line);
+        unsubA();   // unsubscribe self mid-callback — mutates `subs`
+      }
+    });
+    b.subscribe(e => {
+      if (e.type === "log") bSeen.push(e.entry.line);
+    });
+
+    b.append({ ts: 1, stream: "stdout", line: "hello" });
+    b.flushSubscribers();
+
+    // Both must see the same flush.
+    expect(aSeen).toEqual(["hello"]);
+    expect(bSeen).toEqual(["hello"]);
+  });
 });
