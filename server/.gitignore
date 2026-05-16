@@ -21,6 +21,13 @@ data/provider-usage.json
 # Runtime state (per-user, not canonical config)
 data/skill-scan-state.json
 data/knowledge-config.json
+data/hosts.json
+data/mcp-servers.override.json
+data/capability-bindings.json
+data/*.pre-cleanup-bak
+data/network-hosts.legacy.json
+data/sandbox-status.json
+data/.auth-token
 
 # Runtime dumps & downloads
 dumps/
