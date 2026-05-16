@@ -58,7 +58,7 @@ export interface CapabilityProvider {
   readonly label: string;
   readonly defaultPort: number;
   readonly offers: ProviderOffer[];
-  readonly meta: { docsUrl?: string; iconKey?: string };
+  readonly meta: { docsUrl?: string; iconKey?: string; description?: string };
   probe(host: ServiceHandle, signal: AbortSignal): Promise<ProbeResult | null>;
   listResources(host: ServiceHandle, capability: CapabilityId): Promise<ResourceDescriptor[]>;
   client<C extends CapabilityId>(host: ServiceHandle, capability: C, binding: BindingRecord): CapabilityClient<C>;

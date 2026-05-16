@@ -10,6 +10,7 @@
  */
 import { useCallback, useState } from "react";
 import { Select, TextInput } from "@bonobo/ui";
+import { useCapabilityRegistry } from "../../../hooks/onboarding/useCapabilityRegistry.js";
 import type { BindingDescription, Host } from "../../../types/capabilities.js";
 import classes from "./CapabilitiesPanel.module.css";
 
@@ -51,6 +52,9 @@ export function CapabilityRow({
   const [expanded, setExpanded] = useState(capability.bound);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { capabilityMeta } = useCapabilityRegistry();
+  const meta = capabilityMeta(capability.capability);
+  const Icon = meta.icon;
 
   // Build picker options: every (host, enabled-service) tuple. We don't
   // enforce capability/provider compatibility on the frontend — the
@@ -135,7 +139,8 @@ export function CapabilityRow({
         aria-expanded={expanded}
       >
         <span className={`${classes.pulse} ${pulseClass}`} />
-        <span className={classes.label}>{capability.capability}</span>
+        <Icon size={16} className={classes.capIcon} aria-hidden />
+        <span className={classes.label}>{meta.label}</span>
         <span className={classes.binding}>
           {capability.bound
             ? `${capability.hostLabel ?? capability.hostId} · ${capability.providerId}${capability.model ? ` · ${capability.model}` : ""}`
@@ -144,6 +149,9 @@ export function CapabilityRow({
       </button>
       {expanded && (
         <div className={classes.body}>
+          {meta.description && (
+            <div className={classes.description}>{meta.description}</div>
+          )}
           <Select
             label="Host · Provider"
             data={selectData}

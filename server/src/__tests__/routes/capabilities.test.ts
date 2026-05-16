@@ -111,6 +111,38 @@ afterEach(() => {
   rmSync(tmpDir, { recursive: true, force: true });
 });
 
+describe("GET /api/capabilities/registry", () => {
+  it("returns capability + provider metadata with iconKey + description", async () => {
+    const res = await app.request("/api/capabilities/registry");
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      capabilities: Array<{
+        id: string;
+        label: string;
+        description: string;
+        iconKey: string;
+        optional: boolean;
+      }>;
+      providers: Array<{ id: string; label: string; iconKey?: string }>;
+    };
+    expect(body.capabilities).toHaveLength(CAPABILITIES.length);
+    for (const cap of body.capabilities) {
+      expect(cap.label.length).toBeGreaterThan(0);
+      expect(cap.description.length).toBeGreaterThan(0);
+      expect(cap.iconKey.length).toBeGreaterThan(0);
+    }
+    const ollama = body.providers.find((p) => p.id === "ollama");
+    expect(ollama).toBeDefined();
+    expect(ollama!.iconKey).toBe("ollama");
+  });
+
+  it("does not depend on the capabilities runtime being initialised", async () => {
+    _setCapabilitiesRuntimeForTesting(null);
+    const res = await app.request("/api/capabilities/registry");
+    expect(res.status).toBe(200);
+  });
+});
+
 describe("GET /api/capabilities", () => {
   it("returns one entry per capability in the registry, all unbound initially", async () => {
     const res = await app.request("/api/capabilities");

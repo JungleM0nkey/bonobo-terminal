@@ -37,6 +37,11 @@ export interface CapabilitySlo {
 export interface CapabilityDef {
   id: CapabilityId;
   label: string;
+  /** One short sentence (~10 words) shown in onboarding + settings rows. */
+  description: string;
+  /** Stable string token resolved to a Tabler icon by the frontend
+   *  `CAP_ICON_BY_KEY` map. Backend stays UI-dep free. */
+  iconKey: string;
   requires: ProviderOffer[];
   slo: CapabilitySlo;
   /** When true, callers MUST tolerate `tryGetClient` returning null

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button, Alert } from "@bonobo/ui";
 import { useBindingSuggestions } from "../../../hooks/onboarding/useBindingSuggestions.js";
+import { useCapabilityRegistry } from "../../../hooks/onboarding/useCapabilityRegistry.js";
 import { apiFetch } from "../../../services/api.js";
 import { suggestionKey } from "../machine.js";
 import type { StepProps } from "../types.js";
@@ -13,6 +14,7 @@ export function BindStep({
   dispatch,
 }: StepProps<Extract<Step, { kind: "bind" }>>) {
   const { fetch: fetchSuggestions, loading } = useBindingSuggestions();
+  const { capabilityMeta } = useCapabilityRegistry();
   const [committing, setCommitting] = useState(false);
   const [topError, setTopError] = useState<string | null>(null);
 
@@ -42,6 +44,7 @@ export function BindStep({
                 body: JSON.stringify({
                   hostId: s.hostId,
                   providerId: s.providerId,
+                  ...(s.modelHint ? { model: s.modelHint } : {}),
                 }),
               },
             );
@@ -68,6 +71,8 @@ export function BindStep({
         {state.suggestions.map((s) => {
           const key = suggestionKey(s);
           const failure = state.failures[key];
+          const meta = capabilityMeta(s.capability);
+          const Icon = meta.icon;
           return (
             <li key={key} className={classes.row}>
               <label className={classes.label}>
@@ -81,13 +86,25 @@ export function BindStep({
                       on: e.currentTarget.checked,
                     })
                   }
-                  aria-label={s.capability}
+                  aria-label={meta.label}
                 />
-                <span className={classes.cap}>{s.capability}</span>
-                <span className={classes.via}>
-                  via {s.providerId}:{s.port}
-                </span>
-                {s.modelHint && <span className={classes.hint}>{s.modelHint}</span>}
+                <Icon size={18} className={classes.icon} aria-hidden />
+                <div className={classes.text}>
+                  <div className={classes.titleRow}>
+                    <span className={classes.cap}>{meta.label}</span>
+                    <span className={classes.via}>
+                      via {s.providerId}:{s.port}
+                    </span>
+                  </div>
+                  <div className={classes.descRow}>
+                    {meta.description && (
+                      <span className={classes.desc}>{meta.description}</span>
+                    )}
+                    {s.modelHint && (
+                      <span className={classes.hint}>{s.modelHint}</span>
+                    )}
+                  </div>
+                </div>
               </label>
               {s.currentBinding && (
                 <div className={classes.replace}>

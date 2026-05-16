@@ -25,6 +25,11 @@
   cursor: pointer;
 }
 
+.providerIcon {
+  flex: 0 0 auto;
+  color: var(--bonobo-text-secondary, #aaa);
+}
+
 .provider {
   font-weight: 600;
 }

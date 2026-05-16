@@ -1,9 +1,10 @@
-import { IconBolt, IconRefresh, IconServer, IconTrash } from "@tabler/icons-react";
+import { IconRefresh, IconServer, IconTrash } from "@tabler/icons-react";
 import {
   ConfigSection,
   configSectionClasses,
 } from "../shared/ConfigSection.js";
 import { TreeServiceRow } from "../shared/TreeServiceRow.js";
+import { useCapabilityRegistry } from "../../../hooks/onboarding/useCapabilityRegistry.js";
 import type { PulseStatus } from "../shared/StatusPulse.js";
 import type { Host } from "../../../types/capabilities.js";
 import type { ServiceHealth } from "../../../hooks/hosts/useHostHealth.js";
@@ -43,6 +44,7 @@ export function HostCard({
     (s) => health.find((h) => h.providerId === s.providerId)?.ok,
   ).length;
   const subtitle = `${host.hostname} · ${host.services.length} services · ${onlineCount} online`;
+  const { providerMeta } = useCapabilityRegistry();
 
   return (
     <ConfigSection
@@ -108,15 +110,17 @@ export function HostCard({
               title: "Service disabled — not probed",
             });
           }
+          const pmeta = providerMeta(service.providerId);
+          const ProviderIcon = pmeta.icon;
           return (
             <div
               key={`${service.providerId}-${service.port}`}
               className={configSectionClasses.treeRow}
             >
               <TreeServiceRow
-                icon={<IconBolt size={12} />}
+                icon={<ProviderIcon size={12} />}
                 statusPulse={servicePulse}
-                label={service.providerId}
+                label={pmeta.label}
                 metaChips={chips}
               />
             </div>

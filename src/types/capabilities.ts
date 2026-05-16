@@ -92,3 +92,27 @@ export interface HostHealthTransition {
   providerId: string;
   ok: boolean;
 }
+
+/** Static metadata returned by `GET /api/capabilities/registry`. */
+export interface CapabilityRegistryEntry {
+  id: CapabilityId;
+  label: string;
+  description: string;
+  iconKey: string;
+  optional: boolean;
+}
+
+/** Static metadata returned by `GET /api/capabilities/registry`. */
+export interface ProviderRegistryEntry {
+  id: string;
+  label: string;
+  defaultPort: number;
+  iconKey?: string;
+  description?: string;
+  docsUrl?: string;
+}
+
+export interface CapabilityRegistry {
+  capabilities: CapabilityRegistryEntry[];
+  providers: ProviderRegistryEntry[];
+}

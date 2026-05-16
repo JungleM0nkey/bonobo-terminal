@@ -5,7 +5,7 @@ import {
   CAPABILITIES,
   getCapability,
 } from "../../services/capabilities/registry.js";
-import { getProvider } from "../../services/providers/registry.js";
+import { getProvider, listProviders } from "../../services/providers/registry.js";
 import type { CapabilityId } from "../../services/capabilities/types.js";
 
 /**
@@ -38,6 +38,33 @@ function runtimeOrNull(): ReturnType<typeof getCapabilitiesRuntime> | null {
 function isValidCapability(id: string): id is CapabilityId {
   return CAPABILITIES.some((c) => c.id === id);
 }
+
+/**
+ * Static registry — capability + provider metadata (label, description, iconKey).
+ * Consumed by onboarding (`BindStep`) and the Capabilities settings tab so they
+ * can render icons + human-readable copy instead of raw IDs. No runtime
+ * dependency: returns even when the capabilities subsystem isn't initialised,
+ * since it's pure metadata.
+ */
+capabilityRoutes.get("/capabilities/registry", (c) => {
+  return c.json({
+    capabilities: CAPABILITIES.map((cap) => ({
+      id: cap.id,
+      label: cap.label,
+      description: cap.description,
+      iconKey: cap.iconKey,
+      optional: cap.optional ?? false,
+    })),
+    providers: listProviders().map((p) => ({
+      id: p.id,
+      label: p.label,
+      defaultPort: p.defaultPort,
+      iconKey: p.meta.iconKey,
+      description: p.meta.description,
+      docsUrl: p.meta.docsUrl,
+    })),
+  });
+});
 
 capabilityRoutes.get("/capabilities", (c) => {
   const rt = runtimeOrNull();

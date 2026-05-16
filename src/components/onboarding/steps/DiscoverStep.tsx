@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Button, Alert } from "@bonobo/ui";
 import { useProbeAll } from "../../../hooks/onboarding/useProbeAll.js";
 import { useHosts } from "../../../hooks/hosts/useHosts.js";
+import { useCapabilityRegistry } from "../../../hooks/onboarding/useCapabilityRegistry.js";
 import { serviceKey } from "../machine.js";
 import type { StepProps } from "../types.js";
 import type { Step } from "../machine.js";
@@ -14,6 +15,7 @@ export function DiscoverStep({
 }: StepProps<Extract<Step, { kind: "discover" }>>) {
   const { probe } = useProbeAll();
   const { createDraft } = useHosts();
+  const { providerMeta } = useCapabilityRegistry();
   const [showUnreachable, setShowUnreachable] = useState(false);
   const [committing, setCommitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -68,17 +70,20 @@ export function DiscoverStep({
   function renderRow(r: ServiceProbeResult) {
     const key = serviceKey(r.providerId, r.port);
     const reachableOk = !!r.result?.ok;
+    const pmeta = providerMeta(r.providerId);
+    const Icon = pmeta.icon;
     return (
       <li key={key} className={classes.row}>
-        <label className={classes.label}>
+        <label className={classes.label} title={pmeta.description || undefined}>
           <input
             type="checkbox"
             checked={state.enabledKeys.has(key)}
             disabled={!reachableOk}
             onChange={(e) => toggleService(key, e.currentTarget.checked)}
-            aria-label={`${r.providerId} ${r.port}`}
+            aria-label={`${pmeta.label} ${r.port}`}
           />
-          <span className={classes.provider}>{r.providerId}</span>
+          <Icon size={18} className={classes.providerIcon} aria-hidden />
+          <span className={classes.provider}>{pmeta.label}</span>
           <span className={classes.port}>:{r.port}</span>
           <span className={reachableOk ? classes.ok : classes.offline}>
             {reachableOk ? `ok (${r.latencyMs}ms)` : r.error ?? "offline"}
