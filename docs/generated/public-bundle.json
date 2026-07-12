@@ -1,0 +1,664 @@
+{
+  "schemaVersion": "1.0",
+  "sourceRevision": "6912b6eb8bf0ce21def0daf663e3308e0c58179f",
+  "dirty": true,
+  "generatedAt": "2026-07-12T01:07:53.284Z",
+  "profile": "public",
+  "documents": [
+    {
+      "id": "public.changelog",
+      "title": "Changelog",
+      "summary": "Release notes for Bonobo Terminal.",
+      "kind": "release",
+      "publicPath": "/docs/changelog/",
+      "canonicalPath": "docs/public/changelog.md",
+      "contentHash": "sha256:7edb32e798553b7f810c988d228a7558ce72290aeaa299738cbe16121d6a3f6f",
+      "headings": [
+        "Bonobo Terminal · 0.1.0-beta",
+        "bonobo-ui-core",
+        "Status"
+      ],
+      "body": "\nBonobo Terminal is currently at **0.1.0-beta**, released 2026-05-16. Tagged\nreleases land on [GitHub](https://github.com/legitm0nkey/bonobo-terminal/releases);\nthe runtime image is published on [Docker Hub](https://hub.docker.com/r/legitm0nkey/bonobo-terminal).\nFor the day-to-day commit history, see the\n[`main` branch commits](https://github.com/legitm0nkey/bonobo-terminal/commits/main).\n\n## Bonobo Terminal · 0.1.0-beta\n\nFirst public release. A self-hosted dev agent with chat, sandboxed shell\ntools, file read/write, semantic memory, web scraping, SSH, and a 3D memory\ngraph. The bundle ships as four Docker containers: `bonobo-terminal`, Qdrant,\nMeilisearch, and Crawl4AI. The LLM itself is not bundled; you bring one via a\nremote API key or a host-side Ollama install.\n\n## bonobo-ui-core\n\nThe React component library used inside the terminal, 116 components across\n7 categories. Published on the public npm registry as\n[`bonobo-ui-core`](https://github.com/JungleM0nkey/bonobo-ui), and versioned\nindependently of the terminal application itself.\n\n## Status\n\n0.1.0-beta is an early public release; expect rough edges. There are no\npromises of schema stability across beta versions, so back up the `bonobo-data` and\n`bonobo-conversations` volumes before upgrading. A stable schema is planned to\nstart at `0.3`. For current limitations, see\n[Known issues](/docs/reference/known-issues/).\n",
+      "frontmatter": {
+        "id": "public.changelog",
+        "title": "Changelog",
+        "summary": "Release notes for Bonobo Terminal.",
+        "description": "Release notes for Bonobo Terminal.",
+        "kind": "release",
+        "classification": "public",
+        "status": "published",
+        "owners": [
+          "product-docs",
+          "runtime"
+        ],
+        "authorship": "authored",
+        "profiles": [
+          "public",
+          "engineering"
+        ],
+        "public_path": "/docs/changelog/",
+        "source_paths": [
+          "CHANGELOG.md"
+        ],
+        "reviewed_at": "2026-07-10",
+        "reviewed_by": "legitm0nkey",
+        "review_after_days": 90,
+        "critical": false,
+        "nav": {
+          "section": "changelog",
+          "order": 10
+        }
+      }
+    },
+    {
+      "id": "public.getting-started.connect-a-model",
+      "title": "Connect a model",
+      "summary": "Connect a local or cloud LLM to Bonobo Terminal.",
+      "kind": "guide",
+      "publicPath": "/docs/getting-started/connect-a-model/",
+      "canonicalPath": "docs/public/getting-started/connect-a-model.md",
+      "contentHash": "sha256:5bc352c6dba2ee1f748c9af44cd9b3c6b0c84ca7783bb016085594940f676895",
+      "headings": [
+        "Remote provider (cloud)",
+        ".env: any one of these is enough",
+        "Host-side Ollama bridge (local)",
+        ".env",
+        "Your own llama-server (self-hosted)"
+      ],
+      "body": "\nBonobo Terminal ships with no model of its own (see the [Overview](/docs/)).\nBefore you can chat, wire up one of three sources. Onboarding's Models step\n(see [First run](/docs/getting-started/first-run/)) frames the same choice as\n**cloud**, **local**, and **self-hosted**.\n\n## Remote provider (cloud)\n\nSet at least one API key in `.env` before first boot:\n\n```sh\n# .env: any one of these is enough\nSYNTHETIC_API_KEY=...\nANTHROPIC_API_KEY=...\nDEEPINFRA_API_KEY=...\nMINIMAX_API_KEY=...\n```\n\nYou can also add a key after onboarding from **Settings → Models → Provider\nKeys**. Onboarding's Models step lets you pick a preset as soon as a key is\npresent.\n\n`HF_TOKEN` doubles as a fifth remote source: besides its main job of\nbrowsing and downloading GGUF models (see\n[Models & presets](/docs/guides/models-and-presets/)), it can route chat\nthrough Hugging Face's Inference Providers. The full variable list is in\n[Configuration](/docs/reference/configuration/).\n\n## Host-side Ollama bridge (local)\n\nThis option powers semantic memory and context summarization, not the\nprimary chat model. You still need a remote key or a self-hosted\nllama-server for chat itself.\n\nInstall Ollama on the host, not inside a container, and pull the two small\nmodels the bridge expects:\n\n```sh\ncurl https://ollama.com/install.sh | sh\n\nollama pull granite-embedding:30m   # embeddings for memory (~60 MB)\nollama pull qwen3:1.7b              # context summarizer (~1.1 GB)\n\ncurl http://localhost:11434/api/tags   # verify Ollama is serving\n```\n\nThen enable the bridge and restart the app container:\n\n```sh\n# .env\nOLLAMA_HOST_BRIDGE=1\n```\n\n```sh\ndocker compose restart bonobo-terminal\n```\n\nThe entrypoint auto-binds the `embed`, `summarize`, and `summarize.fast`\ncapabilities to that Ollama instance. Until it does, **Settings →\nDiagnostics** shows a banner reminding you memory is disabled; the banner\nclears once the bindings land.\n\n## Your own llama-server (self-hosted)\n\nThe bundle image is CPU-only, so fast GPU inference means running your own\n`ik_llama.cpp` or `llama.cpp` build somewhere else and pointing Bonobo at\nit. Add it from **Settings → Models → Remote → Add provider** as an\nOpenAI-compatible endpoint: a base URL such as `http://localhost:8080/v1`,\nwith the API key field optional for local endpoints.\n\nTwo helpers take the guesswork out of the setup:\n\n- A built-in host scan finds open OpenAI-compatible ports for you.\n- A tool-calling mode selector (auto-detect, native, or XML-injected)\n  matches the setting to whatever build you're running.\n",
+      "frontmatter": {
+        "id": "public.getting-started.connect-a-model",
+        "title": "Connect a model",
+        "summary": "Connect a local or cloud LLM to Bonobo Terminal.",
+        "description": "Connect a local or cloud LLM to Bonobo Terminal.",
+        "kind": "guide",
+        "classification": "public",
+        "status": "published",
+        "owners": [
+          "product-docs",
+          "runtime"
+        ],
+        "authorship": "authored",
+        "profiles": [
+          "public",
+          "engineering"
+        ],
+        "public_path": "/docs/getting-started/connect-a-model/",
+        "source_paths": [
+          "server/data/model-presets.json",
+          "server/src/config/modelPresets.ts"
+        ],
+        "reviewed_at": "2026-07-10",
+        "reviewed_by": "legitm0nkey",
+        "review_after_days": 90,
+        "critical": true,
+        "nav": {
+          "section": "getting-started",
+          "order": 30
+        }
+      }
+    },
+    {
+      "id": "public.getting-started.first-run",
+      "title": "First run",
+      "summary": "First-run onboarding, profiles, and machine setup.",
+      "kind": "guide",
+      "publicPath": "/docs/getting-started/first-run/",
+      "canonicalPath": "docs/public/getting-started/first-run.md",
+      "contentHash": "sha256:5d85f8c69f5296a5e3576fdf84a69fb828241937775c053d6c6402063660f79a",
+      "headings": [
+        "The onboarding wizard",
+        "Profiles",
+        "Machine setup"
+      ],
+      "body": "\n## The onboarding wizard\n\nOpen `http://localhost:3000` after `docker compose up` and paste the auth\ntoken printed in the container logs (see\n[Installation](/docs/getting-started/installation/)).\n\nThat opens the onboarding wizard, which walks you through two decisions:\n\n1. **Profile identity.** Name your profile and pick an avatar.\n2. **Model source.** Choose how the app should reach a model: a **local**\n   runtime on your machine, a **cloud** provider with an API key, or a\n   **self-hosted** OpenAI-compatible endpoint. You can also skip this step\n   and connect one later. See\n   [Connect a model](/docs/getting-started/connect-a-model/) for what each\n   option needs.\n\nThe bundled Qdrant, Meilisearch, and Crawl4AI containers are discovered and\npre-bound automatically, so there's nothing to wire up by hand there.\n\n## Profiles\n\nEverything the wizard sets (the model binding, API keys, VPN proxy\nsettings, disabled tools, remote hosts) is scoped to a **profile**, not the\nwhole install.\n\nA single install can hold more than one profile, in effect several isolated\nconfigs inside one Docker volume, but only one is active at a time. The app\ntracks that as a single \"current profile\" pointer you can flip in the\nprofile picker.\n\nProfiles support a few lifecycle operations:\n\n- **Export / import.** A profile can be exported to a file and re-imported\n  elsewhere. Importing regenerates its identity rather than reusing the\n  original one.\n- **Reset.** Wipes the profile's configuration and clears its onboarding\n  record, which sends you straight back through the wizard next time the\n  app loads.\n- **Delete.** Also archives and removes the conversations that belonged to\n  the profile.\n\n## Machine setup\n\nThe wizard defaults to suggesting **local** rather than **cloud** only if it\nhas already discovered a usable local model host on the machine running the\ncontainer, for example the host-side Ollama bridge described in\n[Installation](/docs/getting-started/installation/). Nothing is detected\nautomatically inside the container itself; without a bridged host runtime,\nonboarding defaults to asking for a cloud provider key instead.\n",
+      "frontmatter": {
+        "id": "public.getting-started.first-run",
+        "title": "First run",
+        "summary": "First-run onboarding, profiles, and machine setup.",
+        "description": "First-run onboarding, profiles, and machine setup.",
+        "kind": "guide",
+        "classification": "public",
+        "status": "published",
+        "owners": [
+          "product-docs",
+          "runtime"
+        ],
+        "authorship": "authored",
+        "profiles": [
+          "public",
+          "engineering"
+        ],
+        "public_path": "/docs/getting-started/first-run/",
+        "source_paths": [
+          "src/components/onboarding/**"
+        ],
+        "reviewed_at": "2026-07-10",
+        "reviewed_by": "legitm0nkey",
+        "review_after_days": 90,
+        "critical": true,
+        "nav": {
+          "section": "getting-started",
+          "order": 40
+        }
+      }
+    },
+    {
+      "id": "public.getting-started.installation",
+      "title": "Installation",
+      "summary": "Install and start Bonobo Terminal.",
+      "kind": "guide",
+      "publicPath": "/docs/getting-started/installation/",
+      "canonicalPath": "docs/public/getting-started/installation.md",
+      "contentHash": "sha256:38b2a79591b2bc2ec0f28ab4116e09019c33783c70e105e3021a875f551a0316",
+      "headings": [
+        "Requirements",
+        "Step 1: Install Docker",
+        "Step 2: Clone and configure",
+        "Step 3: Boot the stack",
+        "Step 4: Open the app",
+        "Updating"
+      ],
+      "body": "\nBonobo Terminal ships as a Docker Compose bundle of four containers: the app\nitself plus Qdrant, Meilisearch, and Crawl4AI (see the [Overview](/docs/)\nfor what each one is for). There's no separate installer; Docker is the\nwhole runtime.\n\n## Requirements\n\nA Linux or macOS host, Docker 24+, and about 5 GB of free disk for images\nand volumes.\n\n## Step 1: Install Docker\n\nSkip this if you already have it.\n\n```sh\ncurl -fsSL https://get.docker.com | sh\nsudo usermod -aG docker $USER && newgrp docker\n```\n\nOn macOS, install Docker Desktop instead. Either way, `docker version`\nshould report 24 or higher, and `docker info` should show the daemon\nrunning.\n\n## Step 2: Clone and configure\n\n```sh\ngit clone https://github.com/legitm0nkey/bonobo-terminal.git && cd bonobo-terminal\ncp .env.example .env\n```\n\nEdit `.env` and fill in at least a Hugging Face token (`HF_TOKEN`) and one\nprovider key (`SYNTHETIC_API_KEY`, `ANTHROPIC_API_KEY`, `DEEPINFRA_API_KEY`,\nor `MINIMAX_API_KEY`), unless you're bridging a host-installed Ollama\ninstead.\n\nThe default `MEILI_MASTER_KEY` placeholder is long enough to boot with, but\nreplace it before any real use. The full variable reference is in\n[Configuration](/docs/reference/configuration/).\n\n## Step 3: Boot the stack\n\n```sh\ndocker compose up -d\ndocker compose ps\n```\n\nAll four containers should report `(healthy)` within roughly a minute; the\napp container waits on the other three's health checks before it starts. If\n`bonobo-terminal` keeps restarting, check the logs:\n\n```sh\ndocker compose logs bonobo-terminal | tail -50\n```\n\nGrab the one-time auth token the entrypoint prints on first boot:\n\n```sh\ndocker compose logs bonobo-terminal | grep -A 1 \"auth token\"\n```\n\nIt's saved in the `bonobo-data` volume, so you only need to paste it once.\n\n## Step 4: Open the app\n\nVisit `http://localhost:3000` and paste the token. From there the\nonboarding wizard takes over; see\n[First run](/docs/getting-started/first-run/).\n\n## Updating\n\n```sh\ngit pull\ndocker compose pull\ndocker compose up -d\n```\n\nNo schema migrations are promised across beta versions yet. A\nbackwards-incompatible change means backing up the data volume and\nrestoring conversation exports by hand. Stable schema starts at 0.3.\n",
+      "frontmatter": {
+        "id": "public.getting-started.installation",
+        "title": "Installation",
+        "summary": "Install and start Bonobo Terminal.",
+        "description": "Install and start Bonobo Terminal.",
+        "kind": "guide",
+        "classification": "public",
+        "status": "published",
+        "owners": [
+          "product-docs",
+          "runtime"
+        ],
+        "authorship": "authored",
+        "profiles": [
+          "public",
+          "engineering"
+        ],
+        "public_path": "/docs/getting-started/installation/",
+        "source_paths": [
+          "docker-compose.yml",
+          "README.md"
+        ],
+        "reviewed_at": "2026-07-10",
+        "reviewed_by": "legitm0nkey",
+        "review_after_days": 90,
+        "critical": true,
+        "nav": {
+          "section": "getting-started",
+          "order": 20
+        }
+      }
+    },
+    {
+      "id": "public.guides.mcp-servers-and-skills",
+      "title": "MCP servers and skills",
+      "summary": "Connect MCP servers and import skills.",
+      "kind": "guide",
+      "publicPath": "/docs/guides/mcp-servers-and-skills/",
+      "canonicalPath": "docs/public/guides/mcp-servers-and-skills.md",
+      "contentHash": "sha256:6d943ec300f884be38fde1b6f164c00fc2c82bddcdfdab091f1aab6487c1c933",
+      "headings": [
+        "MCP servers",
+        "Skills"
+      ],
+      "body": "\nBonobo Terminal has two separate ways to extend what the assistant can do\nbeyond its built-in tools: connecting to MCP servers, and importing skills.\n\n## MCP servers\n\nMCP (Model Context Protocol) servers are external processes that expose\ntools over `stdio`, `sse`, or `streamable-http` transport. Four are enabled\nat boot by default, controlled by the `MCP_ENABLED_SERVERS` environment\nvariable:\n\n| Server | Purpose |\n| --- | --- |\n| `crawl4ai` | Web scraping (the only one bundled in the Compose stack) |\n| `airis` | A gateway that proxies a larger pool of external MCP servers behind three meta-tools: `airis-find`, `airis-exec`, `airis-schema` |\n| `searxng` | Internet search |\n| `metube` | Video downloads |\n\nServer configuration layers four sources, highest wins:\n\n1. Environment-variable overrides (`AIRIS_MCP_URL`, `CRAWL4AI_MCP_URL`,\n   `SEARXNG_MCP_URL`)\n2. A user override file (`mcp-servers.override.json`, never committed)\n3. The shipped base config (`mcp-servers.json`)\n4. Hardcoded fallback defaults\n\nThe model can also connect to a new MCP server mid-conversation with the\n`connect_mcp_server` tool: pass a transport plus either `command`/`args`\nfor stdio or a `url` for SSE/streamable-http, then call `discover_tools`\nto list every built-in and MCP tool currently available. Individual MCP\ntools can be disabled without dropping the whole server; disabled tools\nare tracked as an explicit `serverName::toolName` list.\n\n## Skills\n\nSkills are Markdown playbooks (`SKILL.md`, plus optional bundled scripts)\nthe assistant can pull into context. Bonobo Terminal scans three sources\nand lets you import individual skills:\n\n- your personal `~/.claude/skills`\n- a bundled \"bonobo-native\" set\n- installed plugins' caches\n\nBefore import, each skill is scanned for prompt-injection patterns\n(phrases like \"ignore previous instructions\", role-flip lines, embedded\ntool-call syntax) and, for bundled scripts, banned globals. Flagged skills\nneed explicit confirmation to import anyway.\n\nImported skills are embedded and stored in Qdrant. Each turn, the\nretriever runs a vector search over your message (falling back to keyword\nmatching against skill names and descriptions) and injects the top-ranked\nskill bodies into context, labeled as imported and non-authoritative.\n\nSkills can be individually enabled or disabled. If a skill's files change\non disk after import, it's flagged for re-review and excluded from\nretrieval until approved again.\n\nFor the full MCP connection lifecycle and tool-injection rules, see the\n[MCP integration guide](https://github.com/legitm0nkey/bonobo-terminal/blob/main/docs/reference/mcp-integration.md)\non GitHub. For the skill-loading internals, see\n[`server/src/services/skills/`](https://github.com/legitm0nkey/bonobo-terminal/blob/main/server/src/services/skills/)\nin the same repo.\n",
+      "frontmatter": {
+        "id": "public.guides.mcp-servers-and-skills",
+        "title": "MCP servers and skills",
+        "summary": "Connect MCP servers and import skills.",
+        "description": "Connect MCP servers and import skills.",
+        "kind": "guide",
+        "classification": "public",
+        "status": "published",
+        "owners": [
+          "product-docs",
+          "runtime"
+        ],
+        "authorship": "authored",
+        "profiles": [
+          "public",
+          "engineering"
+        ],
+        "public_path": "/docs/guides/mcp-servers-and-skills/",
+        "source_paths": [
+          "server/src/services/mcp/**",
+          "server/src/services/skills/**"
+        ],
+        "reviewed_at": "2026-07-10",
+        "reviewed_by": "legitm0nkey",
+        "review_after_days": 90,
+        "critical": false,
+        "nav": {
+          "section": "guides",
+          "order": 50
+        }
+      }
+    },
+    {
+      "id": "public.guides.memory-and-knowledge",
+      "title": "Memory and knowledge",
+      "summary": "Semantic memory, knowledge ingestion, and graph views.",
+      "kind": "guide",
+      "publicPath": "/docs/guides/memory-and-knowledge/",
+      "canonicalPath": "docs/public/guides/memory-and-knowledge.md",
+      "contentHash": "sha256:632bb6abfa31d9e4938dade39945b8723c532a3764d1906b2f4eff7e81ee43fa",
+      "headings": [
+        "Memory",
+        "Knowledge",
+        "Search backends",
+        "3D graph"
+      ],
+      "body": "\nBonobo Terminal keeps two separate stores of things it can look up: memory\n(facts it or you choose to save mid-conversation) and knowledge (documents\nyou feed it). Both are vector-searched through Qdrant, one of the four\ncontainers in the Docker bundle, and both need an embedding model bound\nbefore they'll work. See\n[Connect a model](/docs/getting-started/connect-a-model/) for the host-side\nOllama setup that powers this.\n\n## Memory\n\n`save_memory` stores a piece of text as a `fact`, optionally tagged, and\nattributed to `source: \"user\"`. Before writing, it searches existing facts\nand, if one scores at or above a 0.65 cosine-similarity threshold, deletes\nand replaces it instead of creating a duplicate. Telling the assistant the\nsame thing twice updates one memory rather than piling up copies.\n\n`search_memory` runs the reverse query, returning matches with a relevance\npercentage, tags, and source. If no embedding model is bound, both tools\nreturn a plain \"memory is unavailable\" message rather than failing\nsilently.\n\n## Knowledge\n\nUploaded documents go through a separate ingestion path: SHA-256 deduped,\nchunked, embedded, and stored in Qdrant as `documentChunk` entries with a\ncompanion SQLite index. `search_knowledge` queries that index and returns\nresults with the source document's name and section.\n\nKnowledge is a distinct type from memory facts, so a `search_memory` call\nwon't surface knowledge-base content, and vice versa.\n\n## Search backends\n\n| Container | Backs |\n|---|---|\n| Qdrant | Vector search for memory facts and knowledge chunks (this page) |\n| Meilisearch | Full-text search over crawled web pages (`search_web_index`), a separate tool |\n\nBoth ship in the same Docker Compose bundle; only Qdrant is used by the\nmemory and knowledge tools above.\n\n## 3D graph\n\nThe chat's right panel has three sub-tabs:\n\n- **System Map** is a 2D React Flow view of knowledge and memory sources.\n- **3D Context** is `MemoryGraphView`, a WebGL force-directed graph built\n  on `react-force-graph-3d`. It plots the active conversation's messages\n  alongside related memory nodes, sized by token count and colored by node\n  type (message vs. memory), with nodes dimmed when they aren't currently\n  kept in context. Relevance is shown as a percentage in the node's hover\n  card. The tab is disabled with no active conversation.\n- **Network Map** is unrelated: it renders in-chat infrastructure\n  diagrams, not memory.\n\nSource: [`server/src/tools/memory/`](https://github.com/legitm0nkey/bonobo-terminal/tree/main/server/src/tools/memory), [`server/src/config/knowledgeConfig.ts`](https://github.com/legitm0nkey/bonobo-terminal/blob/main/server/src/config/knowledgeConfig.ts)\n",
+      "frontmatter": {
+        "id": "public.guides.memory-and-knowledge",
+        "title": "Memory and knowledge",
+        "summary": "Semantic memory, knowledge ingestion, and graph views.",
+        "description": "Semantic memory, knowledge ingestion, and graph views.",
+        "kind": "guide",
+        "classification": "public",
+        "status": "published",
+        "owners": [
+          "product-docs",
+          "runtime"
+        ],
+        "authorship": "authored",
+        "profiles": [
+          "public",
+          "engineering"
+        ],
+        "public_path": "/docs/guides/memory-and-knowledge/",
+        "source_paths": [
+          "server/src/services/knowledge/**"
+        ],
+        "reviewed_at": "2026-07-10",
+        "reviewed_by": "legitm0nkey",
+        "review_after_days": 90,
+        "critical": false,
+        "nav": {
+          "section": "guides",
+          "order": 40
+        }
+      }
+    },
+    {
+      "id": "public.guides.models-and-presets",
+      "title": "Models and presets",
+      "summary": "Install, tune, and swap model presets.",
+      "kind": "guide",
+      "publicPath": "/docs/guides/models-and-presets/",
+      "canonicalPath": "docs/public/guides/models-and-presets.md",
+      "contentHash": "sha256:71d275ffa19f0f286cf2c844f2c464b091f757967914767c6f3d9da6e63fb533",
+      "headings": [
+        "Installing a model",
+        "Swapping and tuning"
+      ],
+      "body": "\nBonobo Terminal doesn't ship a model. Every local option runs through a\n**preset**: a named llama-server launch configuration (context size, GPU\nlayers, sampling defaults, and more) defined in the server's model-presets\ndata. Remote presets are backed by a provider API key instead (Anthropic,\nSynthetic, DeepInfra, MiniMax), set in `.env` as described in\n[Configuration](/docs/reference/configuration/).\n\n## Installing a model\n\nLocal models are GGUF files pulled from Hugging Face. Ask the agent for a\nmodel by name or description and it resolves the request through a small\npipeline:\n\n1. A fuzzy query is checked against Hugging Face's catalog. It comes back\n   as a confident single match, a short list of candidates to choose from,\n   or a \"no match\" for a phantom model name.\n2. The install step picks a quantization sized to your free VRAM/RAM before\n   downloading the file and registering a new preset for it.\n\nYou can preview which quantization it would pick without downloading\nanything, and the install always asks for approval once before it starts\nmoving bytes.\n\n## Swapping and tuning\n\nSwitching the active model is a single hot-swap. In router mode it's\nnon-disruptive; otherwise the running llama-server process stops and\nrestarts with the new preset.\n\nEach preset's launch flags can be tuned from **Settings → Models** without\ntouching the underlying preset definition. Overridable flags include:\n\n- context size, GPU layers, batch/ubatch size\n- KV cache quantization, thread count, speculative decoding\n- sampling: temperature, top-p, min-p, repeat penalty\n\nOverrides are validated against sane bounds before being written to disk\n(GPU layers 0–999, context size at least 512, threads 1–128, and so on).\nThey apply per-preset, with an optional global layer underneath.\n\nAn auto-tune option asks a configured remote model to suggest better launch\nvalues for the current preset. Applying a suggestion from **Settings →\nModels** saves a rollback snapshot first, so a bad tune can be reverted from\nthe same panel.\n\nSource: [`modelPresets.ts`](https://github.com/legitm0nkey/bonobo-terminal/blob/main/server/src/config/modelPresets.ts),\n[`presetOverrides.ts`](https://github.com/legitm0nkey/bonobo-terminal/blob/main/server/src/config/presetOverrides.ts).\n",
+      "frontmatter": {
+        "id": "public.guides.models-and-presets",
+        "title": "Models and presets",
+        "summary": "Install, tune, and swap model presets.",
+        "description": "Install, tune, and swap model presets.",
+        "kind": "guide",
+        "classification": "public",
+        "status": "published",
+        "owners": [
+          "product-docs",
+          "runtime"
+        ],
+        "authorship": "authored",
+        "profiles": [
+          "public",
+          "engineering"
+        ],
+        "public_path": "/docs/guides/models-and-presets/",
+        "source_paths": [
+          "server/src/services/modelPortal/**",
+          "server/data/model-presets.json"
+        ],
+        "reviewed_at": "2026-07-10",
+        "reviewed_by": "legitm0nkey",
+        "review_after_days": 90,
+        "critical": false,
+        "nav": {
+          "section": "guides",
+          "order": 10
+        }
+      }
+    },
+    {
+      "id": "public.guides.projects-and-scripts",
+      "title": "Projects and scripts",
+      "summary": "Projects and the script runner.",
+      "kind": "guide",
+      "publicPath": "/docs/guides/projects-and-scripts/",
+      "canonicalPath": "docs/public/guides/projects-and-scripts.md",
+      "contentHash": "sha256:7b12097209840587b7d58ebb82b02c65d547fd98701a0c87f6e896af168c9920",
+      "headings": [
+        "Scripts",
+        "Files & working directory",
+        "Project info"
+      ],
+      "body": "\nA project is a name plus an absolute working directory (`cwd`), with an\noptional description and tags. Projects link to conversations, and most\nproject tools default to whichever project is linked to the current\nconversation unless you pass `project_id` or `project_name` explicitly.\nCreating a project auto-creates its `cwd` on disk if it doesn't already\nexist.\n\n## Scripts\n\nA script is a small saved snippet (name, content, language) stored as its\nown row, separate from the project's files on disk. When no language is\ngiven, `add_script_to_project` guesses it from the script's filename\nextension and falls back to `bash`.\n\n| Tool | Effect |\n| --- | --- |\n| `add_script_to_project` | Save a new script to a project |\n| `update_project_script` | Edit a script's content, name, or language without touching disk |\n| `rename_project_script` | Rename a script |\n| `delete_project_script` | Remove a script row |\n\nSaved scripts can also be run over the API:\n\n```http\nPOST /api/projects/:id/scripts/:scriptId/run\n```\n\nThis pipes the script's content through the sandboxed shell runner in the\nproject's `cwd`, with a two-minute timeout, and records the exit code\nagainst the script afterward.\n\n## Files & working directory\n\nA project's files are whatever lives in its `cwd`; there's no separate file\nledger to keep in sync. `move_project_file` and `delete_project_file`\noperate directly on disk and refuse any path that resolves outside the\nproject's `cwd`. `set_project_cwd` re-anchors a project to a new directory,\noptionally merging the old `cwd`'s contents into the new one.\n\n## Project info\n\n`get_project_info` returns a project's metadata plus a capped summary of\nits scripts (up to 50) and files (up to 100) in one call, a quick way to\nsee what's already tracked before adding or editing anything.\n`update_project` covers renaming a project or editing its description and\ntags.\n\nBeyond one-off scripts, a project can also launch longer-lived dev servers\nthrough a separate run-config/runner subsystem with its own live-preview\nproxy; see the\n[source](https://github.com/legitm0nkey/bonobo-terminal/blob/main/server/src/routes/projects/projectRunnerRoutes.ts)\nfor specifics.\n\nSource: [`server/src/tools/projects/`](https://github.com/legitm0nkey/bonobo-terminal/tree/main/server/src/tools/projects), [`server/src/routes/projects/`](https://github.com/legitm0nkey/bonobo-terminal/tree/main/server/src/routes/projects)\n",
+      "frontmatter": {
+        "id": "public.guides.projects-and-scripts",
+        "title": "Projects and scripts",
+        "summary": "Projects and the script runner.",
+        "description": "Projects and the script runner.",
+        "kind": "guide",
+        "classification": "public",
+        "status": "published",
+        "owners": [
+          "product-docs",
+          "runtime"
+        ],
+        "authorship": "authored",
+        "profiles": [
+          "public",
+          "engineering"
+        ],
+        "public_path": "/docs/guides/projects-and-scripts/",
+        "source_paths": [
+          "server/src/routes/projects/**"
+        ],
+        "reviewed_at": "2026-07-10",
+        "reviewed_by": "legitm0nkey",
+        "review_after_days": 90,
+        "critical": false,
+        "nav": {
+          "section": "guides",
+          "order": 30
+        }
+      }
+    },
+    {
+      "id": "public.guides.ssh-remote-hosts",
+      "title": "SSH and remote hosts",
+      "summary": "SSH tooling, hosts, and capability bindings.",
+      "kind": "guide",
+      "publicPath": "/docs/guides/ssh-remote-hosts/",
+      "canonicalPath": "docs/public/guides/ssh-remote-hosts.md",
+      "contentHash": "sha256:365a73b5b0474a77237c223e0a52819e084943944795a3675d46588621f34ddf",
+      "headings": [
+        "Tools",
+        "Authentication",
+        "Guardrails"
+      ],
+      "body": "\nBonobo Terminal can reach beyond its own container: eight tools let the\nagent open an SSH session to a remote host, run a command or script on it,\nread and write files over SFTP, and forward a local port through the\nconnection. Everything after `ssh_connect` is scoped to the\n`connection_id` it returns; nothing implicitly reuses a prior session.\n\n## Tools\n\n| Tool | Effect |\n| --- | --- |\n| `ssh_connect` | Opens a connection, returns a `connection_id` |\n| `ssh_run` | Runs one command (30s default timeout) |\n| `ssh_script` | Runs a multi-line script (2min default timeout, 5s–10min range), wrapped in `set -euo pipefail` unless `stop_on_error` is turned off |\n| `ssh_read_file` / `ssh_write_file` | Read/write a remote file over SFTP |\n| `ssh_tunnel` | Forward a local port to a `host:port` reachable from the remote side (defaults to `127.0.0.1`) |\n| `ssh_list_connections` | List active connections |\n| `ssh_disconnect` | Close a connection |\n\n## Authentication\n\n`ssh_connect` supports three auth methods: `password`, `key` (a private key\npath, optionally passphrase-protected), and `agent` (via `SSH_AUTH_SOCK`).\nIf none is passed explicitly, it picks one in this order:\n\n1. Key auth, if `~/.ssh/config` has an `IdentityFile` entry for that host.\n2. Agent auth, if `SSH_AUTH_SOCK` is set.\n3. The key at `~/.ssh/id_rsa`.\n\n## Guardrails\n\n`ssh_read_file` and `ssh_write_file` reject relative paths, paths with\nnull bytes, and anything under `/proc`, `/sys`, or `/dev` on the remote\nhost. `ssh_tunnel` refuses to forward to a small set of cloud metadata\nendpoints (`169.254.169.254`, `metadata.google.internal`,\n`metadata.internal`) so a compromised remote can't be used to reach\ninstance-metadata secrets.\n\nThese tools talk to the *remote* host's own shell over the SSH protocol.\nThey don't run inside the local bwrap sandbox that wraps `exec_command`\nand `run_code` (see [Tools & approvals](/docs/guides/tools-and-approvals/)).\nThat sandbox's cgroup limits are sized to tolerate an SSH client\nsubprocess running locally, not to constrain whatever happens once you're\nconnected to another machine.\n\nSource: [`server/src/tools/ssh/`](https://github.com/legitm0nkey/bonobo-terminal/tree/main/server/src/tools/ssh)\n",
+      "frontmatter": {
+        "id": "public.guides.ssh-remote-hosts",
+        "title": "SSH and remote hosts",
+        "summary": "SSH tooling, hosts, and capability bindings.",
+        "description": "SSH tooling, hosts, and capability bindings.",
+        "kind": "guide",
+        "classification": "public",
+        "status": "published",
+        "owners": [
+          "product-docs",
+          "runtime"
+        ],
+        "authorship": "authored",
+        "profiles": [
+          "public",
+          "engineering"
+        ],
+        "public_path": "/docs/guides/ssh-remote-hosts/",
+        "source_paths": [
+          "server/src/services/hosts/**",
+          "server/src/services/capabilities/**"
+        ],
+        "reviewed_at": "2026-07-10",
+        "reviewed_by": "legitm0nkey",
+        "review_after_days": 90,
+        "critical": false,
+        "nav": {
+          "section": "guides",
+          "order": 60
+        }
+      }
+    },
+    {
+      "id": "public.guides.tools-and-approvals",
+      "title": "Tools and approvals",
+      "summary": "Tool risk tiers, approval gate, and sandboxing.",
+      "kind": "guide",
+      "publicPath": "/docs/guides/tools-and-approvals/",
+      "canonicalPath": "docs/public/guides/tools-and-approvals.md",
+      "contentHash": "sha256:a27dc908c4472ae34482b157bee4085cbedf1be6e3644dc721213d3c4b52c390",
+      "headings": [
+        "Risk tiers",
+        "The approval gate",
+        "Sandboxing"
+      ],
+      "body": "\nEvery tool call the model makes (a file read, a shell command, an SSH\nconnection) is classified into one of four risk tiers before it runs, and\nthat tier decides whether you're asked first.\n\n## Risk tiers\n\n| Tier | Behavior | Examples |\n| --- | --- | --- |\n| `read` | Runs immediately, no prompt | `read_file`, `search_code`, `search_memory` |\n| `write` | Asks first | `write_file`, `update_project`, `export_repomap` |\n| `execute` | Asks first | `exec_command`, `run_code`, `ssh_run`, `browse_web` |\n| `destructive` | Always asks, individually | `delete_project_file`, `install_model_for_hardware` |\n\nEvery built-in tool carries an explicit tier in its own definition. MCP\ntools without one fall back to whatever risk annotation the MCP server\nitself reports, and if even that's missing, they default to `execute`.\nNothing unrecognized gets treated as safe-to-read.\n\nYou can also turn individual tools off entirely from **Settings → Toolbox**,\nwhich lists every built-in tool grouped by category.\n\n## The approval gate\n\nWhen a call needs a prompt, an approval card shows the tool name and its\narguments, with options to approve, deny, or approve more broadly:\n\n- **Approve all (this turn)** auto-approves every subsequent\n  non-destructive call for the rest of that turn.\n- **Approve all remaining** appears when a multi-step tool chain is\n  running, and covers just the calls left in that chain.\n\n`destructive` calls always re-prompt individually regardless. That floor is\nenforced server-side, not just hidden in the UI. If nothing is answered\nwithin 60 seconds, or the approval connection drops, the call is denied\nautomatically rather than left hanging.\n\n## Sandboxing\n\nShell and script tools that get approved (`exec_command`, `exec_script`,\nproject script runs) execute inside a `bubblewrap` (`bwrap`) sandbox by\ndefault:\n\n- a fresh tmpfs `$HOME`, with nothing visible except a short read-only\n  allowlist (`.gitconfig`, `.bun`, `.config/bun`)\n- the working directory bind-mounted read-write, with `.env` and credential\n  files inside that bind masked to `/dev/null`\n- no network namespace unless the tool opts in\n- cgroup limits on memory, CPU quota, and process count\n\n`run_code` can alternatively run inside a SmolVM microVM, a full Linux\nguest kernel per invocation. The shipped Docker image pins\n`SANDBOX_BACKEND=bwrap`; left on `auto`, the runner prefers SmolVM whenever\nits probe passes and falls back to bwrap only when SmolVM isn't available.\nSee [Configuration](/docs/reference/configuration/) for the\n`SANDBOX_BACKEND` switch.\n\n`bwrap` isolation depends on unprivileged user namespaces, which most Docker\nhosts disable by default. See [Known issues](/docs/reference/known-issues/)\nfor what happens when that probe fails and how to check which mode is\nactually active on your install.\n\nFor the full mount and isolation logic, see the\n[sandbox builder source](https://github.com/legitm0nkey/bonobo-terminal/blob/main/server/src/config/sandbox/builders/execProfile.ts)\nand the [SmolVM pilot notes](https://github.com/legitm0nkey/bonobo-terminal/blob/main/docs/reference/sandbox-smolvm.md)\non GitHub.\n",
+      "frontmatter": {
+        "id": "public.guides.tools-and-approvals",
+        "title": "Tools and approvals",
+        "summary": "Tool risk tiers, approval gate, and sandboxing.",
+        "description": "Tool risk tiers, approval gate, and sandboxing.",
+        "kind": "guide",
+        "classification": "public",
+        "status": "published",
+        "owners": [
+          "product-docs",
+          "runtime"
+        ],
+        "authorship": "authored",
+        "profiles": [
+          "public",
+          "engineering"
+        ],
+        "public_path": "/docs/guides/tools-and-approvals/",
+        "source_paths": [
+          "server/data/tool-definitions.json",
+          "server/src/services/tools/commandRisk.ts"
+        ],
+        "reviewed_at": "2026-07-10",
+        "reviewed_by": "legitm0nkey",
+        "review_after_days": 90,
+        "critical": true,
+        "nav": {
+          "section": "guides",
+          "order": 20
+        }
+      }
+    },
+    {
+      "id": "public.overview",
+      "title": "Overview",
+      "summary": "What Bonobo Terminal is and how the frontend, backend, and bundled services fit together.",
+      "kind": "overview",
+      "publicPath": "/docs/",
+      "canonicalPath": "docs/public/index.md",
+      "contentHash": "sha256:b32b47ad532f6cf22bbd00eea4ee6eaf061725ab652d986de95a4ea37bcd3be9",
+      "headings": [
+        "Frontend / backend split",
+        "The four-container bundle",
+        "Bring your own LLM"
+      ],
+      "body": "\nBonobo Terminal is a self-hosted AI development agent: a chat interface\npaired with an [xterm.js](https://xtermjs.org/) terminal, sandboxed shell\ntools, file read/write, semantic memory, web scraping, SSH tooling,\ninfrastructure host management, in-chat network diagrams, and 2D/3D graph\nviews of knowledge and conversation context, all sharing one conversation.\nIt's currently at **0.1.0-beta** (see the [changelog](/docs/changelog/)),\nwritten in TypeScript on Bun, and is Linux-first, shipping as a Docker\nCompose bundle.\n\n## Frontend / backend split\n\nThe app is two processes talking over HTTP and WebSocket. A React frontend\n(Vite) renders the chat, terminal, and graph views; a Bun server built on\n[Hono](https://hono.dev/) exposes the REST/WebSocket API, runs tools, and\nmanages the sandbox.\n\nIn development the two run side by side: frontend on `:5173`, backend API\non `:3000`, with Vite proxying `/api` and `/ws` to the backend. In the\nshipped Docker image there's no separate frontend process; the backend's\nHono server serves the built single-page app itself, all from `:3000`.\n\n## The four-container bundle\n\n`docker compose up` brings up four containers:\n\n| Container | Role |\n|---|---|\n| Bonobo Terminal (the app) | Hono server + built frontend, the single entry point on port 3000 |\n| Qdrant | Vector store backing semantic memory search |\n| Meilisearch | Full-text search index |\n| Crawl4AI | Web crawling/scraping service used by the web tools |\n\nThe app container waits on the other three passing their health checks\nbefore it starts, so a first `docker compose up -d` can take a few seconds\nlonger than a single-container app would.\n\n## Bring your own LLM\n\nThe bundle doesn't ship a model. Point it at one of three things:\n\n- **A remote provider API key.** An Anthropic, Synthetic, DeepInfra, or\n  MiniMax key set in `.env`, with a preset picked during onboarding.\n- **A host-installed Ollama instance.** `OLLAMA_HOST_BRIDGE=1` in `.env`;\n  auto-bound for embeddings and summarization.\n- **Your own `llama.cpp` / `ik_llama.cpp` build** reachable at a URL you\n  set under Settings → Models. This is the option to reach for if you want\n  fast local GPU inference, since the bundle image itself is CPU-only.\n\nFor the install path, see [Installation](/docs/getting-started/installation/).\nFor LLM setup in depth, see\n[Connect a model](/docs/getting-started/connect-a-model/).\n",
+      "frontmatter": {
+        "id": "public.overview",
+        "title": "Overview",
+        "summary": "What Bonobo Terminal is and how the frontend, backend, and bundled services fit together.",
+        "description": "What Bonobo Terminal is and how the frontend, backend, and bundled services fit together.",
+        "kind": "overview",
+        "classification": "public",
+        "status": "published",
+        "owners": [
+          "product-docs",
+          "runtime"
+        ],
+        "authorship": "authored",
+        "profiles": [
+          "public",
+          "engineering"
+        ],
+        "public_path": "/docs/",
+        "source_paths": [
+          "README.md",
+          "package.json"
+        ],
+        "reviewed_at": "2026-07-10",
+        "reviewed_by": "legitm0nkey",
+        "review_after_days": 90,
+        "critical": true,
+        "nav": {
+          "section": "getting-started",
+          "order": 10
+        }
+      }
+    },
+    {
+      "id": "public.reference.configuration",
+      "title": "Configuration",
+      "summary": "Configuration files and environment variables.",
+      "kind": "reference",
+      "publicPath": "/docs/reference/configuration/",
+      "canonicalPath": "docs/public/reference/configuration.md",
+      "contentHash": "sha256:9c57430d43296ab882645bf0346a99100e6e0fdde442598080ed0a6feb318ed1",
+      "headings": [
+        "Environment variables",
+        "docker-compose.yml",
+        "Server-side path overrides"
+      ],
+      "body": "\nBonobo Terminal is configured almost entirely through one file: `.env`, read\nby `docker-compose.yml` via `env_file`. Copy the repo's\n[`.env.example`](https://github.com/legitm0nkey/bonobo-terminal/blob/main/.env.example)\nto `.env` and fill in what you need before running the bundle:\n\n```sh\ncp .env.example .env\n```\n\nSee [Installation](/docs/getting-started/installation/) for the full\nwalkthrough.\n\n## Environment variables\n\n| Variable | Default | Purpose |\n| --- | --- | --- |\n| `HF_TOKEN` | — | Hugging Face read token, used for model browsing and installation. |\n| `SYNTHETIC_API_KEY` | — | Synthetic provider key (flat-rate subscription). |\n| `ANTHROPIC_API_KEY` | — | Anthropic provider key (pay-per-token). |\n| `DEEPINFRA_API_KEY` | — | DeepInfra provider key (pay-per-token, open-source catalog). |\n| `MINIMAX_API_KEY` | — | MiniMax provider key (pay-per-token). |\n| `MEILI_MASTER_KEY` | `bonobo-dev-key-change-me` | Meilisearch master key; must be at least 16 bytes. Change it before any real use. |\n| `OLLAMA_HOST_BRIDGE` | `0` | Set to `1` to have the entrypoint bind memory/summarizer capabilities to an Ollama instance running on the host. |\n| `ANTHROPIC_DISABLE_CACHING` | unset | Set to `1` to disable Anthropic prompt caching (on by default). |\n| `BONOBO_MAX_ROUNDS_CEILING` | `16` | Maximum tool-call rounds per chat turn; can be raised up to a hard cap of `30`. |\n| `SANDBOX_BACKEND` | `bwrap` | Sandbox backend for the `run_code` tool. Falls back to an unconfined mode, with a warning, if the kernel disallows unprivileged user namespaces. |\n\nAt least one provider key is required to send a first chat message, unless\n`OLLAMA_HOST_BRIDGE` is enabled with Ollama installed on the host.\n\n## docker-compose.yml\n\nThe bundle is four services on one bridge network: `bonobo-terminal` (the\nHono server, serving both the API and the built SPA on port `3000`),\n`qdrant` (v1.12.4), `meilisearch` (v1.11), and `crawl4ai` (0.8.6). The main\ncontainer depends on health checks from the other three before starting.\n\nData persists in two named volumes, `bonobo-data` and\n`bonobo-conversations`, plus a bind mount of the host's\n`~/.cache/huggingface`.\n\n## Server-side path overrides\n\nA few filesystem locations can be overridden with environment variables read\ndirectly by the server (`server/src/config/paths.ts`), independent of the\n`.env` bundle file:\n\n| Variable | Default | Purpose |\n| --- | --- | --- |\n| `MODELS_DIR` | `$HOME/models` | Where installed GGUF models live. |\n| `SCREENSHOT_DIR` | `~/Screenshots` | Where screenshots are saved. |\n| `DOWNLOAD_DIR` | `~/Downloads` | Where downloads land. |\n| `BONOBO_RESOURCE_DIR` | — | Repoints the server's own resource root; used by the Tauri-packaged desktop build. |\n\nWhen one of these env vars is set it takes precedence over any value\nconfigured later from the UI.\n",
+      "frontmatter": {
+        "id": "public.reference.configuration",
+        "title": "Configuration",
+        "summary": "Configuration files and environment variables.",
+        "description": "Configuration files and environment variables.",
+        "kind": "reference",
+        "classification": "public",
+        "status": "published",
+        "owners": [
+          "product-docs",
+          "runtime"
+        ],
+        "authorship": "authored",
+        "profiles": [
+          "public",
+          "engineering"
+        ],
+        "public_path": "/docs/reference/configuration/",
+        "source_paths": [
+          "server/.env.example",
+          "server/data/limits.json",
+          "server/src/config/limits.ts"
+        ],
+        "reviewed_at": "2026-07-10",
+        "reviewed_by": "legitm0nkey",
+        "review_after_days": 90,
+        "critical": true,
+        "nav": {
+          "section": "reference",
+          "order": 10
+        }
+      }
+    },
+    {
+      "id": "public.reference.known-issues",
+      "title": "Known issues",
+      "summary": "Known issues and workarounds for the current release.",
+      "kind": "reference",
+      "publicPath": "/docs/reference/known-issues/",
+      "canonicalPath": "docs/public/reference/known-issues.md",
+      "contentHash": "sha256:d57fa6a8d9bcc396d904d22111c3e37d368f9bf3f21d81485ca675ebbe98847b",
+      "headings": [
+        "Bundle scope",
+        "Sandbox",
+        "or",
+        "Networking",
+        "Search & memory",
+        "Stability",
+        "Data preservation",
+        "Reporting bugs"
+      ],
+      "body": "\nMost of the following are deliberate scope cuts for the 0.1.0-beta release,\nnot bugs. A few are real bugs slated for a later release.\n\n## Bundle scope\n\n- **No GPU acceleration in the container.** The image is CPU-only. For fast local inference, run `ik_llama.cpp` (or another model server) on the host and point Bonobo at it under Settings → Models.\n- **No video generation.** ComfyUI isn't bundled; the `generate_video` tool is discoverable but every call fails until you point it at a ComfyUI host.\n- **No yt-dlp / MeTube.** `download_media` needs yt-dlp on the host, or a MeTube instance you run yourself.\n- **Web search depends on Crawl4AI.** SearXNG-MCP isn't bundled; the `web_scrape` tool routes through the bundled `crawl4ai` container.\n\n## Sandbox\n\n`exec_command`, `exec_script`, and `run_code` try to wrap commands in\n`bwrap` (Linux user namespaces plus capability drops). Most Docker hosts\ndisallow unprivileged user namespaces by default, so the probe usually\nfails at boot and falls back to an unconfined mode: tools then run as the\n`bonobo` user inside the container, with no confinement beyond the\ncontainer boundary itself. **Settings → Diagnostics** shows which mode is\nactive.\n\nTo make `bwrap` work, run the container with one of:\n\n```sh\ndocker run --security-opt seccomp=unconfined ...\n# or\ndocker run --cap-add SYS_ADMIN ...\n```\n\nSee [Configuration](/docs/reference/configuration/) for the\n`SANDBOX_BACKEND` switch.\n\n## Networking\n\nThe bundle doesn't terminate TLS. Put a reverse proxy (Caddy, nginx,\nTraefik) in front of port `3000`, the bundle's single entry point, before\nexposing it beyond a trusted network. Auth is a single bearer token;\nthere's no multi-user support in 0.1.0-beta.\n\nCORS only allows `localhost:5173` by default, so set `CORS_ORIGIN` in\n`.env` if you proxy the UI from elsewhere.\n\n## Search & memory\n\nWithout Ollama bound on the host (see\n[Connect a model](/docs/getting-started/connect-a-model/)), `save_memory`\nand `search_memory` degrade to a friendly no-op message instead of\nerroring. Re-embedding existing keyword-only entries after wiring up\nOllama is a manual script, undocumented for beta. A Settings → Diagnostics\nbanner flags unbound capabilities and clears once `embed` and `summarize`\nare both bound.\n\n## Stability\n\nTwo items previously listed here are fixed on `main` and will ship in the\nnext image build:\n\n- **MCP server config.** `crawl4ai`, the one MCP-capable service always\n  present in the bundle, had no entry in the default server list, so it\n  never connected. `airis`, `searxng`, and `metube` aren't part of the\n  bundle and stay undefined by default; add them yourself in\n  `data/mcp-servers.json` (in the `bonobo-data` volume) if you're running\n  them separately.\n- **Diagnostics redaction-policy path.** Previously resolved incorrectly\n  inside the container (a doubled `server/` segment), logging a harmless\n  `ENOENT` at boot and falling back to default redaction rules.\n\n## Data preservation\n\nThere's no migration tooling between beta versions. If the volume schema\nchanges between releases, the upgrade path is: back up the conversations\ndatabase, wipe, and restore conversation exports manually. Stable schema\nstarts at `0.3`.\n\n## Reporting bugs\n\nOpen an issue on\n[GitHub](https://github.com/legitm0nkey/bonobo-terminal/issues) with repro\nsteps, expected versus actual behavior, a browser console log if it's\nUI-related, and the output of:\n\n```sh\ndocker compose ps\ndocker compose logs bonobo-terminal | tail -200\n```\n",
+      "frontmatter": {
+        "id": "public.reference.known-issues",
+        "title": "Known issues",
+        "summary": "Known issues and workarounds for the current release.",
+        "description": "Known issues and workarounds for the current release.",
+        "kind": "reference",
+        "classification": "public",
+        "status": "published",
+        "owners": [
+          "product-docs",
+          "runtime"
+        ],
+        "authorship": "authored",
+        "profiles": [
+          "public",
+          "engineering"
+        ],
+        "public_path": "/docs/reference/known-issues/",
+        "source_paths": [
+          "docs/beta/known-issues.md"
+        ],
+        "reviewed_at": "2026-07-10",
+        "reviewed_by": "legitm0nkey",
+        "review_after_days": 90,
+        "critical": true,
+        "nav": {
+          "section": "reference",
+          "order": 20
+        }
+      }
+    }
+  ],
+  "navigation": {
+    "sidebar": [
+      {
+        "label": "Getting Started",
+        "items": [
+          "public.overview",
+          "public.getting-started.installation",
+          "public.getting-started.connect-a-model",
+          "public.getting-started.first-run"
+        ]
+      },
+      {
+        "label": "Guides",
+        "items": [
+          "public.guides.models-and-presets",
+          "public.guides.tools-and-approvals",
+          "public.guides.projects-and-scripts",
+          "public.guides.memory-and-knowledge",
+          "public.guides.mcp-servers-and-skills",
+          "public.guides.ssh-remote-hosts"
+        ]
+      },
+      {
+        "label": "Reference",
+        "items": [
+          "public.reference.configuration",
+          "public.reference.known-issues"
+        ]
+      },
+      {
+        "label": "Changelog",
+        "items": [
+          "public.changelog"
+        ]
+      }
+    ],
+    "starlightSlugs": {
+      "public.overview": "docs",
+      "public.getting-started.installation": "docs/getting-started/installation",
+      "public.getting-started.connect-a-model": "docs/getting-started/connect-a-model",
+      "public.getting-started.first-run": "docs/getting-started/first-run",
+      "public.guides.models-and-presets": "docs/guides/models-and-presets",
+      "public.guides.tools-and-approvals": "docs/guides/tools-and-approvals",
+      "public.guides.projects-and-scripts": "docs/guides/projects-and-scripts",
+      "public.guides.memory-and-knowledge": "docs/guides/memory-and-knowledge",
+      "public.guides.mcp-servers-and-skills": "docs/guides/mcp-servers-and-skills",
+      "public.guides.ssh-remote-hosts": "docs/guides/ssh-remote-hosts",
+      "public.reference.configuration": "docs/reference/configuration",
+      "public.reference.known-issues": "docs/reference/known-issues",
+      "public.changelog": "docs/changelog"
+    }
+  }
+}

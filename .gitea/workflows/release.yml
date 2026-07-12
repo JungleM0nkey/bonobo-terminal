@@ -1,0 +1,187 @@
+# Dual-publish release pipeline.
+#
+# Trigger: push of a version tag (v0.2.0, v0.1.1-rc.1, …) on Gitea.
+# Builds Docker + Linux desktop, then publishes to:
+#   - Docker Hub  (legitm0nkey/bonobo-terminal)
+#   - Gitea       (permanent vX.Y.Z + rolling latest/latest.json updater)
+#   - GitHub      (tag mirror + Release assets on legitm0nkey/bonobo-terminal)
+#
+# Required repo secrets:
+#   GITEA_TOKEN
+#   TAURI_SIGNING_PRIVATE_KEY  (+ optional TAURI_SIGNING_PRIVATE_KEY_PASSWORD)
+#   DOCKERHUB_USERNAME
+#   DOCKERHUB_TOKEN
+#   GH_TOKEN
+#
+# Runner notes:
+#   - `melmbox` label matches the bonobo-ui Actions runner.
+#   - Desktop job needs Debian/Ubuntu apt + WebKitGTK (scripts/install-tauri-deps.sh).
+#   - Docker job needs a working `docker` CLI on the runner.
+
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  gate:
+    runs-on: melmbox
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ensure Bun on PATH
+        run: |
+          if ! command -v bun >/dev/null 2>&1; then
+            curl -fsSL https://bun.sh/install | bash
+          fi
+          echo "$HOME/.bun/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.bun/bin:$PATH"
+          bun --version
+
+      - name: Resolve version from tag
+        id: version
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="${TAG#v}"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Resolved VERSION=$VERSION from tag $TAG"
+          test "v$(jq -r .version package.json)" = "$TAG"
+          test "$(jq -r .version package.json)" = "$(jq -r .version src-tauri/tauri.conf.json)"
+
+      - name: Install workspace deps
+        run: bun install --frozen-lockfile
+
+      - name: Server tests
+        working-directory: server
+        run: bun run test
+
+      - name: Server typecheck
+        working-directory: server
+        run: bun run typecheck
+
+      - name: Frontend typecheck
+        working-directory: src
+        run: bun run typecheck
+
+      - name: Docs CI
+        run: bun run docs:ci
+
+  docker:
+    needs: gate
+    runs-on: melmbox
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Publish Docker image
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          command -v docker >/dev/null || { echo "docker is required on the runner"; exit 1; }
+          bash scripts/publish-docker.sh "${{ needs.gate.outputs.version }}"
+
+  desktop:
+    needs: gate
+    runs-on: melmbox
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Ensure Bun on PATH
+        run: |
+          if ! command -v bun >/dev/null 2>&1; then
+            curl -fsSL https://bun.sh/install | bash
+          fi
+          echo "$HOME/.bun/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.bun/bin:$PATH"
+          bun --version
+
+      - name: Ensure Rust toolchain
+        run: |
+          set -euo pipefail
+          if ! command -v rustc >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+          fi
+          # shellcheck disable=SC1091
+          source "$HOME/.cargo/env" 2>/dev/null || true
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          rustc --version
+          cargo --version
+          if ! command -v cargo-tauri >/dev/null 2>&1 && ! cargo tauri --version >/dev/null 2>&1; then
+            cargo install tauri-cli --version "^2" --locked
+          fi
+
+      - name: Install Tauri Linux deps
+        run: bash scripts/install-tauri-deps.sh
+
+      - name: Install workspace deps + frontend dist
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile
+          # Tauri bundles src/dist as public/ — build frontend before cargo tauri build.
+          ( cd src && bun run build )
+
+      - name: Build sidecar + watchdog + signed desktop bundles
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC1091
+          source "$HOME/.cargo/env" 2>/dev/null || true
+          export PATH="$HOME/.bun/bin:$HOME/.cargo/bin:$PATH"
+          bash scripts/build-sidecar.sh
+          bash scripts/build-watchdog.sh
+          ( cd src-tauri && cargo tauri build )
+
+      - name: Publish to Gitea (vX.Y.Z + rolling latest)
+        env:
+          # Built-in job token (secret name GITEA_TOKEN is reserved by Gitea Actions).
+          GITEA_TOKEN: ${{ gitea.token }}
+          GITEA_HOST: ${{ secrets.GITEA_HOST }}
+          SKIP_BUILD: "1"
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.bun/bin:$HOME/.cargo/bin:$PATH"
+          # Default GITEA_HOST in the script if secret unset.
+          if [ -z "${GITEA_HOST:-}" ]; then unset GITEA_HOST; fi
+          NOTES="Release v${{ needs.gate.outputs.version }}"
+          if [ -f CHANGELOG.md ]; then
+            NOTES="$(head -c 8000 CHANGELOG.md)"
+          fi
+          bash scripts/publish-release.sh "${{ needs.gate.outputs.version }}" "$NOTES"
+
+      - name: Publish to GitHub Releases
+        env:
+          GH_TOKEN: ${{ secrets.GH_TOKEN }}
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.bun/bin:$HOME/.cargo/bin:$PATH"
+          if ! command -v gh >/dev/null 2>&1; then
+            curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
+              | sudo dd of=/usr/share/keyrings/githubcli-archive-keyring.gpg
+            echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
+              | sudo tee /etc/apt/sources.list.d/github-cli.list >/dev/null
+            sudo apt-get update -qq
+            sudo apt-get install -y gh
+          fi
+          NOTES="Release v${{ needs.gate.outputs.version }}"
+          if [ -f CHANGELOG.md ]; then
+            NOTES="$(head -c 8000 CHANGELOG.md)"
+          fi
+          bash scripts/publish-github-release.sh "${{ needs.gate.outputs.version }}" "$NOTES"
+
+  # Explicit join so a green workflow means BOTH Hub and desktop publishes succeeded.
+  release-complete:
+    needs: [gate, docker, desktop]
+    runs-on: melmbox
+    steps:
+      - name: All publish channels succeeded
+        run: |
+          echo "Docker Hub + Gitea updater + GitHub Release published for ${{ needs.gate.outputs.version }}"

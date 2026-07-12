@@ -1,0 +1,46 @@
+# Gate-only CI for main pushes and pull requests.
+# No Docker Hub / Gitea / GitHub publish — that is release.yml on v* tags.
+#
+# Runner: melmbox Gitea Actions host (same label set as bonobo-ui).
+# Desktop WebKitGTK packages are NOT required for this workflow.
+
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  gate:
+    runs-on: melmbox
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ensure Bun on PATH
+        run: |
+          if ! command -v bun >/dev/null 2>&1; then
+            curl -fsSL https://bun.sh/install | bash
+          fi
+          echo "$HOME/.bun/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.bun/bin:$PATH"
+          bun --version
+
+      - name: Install workspace deps
+        run: bun install --frozen-lockfile
+
+      - name: Server tests
+        working-directory: server
+        run: bun run test
+
+      - name: Server typecheck
+        working-directory: server
+        run: bun run typecheck
+
+      - name: Frontend typecheck
+        working-directory: src
+        run: bun run typecheck
+
+      - name: Docs CI
+        run: bun run docs:ci
