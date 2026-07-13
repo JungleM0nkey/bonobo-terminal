@@ -54,7 +54,7 @@ Prerelease tags (e.g. `v0.1.1-rc.1`) mark the GitHub release as prerelease and *
 | Secret | Purpose |
 |--------|---------|
 | *(none for Gitea upload)* | Workflow uses built-in `${{ gitea.token }}` (secret name `GITEA_TOKEN` is reserved) |
-| `GITEA_HOST` | Optional; defaults to `http://192.168.30.50:3032` in the script |
+| `vars.RELEASE_GITEA_HOST` | Optional; script defaults to `http://192.168.30.50:3032` |
 | `TAURI_SIGNING_PRIVATE_KEY` | Contents (or path on the runner) of the minisign/Tauri private key |
 | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | Optional key password |
 | `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN` | Hub login + push |
@@ -62,7 +62,8 @@ Prerelease tags (e.g. `v0.1.1-rc.1`) mark the GitHub release as prerelease and *
 
 ## Runner requirements
 
-- Label: `melmbox` (same Actions runner pattern as `bonobo-ui`).
+- Label: `apehost` (live `apehost-runner` on melmbox Gitea — labels
+  `apehost:host`, `native:host`, `x86_64-linux:host`).
 - **CI / Docker jobs:** Bun, Docker CLI with push permission.
 - **Desktop job:** Debian/Ubuntu-style host that can run `scripts/install-tauri-deps.sh` (WebKitGTK 4.1, etc.), Rust + `cargo tauri`, Bun, `jq`, `curl`, `gh`. NixOS-only runners without those apt packages will fail the desktop job — use a capable Linux builder for releases.
 
@@ -84,7 +85,7 @@ GH_TOKEN=... scripts/publish-github-release.sh 0.2.0 "notes"
 ## First-time wire-up checklist
 
 1. Enable Actions on `m0nkey/bonobo-terminal` in Gitea (repo Settings → Actions).
-2. Confirm a runner with label `melmbox` is online and can run Docker + (for releases) `install-tauri-deps.sh`.
+2. Confirm a runner with label `apehost` is online and can run Docker + (for releases) `install-tauri-deps.sh`.
 3. Add the secrets listed above.
 4. Push this repo’s `.gitea/workflows/` to Gitea `main`; open a trivial PR or push to `main` and confirm `ci` goes green.
 5. Dry-run a prerelease: bump to e.g. `0.1.1-rc.1`, commit, tag `v0.1.1-rc.1` on Gitea, confirm `release` publishes Hub + Gitea + GitHub without moving `:latest`.

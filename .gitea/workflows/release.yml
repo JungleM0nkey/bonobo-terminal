@@ -7,14 +7,15 @@
 #   - GitHub      (tag mirror + Release assets on legitm0nkey/bonobo-terminal)
 #
 # Required repo secrets:
-#   GITEA_TOKEN
 #   TAURI_SIGNING_PRIVATE_KEY  (+ optional TAURI_SIGNING_PRIVATE_KEY_PASSWORD)
 #   DOCKERHUB_USERNAME
 #   DOCKERHUB_TOKEN
 #   GH_TOKEN
+# Gitea release uploads use the built-in ${{ gitea.token }} (secret name
+# GITEA_TOKEN is reserved by Gitea Actions and cannot be created).
 #
 # Runner notes:
-#   - `melmbox` label matches the bonobo-ui Actions runner.
+#   - Label: apehost (live apehost-runner; bonobo-runner/melmbox is offline).
 #   - Desktop job needs Debian/Ubuntu apt + WebKitGTK (scripts/install-tauri-deps.sh).
 #   - Docker job needs a working `docker` CLI on the runner.
 
@@ -26,7 +27,7 @@ on:
 
 jobs:
   gate:
-    runs-on: melmbox
+    runs-on: apehost
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -72,7 +73,7 @@ jobs:
 
   docker:
     needs: gate
-    runs-on: melmbox
+    runs-on: apehost
     steps:
       - uses: actions/checkout@v4
 
@@ -87,7 +88,7 @@ jobs:
 
   desktop:
     needs: gate
-    runs-on: melmbox
+    runs-on: apehost
     steps:
       - uses: actions/checkout@v4
         with:
@@ -142,14 +143,15 @@ jobs:
 
       - name: Publish to Gitea (vX.Y.Z + rolling latest)
         env:
-          # Built-in job token (secret name GITEA_TOKEN is reserved by Gitea Actions).
+          # Built-in job token (secret name GITEA_TOKEN is reserved by Gitea).
           GITEA_TOKEN: ${{ gitea.token }}
-          GITEA_HOST: ${{ secrets.GITEA_HOST }}
+          # Optional override; script defaults to http://192.168.30.50:3032.
+          # (Name GITEA_HOST is reserved — use RELEASE_GITEA_HOST variable.)
+          GITEA_HOST: ${{ vars.RELEASE_GITEA_HOST }}
           SKIP_BUILD: "1"
         run: |
           set -euo pipefail
           export PATH="$HOME/.bun/bin:$HOME/.cargo/bin:$PATH"
-          # Default GITEA_HOST in the script if secret unset.
           if [ -z "${GITEA_HOST:-}" ]; then unset GITEA_HOST; fi
           NOTES="Release v${{ needs.gate.outputs.version }}"
           if [ -f CHANGELOG.md ]; then
@@ -180,7 +182,7 @@ jobs:
   # Explicit join so a green workflow means BOTH Hub and desktop publishes succeeded.
   release-complete:
     needs: [gate, docker, desktop]
-    runs-on: melmbox
+    runs-on: apehost
     steps:
       - name: All publish channels succeeded
         run: |

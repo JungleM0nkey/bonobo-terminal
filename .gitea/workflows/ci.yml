@@ -14,7 +14,7 @@ on:
 
 jobs:
   gate:
-    runs-on: melmbox
+    runs-on: apehost
     steps:
       - uses: actions/checkout@v4
 
