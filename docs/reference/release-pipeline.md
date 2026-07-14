@@ -16,7 +16,7 @@ release (`latest.json`).
 
 Workflows:
 
-- [`.gitea/workflows/ci.yml`](../../.gitea/workflows/ci.yml) — push/PR to `main`: tests + typecheck + docs CI (no publish)
+- [`.gitea/workflows/ci.yml`](../../.gitea/workflows/ci.yml) — push/PR to `main`: typecheck hard-gate (+ docs:ci when that script exists); tests report-only (no publish)
 - [`.gitea/workflows/release.yml`](../../.gitea/workflows/release.yml) — tag `v*`: gate → Docker Hub + desktop (Gitea + GitHub)
 
 Scripts:
@@ -66,10 +66,11 @@ Prerelease tags (e.g. `v0.1.1-rc.1`) mark the GitHub release as prerelease and *
 - Label: `apehost` (live `apehost-runner` — `apehost:host`, `native:host`,
   `x86_64-linux:host`).
 - **CI / gate:** Bun via [`scripts/ci-ensure-bun.sh`](../../scripts/ci-ensure-bun.sh)
-  (no system `unzip` required). Hard gate is typecheck + docs CI. Full
-  `server` test suite still runs on apehost but is report-only until the
-  suite is green in that environment (many failures against current Gitea
-  `main`).
+  (no system `unzip` required). Hard gate is server + frontend typecheck.
+  `docs:ci` runs when defined in root `package.json` (skipped on current
+  Gitea `main` until the public docs pipeline lands). Full `server` test
+  suite still runs on apehost but is report-only until the suite is green
+  in that environment (many failures against current Gitea `main`).
 - **Docker job:** `docker` CLI with Hub push permission on the runner.
 - **Desktop job:** WebKitGTK via `scripts/install-tauri-deps.sh` (apt). A bare
   NixOS host without those packages will fail the desktop job — use a

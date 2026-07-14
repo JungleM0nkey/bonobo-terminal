@@ -74,7 +74,13 @@ jobs:
         run: bun run typecheck
 
       - name: Docs CI
-        run: bun run docs:ci
+        run: |
+          set -euo pipefail
+          if jq -e '.scripts["docs:ci"]' package.json >/dev/null; then
+            bun run docs:ci
+          else
+            echo "docs:ci not defined on this branch — skipping (lands with public docs pipeline)"
+          fi
 
       - name: Server tests (report-only on apehost for now)
         working-directory: server
