@@ -11,7 +11,7 @@ import type { LlamaStatus } from "../../components/settings/models/modelPanelTyp
 function readWithTimeout(
   reader: ReadableStreamDefaultReader<Uint8Array>,
   timeoutMs: number,
-): Promise<ReadableStreamReadResult<Uint8Array>> {
+): Promise<ReadableStreamDefaultReadResult<Uint8Array>> {
   let timerId: ReturnType<typeof setTimeout>;
   return Promise.race([
     reader.read(),

@@ -45,7 +45,7 @@ export async function readSSE(
     while (true) {
       if (signal?.aborted) return "aborted";
 
-      let chunk: ReadableStreamReadResult<Uint8Array>;
+      let chunk: ReadableStreamDefaultReadResult<Uint8Array>;
       try {
         chunk = await reader.read();
       } catch (err) {
