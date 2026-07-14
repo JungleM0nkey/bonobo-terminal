@@ -66,11 +66,16 @@ Prerelease tags (e.g. `v0.1.1-rc.1`) mark the GitHub release as prerelease and *
 - Label: `apehost` (live `apehost-runner` — `apehost:host`, `native:host`,
   `x86_64-linux:host`).
 - **CI / gate:** Bun via [`scripts/ci-ensure-bun.sh`](../../scripts/ci-ensure-bun.sh)
-  (no system `unzip` required on the NixOS host executor).
+  (no system `unzip` required). Hard gate is typecheck + docs CI. Full
+  `server` test suite still runs on apehost but is report-only until the
+  suite is green in that environment (many failures against current Gitea
+  `main`).
 - **Docker job:** `docker` CLI with Hub push permission on the runner.
 - **Desktop job:** WebKitGTK via `scripts/install-tauri-deps.sh` (apt). A bare
   NixOS host without those packages will fail the desktop job — use a
   Debian/Ubuntu-capable builder for full releases.
+- **Secrets also include** `VERDACCIO_TOKEN` for `@bonobo/*` on LAN Verdaccio
+  until the tree fully uses public `bonobo-ui-core`.
 
 ## Manual / local publish
 
