@@ -4,6 +4,11 @@ import { apiFetch } from "../../services/api";
 import { useUIStore } from "../../stores/uiStore.js";
 import type { LlamaStatus } from "../../components/settings/models/modelPanelTypes";
 
+/** Infer from reader.read() — DOM lib names differ across TS versions. */
+type StreamChunk = Awaited<
+  ReturnType<ReadableStreamDefaultReader<Uint8Array>["read"]>
+>;
+
 /**
  * Race a reader.read() against a timeout so dead/stale connections
  * don't block the reconnect loop forever.
@@ -11,7 +16,7 @@ import type { LlamaStatus } from "../../components/settings/models/modelPanelTyp
 function readWithTimeout(
   reader: ReadableStreamDefaultReader<Uint8Array>,
   timeoutMs: number,
-): Promise<ReadableStreamDefaultReadResult<Uint8Array>> {
+): Promise<StreamChunk> {
   let timerId: ReturnType<typeof setTimeout>;
   return Promise.race([
     reader.read(),
