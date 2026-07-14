@@ -127,43 +127,14 @@ jobs:
             echo "//192.168.100.133:4873/:_authToken=${VERDACCIO_TOKEN}"
           } > .npmrc
 
-      - name: Ensure Rust toolchain
-        run: |
-          set -euo pipefail
-          if ! command -v rustc >/dev/null 2>&1; then
-            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
-          fi
-          # shellcheck disable=SC1091
-          source "$HOME/.cargo/env" 2>/dev/null || true
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-          rustc --version
-          cargo --version
-          if ! command -v cargo-tauri >/dev/null 2>&1 && ! cargo tauri --version >/dev/null 2>&1; then
-            cargo install tauri-cli --version "^2" --locked
-          fi
+      - name: Install workspace deps
+        run: bun install --frozen-lockfile
 
-      - name: Install Tauri Linux deps
-        run: bash scripts/install-tauri-deps.sh
-
-      - name: Install workspace deps + frontend dist
-        run: |
-          set -euo pipefail
-          bun install --frozen-lockfile
-          # Tauri bundles src/dist as public/ — build frontend before cargo tauri build.
-          ( cd src && bun run build )
-
-      - name: Build sidecar + watchdog + signed desktop bundles
+      - name: Build signed desktop bundles
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          # shellcheck disable=SC1091
-          source "$HOME/.cargo/env" 2>/dev/null || true
-          export PATH="$HOME/.bun/bin:$HOME/.cargo/bin:$PATH"
-          bash scripts/build-sidecar.sh
-          bash scripts/build-watchdog.sh
-          ( cd src-tauri && cargo tauri build )
+        run: bash scripts/ci-desktop-build.sh
 
       - name: Publish to Gitea (vX.Y.Z + rolling latest)
         env:
@@ -190,13 +161,24 @@ jobs:
           set -euo pipefail
           export PATH="$HOME/.bun/bin:$HOME/.cargo/bin:$PATH"
           if ! command -v gh >/dev/null 2>&1; then
-            curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
-              | sudo dd of=/usr/share/keyrings/githubcli-archive-keyring.gpg
-            arch="$(dpkg --print-architecture)"
-            echo "deb [arch=${arch} signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
-              | sudo tee /etc/apt/sources.list.d/github-cli.list >/dev/null
-            sudo apt-get update -qq
-            sudo apt-get install -y gh
+            if command -v nix-shell >/dev/null 2>&1; then
+              mkdir -p "$HOME/bin"
+              nix-shell -p gh --run "install -m 755 \"\$(command -v gh)\" \"$HOME/bin/gh\""
+              export PATH="$HOME/bin:$PATH"
+            elif command -v apt-get >/dev/null 2>&1; then
+              curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
+                | sudo dd of=/usr/share/keyrings/githubcli-archive-keyring.gpg
+              arch="$(dpkg --print-architecture)"
+              keyring=/usr/share/keyrings/githubcli-archive-keyring.gpg
+              printf 'deb [arch=%s signed-by=%s] https://cli.github.com/packages stable main\n' \
+                "$arch" "$keyring" \
+                | sudo tee /etc/apt/sources.list.d/github-cli.list >/dev/null
+              sudo apt-get update -qq
+              sudo apt-get install -y gh
+            else
+              echo "gh CLI required and neither nix-shell nor apt-get available"
+              exit 1
+            fi
           fi
           NOTES="Release v${{ needs.gate.outputs.version }}"
           if [ -f CHANGELOG.md ]; then

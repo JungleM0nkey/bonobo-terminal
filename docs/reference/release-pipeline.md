@@ -26,11 +26,10 @@ Scripts:
 - [`scripts/publish-github-release.sh`](../../scripts/publish-github-release.sh)
 - [`scripts/verify-release-pipeline.sh`](../../scripts/verify-release-pipeline.sh) — local dry checks (no publish)
 
-**Git remotes:** Actions and updater publish target melmbox Gitea
-(`http://192.168.30.50:3032`, owner `m0nkey`). Ensure tags that should cut a
-release are pushed to that host (add a `melmbox` remote if `origin` still
-points at an older Gitea). Public GitHub is write-only from the release job
-via `GH_TOKEN`, not from day-to-day `git push`.
+**Git remotes:** Canonical `origin` is melmbox Gitea
+(`ssh://git@192.168.30.50:222/m0nkey/bonobo-terminal.git`). An optional
+`raidbox` remote may still exist for historical fetches; do not push release
+tags there. Public GitHub is write-only from the release job via `GH_TOKEN`.
 
 ## Cut a release
 
@@ -63,18 +62,16 @@ Prerelease tags (e.g. `v0.1.1-rc.1`) mark the GitHub release as prerelease and *
 
 ## Runner requirements
 
-- Label: `apehost` (live `apehost-runner` — `apehost:host`, `native:host`,
-  `x86_64-linux:host`).
+- Label: `apehost` (live `apehost-runner` on melmbox — labels include
+  `apehost:host`, `native:host`, `x86_64-linux:host`). Host OS is NixOS.
 - **CI / gate:** Bun via [`scripts/ci-ensure-bun.sh`](../../scripts/ci-ensure-bun.sh)
   (no system `unzip` required). Hard gate is server + frontend typecheck.
-  `docs:ci` runs when defined in root `package.json` (skipped on current
-  Gitea `main` until the public docs pipeline lands). Full `server` test
-  suite still runs on apehost but is report-only until the suite is green
-  in that environment (many failures against current Gitea `main`).
+  `docs:ci` runs when defined in root `package.json`. Full `server` test
+  suite still runs but is report-only until green in that environment.
 - **Docker job:** `docker` CLI with Hub push permission on the runner.
-- **Desktop job:** WebKitGTK via `scripts/install-tauri-deps.sh` (apt). A bare
-  NixOS host without those packages will fail the desktop job — use a
-  Debian/Ubuntu-capable builder for full releases.
+- **Desktop job:** [`scripts/ci-desktop-build.sh`](../../scripts/ci-desktop-build.sh)
+  builds natively on Debian/Ubuntu, or inside a `rust:bookworm` container on
+  NixOS (apehost). Apt-only helper: `scripts/install-tauri-deps.sh`.
 - **Secrets also include** `VERDACCIO_TOKEN` for `@bonobo/*` on LAN Verdaccio
   until the tree fully uses public `bonobo-ui-core`.
 
