@@ -62,10 +62,14 @@ Prerelease tags (e.g. `v0.1.1-rc.1`) mark the GitHub release as prerelease and *
 
 ## Runner requirements
 
-- Label: `apehost` (live `apehost-runner` on melmbox Gitea — labels
-  `apehost:host`, `native:host`, `x86_64-linux:host`).
-- **CI / Docker jobs:** Bun, Docker CLI with push permission.
-- **Desktop job:** Debian/Ubuntu-style host that can run `scripts/install-tauri-deps.sh` (WebKitGTK 4.1, etc.), Rust + `cargo tauri`, Bun, `jq`, `curl`, `gh`. NixOS-only runners without those apt packages will fail the desktop job — use a capable Linux builder for releases.
+- Label: `apehost` (live `apehost-runner` — `apehost:host`, `native:host`,
+  `x86_64-linux:host`).
+- **CI / gate:** Bun via [`scripts/ci-ensure-bun.sh`](../../scripts/ci-ensure-bun.sh)
+  (no system `unzip` required on the NixOS host executor).
+- **Docker job:** `docker` CLI with Hub push permission on the runner.
+- **Desktop job:** WebKitGTK via `scripts/install-tauri-deps.sh` (apt). A bare
+  NixOS host without those packages will fail the desktop job — use a
+  Debian/Ubuntu-capable builder for full releases.
 
 ## Manual / local publish
 
@@ -84,11 +88,11 @@ GH_TOKEN=... scripts/publish-github-release.sh 0.2.0 "notes"
 
 ## First-time wire-up checklist
 
-1. Enable Actions on `m0nkey/bonobo-terminal` in Gitea (repo Settings → Actions).
-2. Confirm a runner with label `apehost` is online and can run Docker + (for releases) `install-tauri-deps.sh`.
-3. Add the secrets listed above.
-4. Push this repo’s `.gitea/workflows/` to Gitea `main`; open a trivial PR or push to `main` and confirm `ci` goes green.
-5. Dry-run a prerelease: bump to e.g. `0.1.1-rc.1`, commit, tag `v0.1.1-rc.1` on Gitea, confirm `release` publishes Hub + Gitea + GitHub without moving `:latest`.
+1. Enable Actions on `m0nkey/bonobo-terminal` in Gitea.
+2. Confirm an `apehost`-labeled runner is online.
+3. Add Hub / GitHub / Tauri secrets listed above.
+4. Push workflows + `scripts/ci-ensure-bun.sh`; confirm `ci` is green on `main`.
+5. Dry-run tag `v0.1.1-rc.1`; confirm Hub + Gitea + GitHub publish.
 6. Verify with the commands in **Verify a release** above.
 
 ## Verify a release

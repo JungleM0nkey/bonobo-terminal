@@ -1,8 +1,8 @@
 # Gate-only CI for main pushes and pull requests.
 # No Docker Hub / Gitea / GitHub publish — that is release.yml on v* tags.
 #
-# Runner: melmbox Gitea Actions host (same label set as bonobo-ui).
-# Desktop WebKitGTK packages are NOT required for this workflow.
+# Runner label: apehost (NixOS host executor). Bun is bootstrapped via
+# scripts/ci-ensure-bun.sh (no system `unzip` required).
 
 name: ci
 
@@ -19,13 +19,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Ensure Bun on PATH
-        run: |
-          if ! command -v bun >/dev/null 2>&1; then
-            curl -fsSL https://bun.sh/install | bash
-          fi
-          echo "$HOME/.bun/bin" >> "$GITHUB_PATH"
-          export PATH="$HOME/.bun/bin:$PATH"
-          bun --version
+        run: bash scripts/ci-ensure-bun.sh
 
       - name: Install workspace deps
         run: bun install --frozen-lockfile
