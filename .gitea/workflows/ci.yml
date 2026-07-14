@@ -21,6 +21,20 @@ jobs:
       - name: Ensure Bun on PATH
         run: bash scripts/ci-ensure-bun.sh
 
+      - name: Verdaccio auth for @bonobo packages
+        env:
+          VERDACCIO_TOKEN: ${{ secrets.VERDACCIO_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${VERDACCIO_TOKEN:-}" ]; then
+            echo "VERDACCIO_TOKEN secret is required for @bonobo/ui on this branch"
+            exit 1
+          fi
+          {
+            echo "@bonobo:registry=http://192.168.100.133:4873/"
+            echo "//192.168.100.133:4873/:_authToken=${VERDACCIO_TOKEN}"
+          } > .npmrc
+
       - name: Install workspace deps
         run: bun install --frozen-lockfile
 

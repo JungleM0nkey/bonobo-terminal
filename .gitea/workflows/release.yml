@@ -11,6 +11,7 @@
 #   DOCKERHUB_USERNAME
 #   DOCKERHUB_TOKEN
 #   GH_TOKEN
+#   VERDACCIO_TOKEN  (@bonobo/* on LAN Verdaccio until public npm migration)
 # Gitea release uploads use the built-in ${{ gitea.token }} (secret name
 # GITEA_TOKEN is reserved by Gitea Actions and cannot be created).
 #
@@ -46,6 +47,20 @@ jobs:
           echo "Resolved VERSION=$VERSION from tag $TAG"
           test "v$(jq -r .version package.json)" = "$TAG"
           test "$(jq -r .version package.json)" = "$(jq -r .version src-tauri/tauri.conf.json)"
+
+      - name: Verdaccio auth for @bonobo packages
+        env:
+          VERDACCIO_TOKEN: ${{ secrets.VERDACCIO_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${VERDACCIO_TOKEN:-}" ]; then
+            echo "VERDACCIO_TOKEN secret is required for @bonobo/ui on this branch"
+            exit 1
+          fi
+          {
+            echo "@bonobo:registry=http://192.168.100.133:4873/"
+            echo "//192.168.100.133:4873/:_authToken=${VERDACCIO_TOKEN}"
+          } > .npmrc
 
       - name: Install workspace deps
         run: bun install --frozen-lockfile
@@ -90,6 +105,20 @@ jobs:
 
       - name: Ensure Bun on PATH
         run: bash scripts/ci-ensure-bun.sh
+
+      - name: Verdaccio auth for @bonobo packages
+        env:
+          VERDACCIO_TOKEN: ${{ secrets.VERDACCIO_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${VERDACCIO_TOKEN:-}" ]; then
+            echo "VERDACCIO_TOKEN secret is required for @bonobo/ui on this branch"
+            exit 1
+          fi
+          {
+            echo "@bonobo:registry=http://192.168.100.133:4873/"
+            echo "//192.168.100.133:4873/:_authToken=${VERDACCIO_TOKEN}"
+          } > .npmrc
 
       - name: Ensure Rust toolchain
         run: |

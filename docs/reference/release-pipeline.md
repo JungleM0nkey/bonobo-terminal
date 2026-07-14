@@ -59,6 +59,7 @@ Prerelease tags (e.g. `v0.1.1-rc.1`) mark the GitHub release as prerelease and *
 | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | Optional key password |
 | `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN` | Hub login + push |
 | `GH_TOKEN` | Push tag to GitHub + create/upload Release (`repo` / contents+releases) |
+| `VERDACCIO_TOKEN` | Auth for `@bonobo/*` on LAN Verdaccio (`192.168.100.133:4873`) until main fully migrates to public `bonobo-ui-core` |
 
 ## Runner requirements
 
