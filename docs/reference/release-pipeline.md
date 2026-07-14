@@ -16,7 +16,7 @@ release (`latest.json`).
 
 Workflows:
 
-- [`.gitea/workflows/ci.yml`](../../.gitea/workflows/ci.yml) — push/PR to `main`: tests + typecheck + docs CI (no publish)
+- [`.gitea/workflows/ci.yml`](../../.gitea/workflows/ci.yml) — push/PR to `main`: typecheck hard-gate (+ docs:ci when that script exists); tests report-only (no publish)
 - [`.gitea/workflows/release.yml`](../../.gitea/workflows/release.yml) — tag `v*`: gate → Docker Hub + desktop (Gitea + GitHub)
 
 Scripts:
@@ -59,13 +59,24 @@ Prerelease tags (e.g. `v0.1.1-rc.1`) mark the GitHub release as prerelease and *
 | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | Optional key password |
 | `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN` | Hub login + push |
 | `GH_TOKEN` | Push tag to GitHub + create/upload Release (`repo` / contents+releases) |
+| `VERDACCIO_TOKEN` | Auth for `@bonobo/*` on LAN Verdaccio (`192.168.100.133:4873`) until main fully migrates to public `bonobo-ui-core` |
 
 ## Runner requirements
 
-- Label: `apehost` (live `apehost-runner` on melmbox Gitea — labels
-  `apehost:host`, `native:host`, `x86_64-linux:host`).
-- **CI / Docker jobs:** Bun, Docker CLI with push permission.
-- **Desktop job:** Debian/Ubuntu-style host that can run `scripts/install-tauri-deps.sh` (WebKitGTK 4.1, etc.), Rust + `cargo tauri`, Bun, `jq`, `curl`, `gh`. NixOS-only runners without those apt packages will fail the desktop job — use a capable Linux builder for releases.
+- Label: `apehost` (live `apehost-runner` — `apehost:host`, `native:host`,
+  `x86_64-linux:host`).
+- **CI / gate:** Bun via [`scripts/ci-ensure-bun.sh`](../../scripts/ci-ensure-bun.sh)
+  (no system `unzip` required). Hard gate is server + frontend typecheck.
+  `docs:ci` runs when defined in root `package.json` (skipped on current
+  Gitea `main` until the public docs pipeline lands). Full `server` test
+  suite still runs on apehost but is report-only until the suite is green
+  in that environment (many failures against current Gitea `main`).
+- **Docker job:** `docker` CLI with Hub push permission on the runner.
+- **Desktop job:** WebKitGTK via `scripts/install-tauri-deps.sh` (apt). A bare
+  NixOS host without those packages will fail the desktop job — use a
+  Debian/Ubuntu-capable builder for full releases.
+- **Secrets also include** `VERDACCIO_TOKEN` for `@bonobo/*` on LAN Verdaccio
+  until the tree fully uses public `bonobo-ui-core`.
 
 ## Manual / local publish
 
@@ -84,11 +95,11 @@ GH_TOKEN=... scripts/publish-github-release.sh 0.2.0 "notes"
 
 ## First-time wire-up checklist
 
-1. Enable Actions on `m0nkey/bonobo-terminal` in Gitea (repo Settings → Actions).
-2. Confirm a runner with label `apehost` is online and can run Docker + (for releases) `install-tauri-deps.sh`.
-3. Add the secrets listed above.
-4. Push this repo’s `.gitea/workflows/` to Gitea `main`; open a trivial PR or push to `main` and confirm `ci` goes green.
-5. Dry-run a prerelease: bump to e.g. `0.1.1-rc.1`, commit, tag `v0.1.1-rc.1` on Gitea, confirm `release` publishes Hub + Gitea + GitHub without moving `:latest`.
+1. Enable Actions on `m0nkey/bonobo-terminal` in Gitea.
+2. Confirm an `apehost`-labeled runner is online.
+3. Add Hub / GitHub / Tauri secrets listed above.
+4. Push workflows + `scripts/ci-ensure-bun.sh`; confirm `ci` is green on `main`.
+5. Dry-run tag `v0.1.1-rc.1`; confirm Hub + Gitea + GitHub publish.
 6. Verify with the commands in **Verify a release** above.
 
 ## Verify a release

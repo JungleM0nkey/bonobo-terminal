@@ -45,7 +45,8 @@ export async function readSSE(
     while (true) {
       if (signal?.aborted) return "aborted";
 
-      let chunk: ReadableStreamReadResult<Uint8Array>;
+      // Infer chunk type from reader.read() — DOM lib names differ across TS versions.
+      let chunk: Awaited<ReturnType<typeof reader.read>>;
       try {
         chunk = await reader.read();
       } catch (err) {
