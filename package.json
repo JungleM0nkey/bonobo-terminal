@@ -1,5 +1,6 @@
 {
   "name": "bonobo-terminal",
+  "version": "0.1.1-rc.1",
   "private": true,
   "scripts": {
     "dev": "trap 'kill 0' INT TERM HUP; (cd server && bun run dev) & (cd src && bun run dev) & wait",
@@ -17,7 +18,11 @@
     "test:server": "cd server && bun test",
     "test:e2e": "npx playwright test"
   },
-  "workspaces": ["shared", "server", "src"],
+  "workspaces": [
+    "shared",
+    "server",
+    "src"
+  ],
   "devDependencies": {
     "@peculiar/x509": "^2.0.0",
     "@playwright/test": "^1.58.2",

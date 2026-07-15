@@ -11,13 +11,15 @@
 # ARTIFACT_DIR (default: src-tauri/target/release/bundle).
 #
 # Env:
-#   GH_TOKEN          required — classic PAT or fine-grained token with
-#                     contents:write + releases on legitm0nkey/bonobo-terminal
-#   GH_OWNER          default: legitm0nkey
-#   GH_REPO           default: bonobo-terminal
-#   ARTIFACT_DIR      default: <repo>/src-tauri/target/release/bundle
-#   PUSH_TAG          default: 1 — git push refs/tags/v$VERSION to GitHub
-#   GITHUB_REMOTE_URL default: https://github.com/$GH_OWNER/$GH_REPO.git
+#   GH_TOKEN            required — classic PAT or fine-grained token with
+#                       contents:write + releases on legitm0nkey/bonobo-terminal
+#   GH_OWNER            default: legitm0nkey
+#   GH_REPO             default: bonobo-terminal
+#   ARTIFACT_DIR        default: <repo>/src-tauri/target/release/bundle
+#   PUSH_TAG            default: 1 — git push refs/tags/v$VERSION to GitHub
+#   ALLOW_EMPTY_ASSETS  default: 0 — set 1 to allow tag-only releases
+#                       (no .deb/.rpm yet, e.g. Docker-only dry-run)
+#   GITHUB_REMOTE_URL   default: https://github.com/$GH_OWNER/$GH_REPO.git
 
 set -euo pipefail
 
@@ -30,8 +32,8 @@ GH_REPO="${GH_REPO:-bonobo-terminal}"
 GH_TOKEN="${GH_TOKEN:?GH_TOKEN env var is required}"
 ARTIFACT_DIR="${ARTIFACT_DIR:-$REPO_ROOT/src-tauri/target/release/bundle}"
 PUSH_TAG="${PUSH_TAG:-1}"
+ALLOW_EMPTY_ASSETS="${ALLOW_EMPTY_ASSETS:-0}"
 TAG="v$VERSION"
-GITHUB_REMOTE_URL="${GITHUB_REMOTE_URL:-https://github.com/$GH_OWNER/$GH_REPO.git}"
 
 log() { echo "==> $*" >&2; }
 die() { echo "error: $*" >&2; exit 1; }
@@ -45,37 +47,49 @@ command -v gh >/dev/null || die "gh (GitHub CLI) is required"
 command -v git >/dev/null || die "git is required"
 
 PKG_VERSION="$(jq -r .version "$REPO_ROOT/package.json")"
-CONF_VERSION="$(jq -r .version "$REPO_ROOT/src-tauri/tauri.conf.json")"
-[[ "$PKG_VERSION" == "$VERSION" && "$CONF_VERSION" == "$VERSION" ]] || \
-  die "version mismatch - package.json=$PKG_VERSION tauri.conf.json=$CONF_VERSION requested=$VERSION"
+[[ "$PKG_VERSION" == "$VERSION" ]] || \
+  die "version mismatch - package.json=$PKG_VERSION requested=$VERSION"
 
-[[ -d "$ARTIFACT_DIR" ]] || die "ARTIFACT_DIR does not exist: $ARTIFACT_DIR"
+if [[ -f "$REPO_ROOT/src-tauri/tauri.conf.json" ]]; then
+  CONF_VERSION="$(jq -r .version "$REPO_ROOT/src-tauri/tauri.conf.json")"
+  [[ "$CONF_VERSION" == "$VERSION" ]] || \
+    die "version mismatch - tauri.conf.json=$CONF_VERSION requested=$VERSION"
+fi
 
 ASSETS=()
-while IFS= read -r -d '' f; do
-  ASSETS+=("$f")
-  [[ -f "$f.sig" ]] && ASSETS+=("$f.sig")
-done < <(find "$ARTIFACT_DIR" \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' \) -type f -print0 2>/dev/null)
+if [[ -d "$ARTIFACT_DIR" ]]; then
+  while IFS= read -r -d '' f; do
+    ASSETS+=("$f")
+    [[ -f "$f.sig" ]] && ASSETS+=("$f.sig")
+  done < <(find "$ARTIFACT_DIR" \
+    \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' \) \
+    -type f -print0 2>/dev/null)
 
-[[ "${#ASSETS[@]}" -gt 0 ]] || \
-  die "no .deb/.rpm/AppImage found under $ARTIFACT_DIR - build the desktop app first"
+  DEDUPED=()
+  seen=""
+  for a in "${ASSETS[@]}"; do
+    case " $seen " in
+      *" $a "*) ;;
+      *) DEDUPED+=("$a"); seen+=" $a" ;;
+    esac
+  done
+  ASSETS=("${DEDUPED[@]}")
+elif [[ "$ALLOW_EMPTY_ASSETS" == "1" ]]; then
+  log "ARTIFACT_DIR missing ($ARTIFACT_DIR) — tag-only GitHub release"
+else
+  die "ARTIFACT_DIR does not exist: $ARTIFACT_DIR"
+fi
 
-# Deduplicate while preserving order
-DEDUPED=()
-seen=""
-for a in "${ASSETS[@]}"; do
-  case " $seen " in
-    *" $a "*) ;;
-    *) DEDUPED+=("$a"); seen+=" $a" ;;
-  esac
-done
-ASSETS=("${DEDUPED[@]}")
+if [[ "${#ASSETS[@]}" -eq 0 ]]; then
+  [[ "$ALLOW_EMPTY_ASSETS" == "1" ]] || \
+    die "no .deb/.rpm/AppImage under $ARTIFACT_DIR — build desktop first"
+  log "ALLOW_EMPTY_ASSETS=1 — GitHub release with no package assets"
+fi
 
 export GH_TOKEN
 export GH_HOST=github.com
 
 if [[ "$PUSH_TAG" == "1" ]]; then
-  # Ensure the annotated/lightweight tag exists locally pointing at HEAD.
   if ! git -C "$REPO_ROOT" rev-parse "$TAG" >/dev/null 2>&1; then
     log "creating local tag $TAG"
     git -C "$REPO_ROOT" tag "$TAG"
@@ -86,24 +100,39 @@ if [[ "$PUSH_TAG" == "1" ]]; then
   git -C "$REPO_ROOT" push "$AUTH_URL" "refs/tags/$TAG"
 fi
 
-# Prerelease when VERSION contains a hyphen (semver prerelease).
 PRERELEASE_ARGS=()
 if [[ "$VERSION" =~ - ]]; then
   PRERELEASE_ARGS+=(--prerelease)
 fi
 
 if gh release view "$TAG" --repo "$GH_OWNER/$GH_REPO" >/dev/null 2>&1; then
-  log "GitHub release $TAG already exists - uploading/replacing assets"
-  gh release upload "$TAG" "${ASSETS[@]}" --repo "$GH_OWNER/$GH_REPO" --clobber
-  gh release edit "$TAG" --repo "$GH_OWNER/$GH_REPO" --notes "$NOTES" "${PRERELEASE_ARGS[@]}"
+  log "GitHub release $TAG already exists — updating notes/assets"
+  if [[ "${#ASSETS[@]}" -gt 0 ]]; then
+    gh release upload "$TAG" "${ASSETS[@]}" \
+      --repo "$GH_OWNER/$GH_REPO" --clobber
+  fi
+  gh release edit "$TAG" --repo "$GH_OWNER/$GH_REPO" \
+    --notes "$NOTES" "${PRERELEASE_ARGS[@]}"
 else
   log "creating GitHub release $TAG with ${#ASSETS[@]} asset(s)"
-  gh release create "$TAG" "${ASSETS[@]}" \
-    --repo "$GH_OWNER/$GH_REPO" \
-    --title "$TAG" \
-    --notes "$NOTES" \
-    "${PRERELEASE_ARGS[@]}"
+  if [[ "${#ASSETS[@]}" -gt 0 ]]; then
+    gh release create "$TAG" "${ASSETS[@]}" \
+      --repo "$GH_OWNER/$GH_REPO" \
+      --title "$TAG" \
+      --notes "$NOTES" \
+      "${PRERELEASE_ARGS[@]}"
+  else
+    gh release create "$TAG" \
+      --repo "$GH_OWNER/$GH_REPO" \
+      --title "$TAG" \
+      --notes "$NOTES" \
+      "${PRERELEASE_ARGS[@]}"
+  fi
 fi
 
 log "published https://github.com/$GH_OWNER/$GH_REPO/releases/tag/$TAG"
-log "assets: $(printf '%s ' "${ASSETS[@]##*/}")"
+if [[ "${#ASSETS[@]}" -gt 0 ]]; then
+  log "assets: $(printf '%s ' "${ASSETS[@]##*/}")"
+else
+  log "assets: (none)"
+fi
