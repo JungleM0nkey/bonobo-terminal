@@ -1,0 +1,35 @@
+---
+description: Never commit AI assistant tooling, local agent state, or AI-related secrets
+alwaysApply: true
+---
+
+# No AI tooling / secrets in git
+
+Never stage, commit, or force-add AI assistant working state or secrets.
+
+## Forbidden (must stay untracked)
+
+- `.opencode/` (and any nested `.opencode/`)
+- Personal / local MCP configs: `.mcp.json`, `.cursor/mcp.json`, `**/mcp.local.json`
+- Other assistant scratch dirs: `.codex/`, `.continue/`, `.windsurf/`, `.aider*`, `.gpt/`, `.gemini/`, `.composer/`, `.augment/`, `.agents/`, `.superdesign/`, `.bonobo-hook-state/`, `.remember/`, `.superpowers/`, `claudedocs/`
+- Local Claude state under `.claude/` (do not force-add)
+- Agent session dumps, prompt caches, tool transcripts, and API keys embedded in argv/env files
+
+## Allowed when intentional project docs
+
+These are OK only as deliberate product/docs commits (not personal machine state):
+
+- `CLAUDE.md`, `AGENTS.md`
+- `.cursor/rules/**` (shared project rules)
+- Explicitly tracked shared hooks under `.claude/hooks/` / `.claude/settings.json` if the repo's `.gitignore` allowlists them
+
+## Required checks before every commit
+
+1. `git status` — reject anything under the forbidden list above.
+2. Never `git add -f` on ignored AI paths.
+3. Never embed tokens in tracked files (`figd_…`, bearer PATs, `*_API_KEY=` literals in JSON/YAML/shell).
+4. If history already contains AI secrets, scrub with `git filter-repo` and rotate the leaked credential — do not “fix forward” alone.
+
+## GitHub / public mirrors
+
+Public remotes must not receive AI tooling paths or secrets. Prefer recreate-or-force-push only after a history scrub, never a raw push of contaminated history.

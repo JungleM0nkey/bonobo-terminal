@@ -42,12 +42,36 @@ playwright-report/
 .playwright-mcp/
 coverage/
 
-# AI agent scratch dirs (per-developer working state)
+# AI agent / assistant tooling — NEVER commit (local state + secrets)
+# Project docs that ARE allowed when intentional: CLAUDE.md, AGENTS.md,
+# .cursor/rules/, tracked .claude/hooks (if explicitly un-ignored).
 .opencode/
+**/.opencode/
 .remember/
 .superpowers/
+.bonobo-hook-state/
 .claude/
+.codex/
+.continue/
+.windsurf/
+.aider/
+.aider*
+.gpt/
+.gemini/
+.composer/
+.augment/
+.mcp.json
+**/mcp.local.json
+.cursor/*
+!.cursor/rules/
+!.cursor/rules/**
+.cursor/mcp.json
+.cursor/agents/
+.agents/
+.superdesign/
 .worktrees/
+claudedocs/
+skills-lock.json
 
 # Server runtime state & user-specific config
 server/data/api-keys.json
@@ -73,9 +97,6 @@ server/src/__tests__/.read-cache-sandbox/
 
 # Stray runtime DB dump (sometimes lands at repo root)
 /data/
-
-# AI agent scratch output
-claudedocs/
 
 # Server runtime artifacts
 server/downloads/
