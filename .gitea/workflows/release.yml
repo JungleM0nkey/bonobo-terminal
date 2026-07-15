@@ -39,12 +39,12 @@ jobs:
           VERSION="${TAG#v}"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Resolved VERSION=$VERSION from tag $TAG"
-          # apehost NixOS PATH often lacks jq — use python3
-          PKG="$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')"
+          # apehost NixOS PATH often lacks jq/python3 — use bun (ensured above)
+          PKG="$(bun -e 'console.log(require("./package.json").version)')"
           [[ -n "$PKG" ]] || { echo "package.json missing version"; exit 1; }
           test "v$PKG" = "$TAG"
           if [[ -f src-tauri/tauri.conf.json ]]; then
-            CONF="$(python3 -c 'import json; print(json.load(open("src-tauri/tauri.conf.json"))["version"])')"
+            CONF="$(bun -e 'console.log(require("./src-tauri/tauri.conf.json").version)')"
             test "$PKG" = "$CONF"
             echo "has_desktop=true" >> "$GITHUB_OUTPUT"
           else
@@ -80,7 +80,7 @@ jobs:
       - name: Docs CI
         run: |
           set -euo pipefail
-          if jq -e '.scripts["docs:ci"]' package.json >/dev/null; then
+          if bun -e 'process.exit(require("./package.json").scripts?.["docs:ci"] ? 0 : 1)'; then
             bun run docs:ci
           else
             echo "docs:ci not defined — skipping"

@@ -51,7 +51,7 @@ jobs:
       - name: Docs CI
         run: |
           set -euo pipefail
-          if jq -e '.scripts["docs:ci"]' package.json >/dev/null; then
+          if bun -e 'process.exit(require("./package.json").scripts?.["docs:ci"] ? 0 : 1)'; then
             bun run docs:ci
           else
             echo "docs:ci not defined on this branch — skipping (lands with public docs pipeline)"
