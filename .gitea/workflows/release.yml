@@ -39,12 +39,12 @@ jobs:
           VERSION="${TAG#v}"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Resolved VERSION=$VERSION from tag $TAG"
-          PKG="$(jq -r .version package.json)"
-          [[ "$PKG" != "null" && -n "$PKG" ]] || \
-            { echo "package.json missing version field"; exit 1; }
+          # apehost NixOS PATH often lacks jq — use python3
+          PKG="$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')"
+          [[ -n "$PKG" ]] || { echo "package.json missing version"; exit 1; }
           test "v$PKG" = "$TAG"
           if [[ -f src-tauri/tauri.conf.json ]]; then
-            CONF="$(jq -r .version src-tauri/tauri.conf.json)"
+            CONF="$(python3 -c 'import json; print(json.load(open("src-tauri/tauri.conf.json"))["version"])')"
             test "$PKG" = "$CONF"
             echo "has_desktop=true" >> "$GITHUB_OUTPUT"
           else
