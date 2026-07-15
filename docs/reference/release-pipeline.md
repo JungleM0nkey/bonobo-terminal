@@ -11,7 +11,7 @@ release (`latest.json`).
 | Surface | Role |
 |---------|------|
 | Gitea `m0nkey/bonobo-terminal` | Git origin, Actions, permanent `vX.Y.Z` release, rolling `latest` + `latest.json` updater feed |
-| GitHub `legitm0nkey/bonobo-terminal` | Public tag mirror + Release assets (`.deb` / `.rpm` / AppImage when present) |
+| GitHub `JungleM0nkey/bonobo-terminal` | Public tag mirror + Release assets (`.deb` / `.rpm` / AppImage when present) |
 | Docker Hub `legitm0nkey/bonobo-terminal` | Runtime image tags `$VERSION` and `:latest` (non-prerelease only) |
 
 Workflows:
@@ -106,7 +106,7 @@ docker pull legitm0nkey/bonobo-terminal:$VERSION
 # Gitea permanent + rolling updater
 curl -fsS "$GITEA_HOST/m0nkey/bonobo-terminal/releases/download/latest/latest.json" | jq .
 # GitHub
-gh release view "v$VERSION" --repo legitm0nkey/bonobo-terminal
+gh release view "v$VERSION" --repo JungleM0nkey/bonobo-terminal
 ```
 
 Optional smoke: `dpkg -i` the `.deb` in a throwaway VM; `docker compose` against the new image tag.

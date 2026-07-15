@@ -12,8 +12,8 @@
 #
 # Env:
 #   GH_TOKEN            required — classic PAT or fine-grained token with
-#                       contents:write + releases on legitm0nkey/bonobo-terminal
-#   GH_OWNER            default: legitm0nkey
+#                       contents:write + releases on JungleM0nkey/bonobo-terminal
+#   GH_OWNER            default: JungleM0nkey (Docker Hub stays legitm0nkey/)
 #   GH_REPO             default: bonobo-terminal
 #   ARTIFACT_DIR        default: <repo>/src-tauri/target/release/bundle
 #   PUSH_TAG            default: 1 — git push refs/tags/v$VERSION to GitHub
@@ -27,7 +27,7 @@ VERSION="${1:?usage: $0 <version> [release notes]}"
 NOTES="${2:-Release v$VERSION}"
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-GH_OWNER="${GH_OWNER:-legitm0nkey}"
+GH_OWNER="${GH_OWNER:-JungleM0nkey}"
 GH_REPO="${GH_REPO:-bonobo-terminal}"
 GH_TOKEN="${GH_TOKEN:?GH_TOKEN env var is required}"
 ARTIFACT_DIR="${ARTIFACT_DIR:-$REPO_ROOT/src-tauri/target/release/bundle}"
