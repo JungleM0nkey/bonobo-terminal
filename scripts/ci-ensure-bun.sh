@@ -13,6 +13,9 @@
 
 set -euo pipefail
 
+# shellcheck source=ci-apehost-path.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/ci-apehost-path.sh"
+
 BUN_VERSION="${BONOBO_CI_BUN_VERSION:-1.3.10}"
 BUN_INSTALL="${BUN_INSTALL:-$HOME/.bun}"
 BIN_DIR="$BUN_INSTALL/bin"

@@ -42,16 +42,15 @@ SEMVER_RE='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$'
 [[ "$VERSION" =~ $SEMVER_RE ]] || \
   die "VERSION '$VERSION' is not valid semver"
 
-command -v jq >/dev/null || die "jq is required"
 command -v gh >/dev/null || die "gh (GitHub CLI) is required"
 command -v git >/dev/null || die "git is required"
 
-PKG_VERSION="$(jq -r .version "$REPO_ROOT/package.json")"
+PKG_VERSION="$(bash "$REPO_ROOT/scripts/ci-json-version.sh" "$REPO_ROOT/package.json")"
 [[ "$PKG_VERSION" == "$VERSION" ]] || \
   die "version mismatch - package.json=$PKG_VERSION requested=$VERSION"
 
 if [[ -f "$REPO_ROOT/src-tauri/tauri.conf.json" ]]; then
-  CONF_VERSION="$(jq -r .version "$REPO_ROOT/src-tauri/tauri.conf.json")"
+  CONF_VERSION="$(bash "$REPO_ROOT/scripts/ci-json-version.sh" "$REPO_ROOT/src-tauri/tauri.conf.json")"
   [[ "$CONF_VERSION" == "$VERSION" ]] || \
     die "version mismatch - tauri.conf.json=$CONF_VERSION requested=$VERSION"
 fi

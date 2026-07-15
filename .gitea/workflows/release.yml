@@ -97,6 +97,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: NixOS tool PATH
+        run: bash scripts/ci-apehost-path.sh
+
+      - name: Ensure Bun on PATH
+        run: bash scripts/ci-ensure-bun.sh
+
       - name: Publish Docker image
         env:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -158,17 +164,7 @@ jobs:
             "${{ needs.gate.outputs.version }}" "$NOTES"
 
       - name: Ensure gh CLI
-        run: |
-          set -euo pipefail
-          if command -v gh >/dev/null 2>&1; then exit 0; fi
-          if command -v nix-shell >/dev/null 2>&1; then
-            mkdir -p "$HOME/bin"
-            nix-shell -p gh --run \
-              "install -m 755 \"\$(command -v gh)\" \"$HOME/bin/gh\""
-            echo "$HOME/bin" >> "$GITHUB_PATH"
-            exit 0
-          fi
-          echo "gh CLI required"; exit 1
+        run: bash scripts/ci-ensure-gh.sh
 
       - name: Publish to GitHub Releases (with packages)
         env:
@@ -194,17 +190,7 @@ jobs:
           fetch-depth: 0
 
       - name: Ensure gh CLI
-        run: |
-          set -euo pipefail
-          if command -v gh >/dev/null 2>&1; then exit 0; fi
-          if command -v nix-shell >/dev/null 2>&1; then
-            mkdir -p "$HOME/bin"
-            nix-shell -p gh --run \
-              "install -m 755 \"\$(command -v gh)\" \"$HOME/bin/gh\""
-            echo "$HOME/bin" >> "$GITHUB_PATH"
-            exit 0
-          fi
-          echo "gh CLI required"; exit 1
+        run: bash scripts/ci-ensure-gh.sh
 
       - name: Publish GitHub tag-only release
         env:

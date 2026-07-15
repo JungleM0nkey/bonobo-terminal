@@ -34,7 +34,7 @@ SEMVER_RE='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$'
 
 command -v docker >/dev/null || die "docker is required"
 
-PKG_VERSION="$(jq -r .version "$REPO_ROOT/package.json")"
+PKG_VERSION="$(bash "$REPO_ROOT/scripts/ci-json-version.sh" "$REPO_ROOT/package.json")"
 [[ "$PKG_VERSION" == "$VERSION" ]] || \
   die "version mismatch - package.json=$PKG_VERSION requested=$VERSION; bump and commit before publishing"
 
