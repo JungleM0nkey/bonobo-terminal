@@ -47,7 +47,30 @@ if [[ ! "$VERSION" =~ - ]]; then
 fi
 
 log "building $VERSION_TAG from $DOCKERFILE"
-docker build -f "$DOCKERFILE" -t "$VERSION_TAG" "$DOCKER_CONTEXT"
+
+NPMRC_FILE="${NPMRC_FILE:-$REPO_ROOT/.npmrc}"
+if [[ ! -f "$NPMRC_FILE" ]]; then
+  VERDACCIO_TOKEN="${VERDACCIO_TOKEN:?VERDACCIO_TOKEN or .npmrc required for @bonobo/ui during docker build}"
+  VERDACCIO_URL="${VERDACCIO_URL:-http://192.168.100.133:4873/}"
+  # Strip trailing slash variants for the auth host key.
+  VERDACCIO_HOST="${VERDACCIO_URL#http://}"
+  VERDACCIO_HOST="${VERDACCIO_HOST#https://}"
+  VERDACCIO_HOST="${VERDACCIO_HOST%/}"
+  NPMRC_FILE="$(mktemp)"
+  trap 'rm -f "$NPMRC_FILE"' EXIT
+  {
+    echo "@bonobo:registry=${VERDACCIO_URL}"
+    echo "//${VERDACCIO_HOST}/:_authToken=${VERDACCIO_TOKEN}"
+  } > "$NPMRC_FILE"
+  log "wrote ephemeral .npmrc for Verdaccio (${VERDACCIO_HOST})"
+fi
+
+export DOCKER_BUILDKIT=1
+docker build \
+  -f "$DOCKERFILE" \
+  -t "$VERSION_TAG" \
+  --secret "id=npmrc,src=${NPMRC_FILE}" \
+  "$DOCKER_CONTEXT"
 
 for tag in "${TAGS[@]}"; do
   if [[ "$tag" != "$VERSION_TAG" ]]; then

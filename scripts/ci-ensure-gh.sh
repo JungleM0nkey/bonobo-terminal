@@ -36,12 +36,17 @@ fi
 mkdir -p "$BIN_DIR"
 
 if command -v nix-shell >/dev/null 2>&1; then
-  log "materializing gh via nix-shell -p gh"
+  log "trying nix-shell -p gh"
   # shellcheck disable=SC2016
-  nix-shell -p gh --run "install -m 755 \"\$(command -v gh)\" \"$BIN_DIR/gh\""
-  add_path "$BIN_DIR"
-  gh --version | head -1
-  exit 0
+  if nix-shell -p gh --run "install -m 755 \"\$(command -v gh)\" \"$BIN_DIR/gh\"" 2>/tmp/bonobo-nix-gh.err; then
+    add_path "$BIN_DIR"
+    gh --version | head -1
+    exit 0
+  fi
+  log "nix-shell unavailable or failed (missing nixpkgs?) — falling back to download"
+  if [[ -s /tmp/bonobo-nix-gh.err ]]; then
+    sed -n '1,8p' /tmp/bonobo-nix-gh.err >&2 || true
+  fi
 fi
 
 command -v curl >/dev/null || die "curl is required to download gh"
