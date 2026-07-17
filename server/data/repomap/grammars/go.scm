@@ -1,0 +1,5 @@
+(function_declaration name: (identifier) @def.fn)
+(method_declaration name: (field_identifier) @def.fn)
+(type_declaration (type_spec name: (type_identifier) @def.type))
+(call_expression function: (identifier) @ref)
+(call_expression function: (selector_expression field: (field_identifier) @ref))

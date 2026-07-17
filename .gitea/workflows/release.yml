@@ -172,6 +172,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
           GH_OWNER: JungleM0nkey
           DOCKER_IMAGE: legitm0nkey/bonobo-terminal
+          FORCE_PUSH_TAG: "1"
         run: |
           set -euo pipefail
           export PATH="$HOME/.bun/bin:$HOME/bin:$PATH"
@@ -211,6 +212,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
           GH_OWNER: JungleM0nkey
           DOCKER_IMAGE: legitm0nkey/bonobo-terminal
+          FORCE_PUSH_TAG: "1"
           ALLOW_EMPTY_ASSETS: "1"
         run: |
           set -euo pipefail

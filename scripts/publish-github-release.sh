@@ -17,6 +17,8 @@
 #   GH_REPO             default: bonobo-terminal
 #   ARTIFACT_DIR        default: <repo>/src-tauri/target/release/bundle
 #   PUSH_TAG            default: 1 — git push refs/tags/v$VERSION to GitHub
+#   FORCE_PUSH_TAG      default: 0 — set 1 to overwrite an existing GitHub tag
+#                       (needed when re-cutting the same version after CI fixes)
 #   ALLOW_EMPTY_ASSETS  default: 0 — set 1 to allow tag-only releases
 #                       (no .deb/.rpm yet, e.g. Docker-only dry-run)
 #   DOCKER_IMAGE        default: legitm0nkey/bonobo-terminal — always
@@ -34,6 +36,7 @@ GH_REPO="${GH_REPO:-bonobo-terminal}"
 GH_TOKEN="${GH_TOKEN:?GH_TOKEN env var is required}"
 ARTIFACT_DIR="${ARTIFACT_DIR:-$REPO_ROOT/src-tauri/target/release/bundle}"
 PUSH_TAG="${PUSH_TAG:-1}"
+FORCE_PUSH_TAG="${FORCE_PUSH_TAG:-0}"
 ALLOW_EMPTY_ASSETS="${ALLOW_EMPTY_ASSETS:-0}"
 DOCKER_IMAGE="${DOCKER_IMAGE:-legitm0nkey/bonobo-terminal}"
 TAG="v$VERSION"
@@ -122,7 +125,11 @@ if [[ "$PUSH_TAG" == "1" ]]; then
 
   AUTH_URL="https://x-access-token:${GH_TOKEN}@github.com/${GH_OWNER}/${GH_REPO}.git"
   log "pushing $TAG to github.com/${GH_OWNER}/${GH_REPO}"
-  git -C "$REPO_ROOT" push "$AUTH_URL" "refs/tags/$TAG"
+  if [[ "$FORCE_PUSH_TAG" == "1" ]]; then
+    git -C "$REPO_ROOT" push --force "$AUTH_URL" "refs/tags/$TAG"
+  else
+    git -C "$REPO_ROOT" push "$AUTH_URL" "refs/tags/$TAG"
+  fi
 fi
 
 PRERELEASE_ARGS=()

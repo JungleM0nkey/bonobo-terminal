@@ -1,0 +1,150 @@
+{
+  "schemaVersion": 1,
+  "filters": [
+    {
+      "name": "cargo",
+      "description": "Filter noise from cargo/rustc output, keeping errors and the summary",
+      "matchCommand": "^(cargo|rustc)$",
+      "stripAnsi": true,
+      "stripLinesMatching": [
+        "^\\s*Compiling ",
+        "^\\s*Downloading ",
+        "^\\s*Updating ",
+        "^\\s*Blocking waiting",
+        "^\\s*Locking ",
+        "^\\s*Unpacking ",
+        "^\\s*Fresh "
+      ],
+      "onEmpty": "cargo: ok",
+      "enabled": true,
+      "source": "builtin"
+    },
+    {
+      "name": "pytest",
+      "description": "Filter pytest output, keeping failures and the summary",
+      "matchCommand": "^(pytest|py.test)$",
+      "stripAnsi": true,
+      "stripLinesMatching": [
+        " PASSED",
+        "^=+ test session starts =+",
+        "^platform ",
+        "^rootdir:",
+        "^configfile:",
+        "^plugins:",
+        "^collected "
+      ],
+      "onEmpty": "pytest: all passed",
+      "enabled": true,
+      "source": "builtin"
+    },
+    {
+      "name": "git_status",
+      "description": "Summarize git status output",
+      "matchCommand": "^git$",
+      "stripAnsi": true,
+      "stripLinesMatching": [
+        "^On branch ",
+        "^Your branch is up to date",
+        "^\\s*\\(use \"git ",
+        "^nothing to commit, working tree clean",
+        "^no changes added to commit",
+        "^\\s*$"
+      ],
+      "replaceRules": [
+        { "pattern": "^Changes to be committed:", "replacement": "Staged:" },
+        { "pattern": "^Changes not staged for commit:", "replacement": "Modified:" },
+        { "pattern": "^Untracked files:", "replacement": "Untracked:" }
+      ],
+      "maxLines": 40,
+      "enabled": true,
+      "source": "builtin"
+    },
+    {
+      "name": "npm",
+      "description": "Filter npm/pnpm/yarn/bun install, test, and vite-build noise",
+      "matchCommand": "^(npm|pnpm|yarn|bun)$",
+      "stripAnsi": true,
+      "stripLinesMatching": [
+        "^npm warn ",
+        "^\\s*added \\d+ package",
+        "^\\s*found \\d+ vulnerabilit",
+        "^\\s*\\d+ packages are looking for funding",
+        "^\\s*run `npm fund`",
+        "^bun (test|install) v",
+        "^✓ ",
+        "^\\s*\\d+ pass\\b",
+        "^\\s*\\d+ expect\\(\\) calls",
+        "^[\\w./-]+\\.test\\.(ts|tsx|js|jsx):$",
+        "building for production",
+        "^transforming\\.\\.\\.",
+        "^rendering chunks",
+        "^computing gzip",
+        "^dist/.*\\skB\\s"
+      ],
+      "onEmpty": "npm: ok",
+      "enabled": true,
+      "source": "builtin"
+    },
+    {
+      "name": "make",
+      "description": "Filter make/cmake/ninja build chatter, keeping errors and warnings",
+      "matchCommand": "^(make|gmake|cmake|ninja)$",
+      "stripAnsi": true,
+      "stripLinesMatching": [
+        "^make\\[\\d+\\]: (Entering|Leaving) directory",
+        "^make\\[\\d+\\]: Nothing to be done",
+        "^\\[\\s*\\d+%\\]",
+        "^\\[\\d+/\\d+\\]",
+        "^Scanning dependencies of target",
+        "^Consolidate compiler generated dependencies",
+        "^-- "
+      ],
+      "onEmpty": "build: ok",
+      "enabled": true,
+      "source": "builtin"
+    },
+    {
+      "name": "docker",
+      "description": "Filter docker build/pull layer + progress noise",
+      "matchCommand": "^docker$",
+      "stripAnsi": true,
+      "stripLinesMatching": [
+        "^Sending build context to Docker daemon",
+        "^Step \\d+/\\d+ :",
+        "^\\s*---> (Using cache|Running in |[0-9a-f]{12})",
+        "^#\\d+ ",
+        "^\\s*=> ",
+        "^[0-9a-f]{12}: (Pulling fs layer|Waiting|Verifying Checksum|Downloading|Extracting|Download complete|Pull complete|Already exists)"
+      ],
+      "onEmpty": "docker: ok",
+      "enabled": true,
+      "source": "builtin"
+    },
+    {
+      "name": "pip",
+      "description": "Filter pip/uv install resolution noise, keeping the summary and errors",
+      "matchCommand": "^(pip|pip3|uv)$",
+      "stripAnsi": true,
+      "stripLinesMatching": [
+        "^Collecting ",
+        "^\\s*Downloading .*\\(",
+        "^\\s*Using cached ",
+        "^Requirement already satisfied",
+        "^\\s*Preparing metadata"
+      ],
+      "onEmpty": "pip: ok",
+      "enabled": true,
+      "source": "builtin"
+    },
+    {
+      "name": "tsc",
+      "description": "Keep TypeScript compiler errors only",
+      "matchCommand": "^(tsc|tsgo)$",
+      "stripAnsi": true,
+      "keepLinesMatching": ["error TS", ": error", ": warning"],
+      "onEmpty": "tsc: no errors",
+      "enabled": true,
+      "source": "builtin"
+    }
+  ]
+}

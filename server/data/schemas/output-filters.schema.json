@@ -1,0 +1,39 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Output Distiller Filters",
+  "type": "object",
+  "required": ["schemaVersion", "filters"],
+  "properties": {
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "filters": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "matchCommand", "enabled", "source"],
+        "properties": {
+          "name": { "type": "string" },
+          "description": { "type": "string" },
+          "matchCommand": { "type": "string" },
+          "stripAnsi": { "type": "boolean" },
+          "stripLinesMatching": { "type": "array", "items": { "type": "string" } },
+          "keepLinesMatching": { "type": "array", "items": { "type": "string" } },
+          "replaceRules": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["pattern", "replacement"],
+              "properties": {
+                "pattern": { "type": "string" },
+                "replacement": { "type": "string" }
+              }
+            }
+          },
+          "maxLines": { "type": "integer", "minimum": 1 },
+          "onEmpty": { "type": "string" },
+          "enabled": { "type": "boolean" },
+          "source": { "type": "string", "enum": ["builtin", "user"] }
+        }
+      }
+    }
+  }
+}
