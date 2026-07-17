@@ -183,10 +183,20 @@ jobs:
           bash scripts/publish-github-release.sh \
             "${{ needs.gate.outputs.version }}" "$NOTES"
 
-  # When desktop packaging is not in the tree yet (Docker-only dry-run).
+  # Docker-visible GitHub release when desktop is absent or failed.
+  # (Successful desktop jobs publish packages + Docker notes themselves.)
   github-tag:
-    needs: gate
-    if: needs.gate.outputs.has_desktop == 'false'
+    needs: [gate, docker, desktop]
+    if: >
+      always() &&
+      needs.gate.result == 'success' &&
+      needs.docker.result == 'success' &&
+      (
+        needs.gate.outputs.has_desktop == 'false' ||
+        needs.desktop.result == 'failure' ||
+        needs.desktop.result == 'skipped'
+      ) &&
+      needs.desktop.result != 'success'
     runs-on: apehost
     steps:
       - uses: actions/checkout@v4
@@ -219,8 +229,10 @@ jobs:
       always() &&
       needs.gate.result == 'success' &&
       needs.docker.result == 'success' &&
-      (needs.desktop.result == 'success' || needs.desktop.result == 'skipped') &&
-      (needs.github-tag.result == 'success' || needs.github-tag.result == 'skipped')
+      (
+        needs.desktop.result == 'success' ||
+        needs.github-tag.result == 'success'
+      )
     runs-on: apehost
     steps:
       - name: All publish channels succeeded

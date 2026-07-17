@@ -55,9 +55,11 @@ container_build() {
   log "NixOS host — building desktop inside $image"
 
   # Pass signing key as an env file so we never put it on the argv.
+  # Expand path into the trap string now — a delayed "$envfile" under
+  # `set -u` fails after the local leaves scope on EXIT.
   local envfile
   envfile="$(mktemp)"
-  trap 'rm -f "$envfile"' EXIT
+  trap "rm -f '$envfile'" EXIT
   {
     echo "TAURI_SIGNING_PRIVATE_KEY=${TAURI_SIGNING_PRIVATE_KEY}"
     if [[ -n "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}" ]]; then
@@ -70,11 +72,14 @@ container_build() {
     -e DEBIAN_FRONTEND=noninteractive \
     -e CARGO_HOME=/usr/local/cargo \
     -e RUSTUP_HOME=/usr/local/rustup \
+    -e PATH=/usr/local/cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     -v "$REPO_ROOT:/work" \
     -w /work \
     "$image" \
     bash -lc '
       set -euo pipefail
+      export PATH="/usr/local/cargo/bin:$HOME/.bun/bin:$PATH"
+      command -v cargo >/dev/null || { echo "cargo missing in image PATH=$PATH"; exit 1; }
       apt-get update -qq
       apt-get install -y --no-install-recommends \
         build-essential pkg-config curl ca-certificates \
@@ -85,7 +90,7 @@ container_build() {
       if ! command -v bun >/dev/null 2>&1; then
         curl -fsSL https://bun.sh/install | bash
       fi
-      export PATH="$HOME/.bun/bin:$PATH"
+      export PATH="/usr/local/cargo/bin:$HOME/.bun/bin:$PATH"
       # tauri-cli
       if ! cargo tauri --version >/dev/null 2>&1; then
         cargo install tauri-cli --version "^2" --locked
