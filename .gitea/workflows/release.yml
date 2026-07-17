@@ -171,6 +171,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
           GH_OWNER: JungleM0nkey
+          DOCKER_IMAGE: legitm0nkey/bonobo-terminal
         run: |
           set -euo pipefail
           export PATH="$HOME/.bun/bin:$HOME/bin:$PATH"
@@ -178,6 +179,7 @@ jobs:
           if [ -f CHANGELOG.md ]; then
             NOTES="$(head -c 8000 CHANGELOG.md)"
           fi
+          # publish-github-release.sh always appends a Docker Hub section
           bash scripts/publish-github-release.sh \
             "${{ needs.gate.outputs.version }}" "$NOTES"
 
@@ -198,6 +200,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
           GH_OWNER: JungleM0nkey
+          DOCKER_IMAGE: legitm0nkey/bonobo-terminal
           ALLOW_EMPTY_ASSETS: "1"
         run: |
           set -euo pipefail
@@ -206,6 +209,7 @@ jobs:
           if [ -f CHANGELOG.md ]; then
             NOTES="$(head -c 8000 CHANGELOG.md)"
           fi
+          # publish-github-release.sh always appends a Docker Hub section
           bash scripts/publish-github-release.sh \
             "${{ needs.gate.outputs.version }}" "$NOTES"
 

@@ -1,0 +1,16 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "auth-token",
+  "description": "Grants the single scoped read_auth_token command (src/auth.rs) to the main window. Split out of the default capability rather than folded in, and needs its own `remote.urls` entry: the production window navigates to the sidecar's own loopback origin (Task 3's `http://127.0.0.1:<port>/`), which Tauri's ACL classifies as a *remote* origin for IPC/invoke() purposes (WebviewWindow::is_local_url only matches the bundled tauri:// protocol or something relative to build.devUrl/frontendDist) even though it never leaves the machine — a capability's default `local: true` scope does not cover it. Scoping this grant to its own capability, instead of adding `remote` to `default.json`, keeps the broader default permissions (webview-create, window-close, mcp-bridge) local-origin-only.",
+  "windows": [
+    "main"
+  ],
+  "remote": {
+    "urls": [
+      "http://127.0.0.1:*"
+    ]
+  },
+  "permissions": [
+    "allow-read-auth-token"
+  ]
+}

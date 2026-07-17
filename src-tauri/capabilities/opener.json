@@ -1,0 +1,16 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "opener",
+  "description": "Grants opener:default (openUrl) to the main window so external links (bonobo.sh, GitHub, docs, ...) open in the OS default browser. Needs its own `remote.urls` entry, same reason as `auth-token.json`/`updater.json`: the production window navigates to the sidecar's own loopback origin, which Tauri's ACL classifies as remote for IPC/invoke() purposes even though it never leaves the machine.",
+  "windows": [
+    "main"
+  ],
+  "remote": {
+    "urls": [
+      "http://127.0.0.1:*"
+    ]
+  },
+  "permissions": [
+    "opener:default"
+  ]
+}

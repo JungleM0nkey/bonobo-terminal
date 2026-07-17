@@ -1,0 +1,17 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "updater",
+  "description": "Grants the updater plugin's JS `check()`/`downloadAndInstall()` API (@tauri-apps/plugin-updater) and the process plugin's `relaunch()` (@tauri-apps/plugin-process, called right after a successful install in src/hooks/system/useAppUpdater.ts) to the main window. Split out of the default capability, exactly like capabilities/auth-token.json, and for the identical reason: the production window navigates to the sidecar's own loopback origin (`http://127.0.0.1:<port>/`), which Tauri's ACL classifies as a *remote* origin for IPC/invoke() purposes (WebviewWindow::is_local_url only matches the bundled tauri:// protocol or something relative to build.devUrl/frontendDist) even though it never leaves the machine — a capability's default `local: true` scope does not cover it. Without this dedicated remote-scoped capability, `updater:default` sitting in capabilities/default.json (as it did before this fix) is inert against the real production window: the ACL denies the JS call before it ever reaches the plugin. `process:default` rides on this same file rather than a fifth capability file since relaunch is only ever invoked as the last step of this same update flow.",
+  "windows": [
+    "main"
+  ],
+  "remote": {
+    "urls": [
+      "http://127.0.0.1:*"
+    ]
+  },
+  "permissions": [
+    "updater:default",
+    "process:default"
+  ]
+}

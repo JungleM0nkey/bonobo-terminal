@@ -1,0 +1,63 @@
+[package]
+name = "app"
+version = "0.1.1-rc.1"
+description = "bonobo-terminal desktop shell (Tauri v2 + Bun sidecar)"
+authors = ["legitm0nkey"]
+license = "MIT"
+repository = "http://192.168.30.50:3032/m0nkey/bonobo-terminal"
+edition = "2021"
+rust-version = "1.77.2"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+name = "app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.5.3", features = [] }
+
+[dependencies]
+serde_json = "1.0"
+serde = { version = "1.0", features = ["derive"] }
+log = "0.4"
+# Tauri's default `x11` feature is intentionally LEFT ENABLED (features = []
+# does not disable defaults). It provides the XWayland fallback that several
+# open upstream Wayland rendering bugs (e.g. tauri-apps/tauri#12361) rely on as
+# their only known workaround. Do not add `default-features = false` to drop it
+# without a replacement XWayland path.
+tauri = { version = "2.9.5", features = [] }
+tauri-plugin-log = "2"
+tauri-plugin-shell = "2"
+# Opens external links (bonobo.sh, GitHub, docs, ...) in the user's OS
+# default browser. Without this, the webview's new-window navigation for
+# a plain `<a target="_blank">` is silently denied — clicks do nothing.
+# Registered unconditionally (desktop + mobile both support it).
+tauri-plugin-opener = "2"
+# Native error dialog for the setup()-time fail_fast() paths in lib.rs (R2):
+# a sidecar-never-healthy or window-build failure now shows a blocking error
+# dialog before the process exits, instead of leaving a windowless zombie.
+tauri-plugin-dialog = "2"
+# Already a transitive dependency (gtk/atk stack pulled in by tauri's Linux
+# runtime); used directly in sidecar.rs for the geteuid() owner-marker
+# uid-fallback path, at zero extra compile cost.
+libc = "0.2"
+# Agent-driven dev testing: lets an MCP client (tauri-mcp-server) drive the real
+# app - click elements, snapshot the DOM, read console logs, invoke commands.
+# Registered only in debug builds (see lib.rs) and bound to 127.0.0.1.
+tauri-plugin-mcp-bridge = "0.11"
+
+[target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
+tauri-plugin-updater = "2.10.1"
+# Pairs with tauri-plugin-updater: the frontend's post-install flow
+# (src/hooks/system/useAppUpdater.ts) calls @tauri-apps/plugin-process's
+# relaunch() after downloadAndInstall() succeeds. Desktop-only, same as
+# updater.
+tauri-plugin-process = "2"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Direct handle on the same webkit2gtk that wry pins (=2.0.2), used only to
+# reach the WebView's Settings pointer for the experimental high-refresh
+# near-60fps flip (src/high_refresh.rs). Version must match wry's lock exactly
+# so PlatformWebview::inner()'s type unifies.
+webkit2gtk = { version = "=2.0.2", features = ["v2_38"] }

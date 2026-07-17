@@ -19,6 +19,8 @@
 #   PUSH_TAG            default: 1 — git push refs/tags/v$VERSION to GitHub
 #   ALLOW_EMPTY_ASSETS  default: 0 — set 1 to allow tag-only releases
 #                       (no .deb/.rpm yet, e.g. Docker-only dry-run)
+#   DOCKER_IMAGE        default: legitm0nkey/bonobo-terminal — always
+#                       appended to release notes so Hub is visible on GH
 #   GITHUB_REMOTE_URL   default: https://github.com/$GH_OWNER/$GH_REPO.git
 
 set -euo pipefail
@@ -33,10 +35,34 @@ GH_TOKEN="${GH_TOKEN:?GH_TOKEN env var is required}"
 ARTIFACT_DIR="${ARTIFACT_DIR:-$REPO_ROOT/src-tauri/target/release/bundle}"
 PUSH_TAG="${PUSH_TAG:-1}"
 ALLOW_EMPTY_ASSETS="${ALLOW_EMPTY_ASSETS:-0}"
+DOCKER_IMAGE="${DOCKER_IMAGE:-legitm0nkey/bonobo-terminal}"
 TAG="v$VERSION"
 
 log() { echo "==> $*" >&2; }
 die() { echo "error: $*" >&2; exit 1; }
+
+# Ensure every GitHub Release body surfaces the Docker Hub image.
+append_docker_notes() {
+  local notes="$1"
+  if [[ "$notes" == *"## Docker"* ]] || [[ "$notes" == *"docker pull ${DOCKER_IMAGE}:"* ]]; then
+    printf '%s\n' "$notes"
+    return
+  fi
+  cat <<EOF
+${notes}
+
+## Docker
+
+Runtime image on Docker Hub: [\`${DOCKER_IMAGE}:${VERSION}\`](https://hub.docker.com/r/${DOCKER_IMAGE})
+
+\`\`\`bash
+docker pull ${DOCKER_IMAGE}:${VERSION}
+docker run --rm -p 3000:3000 ${DOCKER_IMAGE}:${VERSION}
+\`\`\`
+EOF
+}
+
+NOTES="$(append_docker_notes "$NOTES")"
 
 SEMVER_RE='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$'
 [[ "$VERSION" =~ $SEMVER_RE ]] || \

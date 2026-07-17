@@ -1,0 +1,119 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "bonobo-terminal",
+  "mainBinaryName": "bonobo-terminal",
+  "version": "0.1.1-rc.1",
+  "identifier": "com.bonobo.terminal",
+  "build": {
+    "frontendDist": "../src/dist",
+    "devUrl": "http://localhost:5173",
+    "beforeDevCommand": "bun run dev",
+    "beforeBuildCommand": "bun run build"
+  },
+  "app": {
+    "windows": [
+      {
+        "create": false,
+        "title": "bonobo-terminal",
+        "width": 1440,
+        "height": 900,
+        "resizable": true,
+        "fullscreen": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'"
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDY4RUQ0MDYxQjQyOUI3RTIKUldUaXR5bTBZVUR0YUw3RjJLWWhBSW5FWGhxcmlSQncyT1M4VFNqaThid2lxb0t1NXBQR014UnQK",
+      "endpoints": [
+        "http://192.168.30.50:3032/m0nkey/bonobo-terminal/releases/download/latest/latest.json"
+      ],
+      "dangerousInsecureTransportProtocol": true
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "category": "DeveloperTool",
+    "createUpdaterArtifacts": true,
+    "externalBin": [
+      "binaries/bonobo-server"
+    ],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "resources": {
+      "../server/data/.gitkeep": "data/.gitkeep",
+      "../server/data/diagnostics-redaction.json": "data/diagnostics-redaction.json",
+      "../server/data/install-runs-schema.sql": "data/install-runs-schema.sql",
+      "../server/data/knowledge-config.example.json": "data/knowledge-config.example.json",
+      "../server/data/language-map.json": "data/language-map.json",
+      "../server/data/limits.json": "data/limits.json",
+      "../server/data/mcp-servers.json": "data/mcp-servers.json",
+      "../server/data/mcp-tools-disabled.json": "data/mcp-tools-disabled.json",
+      "../server/data/mcp2cli-sources.json": "data/mcp2cli-sources.json",
+      "../server/data/model-presets.json": "data/model-presets.json",
+      "../server/data/output-filters.json": "data/output-filters.json",
+      "../server/data/paths.json": "data/paths.json",
+      "../server/data/qwen-notool-template.jinja": "data/qwen-notool-template.jinja",
+      "../server/data/recommended-models.json": "data/recommended-models.json",
+      "../server/data/remote-capability-overrides.json": "data/remote-capability-overrides.json",
+      "../server/data/repomap/grammars/go.scm": "data/repomap/grammars/go.scm",
+      "../server/data/repomap/grammars/python.scm": "data/repomap/grammars/python.scm",
+      "../server/data/repomap/grammars/tree-sitter-go.wasm": "data/repomap/grammars/tree-sitter-go.wasm",
+      "../server/data/repomap/grammars/tree-sitter-python.wasm": "data/repomap/grammars/tree-sitter-python.wasm",
+      "../server/data/repomap/grammars/tree-sitter-typescript.wasm": "data/repomap/grammars/tree-sitter-typescript.wasm",
+      "../server/data/repomap/grammars/typescript.scm": "data/repomap/grammars/typescript.scm",
+      "../server/data/schemas/binding-history.schema.json": "data/schemas/binding-history.schema.json",
+      "../server/data/schemas/capability-bindings.schema.json": "data/schemas/capability-bindings.schema.json",
+      "../server/data/schemas/config-profiles.schema.json": "data/schemas/config-profiles.schema.json",
+      "../server/data/schemas/hosts.schema.json": "data/schemas/hosts.schema.json",
+      "../server/data/schemas/imported-skills.schema.json": "data/schemas/imported-skills.schema.json",
+      "../server/data/schemas/knowledge-config.schema.json": "data/schemas/knowledge-config.schema.json",
+      "../server/data/schemas/language-map.schema.json": "data/schemas/language-map.schema.json",
+      "../server/data/schemas/limits.schema.json": "data/schemas/limits.schema.json",
+      "../server/data/schemas/mcp-servers.schema.json": "data/schemas/mcp-servers.schema.json",
+      "../server/data/schemas/model-presets.schema.json": "data/schemas/model-presets.schema.json",
+      "../server/data/schemas/network-hosts.schema.json": "data/schemas/network-hosts.schema.json",
+      "../server/data/schemas/onboarding-state.schema.json": "data/schemas/onboarding-state.schema.json",
+      "../server/data/schemas/output-filters.schema.json": "data/schemas/output-filters.schema.json",
+      "../server/data/schemas/paths.schema.json": "data/schemas/paths.schema.json",
+      "../server/data/schemas/preset-overrides.schema.json": "data/schemas/preset-overrides.schema.json",
+      "../server/data/schemas/profile-access.schema.json": "data/schemas/profile-access.schema.json",
+      "../server/data/schemas/recommended-models.schema.json": "data/schemas/recommended-models.schema.json",
+      "../server/data/schemas/skill-scan-state.schema.json": "data/schemas/skill-scan-state.schema.json",
+      "../server/data/schemas/task-patterns.schema.json": "data/schemas/task-patterns.schema.json",
+      "../server/data/schemas/tool-definitions.schema.json": "data/schemas/tool-definitions.schema.json",
+      "../server/data/schemas/video-models.schema.json": "data/schemas/video-models.schema.json",
+      "../server/data/shellIntegration/.zshrc": "data/shellIntegration/.zshrc",
+      "../server/data/shellIntegration/shell-integration.bash": "data/shellIntegration/shell-integration.bash",
+      "../server/data/shellIntegration/shell-integration.zsh": "data/shellIntegration/shell-integration.zsh",
+      "../server/data/shellIntegration/starship-bonobo.toml": "data/shellIntegration/starship-bonobo.toml",
+      "../server/data/static-catalogs/anthropic.json": "data/static-catalogs/anthropic.json",
+      "../server/data/static-catalogs/minimax.json": "data/static-catalogs/minimax.json",
+      "../server/data/structural-projection.json": "data/structural-projection.json",
+      "../server/data/task-patterns.json": "data/task-patterns.json",
+      "../server/data/tool-definitions.json": "data/tool-definitions.json",
+      "../server/data/video-models.json": "data/video-models.json",
+      "../src/dist/": "public/",
+      "../branding/": "branding/",
+      "binaries/bonobo-desktop-watchdog": "bin/bonobo-desktop-watchdog",
+      "../scripts/install-desktop-watchdog-packaged.sh": "bin/install-desktop-watchdog.sh"
+    },
+    "linux": {
+      "deb": {
+        "postInstallScript": "scripts/postinst-watchdog-note.sh"
+      },
+      "rpm": {
+        "postInstallScript": "scripts/postinst-watchdog-note.sh"
+      }
+    }
+  }
+}

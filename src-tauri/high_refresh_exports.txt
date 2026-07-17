@@ -1,0 +1,10 @@
+/* Force these interposing symbols (src/high_refresh.rs) into the executable's
+   dynamic symbol table so they take precedence over libgdk / libdrm for
+   in-process callers (WebKitGTK's UI-process vblank monitor). Without this the
+   linker keeps them local and the interposition never happens. The functions
+   are behaviorally inert unless BONOBO_HIGH_REFRESH=1. */
+{
+  gdk_monitor_get_width_mm;
+  gdk_monitor_get_height_mm;
+  drmWaitVBlank;
+};
