@@ -46,7 +46,20 @@ native_build() {
 
   bash "$REPO_ROOT/scripts/build-sidecar.sh"
   bash "$REPO_ROOT/scripts/build-watchdog.sh"
-  ( cd src-tauri && cargo tauri build )
+  (
+    cd src-tauri
+    if cargo tauri build; then
+      :
+    else
+      # AppImage bundling often fails in headless CI (linuxdeploy/xdg-open).
+      # Keep going when signed .deb/.rpm already landed.
+      if find target/release/bundle -type f \( -name '*.deb' -o -name '*.rpm' \) | grep -q .; then
+        echo "==> cargo tauri build failed, but .deb/.rpm present — continuing" >&2
+      else
+        exit 1
+      fi
+    fi
+  )
 }
 
 container_build() {
@@ -85,7 +98,7 @@ container_build() {
         build-essential pkg-config curl ca-certificates \
         libwebkit2gtk-4.1-dev libssl-dev \
         libayatana-appindicator3-dev librsvg2-dev \
-        patchelf file
+        patchelf file xdg-utils
       # Bun
       if ! command -v bun >/dev/null 2>&1; then
         curl -fsSL https://bun.sh/install | bash
@@ -99,7 +112,20 @@ container_build() {
       ( cd src && bun run build )
       bash scripts/build-sidecar.sh
       bash scripts/build-watchdog.sh
-      ( cd src-tauri && cargo tauri build )
+      (
+    cd src-tauri
+    if cargo tauri build; then
+      :
+    else
+      # AppImage bundling often fails in headless CI (linuxdeploy/xdg-open).
+      # Keep going when signed .deb/.rpm already landed.
+      if find target/release/bundle -type f \( -name '*.deb' -o -name '*.rpm' \) | grep -q .; then
+        echo "==> cargo tauri build failed, but .deb/.rpm present — continuing" >&2
+      else
+        exit 1
+      fi
+    fi
+  )
     '
 }
 
