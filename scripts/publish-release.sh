@@ -134,7 +134,14 @@ else
   log "SKIP_BUILD=1 - reusing existing bundles under src-tauri/target/release/bundle"
 fi
 
-TRIPLE="$(rustc --print host-tuple)"
+if command -v rustc >/dev/null 2>&1; then
+  TRIPLE="$(rustc --print host-tuple)"
+else
+  # NixOS act-runner host has no rustc; desktop builds run in a Debian
+  # container. Default the Linux CI triple so SKIP_BUILD publish works.
+  TRIPLE="${TAURI_HOST_TRIPLE:-x86_64-unknown-linux-gnu}"
+  log "rustc not on PATH — using TRIPLE=$TRIPLE"
+fi
 
 # --- locate this run's updater-compatible artifact(s) -----------------------
 # UPLOAD_SPECS: "file:asset_name" pairs uploaded verbatim to both releases.

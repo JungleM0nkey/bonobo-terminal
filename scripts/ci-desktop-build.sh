@@ -10,6 +10,7 @@
 #   TAURI_SIGNING_PRIVATE_KEY (+ optional PASSWORD) — required for signed builds
 #   CI_DESKTOP_IMAGE — override container image (default: rust:1-bookworm)
 #   SKIP_FRONTEND_BUILD=1 — skip `cd src && bun run build` (already built)
+#   Builds --bundles deb,rpm only (AppImage/linuxdeploy is flaky in CI)
 #
 # Usage: bash scripts/ci-desktop-build.sh
 
@@ -46,20 +47,7 @@ native_build() {
 
   bash "$REPO_ROOT/scripts/build-sidecar.sh"
   bash "$REPO_ROOT/scripts/build-watchdog.sh"
-  (
-    cd src-tauri
-    if cargo tauri build; then
-      :
-    else
-      # AppImage bundling often fails in headless CI (linuxdeploy/xdg-open).
-      # Keep going when signed .deb/.rpm already landed.
-      if find target/release/bundle -type f \( -name '*.deb' -o -name '*.rpm' \) | grep -q .; then
-        echo "==> cargo tauri build failed, but .deb/.rpm present — continuing" >&2
-      else
-        exit 1
-      fi
-    fi
-  )
+  ( cd src-tauri && cargo tauri build --bundles deb,rpm )
 }
 
 container_build() {
@@ -112,20 +100,7 @@ container_build() {
       ( cd src && bun run build )
       bash scripts/build-sidecar.sh
       bash scripts/build-watchdog.sh
-      (
-    cd src-tauri
-    if cargo tauri build; then
-      :
-    else
-      # AppImage bundling often fails in headless CI (linuxdeploy/xdg-open).
-      # Keep going when signed .deb/.rpm already landed.
-      if find target/release/bundle -type f \( -name '*.deb' -o -name '*.rpm' \) | grep -q .; then
-        echo "==> cargo tauri build failed, but .deb/.rpm present — continuing" >&2
-      else
-        exit 1
-      fi
-    fi
-  )
+      ( cd src-tauri && cargo tauri build --bundles deb,rpm )
     '
 }
 
