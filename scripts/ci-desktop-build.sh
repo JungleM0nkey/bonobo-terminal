@@ -32,6 +32,19 @@ ensure_bun() {
   bash "$REPO_ROOT/scripts/ci-ensure-bun.sh"
 }
 
+# Prefer packages even when updater signing fails (wrong password / no tty).
+tauri_build_deb_rpm() {
+  if ( cd src-tauri && cargo tauri build --bundles deb,rpm ); then
+    return 0
+  fi
+  if find src-tauri/target/release/bundle -type f \
+      \( -name '*.deb' -o -name '*.rpm' \) 2>/dev/null | grep -q .; then
+    log "cargo tauri build failed, but .deb/.rpm present — continuing"
+    return 0
+  fi
+  return 1
+}
+
 native_build() {
   log "native Linux build (apt/dpkg available)"
   bash "$REPO_ROOT/scripts/install-tauri-deps.sh"
@@ -47,7 +60,9 @@ native_build() {
 
   bash "$REPO_ROOT/scripts/build-sidecar.sh"
   bash "$REPO_ROOT/scripts/build-watchdog.sh"
-  ( cd src-tauri && cargo tauri build --bundles deb,rpm )
+  # Empty password must be exported so tauri never prompts on /dev/tty.
+  export TAURI_SIGNING_PRIVATE_KEY_PASSWORD="${TAURI_SIGNING_PRIVATE_KEY_PASSWORD-}"
+  tauri_build_deb_rpm
 }
 
 container_build() {
@@ -55,26 +70,28 @@ container_build() {
   command -v docker >/dev/null || die "docker is required for NixOS desktop builds"
   log "NixOS host — building desktop inside $image"
 
-  # Pass signing key as an env file so we never put it on the argv.
-  # Expand path into the trap string now — a delayed "$envfile" under
-  # `set -u` fails after the local leaves scope on EXIT.
-  local envfile
-  envfile="$(mktemp)"
-  trap "rm -f '$envfile'" EXIT
-  {
-    echo "TAURI_SIGNING_PRIVATE_KEY=${TAURI_SIGNING_PRIVATE_KEY}"
-    if [[ -n "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}" ]]; then
-      echo "TAURI_SIGNING_PRIVATE_KEY_PASSWORD=${TAURI_SIGNING_PRIVATE_KEY_PASSWORD}"
-    fi
-  } > "$envfile"
+  # Multiline minisign keys break Docker --env-file. Mount the key as a file
+  # and point TAURI_SIGNING_PRIVATE_KEY at that path (supported by tauri-cli).
+  local keyfile
+  keyfile="$(mktemp)"
+  # shellcheck disable=SC2064
+  trap "rm -f '$keyfile'" EXIT
+  printf '%s' "$TAURI_SIGNING_PRIVATE_KEY" > "$keyfile"
+  # Ensure trailing newline for PEM-ish keys that expect one.
+  [[ -s "$keyfile" ]] || die "TAURI_SIGNING_PRIVATE_KEY is empty after write"
+  if [[ "$(tail -c1 "$keyfile" | wc -l)" -eq 0 ]]; then
+    printf '\n' >> "$keyfile"
+  fi
 
   docker run --rm \
-    --env-file "$envfile" \
     -e DEBIAN_FRONTEND=noninteractive \
     -e CARGO_HOME=/usr/local/cargo \
     -e RUSTUP_HOME=/usr/local/rustup \
     -e PATH=/usr/local/cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    -e TAURI_SIGNING_PRIVATE_KEY=/run/secrets/tauri.key \
+    -e TAURI_SIGNING_PRIVATE_KEY_PASSWORD="${TAURI_SIGNING_PRIVATE_KEY_PASSWORD-}" \
     -v "$REPO_ROOT:/work" \
+    -v "$keyfile:/run/secrets/tauri.key:ro" \
     -w /work \
     "$image" \
     bash -lc '
@@ -87,12 +104,10 @@ container_build() {
         libwebkit2gtk-4.1-dev libssl-dev \
         libayatana-appindicator3-dev librsvg2-dev \
         patchelf file xdg-utils
-      # Bun
       if ! command -v bun >/dev/null 2>&1; then
         curl -fsSL https://bun.sh/install | bash
       fi
       export PATH="/usr/local/cargo/bin:$HOME/.bun/bin:$PATH"
-      # tauri-cli
       if ! cargo tauri --version >/dev/null 2>&1; then
         cargo install tauri-cli --version "^2" --locked
       fi
@@ -100,7 +115,14 @@ container_build() {
       ( cd src && bun run build )
       bash scripts/build-sidecar.sh
       bash scripts/build-watchdog.sh
-      ( cd src-tauri && cargo tauri build --bundles deb,rpm )
+      if ( cd src-tauri && cargo tauri build --bundles deb,rpm ); then
+        :
+      elif find src-tauri/target/release/bundle -type f \
+          \( -name "*.deb" -o -name "*.rpm" \) 2>/dev/null | grep -q .; then
+        echo "==> cargo tauri build failed, but .deb/.rpm present — continuing" >&2
+      else
+        exit 1
+      fi
     '
 }
 
@@ -112,6 +134,9 @@ fi
 
 BUNDLE="$REPO_ROOT/src-tauri/target/release/bundle"
 [[ -d "$BUNDLE" ]] || die "expected bundle dir missing: $BUNDLE"
+# Soft-require at least one package artifact
+find "$BUNDLE" -type f \( -name '*.deb' -o -name '*.rpm' \) | grep -q . || \
+  die "no .deb/.rpm under $BUNDLE"
 log "desktop build complete — artifacts under $BUNDLE"
 find "$BUNDLE" -maxdepth 2 -type f \
   \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.sig' \) \

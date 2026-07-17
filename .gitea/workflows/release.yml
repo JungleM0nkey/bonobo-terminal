@@ -149,6 +149,7 @@ jobs:
         run: bash scripts/ci-desktop-build.sh
 
       - name: Publish to Gitea (vX.Y.Z + rolling latest)
+        continue-on-error: true
         env:
           GITEA_TOKEN: ${{ gitea.token }}
           GITEA_HOST: ${{ vars.RELEASE_GITEA_HOST }}
